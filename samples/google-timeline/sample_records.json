@@ -1,0 +1,255 @@
+{
+ "locations": [
+  {
+   "latitudeE7": 350269632,
+   "longitudeE7": 1357982126,
+   "accuracy": 21,
+   "source": "GPS",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554510605000",
+   "activity": [
+    {
+     "activity": [
+      {
+       "type": "ON_FOOT",
+       "confidence": 88
+      },
+      {
+       "type": "WALKING",
+       "confidence": 88
+      }
+     ],
+     "timestamp": "2019-04-06T00:30:05.000Z"
+    }
+   ]
+  },
+  {
+   "latitudeE7": 350268373,
+   "longitudeE7": 1357964647,
+   "accuracy": 18,
+   "source": "GPS",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554510679000"
+  },
+  {
+   "latitudeE7": 350264773,
+   "longitudeE7": 1357954610,
+   "accuracy": 16,
+   "source": "WIFI",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554510752000"
+  },
+  {
+   "latitudeE7": 350256815,
+   "longitudeE7": 1357953473,
+   "accuracy": 22,
+   "source": "GPS",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554510838000"
+  },
+  {
+   "latitudeE7": 350248315,
+   "longitudeE7": 1357951984,
+   "accuracy": 9,
+   "source": "CELL",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554510914000"
+  },
+  {
+   "latitudeE7": 350239849,
+   "longitudeE7": 1357950637,
+   "accuracy": 23,
+   "source": "WIFI",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554510975000",
+   "activity": [
+    {
+     "activity": [
+      {
+       "type": "ON_FOOT",
+       "confidence": 88
+      },
+      {
+       "type": "WALKING",
+       "confidence": 88
+      }
+     ],
+     "timestamp": "2019-04-06T00:36:15.000Z"
+    }
+   ]
+  },
+  {
+   "latitudeE7": 350230009,
+   "longitudeE7": 1357949628,
+   "accuracy": 13,
+   "source": "CELL",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554511062000"
+  },
+  {
+   "latitudeE7": 350220107,
+   "longitudeE7": 1357949338,
+   "accuracy": 10,
+   "source": "GPS",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554511133000"
+  },
+  {
+   "latitudeE7": 350209875,
+   "longitudeE7": 1357948099,
+   "accuracy": 21,
+   "source": "CELL",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554511202000"
+  },
+  {
+   "latitudeE7": 350200045,
+   "longitudeE7": 1357946940,
+   "accuracy": 14,
+   "source": "GPS",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554511286000"
+  },
+  {
+   "latitudeE7": 350190273,
+   "longitudeE7": 1357946107,
+   "accuracy": 21,
+   "source": "CELL",
+   "deviceTag": 1029384756,
+   "timestampMs": "1554511350000",
+   "activity": [
+    {
+     "activity": [
+      {
+       "type": "ON_FOOT",
+       "confidence": 88
+      },
+      {
+       "type": "WALKING",
+       "confidence": 88
+      }
+     ],
+     "timestamp": "2019-04-06T00:42:30.000Z"
+    }
+   ]
+  },
+  {
+   "latitudeE7": 350180033,
+   "longitudeE7": 1357944886,
+   "accuracy": 20,
+   "source": "CELL",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:43:50.000Z"
+  },
+  {
+   "latitudeE7": 350169724,
+   "longitudeE7": 1357944250,
+   "accuracy": 18,
+   "source": "WIFI",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:45:11.000Z"
+  },
+  {
+   "latitudeE7": 350160329,
+   "longitudeE7": 1357943862,
+   "accuracy": 22,
+   "source": "WIFI",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:46:20.000Z"
+  },
+  {
+   "latitudeE7": 350150088,
+   "longitudeE7": 1357942743,
+   "accuracy": 13,
+   "source": "GPS",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:47:30.000Z"
+  },
+  {
+   "latitudeE7": 350139714,
+   "longitudeE7": 1357943397,
+   "accuracy": 13,
+   "source": "WIFI",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:49:04.000Z",
+   "activity": [
+    {
+     "activity": [
+      {
+       "type": "ON_FOOT",
+       "confidence": 88
+      },
+      {
+       "type": "WALKING",
+       "confidence": 88
+      }
+     ],
+     "timestamp": "2019-04-06T00:49:04.000Z"
+    }
+   ]
+  },
+  {
+   "latitudeE7": 350130241,
+   "longitudeE7": 1357943645,
+   "accuracy": 19,
+   "source": "WIFI",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:50:14.000Z"
+  },
+  {
+   "latitudeE7": 350119721,
+   "longitudeE7": 1357943630,
+   "accuracy": 10,
+   "source": "WIFI",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:51:29.000Z"
+  },
+  {
+   "latitudeE7": 350110106,
+   "longitudeE7": 1357945171,
+   "accuracy": 11,
+   "source": "GPS",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:52:35.000Z"
+  },
+  {
+   "latitudeE7": 350100074,
+   "longitudeE7": 1357945877,
+   "accuracy": 21,
+   "source": "WIFI",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:53:54.000Z"
+  },
+  {
+   "latitudeE7": 350108287,
+   "longitudeE7": 1357952160,
+   "accuracy": 13,
+   "source": "GPS",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:55:03.000Z",
+   "activity": [
+    {
+     "activity": [
+      {
+       "type": "ON_FOOT",
+       "confidence": 88
+      },
+      {
+       "type": "WALKING",
+       "confidence": 88
+      }
+     ],
+     "timestamp": "2019-04-06T00:55:03.000Z"
+    }
+   ]
+  },
+  {
+   "latitudeE7": 350112040,
+   "longitudeE7": 1357937815,
+   "accuracy": 21,
+   "source": "GPS",
+   "deviceTag": 1029384756,
+   "timestamp": "2019-04-06T00:56:19.000Z"
+  }
+ ]
+}

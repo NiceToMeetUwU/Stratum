@@ -1,0 +1,127 @@
+/* tokens.css — design tokens (SHARED: core owner). Features use these variables;
+   never hard-code brand colors in feature CSS. */
+
+:root {
+  /* Mode accents */
+  --accent-discover: #0d9488;
+  --accent-discover-strong: #0f766e;
+  --accent-discover-soft: #ccfbf1;
+  --accent-discover-ink: #134e4a;
+  --accent-footprints: #d97706;
+  --accent-footprints-strong: #b45309;
+  --accent-footprints-soft: #fef3c7;
+  --accent-footprints-ink: #78350f;
+
+  /* Current accent (swapped by body[data-mode]) */
+  --accent: var(--accent-discover);
+  --accent-strong: var(--accent-discover-strong);
+  --accent-soft: var(--accent-discover-soft);
+  --accent-ink: var(--accent-discover-ink);
+  --on-accent: #ffffff;
+
+  /* Roles (local / traveler / merchant) */
+  --role-local: #15803d;
+  --role-local-soft: #dcfce7;
+  --role-traveler: #c2410c;
+  --role-traveler-soft: #ffedd5;
+  --role-merchant: #6d28d9;
+  --role-merchant-soft: #ede9fe;
+
+  /* Warm neutrals */
+  --bg: #fbf8f3;
+  --surface: #ffffff;
+  --surface-2: #f6f1e9;
+  --surface-3: #efe8dc;
+  --surface-glass: rgba(255, 252, 246, 0.84);
+  --border: #e8e0d3;
+  --border-strong: #d3c8b7;
+  --text: #1f2933;
+  --text-muted: #57606a;
+  --text-faint: #8a8f96;
+
+  /* Status */
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --success: #16a34a;
+  --success-soft: #dcfce7;
+  --warning: #d97706;
+  --warning-soft: #fef3c7;
+  --info: #2563eb;
+  --info-soft: #dbeafe;
+  --star: #f59e0b;
+
+  /* Shape & depth */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(60, 40, 20, 0.08);
+  --shadow: 0 4px 14px rgba(60, 40, 20, 0.12), 0 1px 3px rgba(60, 40, 20, 0.08);
+  --shadow-lg: 0 14px 40px rgba(60, 40, 20, 0.18), 0 3px 8px rgba(60, 40, 20, 0.08);
+  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.45);
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Type */
+  --font: "Inter", "Noto Sans TC", system-ui, -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 20px;
+  --lh: 1.55;
+
+  /* Layout */
+  --topbar-h: 56px;
+  --shell-top-offset: 128px;   /* space taken by the floating top area (mobile, 2 rows) */
+  --panel-w: 420px;
+  --panel-wide-w: min(640px, calc(100vw - 24px));   /* ui.openPanel({wide:true}) */
+  --sheet-max-h: 72vh;
+  --fab-size: 52px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Layers (Leaflet uses up to ~1000 for its panes/controls) */
+  --z-map-ui: 1000;
+  --z-topbar: 1100;
+  --z-panel: 1200;
+  --z-modal: 1300;
+  --z-toast: 1400;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 140ms;
+  --dur: 240ms;
+  --dur-slow: 600ms;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --shell-top-offset: 84px;  /* single-row top bar */
+  }
+}
+
+/* Footprints mode: warm amber accent */
+body[data-mode="footprints"] {
+  --accent: var(--accent-footprints);
+  --accent-strong: var(--accent-footprints-strong);
+  --accent-soft: var(--accent-footprints-soft);
+  --accent-ink: var(--accent-footprints-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+  }
+}

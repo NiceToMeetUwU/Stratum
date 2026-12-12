@@ -1,0 +1,203 @@
+// features/session/simulator.js — location simulator dock (development tool).
+// Presets from /presets, real GPS, "tap map to move", and a 4-direction nudge
+// pad (arrow keys work too while the dock is open and nothing else has focus).
+
+import { setPosition } from './position.js';
+
+const NUDGE_M = 60;
+const KEY_OPEN = 'session.simOpen';
+const KEY_TAP = 'session.tapToMove';
+
+const DIRECTIONS = {
+  north: { key: 'ArrowUp', icon: '↑', dn: 1, de: 0 },
+  west: { key: 'ArrowLeft', icon: '←', dn: 0, de: -1 },
+  east: { key: 'ArrowRight', icon: '→', dn: 0, de: 1 },
+  south: { key: 'ArrowDown', icon: '↓', dn: -1, de: 0 },
+};
+
+export function createSimulator(ctx) {
+  const store = ctx.store;
+  const h = ctx.dom.h;
+  const t = ctx.t;
+  const leaflet = ctx.map.leaflet;
+  const mapEl = leaflet.getContainer();
+
+  // Remember dock state between visits.
+  store.persistKeys.add(KEY_OPEN);
+  store.persistKeys.add(KEY_TAP);
+  store.restore([KEY_OPEN, KEY_TAP]);
+  if (store.get()[KEY_OPEN] === undefined) {
+    // First visit: open on desktop (discoverable), collapsed on phones (space).
+    const partial = {};
+    partial[KEY_OPEN] = !!(window.matchMedia && window.matchMedia('(min-width: 900px)').matches);
+    store.set(partial);
+  }
+
+  // ---- controls ----
+  const presetSelect = h(
+    'select',
+    { class: 'select select--sm', id: 'sim-preset', 'on:change': onPresetChange },
+    h('option', { value: '' }, t('session.sim.presetPlaceholder'))
+  );
+  const gpsBtn = h('button', { type: 'button', class: 'btn btn--sm btn--ghost sim-gps', 'on:click': useRealLocation }, t('session.sim.gps'));
+  const tapToggle = h('input', {
+    type: 'checkbox',
+    class: 'switch-input',
+    checked: !!store.get()[KEY_TAP],
+    'on:change': function () { setTapToMove(tapToggle.checked); },
+  });
+  const coordsEl = h('p', { class: 'sim-coords' });
+
+  const body = h(
+    'div',
+    { class: 'sim-dock-body', id: 'sim-dock-body' },
+    h('label', { class: 'field field--compact', for: 'sim-preset' }, h('span', { class: 'field-label' }, t('session.sim.preset')), presetSelect),
+    h('div', { class: 'sim-row' },
+      gpsBtn,
+      h('label', { class: 'switch' }, tapToggle, h('span', { class: 'switch-track', 'aria-hidden': 'true' }), h('span', { class: 'switch-label' }, t('session.sim.tapToMove')))
+    ),
+    h('div', { class: 'sim-row sim-row--nudge' }, buildNudgePad(), h('div', { class: 'sim-meta' }, coordsEl, h('p', { class: 'sim-hint' }, t('session.sim.keysHint'))))
+  );
+  const toggleBtn = h(
+    'button',
+    { type: 'button', class: 'sim-dock-toggle', 'aria-controls': 'sim-dock-body', 'on:click': function () { setOpen(!isOpen()); } },
+    h('span', { class: 'sim-dock-title' }, t('session.sim.title')),
+    h('span', { class: 'sim-dock-chevron', 'aria-hidden': 'true' }, '▴')
+  );
+  const dock = h('section', { class: 'sim-dock', 'aria-label': t('session.sim.title') }, toggleBtn, body);
+  const hostEl = ctx.dom.qs('#sim-dock') || document.body;
+  hostEl.appendChild(dock);
+
+  function buildNudgePad() {
+    const pad = h('div', { class: 'sim-nudge', role: 'group', 'aria-label': t('session.sim.nudge'), title: t('session.sim.nudge') });
+    Object.keys(DIRECTIONS).forEach(function (name) {
+      const d = DIRECTIONS[name];
+      pad.appendChild(h('button', {
+        type: 'button',
+        class: 'sim-nudge-btn sim-nudge-btn--' + name,
+        'aria-label': t('session.sim.' + name),
+        'on:click': function () { nudge(d); },
+      }, d.icon));
+    });
+    pad.appendChild(h('span', { class: 'sim-nudge-center', 'aria-hidden': 'true' }));
+    return pad;
+  }
+
+  // ---- state ----
+  function isOpen() {
+    return !!store.get()[KEY_OPEN];
+  }
+
+  function setOpen(open) {
+    const partial = {};
+    partial[KEY_OPEN] = open;
+    store.set(partial);
+    renderOpen();
+  }
+
+  function renderOpen() {
+    const open = isOpen();
+    dock.classList.toggle('is-open', open);
+    // session.css moves Leaflet's zoom control out from under the open dock.
+    document.body.classList.toggle('has-sim-dock-open', open);
+    body.hidden = !open;
+    toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function setTapToMove(on) {
+    const partial = {};
+    partial[KEY_TAP] = on;
+    store.set(partial);
+    mapEl.classList.toggle('is-tap-move', on);
+  }
+
+  function renderCoords() {
+    const s = store.get();
+    const p = s.position;
+    if (!p) return;
+    const area = s.context && s.context.area_label ? ' · ' + s.context.area_label : '';
+    coordsEl.textContent = p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + area;
+  }
+
+  // ---- actions ----
+  function nudge(d) {
+    const next = ctx.geo.offsetM(store.get().position, d.dn * NUDGE_M, d.de * NUDGE_M);
+    setPosition(ctx, next.lat, next.lng, 'nudge');
+  }
+
+  let presets = [];
+  function loadPresets() {
+    ctx.api.get('/presets').then(function (res) {
+      presets = res.presets || [];
+      presets.forEach(function (p) {
+        presetSelect.appendChild(h('option', { value: p.id }, p.label));
+      });
+    }).catch(function (err) {
+      ctx.ui.toastError(err, t('session.sim.presetsFailed'));
+    });
+  }
+
+  function onPresetChange() {
+    const preset = presets.filter(function (p) { return p.id === presetSelect.value; })[0];
+    if (!preset) return;
+    setPosition(ctx, preset.lat, preset.lng, 'preset', { fly: true, zoom: 15 });
+    ctx.ui.toast(t('session.sim.movedTo', { label: preset.label }), { icon: '📍' });
+    presetSelect.value = ''; // the select is an action, not a state
+  }
+
+  function useRealLocation() {
+    if (!navigator.geolocation) {
+      ctx.ui.toast(t('session.sim.gpsUnsupported'), { type: 'warning' });
+      return;
+    }
+    gpsBtn.disabled = true;
+    gpsBtn.textContent = t('session.sim.gpsLocating');
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        resetGpsBtn();
+        setPosition(ctx, pos.coords.latitude, pos.coords.longitude, 'gps', { fly: true, zoom: 16 });
+      },
+      function (err) {
+        resetGpsBtn();
+        ctx.ui.toast(t('session.sim.gpsFailed', { msg: err.message }), { type: 'error' });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  }
+
+  function resetGpsBtn() {
+    gpsBtn.disabled = false;
+    gpsBtn.textContent = t('session.sim.gps');
+  }
+
+  // Map tap → move (only when toggled on, and never while picking a location).
+  leaflet.on('click', function (e) {
+    if (!store.get()[KEY_TAP] || e.handledByPick || store.get().pickingLocation) return;
+    setPosition(ctx, e.latlng.lat, e.latlng.lng, 'tap');
+  });
+
+  // Arrow keys: capture phase so Leaflet's own keyboard panning doesn't also fire.
+  function arrowKeysAllowed(el) {
+    if (!el || el === document.body || el === document.documentElement) return true;
+    if (el.closest('input, textarea, select, [contenteditable], .panel, .modal, [role="radiogroup"]')) return false;
+    return mapEl.contains(el) || dock.contains(el);
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!isOpen() || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (!arrowKeysAllowed(document.activeElement)) return;
+    const name = Object.keys(DIRECTIONS).filter(function (k) { return DIRECTIONS[k].key === e.key; })[0];
+    if (!name) return;
+    e.preventDefault();
+    e.stopPropagation();
+    nudge(DIRECTIONS[name]);
+  }, true);
+
+  store.subscribe(function (state, changed) {
+    if (changed.indexOf('position') >= 0 || changed.indexOf('context') >= 0) renderCoords();
+  });
+
+  renderOpen();
+  setTapToMove(!!store.get()[KEY_TAP]);
+  renderCoords();
+  loadPresets();
+}

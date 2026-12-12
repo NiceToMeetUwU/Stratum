@@ -1,0 +1,54 @@
+"""Shared pydantic models + helpers that turn DB rows into API objects.
+
+Features embed users as `"user": user_public(row)` (a plain dict). When a query
+joins the users table with a column prefix, use user_columns() in the SELECT and
+pass the same prefix to user_public(row, prefix="u_").
+"""
+from typing import Any, Dict, Literal, Mapping, Optional
+
+from pydantic import BaseModel
+
+AccountType = Literal["member", "merchant"]
+Role = Literal["local", "traveler", "merchant"]
+RoleReason = Literal["home", "frequent", "away", "merchant"]
+
+_PUBLIC_FIELDS = ("id", "display_name", "avatar", "color", "account_type")
+_ME_EXTRA_FIELDS = ("home_label", "home_lat", "home_lng", "bio")
+
+
+class UserPublic(BaseModel):
+    id: str
+    display_name: str
+    avatar: str
+    color: str
+    account_type: AccountType
+
+
+class UserMe(UserPublic):
+    home_label: Optional[str] = None
+    home_lat: Optional[float] = None
+    home_lng: Optional[float] = None
+    bio: str = ""
+
+
+class Context(BaseModel):
+    role: Role
+    reason: RoleReason
+    area_label: str
+    distance_from_home_m: Optional[int] = None  # null for merchants / users without home
+    home_label: Optional[str] = None
+
+
+def user_columns(alias: str = "u", prefix: str = "u_") -> str:
+    """SQL select-list fragment for UserPublic fields, e.g. 'u.id AS u_id, ...'."""
+    return ", ".join(f"{alias}.{f} AS {prefix}{f}" for f in _PUBLIC_FIELDS)
+
+
+def user_public(row: Mapping[str, Any], prefix: str = "") -> Dict[str, Any]:
+    return {f: row[prefix + f] for f in _PUBLIC_FIELDS}
+
+
+def user_me(row: Mapping[str, Any]) -> Dict[str, Any]:
+    data = user_public(row)
+    data.update({f: row[f] for f in _ME_EXTRA_FIELDS})
+    return data

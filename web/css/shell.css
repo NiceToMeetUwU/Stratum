@@ -1,0 +1,707 @@
+/* shell.css — app frame: map, floating top bar, mode switch, per-mode toolbar,
+   FABs, panels (bottom sheet / side panel), modals, toasts, pick banner.
+   SHARED: core owner. Mobile-first; desktop rules at >= 640px / 900px. */
+
+.shell {
+  position: fixed;
+  inset: 0;
+}
+
+/* ---- map ---------------------------------------------------------------- */
+.shell-map {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.leaflet-container {
+  font-family: var(--font);
+  background: #ede7dc;
+}
+
+/* Only the base tiles get the nostalgic filter; markers/overlays stay crisp. */
+.stratum-tiles {
+  /* OSM standard tiles are busy; calm them a little so recommendation pins pop. */
+  filter: saturate(0.6) brightness(1.04) contrast(0.92);
+  transition: filter var(--dur-slow) var(--ease);
+}
+
+body[data-mode="footprints"] .stratum-tiles {
+  filter: sepia(0.38) saturate(0.7) brightness(0.94) contrast(0.96);
+}
+
+.leaflet-container.is-picking,
+.leaflet-container.is-picking .leaflet-interactive,
+.leaflet-container.is-tap-move {
+  cursor: crosshair;
+}
+
+/* Zoom control sits above the collapsed location-simulator dock. */
+.leaflet-bottom.leaflet-left {
+  bottom: calc(var(--safe-bottom) + 60px);
+  left: var(--safe-left);
+}
+
+.leaflet-bottom.leaflet-right {
+  bottom: var(--safe-bottom);
+  right: var(--safe-right);
+}
+
+.leaflet-control-zoom.leaflet-bar {
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.leaflet-control-zoom.leaflet-bar a {
+  width: 38px;
+  height: 38px;
+  line-height: 38px;
+  color: var(--text);
+  background: var(--surface-glass);
+  backdrop-filter: blur(10px);
+}
+
+.leaflet-control-attribution.leaflet-control {
+  background: rgba(255, 252, 246, 0.72);
+  font-size: 10px;
+  border-top-left-radius: 8px;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+.leaflet-tooltip {
+  font-family: var(--font);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow);
+}
+
+/* ---- floating top area --------------------------------------------------- */
+.shell-top {
+  position: fixed;
+  top: calc(var(--safe-top) + 10px);
+  left: calc(var(--safe-left) + 10px);
+  right: calc(var(--safe-right) + 10px);
+  z-index: var(--z-topbar);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  pointer-events: none; /* let the map receive drags between floating items */
+}
+
+.topbar {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "brand right"
+    "switch switch";
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+@media (min-width: 640px) {
+  .topbar {
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-areas: "brand switch right";
+    min-height: var(--topbar-h);
+  }
+}
+
+.topbar-brand {
+  grid-area: brand;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.topbar-logo {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--accent);
+  transition: background-color var(--dur-slow) var(--ease);
+}
+
+.topbar-logo::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: #fff7ed;
+}
+
+.topbar-right {
+  grid-area: right;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.topbar-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Segmented mode switch (rendered by core/map.js) */
+.mode-switch {
+  grid-area: switch;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: rgba(239, 232, 220, 0.85);
+}
+
+.mode-switch-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.mode-switch-btn[data-mode="discover"] {
+  --mode-accent: var(--accent-discover);
+}
+
+.mode-switch-btn[data-mode="footprints"] {
+  --mode-accent: var(--accent-footprints);
+}
+
+.mode-switch-btn:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--text);
+}
+
+.mode-switch-btn.is-active {
+  background: var(--mode-accent, var(--accent));
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(60, 40, 20, 0.2);
+}
+
+.mode-switch-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+@media (min-width: 640px) {
+  .mode-switch {
+    justify-self: center;
+  }
+
+  .mode-switch-btn {
+    min-width: 120px;
+  }
+}
+
+/* Per-mode filter bars. Children with data-mode-only only show in that mode. */
+.mode-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.mode-toolbar > * {
+  pointer-events: auto;
+  max-width: 100%;
+}
+
+.mode-toolbar:empty {
+  display: none;
+}
+
+body[data-mode="discover"] .mode-toolbar > [data-mode-only]:not([data-mode-only="discover"]),
+body[data-mode="footprints"] .mode-toolbar > [data-mode-only]:not([data-mode-only="footprints"]) {
+  display: none;
+}
+
+/* Reusable horizontal chip bar for toolbars: .chipbar > .chipbar-chip(.is-active) */
+.chipbar {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow);
+}
+
+.chipbar::-webkit-scrollbar {
+  display: none;
+}
+
+.chipbar-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.chipbar-chip:hover {
+  background: var(--surface-2);
+}
+
+.chipbar-chip.is-active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ---- floating action buttons ----------------------------------------------- */
+.fab-stack {
+  position: fixed;
+  right: calc(var(--safe-right) + 14px);
+  bottom: calc(var(--safe-bottom) + 30px);
+  z-index: var(--z-map-ui);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-3);
+  transition: right var(--dur) var(--ease);
+}
+
+.fab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--fab-size);
+  height: var(--fab-size);
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent-strong);
+  font-size: 22px;
+  box-shadow: var(--shadow-lg);
+  transition: transform var(--dur-fast) var(--ease), background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.fab:hover {
+  transform: translateY(-2px);
+}
+
+.fab:active {
+  transform: scale(0.95);
+}
+
+.fab.is-active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.fab-icon {
+  line-height: 1;
+}
+
+.fab-label {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(31, 41, 51, 0.9);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.fab:focus-visible .fab-label {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .fab:hover .fab-label {
+    opacity: 1;
+  }
+}
+
+.fab-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ---- panel: bottom sheet (mobile) / right side panel (desktop) ------------- */
+.panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-panel);
+  display: flex;
+  flex-direction: column;
+  max-height: var(--sheet-max-h);
+  padding-bottom: var(--safe-bottom);
+  background: var(--surface);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: var(--shadow-lg);
+  transform: translateY(105%);
+  transition: transform var(--dur) var(--ease);
+}
+
+.panel.is-open {
+  transform: none;
+}
+
+.panel.is-dragging {
+  transition: none;
+}
+
+.panel-handle {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) 0 2px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.panel-handle span {
+  width: 40px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--border);
+  touch-action: none;
+}
+
+.panel-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+/* While picking a location, shrink the sheet so the map is usable. */
+body.is-picking .panel.is-open {
+  transform: translateY(calc(100% - 64px));
+}
+
+@media (min-width: 900px) {
+  .panel {
+    left: auto;
+    top: calc(var(--safe-top) + var(--shell-top-offset));
+    right: calc(var(--safe-right) + 12px);
+    bottom: calc(var(--safe-bottom) + 12px);
+    width: var(--panel-w);
+    max-height: none;
+    padding-bottom: 0;
+    border-radius: var(--radius-lg);
+    transform: translateX(calc(100% + 24px));
+  }
+
+  .panel--wide {
+    width: var(--panel-wide-w);
+  }
+
+  .panel-handle {
+    display: none;
+  }
+
+  .panel-header {
+    padding-top: var(--space-3);
+    touch-action: auto;
+  }
+
+  body.is-picking .panel.is-open {
+    transform: none;
+  }
+
+  body.has-panel .fab-stack {
+    right: calc(var(--safe-right) + var(--panel-w) + 28px);
+  }
+
+  /* Wide panels (ui.openPanel({wide:true}), e.g. the merchant console). */
+  body.has-wide-panel .fab-stack {
+    right: calc(var(--safe-right) + var(--panel-wide-w) + 28px);
+  }
+}
+
+/* ---- modal --------------------------------------------------------------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(31, 24, 16, 0.38);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.modal-backdrop.is-open {
+  opacity: 1;
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: 86vh;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  transform: translateY(12px) scale(0.98);
+  transition: transform var(--dur) var(--ease);
+}
+
+.modal-backdrop.is-open .modal {
+  transform: none;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3) var(--space-2) var(--space-5);
+}
+
+.modal-title {
+  flex: 1;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.modal-body {
+  padding: var(--space-1) var(--space-5) var(--space-4);
+  overflow-y: auto;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.confirm-text {
+  white-space: pre-wrap;
+}
+
+/* ---- toasts -------------------------------------------------------------- */
+.toast-host {
+  position: fixed;
+  /* Bottom-center: the top area is taken by the mode toolbar and the memories card. */
+  bottom: calc(var(--safe-bottom) + 140px); /* clears the map-pick banner */
+  left: 50%;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: min(92vw, 420px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: 10px var(--space-4);
+  border-radius: var(--radius);
+  background: rgba(31, 41, 51, 0.94);
+  color: #fff;
+  font-size: 14px;
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.toast.is-open {
+  opacity: 1;
+  transform: none;
+}
+
+.toast--success {
+  background: rgba(20, 83, 45, 0.95);
+}
+
+.toast--error {
+  background: rgba(153, 27, 27, 0.95);
+}
+
+.toast--warning {
+  background: rgba(120, 53, 15, 0.95);
+}
+
+.toast-icon {
+  flex: none;
+}
+
+/* ---- map pick banner ----------------------------------------------------- */
+.pick-banner-host {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 28px);
+  z-index: calc(var(--z-modal) - 1);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+}
+
+body.has-panel .pick-banner-host {
+  bottom: calc(var(--safe-bottom) + 84px);
+}
+
+.pick-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 6px 6px 6px var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+  animation: pop-in var(--dur) var(--ease);
+}
+
+.pick-banner-cancel {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.pick-banner-cancel:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+/* ---- boot screen --------------------------------------------------------- */
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  background: var(--bg);
+  transition: opacity 400ms var(--ease), visibility 400ms;
+}
+
+body:not(.is-booting) .boot-screen {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--accent);
+  box-shadow: inset 0 0 0 14px var(--accent), inset 0 0 0 24px #fff7ed;
+  animation: boot-pulse 1.4s ease-in-out infinite;
+}
+
+.boot-text {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+@keyframes boot-pulse {
+  50% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+}

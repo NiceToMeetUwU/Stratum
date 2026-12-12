@@ -1,0 +1,493 @@
+/* capsules.css — time capsules (owned by the capsules feature). Classes are prefixed .capsule-. */
+
+/* ---- map pins ------------------------------------------------------------ */
+.capsule-marker {
+  background: none;
+  border: 0;
+}
+
+.capsule-pin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  background: var(--surface);
+  border: 2px solid var(--accent-footprints);
+  box-shadow: var(--shadow);
+  transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.capsule-pin-glyph {
+  transform: rotate(45deg);
+  font-size: 19px;
+  line-height: 1;
+}
+
+.capsule-marker:hover .capsule-pin,
+.capsule-marker:focus-visible .capsule-pin {
+  transform: rotate(-45deg) scale(1.08);
+}
+
+/* unlocked: warm glowing pin */
+.capsule-marker--unlocked .capsule-pin {
+  background: var(--accent-footprints-soft);
+  border-color: var(--accent-footprints);
+  animation: capsule-glow 2.4s ease-in-out infinite;
+}
+
+/* locked: muted */
+.capsule-marker--locked .capsule-pin {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  filter: saturate(0.4);
+  opacity: 0.9;
+}
+
+/* on site but before open_at */
+.capsule-marker--notyet .capsule-pin {
+  background: var(--surface);
+  border-color: var(--accent-footprints-strong);
+  border-style: dashed;
+}
+
+.capsule-marker--preview .capsule-pin {
+  background: var(--accent-footprints);
+  border-color: var(--surface);
+}
+
+@keyframes capsule-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.45), var(--shadow); }
+  50% { box-shadow: 0 0 0 10px rgba(217, 119, 6, 0), 0 0 18px 4px rgba(217, 119, 6, 0.35); }
+}
+
+/* Leaflet circle paths (className option) — CSS beats SVG presentation attributes */
+.capsule-radius {
+  stroke: var(--accent-footprints-strong);
+  fill: var(--accent-footprints);
+}
+
+.capsule-radius--locked {
+  stroke: var(--text-faint);
+  fill: var(--text-faint);
+}
+
+.capsule-radius--preview {
+  stroke: var(--accent-footprints);
+  fill: var(--accent-footprints);
+  stroke-dasharray: none;
+}
+
+.capsule-tooltip {
+  display: flex;
+  flex-direction: column;
+  max-width: 220px;
+  white-space: normal;
+}
+
+.capsule-tooltip-sub {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+/* ---- toolbar chip ("💌 n") ----------------------------------------------- */
+.capsule-toolbar-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
+  color: var(--accent-ink);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.capsule-toolbar-chip.has-unlocked {
+  border-color: var(--accent-footprints);
+  background: var(--accent-footprints-soft);
+}
+
+.capsule-toolbar-chip:hover {
+  background: var(--surface);
+}
+
+/* ---- shared chips -------------------------------------------------------- */
+.capsule-status--unlocked {
+  background: var(--accent-footprints-soft);
+  color: var(--accent-footprints-ink);
+}
+
+.capsule-status--notyet {
+  background: var(--warning-soft);
+  color: var(--accent-footprints-ink);
+}
+
+.capsule-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5) 0;
+  color: var(--text-muted);
+}
+
+/* ---- detail panel -------------------------------------------------------- */
+.capsule-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.capsule-head-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.capsule-head-author {
+  font-weight: 700;
+}
+
+.capsule-head-meta {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.capsule-head-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.capsule-locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  text-align: center;
+}
+
+.capsule-locked-icon {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.capsule-locked-msg {
+  font-weight: 700;
+  font-size: var(--fs-lg);
+}
+
+.capsule-locked-sub,
+.capsule-locked-waiting {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.capsule-locked .btn {
+  margin-top: var(--space-2);
+}
+
+.capsule-locked-explain {
+  margin-top: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+/* the letter itself: paper-like card */
+.capsule-letter {
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background:
+    repeating-linear-gradient(transparent 0, transparent 27px, rgba(180, 83, 9, 0.08) 27px, rgba(180, 83, 9, 0.08) 28px),
+    var(--accent-footprints-soft);
+  border: 1px solid rgba(217, 119, 6, 0.25);
+  line-height: 28px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.capsule-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.capsule-reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  min-width: 48px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+.capsule-reaction:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--accent-footprints);
+}
+
+.capsule-reaction.is-mine {
+  background: var(--accent-footprints-soft);
+  border-color: var(--accent-footprints);
+  color: var(--accent-footprints-ink);
+}
+
+.capsule-reaction:disabled {
+  opacity: 0.6;
+}
+
+.capsule-reaction-emoji {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.capsule-comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.capsule-comments-empty {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.capsule-comment {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.capsule-comment-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.capsule-comment-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.capsule-comment-name {
+  font-weight: 700;
+}
+
+.capsule-comment-time {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.capsule-comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.capsule-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.capsule-composer-input {
+  min-height: 44px;
+  flex: 1;
+}
+
+.capsule-danger {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  text-align: right;
+}
+
+.capsule-delete {
+  color: var(--danger);
+  border-color: var(--danger-soft);
+}
+
+.capsule-unlock-toast {
+  cursor: pointer;
+}
+
+/* ---- list panel ---------------------------------------------------------- */
+.capsule-list-intro {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  margin-bottom: var(--space-3);
+}
+
+.capsule-list-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.capsule-list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+
+.capsule-list-item:hover {
+  border-color: var(--accent-footprints);
+}
+
+.capsule-list-item--unlocked {
+  background: var(--accent-footprints-soft);
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+.capsule-list-glyph {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.capsule-list-item--locked .capsule-list-glyph {
+  filter: grayscale(0.6);
+}
+
+.capsule-list-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.capsule-list-title {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capsule-list-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  min-width: 0;
+}
+
+.capsule-list-sub > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capsule-list-dist {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.capsule-list-empty-icon {
+  font-size: 36px;
+  margin-bottom: var(--space-2);
+}
+
+/* ---- create form --------------------------------------------------------- */
+.capsule-form-intro {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  margin-bottom: var(--space-4);
+}
+
+.capsule-form-counted {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.capsule-form-counter {
+  align-self: flex-end;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.capsule-form-hint {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.capsule-range {
+  width: 100%;
+  accent-color: var(--accent-footprints);
+}
+
+.capsule-form-vis {
+  align-self: flex-start;
+}
+
+.capsule-form-loc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.capsule-form-loc-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.capsule-form-loc-text {
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
+.capsule-form-loc-coords {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.capsule-form-loc-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capsule-marker--unlocked .capsule-pin {
+    animation: none;
+    box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.3), var(--shadow);
+  }
+}

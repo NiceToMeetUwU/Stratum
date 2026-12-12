@@ -1,0 +1,3488 @@
+{
+ "timelineObjects": [
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349858000,
+     "longitudeE7": 1357588000,
+     "placeId": "ChIJ24c9d5018d8001e079c8cf4",
+     "address": "日本〒600-8216 京都府京都市下京區東塩小路町",
+     "name": "京都車站",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 76.58,
+     "calibratedProbability": 64.19
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T04:20:00.000Z",
+     "endTimestamp": "2023-11-18T04:45:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349857993,
+    "centerLngE7": 1357587981,
+    "visitConfidence": 92,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 83.4,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349858000,
+     "longitudeE7": 1357588000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349833000,
+     "longitudeE7": 1357578000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T04:45:00.000Z",
+     "endTimestamp": "2023-11-18T04:55:00.000Z"
+    },
+    "distance": 329,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 84.8326
+     },
+     {
+      "activityType": "STILL",
+      "probability": 1.2637
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349852000,
+       "lngE7": 1357590000
+      },
+      {
+       "latE7": 349842000,
+       "lngE7": 1357590000
+      },
+      {
+       "latE7": 349836000,
+       "lngE7": 1357583000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 329.1,
+     "travelMode": "WALKING",
+     "confidence": 0.7784
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349833000,
+     "longitudeE7": 1357578000,
+     "placeId": "ChIJa71f4da90efccfbbd1f74a2",
+     "address": "日本〒601-8003 京都府京都市南區東九條西山王町",
+     "name": "八條口的小旅館",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 74.39,
+     "calibratedProbability": 87.65
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T04:55:00.000Z",
+     "endTimestamp": "2023-11-18T06:00:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349833012,
+    "centerLngE7": 1357577960,
+    "visitConfidence": 82,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 71.2,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349833000,
+     "longitudeE7": 1357578000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349912000,
+     "longitudeE7": 1357577000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T06:00:00.000Z",
+     "endTimestamp": "2023-11-18T06:25:00.000Z"
+    },
+    "distance": 1047,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 87.0411
+     },
+     {
+      "activityType": "STILL",
+      "probability": 3.5755
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349840000,
+       "lngE7": 1357585000
+      },
+      {
+       "latE7": 349858000,
+       "lngE7": 1357598000
+      },
+      {
+       "latE7": 349875000,
+       "lngE7": 1357597000
+      },
+      {
+       "latE7": 349890000,
+       "lngE7": 1357597000
+      },
+      {
+       "latE7": 349905000,
+       "lngE7": 1357596000
+      },
+      {
+       "latE7": 349910000,
+       "lngE7": 1357586000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1047.9,
+     "travelMode": "WALKING",
+     "confidence": 0.6464
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349912000,
+     "longitudeE7": 1357577000,
+     "placeId": "ChIJ3153af5c91f1ed129aac410",
+     "address": "日本〒600-8505 京都府京都市下京區烏丸通七條上る",
+     "name": "東本願寺",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 84.17,
+     "calibratedProbability": 91.14
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T06:25:00.000Z",
+     "endTimestamp": "2023-11-18T07:05:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349912037,
+    "centerLngE7": 1357577014,
+    "visitConfidence": 94,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 93.56,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349912000,
+     "longitudeE7": 1357577000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349902000,
+     "longitudeE7": 1357694000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T07:05:00.000Z",
+     "endTimestamp": "2023-11-18T07:30:00.000Z"
+    },
+    "distance": 1093,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 95.4574
+     },
+     {
+      "activityType": "STILL",
+      "probability": 6.969
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349905000,
+       "lngE7": 1357597000
+      },
+      {
+       "latE7": 349905000,
+       "lngE7": 1357640000
+      },
+      {
+       "latE7": 349906000,
+       "lngE7": 1357672000
+      },
+      {
+       "latE7": 349906000,
+       "lngE7": 1357685000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1093.3,
+     "travelMode": "WALKING",
+     "confidence": 0.8664
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349902000,
+     "longitudeE7": 1357694000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350039000,
+     "longitudeE7": 1357714000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T07:30:00.000Z",
+     "endTimestamp": "2023-11-18T08:00:00.000Z"
+    },
+    "distance": 1547,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 84.9997
+     },
+     {
+      "activityType": "STILL",
+      "probability": 4.7685
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349930000,
+       "lngE7": 1357694000
+      },
+      {
+       "latE7": 349965000,
+       "lngE7": 1357692000
+      },
+      {
+       "latE7": 350000000,
+       "lngE7": 1357702000
+      },
+      {
+       "latE7": 350025000,
+       "lngE7": 1357710000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1547.9,
+     "travelMode": "WALKING",
+     "confidence": 0.9092
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350039000,
+     "longitudeE7": 1357714000,
+     "placeId": "ChIJ4d2e0c97295834507306916",
+     "address": "日本〒605-0074 京都府京都市東山區祇園町南側",
+     "name": "四條大橋・鴨川",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 86.48,
+     "calibratedProbability": 72.19
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T08:00:00.000Z",
+     "endTimestamp": "2023-11-18T08:30:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350038965,
+    "centerLngE7": 1357714024,
+    "visitConfidence": 82,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 85.25,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350039000,
+     "longitudeE7": 1357714000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350039000,
+     "longitudeE7": 1357598000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T08:30:00.000Z",
+     "endTimestamp": "2023-11-18T08:50:00.000Z"
+    },
+    "distance": 1057,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 88.3867
+     },
+     {
+      "activityType": "STILL",
+      "probability": 7.0856
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350038000,
+       "lngE7": 1357690000
+      },
+      {
+       "latE7": 350038000,
+       "lngE7": 1357650000
+      },
+      {
+       "latE7": 350039000,
+       "lngE7": 1357620000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1057.1,
+     "travelMode": "WALKING",
+     "confidence": 0.7255
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350039000,
+     "longitudeE7": 1357598000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349875000,
+     "longitudeE7": 1357593000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T08:52:00.000Z",
+     "endTimestamp": "2023-11-18T09:00:00.000Z"
+    },
+    "distance": 2114,
+    "activityType": "IN_SUBWAY",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_SUBWAY",
+      "probability": 80.1802
+     },
+     {
+      "activityType": "STILL",
+      "probability": 1.0339
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350000000,
+       "lngE7": 1357597000
+      },
+      {
+       "latE7": 349950000,
+       "lngE7": 1357597000
+      },
+      {
+       "latE7": 349905000,
+       "lngE7": 1357597000
+      },
+      {
+       "latE7": 349862000,
+       "lngE7": 1357595000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 2114.3,
+     "travelMode": "SUBWAY",
+     "confidence": 0.7684
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349875000,
+     "longitudeE7": 1357593000,
+     "placeId": "ChIJcae821c36b340ab0158581a",
+     "address": "日本〒600-8216 京都府京都市下京區烏丸通七條下る東塩小路町721-1",
+     "name": "京都塔",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 86.22,
+     "calibratedProbability": 60.91
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T09:05:00.000Z",
+     "endTimestamp": "2023-11-18T10:05:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349875016,
+    "centerLngE7": 1357593023,
+    "visitConfidence": 85,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 73.58,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349875000,
+     "longitudeE7": 1357593000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349833000,
+     "longitudeE7": 1357578000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T10:05:00.000Z",
+     "endTimestamp": "2023-11-18T10:15:00.000Z"
+    },
+    "distance": 509,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 85.5012
+     },
+     {
+      "activityType": "STILL",
+      "probability": 1.4787
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349862000,
+       "lngE7": 1357596000
+      },
+      {
+       "latE7": 349850000,
+       "lngE7": 1357590000
+      },
+      {
+       "latE7": 349838000,
+       "lngE7": 1357582000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 509.8,
+     "travelMode": "WALKING",
+     "confidence": 0.6838
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349833000,
+     "longitudeE7": 1357578000,
+     "placeId": "ChIJa71f4da90efccfbbd1f74a2",
+     "address": "日本〒601-8003 京都府京都市南區東九條西山王町",
+     "name": "八條口的小旅館",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 88.43,
+     "calibratedProbability": 83.79
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T10:15:00.000Z",
+     "endTimestamp": "2023-11-18T14:59:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349833018,
+    "centerLngE7": 1357577972,
+    "visitConfidence": 87,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 84.72,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349833000,
+     "longitudeE7": 1357578000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350005000,
+     "longitudeE7": 1357768000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T22:35:00.000Z",
+     "endTimestamp": "2023-11-18T22:55:00.000Z"
+    },
+    "distance": 3419,
+    "activityType": "IN_BUS",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_BUS",
+      "probability": 85.0875
+     },
+     {
+      "activityType": "STILL",
+      "probability": 6.8266
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349870000,
+       "lngE7": 1357590000
+      },
+      {
+       "latE7": 349905000,
+       "lngE7": 1357600000
+      },
+      {
+       "latE7": 349905000,
+       "lngE7": 1357690000
+      },
+      {
+       "latE7": 349903000,
+       "lngE7": 1357760000
+      },
+      {
+       "latE7": 349960000,
+       "lngE7": 1357765000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 3419.9,
+     "travelMode": "BUS",
+     "confidence": 0.641
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350005000,
+     "longitudeE7": 1357768000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350024000,
+     "longitudeE7": 1357751000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T22:55:00.000Z",
+     "endTimestamp": "2023-11-18T23:00:00.000Z"
+    },
+    "distance": 620,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 93.6187
+     },
+     {
+      "activityType": "STILL",
+      "probability": 4.3319
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350037000,
+       "lngE7": 1357765000
+      },
+      {
+       "latE7": 350037000,
+       "lngE7": 1357752000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 620.1,
+     "travelMode": "WALKING",
+     "confidence": 0.7007
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350024000,
+     "longitudeE7": 1357751000,
+     "placeId": "ChIJ5a203607dfc5b9de5eca109",
+     "address": "日本〒605-0074 京都府京都市東山區祇園町南側",
+     "name": "花見小路",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 91.29,
+     "calibratedProbability": 67.43
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T23:00:00.000Z",
+     "endTimestamp": "2023-11-18T23:30:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350023972,
+    "centerLngE7": 1357751000,
+    "visitConfidence": 80,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 70.81,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350024000,
+     "longitudeE7": 1357751000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350037000,
+     "longitudeE7": 1357788000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T23:30:00.000Z",
+     "endTimestamp": "2023-11-18T23:45:00.000Z"
+    },
+    "distance": 474,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 85.2814
+     },
+     {
+      "activityType": "STILL",
+      "probability": 1.9933
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350030000,
+       "lngE7": 1357752000
+      },
+      {
+       "latE7": 350037000,
+       "lngE7": 1357752000
+      },
+      {
+       "latE7": 350037000,
+       "lngE7": 1357770000
+      },
+      {
+       "latE7": 350036000,
+       "lngE7": 1357782000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 474.8,
+     "travelMode": "WALKING",
+     "confidence": 0.6205
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350037000,
+     "longitudeE7": 1357788000,
+     "placeId": "ChIJaaa92d44417b2bb1165ce29",
+     "address": "日本〒605-0073 京都府京都市東山區祇園町北側625",
+     "name": "八坂神社",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 88.96,
+     "calibratedProbability": 74.87
+    },
+    "duration": {
+     "startTimestamp": "2023-11-18T23:45:00.000Z",
+     "endTimestamp": "2023-11-19T00:15:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350037019,
+    "centerLngE7": 1357787961,
+    "visitConfidence": 81,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 74.49,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350037000,
+     "longitudeE7": 1357788000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349979000,
+     "longitudeE7": 1357807000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T00:15:00.000Z",
+     "endTimestamp": "2023-11-19T00:35:00.000Z"
+    },
+    "distance": 697,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 89.7228
+     },
+     {
+      "activityType": "STILL",
+      "probability": 2.7571
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350030000,
+       "lngE7": 1357795000
+      },
+      {
+       "latE7": 350012000,
+       "lngE7": 1357796000
+      },
+      {
+       "latE7": 349995000,
+       "lngE7": 1357797000
+      },
+      {
+       "latE7": 349988000,
+       "lngE7": 1357798000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 698.0,
+     "travelMode": "WALKING",
+     "confidence": 0.6364
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349979000,
+     "longitudeE7": 1357807000,
+     "placeId": "ChIJb6e10356e0f15d005a1253f",
+     "address": "日本〒605-0826 京都府京都市東山區桝屋町",
+     "name": "二年坂",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 71.37,
+     "calibratedProbability": 76.12
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T00:35:00.000Z",
+     "endTimestamp": "2023-11-19T01:00:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349979039,
+    "centerLngE7": 1357806986,
+    "visitConfidence": 87,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 74.43,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349979000,
+     "longitudeE7": 1357807000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349949000,
+     "longitudeE7": 1357850000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T01:00:00.000Z",
+     "endTimestamp": "2023-11-19T01:20:00.000Z"
+    },
+    "distance": 522,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 93.5466
+     },
+     {
+      "activityType": "STILL",
+      "probability": 4.0395
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349972000,
+       "lngE7": 1357814000
+      },
+      {
+       "latE7": 349963000,
+       "lngE7": 1357823000
+      },
+      {
+       "latE7": 349958000,
+       "lngE7": 1357834000
+      },
+      {
+       "latE7": 349953000,
+       "lngE7": 1357845000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 522.8,
+     "travelMode": "WALKING",
+     "confidence": 0.8334
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349949000,
+     "longitudeE7": 1357850000,
+     "placeId": "ChIJf491c57a873541a283ebcdc",
+     "address": "日本〒605-0862 京都府京都市東山區清水1丁目294",
+     "name": "清水寺",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 92.26,
+     "calibratedProbability": 78.19
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T01:20:00.000Z",
+     "endTimestamp": "2023-11-19T02:40:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349948983,
+    "centerLngE7": 1357849974,
+    "visitConfidence": 93,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 93.54,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349949000,
+     "longitudeE7": 1357850000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349966000,
+     "longitudeE7": 1357780000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T02:40:00.000Z",
+     "endTimestamp": "2023-11-19T03:10:00.000Z"
+    },
+    "distance": 668,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 81.5462
+     },
+     {
+      "activityType": "STILL",
+      "probability": 6.0497
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349955000,
+       "lngE7": 1357835000
+      },
+      {
+       "latE7": 349961000,
+       "lngE7": 1357812000
+      },
+      {
+       "latE7": 349964000,
+       "lngE7": 1357795000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 668.8,
+     "travelMode": "WALKING",
+     "confidence": 0.6037
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349966000,
+     "longitudeE7": 1357780000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349768000,
+     "longitudeE7": 1357740000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T03:15:00.000Z",
+     "endTimestamp": "2023-11-19T03:35:00.000Z"
+    },
+    "distance": 2233,
+    "activityType": "IN_BUS",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_BUS",
+      "probability": 80.607
+     },
+     {
+      "activityType": "STILL",
+      "probability": 4.907
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349930000,
+       "lngE7": 1357775000
+      },
+      {
+       "latE7": 349890000,
+       "lngE7": 1357765000
+      },
+      {
+       "latE7": 349830000,
+       "lngE7": 1357752000
+      },
+      {
+       "latE7": 349790000,
+       "lngE7": 1357746000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 2233.3,
+     "travelMode": "BUS",
+     "confidence": 0.7169
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349768000,
+     "longitudeE7": 1357740000,
+     "placeId": "ChIJ79efdfbdc85e0fd34d8cf3e",
+     "address": "日本〒605-0981 京都府京都市東山區本町15丁目778",
+     "name": "東福寺（通天橋）",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 80.01,
+     "calibratedProbability": 74.17
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T03:40:00.000Z",
+     "endTimestamp": "2023-11-19T04:50:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349768016,
+    "centerLngE7": 1357739989,
+    "visitConfidence": 82,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 81.37,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349768000,
+     "longitudeE7": 1357740000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349671000,
+     "longitudeE7": 1357727000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T04:50:00.000Z",
+     "endTimestamp": "2023-11-19T05:25:00.000Z"
+    },
+    "distance": 1180,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 80.1543
+     },
+     {
+      "activityType": "STILL",
+      "probability": 6.4616
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349760000,
+       "lngE7": 1357726000
+      },
+      {
+       "latE7": 349745000,
+       "lngE7": 1357717000
+      },
+      {
+       "latE7": 349720000,
+       "lngE7": 1357716000
+      },
+      {
+       "latE7": 349695000,
+       "lngE7": 1357718000
+      },
+      {
+       "latE7": 349678000,
+       "lngE7": 1357722000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1180.8,
+     "travelMode": "WALKING",
+     "confidence": 0.6855
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349671000,
+     "longitudeE7": 1357727000,
+     "placeId": "ChIJa20a3db6d6c1e7777698c36",
+     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町68",
+     "name": "伏見稻荷大社",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 91.09,
+     "calibratedProbability": 71.38
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T05:25:00.000Z",
+     "endTimestamp": "2023-11-19T05:50:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349670984,
+    "centerLngE7": 1357726981,
+    "visitConfidence": 83,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 77.11,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349671000,
+     "longitudeE7": 1357727000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349669000,
+     "longitudeE7": 1357748000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T05:50:00.000Z",
+     "endTimestamp": "2023-11-19T06:00:00.000Z"
+    },
+    "distance": 197,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 90.5661
+     },
+     {
+      "activityType": "STILL",
+      "probability": 3.3523
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349672000,
+       "lngE7": 1357735000
+      },
+      {
+       "latE7": 349670000,
+       "lngE7": 1357742000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 197.1,
+     "travelMode": "WALKING",
+     "confidence": 0.9059
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349669000,
+     "longitudeE7": 1357748000,
+     "placeId": "ChIJ30389484b8e2cee8624d964",
+     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町",
+     "name": "千本鳥居",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 74.82,
+     "calibratedProbability": 91.95
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T06:00:00.000Z",
+     "endTimestamp": "2023-11-19T06:20:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349668986,
+    "centerLngE7": 1357747976,
+    "visitConfidence": 87,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 71.24,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349669000,
+     "longitudeE7": 1357748000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349646000,
+     "longitudeE7": 1357822000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T06:20:00.000Z",
+     "endTimestamp": "2023-11-19T06:55:00.000Z"
+    },
+    "distance": 723,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 80.5205
+     },
+     {
+      "activityType": "STILL",
+      "probability": 1.3113
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349666000,
+       "lngE7": 1357756000
+      },
+      {
+       "latE7": 349664000,
+       "lngE7": 1357764000
+      },
+      {
+       "latE7": 349660000,
+       "lngE7": 1357775000
+      },
+      {
+       "latE7": 349656000,
+       "lngE7": 1357786000
+      },
+      {
+       "latE7": 349652000,
+       "lngE7": 1357796000
+      },
+      {
+       "latE7": 349649000,
+       "lngE7": 1357806000
+      },
+      {
+       "latE7": 349647000,
+       "lngE7": 1357815000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 723.9,
+     "travelMode": "WALKING",
+     "confidence": 0.7377
+    },
+    "simplifiedRawPath": {
+     "points": [
+      {
+       "latE7": 349665966,
+       "lngE7": 1357755994,
+       "accuracyMeters": 15,
+       "timestamp": "2023-11-19T06:24:22.500Z"
+      },
+      {
+       "latE7": 349663824,
+       "lngE7": 1357763744,
+       "accuracyMeters": 8,
+       "timestamp": "2023-11-19T06:28:45.000Z"
+      },
+      {
+       "latE7": 349660274,
+       "lngE7": 1357774885,
+       "accuracyMeters": 18,
+       "timestamp": "2023-11-19T06:33:07.500Z"
+      },
+      {
+       "latE7": 349656022,
+       "lngE7": 1357785842,
+       "accuracyMeters": 8,
+       "timestamp": "2023-11-19T06:37:30.000Z"
+      },
+      {
+       "latE7": 349652114,
+       "lngE7": 1357796070,
+       "accuracyMeters": 15,
+       "timestamp": "2023-11-19T06:41:52.500Z"
+      },
+      {
+       "latE7": 349649007,
+       "lngE7": 1357805828,
+       "accuracyMeters": 16,
+       "timestamp": "2023-11-19T06:46:15.000Z"
+      },
+      {
+       "latE7": 349646858,
+       "lngE7": 1357814732,
+       "accuracyMeters": 13,
+       "timestamp": "2023-11-19T06:50:37.500Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349646000,
+     "longitudeE7": 1357822000,
+     "placeId": "ChIJ77f6596cd45024336a82a52",
+     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町",
+     "name": "四ツ辻（稻荷山觀景台）",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 91.18,
+     "calibratedProbability": 86.66
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T06:55:00.000Z",
+     "endTimestamp": "2023-11-19T07:05:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349645970,
+    "centerLngE7": 1357821960,
+    "visitConfidence": 99,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 70.93,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349646000,
+     "longitudeE7": 1357822000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349676000,
+     "longitudeE7": 1357863000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T07:05:00.000Z",
+     "endTimestamp": "2023-11-19T07:30:00.000Z"
+    },
+    "distance": 503,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 89.0012
+     },
+     {
+      "activityType": "STILL",
+      "probability": 1.6901
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349651000,
+       "lngE7": 1357832000
+      },
+      {
+       "latE7": 349660000,
+       "lngE7": 1357844000
+      },
+      {
+       "latE7": 349669000,
+       "lngE7": 1357854000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 503.4,
+     "travelMode": "WALKING",
+     "confidence": 0.9288
+    },
+    "simplifiedRawPath": {
+     "points": [
+      {
+       "latE7": 349650722,
+       "lngE7": 1357832073,
+       "accuracyMeters": 11,
+       "timestamp": "2023-11-19T07:08:34.285Z"
+      },
+      {
+       "latE7": 349655273,
+       "lngE7": 1357837723,
+       "accuracyMeters": 16,
+       "timestamp": "2023-11-19T07:12:08.571Z"
+      },
+      {
+       "latE7": 349659897,
+       "lngE7": 1357844300,
+       "accuracyMeters": 17,
+       "timestamp": "2023-11-19T07:15:42.857Z"
+      },
+      {
+       "latE7": 349664515,
+       "lngE7": 1357849125,
+       "accuracyMeters": 14,
+       "timestamp": "2023-11-19T07:19:17.142Z"
+      },
+      {
+       "latE7": 349669159,
+       "lngE7": 1357853822,
+       "accuracyMeters": 11,
+       "timestamp": "2023-11-19T07:22:51.428Z"
+      },
+      {
+       "latE7": 349672740,
+       "lngE7": 1357858273,
+       "accuracyMeters": 9,
+       "timestamp": "2023-11-19T07:26:25.714Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349676000,
+     "longitudeE7": 1357863000,
+     "placeId": "ChIJ2d5d7feea0005a37bd80a1c",
+     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町",
+     "name": "稻荷山山頂（一ノ峰）",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 83.2,
+     "calibratedProbability": 69.8
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T07:30:00.000Z",
+     "endTimestamp": "2023-11-19T07:38:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349675984,
+    "centerLngE7": 1357862995,
+    "visitConfidence": 84,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 82.95,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349676000,
+     "longitudeE7": 1357863000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349646000,
+     "longitudeE7": 1357822000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T07:38:00.000Z",
+     "endTimestamp": "2023-11-19T07:50:00.000Z"
+    },
+    "distance": 505,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 81.8074
+     },
+     {
+      "activityType": "STILL",
+      "probability": 5.6243
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349670000,
+       "lngE7": 1357858000
+      },
+      {
+       "latE7": 349660000,
+       "lngE7": 1357846000
+      },
+      {
+       "latE7": 349652000,
+       "lngE7": 1357834000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 505.8,
+     "travelMode": "WALKING",
+     "confidence": 0.9428
+    },
+    "simplifiedRawPath": {
+     "points": [
+      {
+       "latE7": 349669877,
+       "lngE7": 1357857875,
+       "accuracyMeters": 14,
+       "timestamp": "2023-11-19T07:39:42.857Z"
+      },
+      {
+       "latE7": 349665260,
+       "lngE7": 1357852068,
+       "accuracyMeters": 6,
+       "timestamp": "2023-11-19T07:41:25.714Z"
+      },
+      {
+       "latE7": 349660287,
+       "lngE7": 1357846009,
+       "accuracyMeters": 5,
+       "timestamp": "2023-11-19T07:43:08.571Z"
+      },
+      {
+       "latE7": 349655823,
+       "lngE7": 1357840273,
+       "accuracyMeters": 17,
+       "timestamp": "2023-11-19T07:44:51.428Z"
+      },
+      {
+       "latE7": 349651775,
+       "lngE7": 1357833817,
+       "accuracyMeters": 15,
+       "timestamp": "2023-11-19T07:46:34.285Z"
+      },
+      {
+       "latE7": 349648773,
+       "lngE7": 1357827953,
+       "accuracyMeters": 6,
+       "timestamp": "2023-11-19T07:48:17.142Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349646000,
+     "longitudeE7": 1357822000,
+     "placeId": "ChIJ77f6596cd45024336a82a52",
+     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町",
+     "name": "四ツ辻（稻荷山觀景台）",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 82.01,
+     "calibratedProbability": 66.11
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T07:50:00.000Z",
+     "endTimestamp": "2023-11-19T08:05:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349645991,
+    "centerLngE7": 1357821967,
+    "visitConfidence": 99,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 76.67,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349646000,
+     "longitudeE7": 1357822000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349670000,
+     "longitudeE7": 1357706000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T08:05:00.000Z",
+     "endTimestamp": "2023-11-19T08:35:00.000Z"
+    },
+    "distance": 1138,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 83.4285
+     },
+     {
+      "activityType": "STILL",
+      "probability": 2.3599
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349649000,
+       "lngE7": 1357806000
+      },
+      {
+       "latE7": 349656000,
+       "lngE7": 1357786000
+      },
+      {
+       "latE7": 349664000,
+       "lngE7": 1357764000
+      },
+      {
+       "latE7": 349668000,
+       "lngE7": 1357748000
+      },
+      {
+       "latE7": 349676000,
+       "lngE7": 1357733000
+      },
+      {
+       "latE7": 349672000,
+       "lngE7": 1357720000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1138.6,
+     "travelMode": "WALKING",
+     "confidence": 0.6407
+    },
+    "simplifiedRawPath": {
+     "points": [
+      {
+       "latE7": 349647281,
+       "lngE7": 1357813872,
+       "accuracyMeters": 5,
+       "timestamp": "2023-11-19T08:06:52.500Z"
+      },
+      {
+       "latE7": 349648785,
+       "lngE7": 1357805994,
+       "accuracyMeters": 6,
+       "timestamp": "2023-11-19T08:08:45.000Z"
+      },
+      {
+       "latE7": 349651166,
+       "lngE7": 1357799379,
+       "accuracyMeters": 12,
+       "timestamp": "2023-11-19T08:10:37.500Z"
+      },
+      {
+       "latE7": 349653777,
+       "lngE7": 1357792592,
+       "accuracyMeters": 13,
+       "timestamp": "2023-11-19T08:12:30.000Z"
+      },
+      {
+       "latE7": 349655963,
+       "lngE7": 1357785994,
+       "accuracyMeters": 18,
+       "timestamp": "2023-11-19T08:14:22.500Z"
+      },
+      {
+       "latE7": 349658663,
+       "lngE7": 1357778518,
+       "accuracyMeters": 16,
+       "timestamp": "2023-11-19T08:16:15.000Z"
+      },
+      {
+       "latE7": 349661512,
+       "lngE7": 1357771316,
+       "accuracyMeters": 14,
+       "timestamp": "2023-11-19T08:18:07.500Z"
+      },
+      {
+       "latE7": 349663834,
+       "lngE7": 1357764088,
+       "accuracyMeters": 8,
+       "timestamp": "2023-11-19T08:20:00.000Z"
+      },
+      {
+       "latE7": 349665973,
+       "lngE7": 1357756122,
+       "accuracyMeters": 11,
+       "timestamp": "2023-11-19T08:21:52.500Z"
+      },
+      {
+       "latE7": 349667901,
+       "lngE7": 1357748077,
+       "accuracyMeters": 15,
+       "timestamp": "2023-11-19T08:23:45.000Z"
+      },
+      {
+       "latE7": 349672163,
+       "lngE7": 1357740787,
+       "accuracyMeters": 17,
+       "timestamp": "2023-11-19T08:25:37.500Z"
+      },
+      {
+       "latE7": 349676227,
+       "lngE7": 1357733182,
+       "accuracyMeters": 13,
+       "timestamp": "2023-11-19T08:27:30.000Z"
+      },
+      {
+       "latE7": 349673807,
+       "lngE7": 1357726591,
+       "accuracyMeters": 17,
+       "timestamp": "2023-11-19T08:29:22.500Z"
+      },
+      {
+       "latE7": 349671797,
+       "lngE7": 1357720150,
+       "accuracyMeters": 9,
+       "timestamp": "2023-11-19T08:31:15.000Z"
+      },
+      {
+       "latE7": 349671125,
+       "lngE7": 1357713036,
+       "accuracyMeters": 12,
+       "timestamp": "2023-11-19T08:33:07.500Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349670000,
+     "longitudeE7": 1357706000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349858000,
+     "longitudeE7": 1357598000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T08:40:00.000Z",
+     "endTimestamp": "2023-11-19T08:50:00.000Z"
+    },
+    "distance": 2647,
+    "activityType": "IN_TRAIN",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_TRAIN",
+      "probability": 84.8692
+     },
+     {
+      "activityType": "STILL",
+      "probability": 7.4663
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349745000,
+       "lngE7": 1357690000
+      },
+      {
+       "latE7": 349809000,
+       "lngE7": 1357697000
+      },
+      {
+       "latE7": 349840000,
+       "lngE7": 1357660000
+      },
+      {
+       "latE7": 349855000,
+       "lngE7": 1357620000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 2647.2,
+     "travelMode": "TRAIN",
+     "confidence": 0.6474
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349858000,
+     "longitudeE7": 1357598000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350039000,
+     "longitudeE7": 1357597000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T08:55:00.000Z",
+     "endTimestamp": "2023-11-19T09:05:00.000Z"
+    },
+    "distance": 2012,
+    "activityType": "IN_SUBWAY",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_SUBWAY",
+      "probability": 87.1496
+     },
+     {
+      "activityType": "STILL",
+      "probability": 5.0309
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349905000,
+       "lngE7": 1357597000
+      },
+      {
+       "latE7": 349960000,
+       "lngE7": 1357597000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 2012.7,
+     "travelMode": "SUBWAY",
+     "confidence": 0.7311
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350039000,
+     "longitudeE7": 1357597000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350065000,
+     "longitudeE7": 1357718000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T09:05:00.000Z",
+     "endTimestamp": "2023-11-19T09:25:00.000Z"
+    },
+    "distance": 1305,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 84.443
+     },
+     {
+      "activityType": "STILL",
+      "probability": 5.2792
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350039000,
+       "lngE7": 1357620000
+      },
+      {
+       "latE7": 350038000,
+       "lngE7": 1357650000
+      },
+      {
+       "latE7": 350038000,
+       "lngE7": 1357685000
+      },
+      {
+       "latE7": 350039000,
+       "lngE7": 1357705000
+      },
+      {
+       "latE7": 350045000,
+       "lngE7": 1357712000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1305.5,
+     "travelMode": "WALKING",
+     "confidence": 0.8434
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350065000,
+     "longitudeE7": 1357718000,
+     "placeId": "ChIJe543178c0d2dc2279c40726",
+     "address": "日本〒604-8004 京都府京都市中京區",
+     "name": "鴨川河岸（四條～三條）",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 92.12,
+     "calibratedProbability": 77.48
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T09:25:00.000Z",
+     "endTimestamp": "2023-11-19T09:50:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350064986,
+    "centerLngE7": 1357717965,
+    "visitConfidence": 98,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 79.57,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350065000,
+     "longitudeE7": 1357718000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350060000,
+     "longitudeE7": 1357706000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T09:50:00.000Z",
+     "endTimestamp": "2023-11-19T09:55:00.000Z"
+    },
+    "distance": 123,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 84.7702
+     },
+     {
+      "activityType": "STILL",
+      "probability": 6.5756
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350063000,
+       "lngE7": 1357712000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 123.0,
+     "travelMode": "WALKING",
+     "confidence": 0.6064
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350060000,
+     "longitudeE7": 1357706000,
+     "placeId": "ChIJ67cf8d8abab57e183643fef",
+     "address": "日本〒604-8014 京都府京都市中京區先斗町",
+     "name": "先斗町",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 87.29,
+     "calibratedProbability": 92.54
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T09:55:00.000Z",
+     "endTimestamp": "2023-11-19T11:30:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350059975,
+    "centerLngE7": 1357705968,
+    "visitConfidence": 96,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 97.82,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350060000,
+     "longitudeE7": 1357706000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350039000,
+     "longitudeE7": 1357600000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T11:30:00.000Z",
+     "endTimestamp": "2023-11-19T11:45:00.000Z"
+    },
+    "distance": 1107,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 83.0464
+     },
+     {
+      "activityType": "STILL",
+      "probability": 5.1809
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350045000,
+       "lngE7": 1357700000
+      },
+      {
+       "latE7": 350038000,
+       "lngE7": 1357685000
+      },
+      {
+       "latE7": 350038000,
+       "lngE7": 1357650000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1107.1,
+     "travelMode": "WALKING",
+     "confidence": 0.7488
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350039000,
+     "longitudeE7": 1357600000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349862000,
+     "longitudeE7": 1357595000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T11:48:00.000Z",
+     "endTimestamp": "2023-11-19T11:55:00.000Z"
+    },
+    "distance": 1968,
+    "activityType": "IN_SUBWAY",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_SUBWAY",
+      "probability": 95.3039
+     },
+     {
+      "activityType": "STILL",
+      "probability": 7.1802
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349960000,
+       "lngE7": 1357597000
+      },
+      {
+       "latE7": 349905000,
+       "lngE7": 1357597000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1968.9,
+     "travelMode": "SUBWAY",
+     "confidence": 0.7875
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349862000,
+     "longitudeE7": 1357595000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349833000,
+     "longitudeE7": 1357578000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T11:55:00.000Z",
+     "endTimestamp": "2023-11-19T12:05:00.000Z"
+    },
+    "distance": 359,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 85.461
+     },
+     {
+      "activityType": "STILL",
+      "probability": 5.5021
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349850000,
+       "lngE7": 1357590000
+      },
+      {
+       "latE7": 349838000,
+       "lngE7": 1357582000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 359.5,
+     "travelMode": "WALKING",
+     "confidence": 0.8476
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349833000,
+     "longitudeE7": 1357578000,
+     "placeId": "ChIJa71f4da90efccfbbd1f74a2",
+     "address": "日本〒601-8003 京都府京都市南區東九條西山王町",
+     "name": "八條口的小旅館",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 73.85,
+     "calibratedProbability": 72.62
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T12:05:00.000Z",
+     "endTimestamp": "2023-11-19T14:59:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349833013,
+    "centerLngE7": 1357577994,
+    "visitConfidence": 89,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 93.07,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349833000,
+     "longitudeE7": 1357578000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349862000,
+     "longitudeE7": 1357592000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T23:00:00.000Z",
+     "endTimestamp": "2023-11-19T23:10:00.000Z"
+    },
+    "distance": 354,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 90.1975
+     },
+     {
+      "activityType": "STILL",
+      "probability": 6.088
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349845000,
+       "lngE7": 1357588000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 354.1,
+     "travelMode": "WALKING",
+     "confidence": 0.7901
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 349862000,
+     "longitudeE7": 1357592000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350293000,
+     "longitudeE7": 1357692000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T23:15:00.000Z",
+     "endTimestamp": "2023-11-19T23:50:00.000Z"
+    },
+    "distance": 5564,
+    "activityType": "IN_BUS",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_BUS",
+      "probability": 92.8528
+     },
+     {
+      "activityType": "STILL",
+      "probability": 6.5911
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 349905000,
+       "lngE7": 1357597000
+      },
+      {
+       "latE7": 349906000,
+       "lngE7": 1357640000
+      },
+      {
+       "latE7": 349908000,
+       "lngE7": 1357685000
+      },
+      {
+       "latE7": 349965000,
+       "lngE7": 1357685000
+      },
+      {
+       "latE7": 350036000,
+       "lngE7": 1357687000
+      },
+      {
+       "latE7": 350092000,
+       "lngE7": 1357690000
+      },
+      {
+       "latE7": 350170000,
+       "lngE7": 1357690000
+      },
+      {
+       "latE7": 350240000,
+       "lngE7": 1357692000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 5564.7,
+     "travelMode": "BUS",
+     "confidence": 0.8352
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350293000,
+     "longitudeE7": 1357692000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350390000,
+     "longitudeE7": 1357728000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-19T23:50:00.000Z",
+     "endTimestamp": "2023-11-20T00:10:00.000Z"
+    },
+    "distance": 1324,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 89.776
+     },
+     {
+      "activityType": "STILL",
+      "probability": 5.6595
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350294000,
+       "lngE7": 1357712000
+      },
+      {
+       "latE7": 350302000,
+       "lngE7": 1357727000
+      },
+      {
+       "latE7": 350325000,
+       "lngE7": 1357727000
+      },
+      {
+       "latE7": 350350000,
+       "lngE7": 1357728000
+      },
+      {
+       "latE7": 350378000,
+       "lngE7": 1357729000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1324.5,
+     "travelMode": "WALKING",
+     "confidence": 0.9386
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350390000,
+     "longitudeE7": 1357728000,
+     "placeId": "ChIJcd9958921e66470530cb77a",
+     "address": "日本〒606-0807 京都府京都市左京區下鴨泉川町59",
+     "name": "下鴨神社（糺之森）",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 85.37,
+     "calibratedProbability": 66.37
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T00:10:00.000Z",
+     "endTimestamp": "2023-11-20T01:15:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350389976,
+    "centerLngE7": 1357728001,
+    "visitConfidence": 80,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 80.48,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350390000,
+     "longitudeE7": 1357728000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350296000,
+     "longitudeE7": 1357718000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T01:15:00.000Z",
+     "endTimestamp": "2023-11-20T01:40:00.000Z"
+    },
+    "distance": 1055,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 80.0724
+     },
+     {
+      "activityType": "STILL",
+      "probability": 7.9581
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350370000,
+       "lngE7": 1357728000
+      },
+      {
+       "latE7": 350340000,
+       "lngE7": 1357727000
+      },
+      {
+       "latE7": 350312000,
+       "lngE7": 1357724000
+      },
+      {
+       "latE7": 350302000,
+       "lngE7": 1357721000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1055.2,
+     "travelMode": "WALKING",
+     "confidence": 0.6624
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350296000,
+     "longitudeE7": 1357718000,
+     "placeId": "ChIJ2c0ad8ed3acaa714db678fe",
+     "address": "日本〒606-0846 京都府京都市左京區下鴨宮河町",
+     "name": "鴨川三角洲（跳烏龜石）",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 72.16,
+     "calibratedProbability": 67.78
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T01:40:00.000Z",
+     "endTimestamp": "2023-11-20T02:30:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350295979,
+    "centerLngE7": 1357717977,
+    "visitConfidence": 90,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 92.04,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350296000,
+     "longitudeE7": 1357718000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350300000,
+     "longitudeE7": 1357724000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T02:30:00.000Z",
+     "endTimestamp": "2023-11-20T02:35:00.000Z"
+    },
+    "distance": 70,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 84.8305
+     },
+     {
+      "activityType": "STILL",
+      "probability": 7.5423
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [],
+     "source": "INFERRED",
+     "distanceMeters": 70.4,
+     "travelMode": "WALKING",
+     "confidence": 0.6069
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350300000,
+     "longitudeE7": 1357724000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350036000,
+     "longitudeE7": 1357720000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T02:38:00.000Z",
+     "endTimestamp": "2023-11-20T02:50:00.000Z"
+    },
+    "distance": 2941,
+    "activityType": "IN_TRAIN",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_TRAIN",
+      "probability": 88.3501
+     },
+     {
+      "activityType": "STILL",
+      "probability": 7.8651
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350216000,
+       "lngE7": 1357720000
+      },
+      {
+       "latE7": 350160000,
+       "lngE7": 1357718000
+      },
+      {
+       "latE7": 350105000,
+       "lngE7": 1357725000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 2941.2,
+     "travelMode": "TRAIN",
+     "confidence": 0.8584
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350036000,
+     "longitudeE7": 1357720000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350050000,
+     "longitudeE7": 1357645000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T02:50:00.000Z",
+     "endTimestamp": "2023-11-20T03:10:00.000Z"
+    },
+    "distance": 731,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 94.5322
+     },
+     {
+      "activityType": "STILL",
+      "probability": 7.9198
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350037000,
+       "lngE7": 1357710000
+      },
+      {
+       "latE7": 350038000,
+       "lngE7": 1357690000
+      },
+      {
+       "latE7": 350045000,
+       "lngE7": 1357683000
+      },
+      {
+       "latE7": 350050000,
+       "lngE7": 1357668000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 731.9,
+     "travelMode": "WALKING",
+     "confidence": 0.8417
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350050000,
+     "longitudeE7": 1357645000,
+     "placeId": "ChIJ897240a8ef8809de6837b9c",
+     "address": "日本〒604-8054 京都府京都市中京區錦小路通",
+     "name": "錦市場",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 97.41,
+     "calibratedProbability": 88.99
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T03:10:00.000Z",
+     "endTimestamp": "2023-11-20T04:10:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350049963,
+    "centerLngE7": 1357644993,
+    "visitConfidence": 82,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 76.94,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350050000,
+     "longitudeE7": 1357645000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350042000,
+     "longitudeE7": 1357600000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T04:10:00.000Z",
+     "endTimestamp": "2023-11-20T04:20:00.000Z"
+    },
+    "distance": 436,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 87.7769
+     },
+     {
+      "activityType": "STILL",
+      "probability": 7.0019
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350050000,
+       "lngE7": 1357615000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 436.3,
+     "travelMode": "WALKING",
+     "confidence": 0.7464
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350042000,
+     "longitudeE7": 1357600000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350080000,
+     "longitudeE7": 1356800000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T04:25:00.000Z",
+     "endTimestamp": "2023-11-20T04:55:00.000Z"
+    },
+    "distance": 9579,
+    "activityType": "IN_TRAIN",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_TRAIN",
+      "probability": 89.0357
+     },
+     {
+      "activityType": "STILL",
+      "probability": 7.4669
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350045000,
+       "lngE7": 1357500000
+      },
+      {
+       "latE7": 350045000,
+       "lngE7": 1357330000
+      },
+      {
+       "latE7": 350010000,
+       "lngE7": 1357140000
+      },
+      {
+       "latE7": 349850000,
+       "lngE7": 1356975000
+      },
+      {
+       "latE7": 349950000,
+       "lngE7": 1356890000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 9579.4,
+     "travelMode": "TRAIN",
+     "confidence": 0.8665
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350080000,
+     "longitudeE7": 1356800000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350157000,
+     "longitudeE7": 1356741000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T04:55:00.000Z",
+     "endTimestamp": "2023-11-20T05:10:00.000Z"
+    },
+    "distance": 1088,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 92.629
+     },
+     {
+      "activityType": "STILL",
+      "probability": 4.8162
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350090000,
+       "lngE7": 1356795000
+      },
+      {
+       "latE7": 350110000,
+       "lngE7": 1356782000
+      },
+      {
+       "latE7": 350128000,
+       "lngE7": 1356778000
+      },
+      {
+       "latE7": 350145000,
+       "lngE7": 1356772000
+      },
+      {
+       "latE7": 350152000,
+       "lngE7": 1356760000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1088.2,
+     "travelMode": "WALKING",
+     "confidence": 0.6723
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350157000,
+     "longitudeE7": 1356741000,
+     "placeId": "ChIJ88e376a99759d45dfd2307d",
+     "address": "日本〒616-8385 京都府京都市右京區嵯峨天龍寺芒ノ馬場町68",
+     "name": "天龍寺",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 72.11,
+     "calibratedProbability": 61.89
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T05:10:00.000Z",
+     "endTimestamp": "2023-11-20T06:00:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350157033,
+    "centerLngE7": 1356741002,
+    "visitConfidence": 87,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 79.38,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350157000,
+     "longitudeE7": 1356741000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350173000,
+     "longitudeE7": 1356719000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T06:00:00.000Z",
+     "endTimestamp": "2023-11-20T06:05:00.000Z"
+    },
+    "distance": 268,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 87.7702
+     },
+     {
+      "activityType": "STILL",
+      "probability": 6.019
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350163000,
+       "lngE7": 1356733000
+      },
+      {
+       "latE7": 350168000,
+       "lngE7": 1356727000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 268.4,
+     "travelMode": "WALKING",
+     "confidence": 0.6004
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350173000,
+     "longitudeE7": 1356719000,
+     "placeId": "ChIJ991e1bd88a45e4a4f55682a",
+     "address": "日本〒616-8394 京都府京都市右京區嵯峨小倉山田淵山町",
+     "name": "嵐山竹林小徑",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 91.04,
+     "calibratedProbability": 85.28
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T06:05:00.000Z",
+     "endTimestamp": "2023-11-20T06:40:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350173017,
+    "centerLngE7": 1356718965,
+    "visitConfidence": 83,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 92.11,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350173000,
+     "longitudeE7": 1356719000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350128000,
+     "longitudeE7": 1356778000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T06:40:00.000Z",
+     "endTimestamp": "2023-11-20T07:10:00.000Z"
+    },
+    "distance": 1205,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 90.0164
+     },
+     {
+      "activityType": "STILL",
+      "probability": 1.7039
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350178000,
+       "lngE7": 1356712000
+      },
+      {
+       "latE7": 350182000,
+       "lngE7": 1356706000
+      },
+      {
+       "latE7": 350180000,
+       "lngE7": 1356720000
+      },
+      {
+       "latE7": 350177000,
+       "lngE7": 1356735000
+      },
+      {
+       "latE7": 350180000,
+       "lngE7": 1356745000
+      },
+      {
+       "latE7": 350165000,
+       "lngE7": 1356765000
+      },
+      {
+       "latE7": 350150000,
+       "lngE7": 1356775000
+      },
+      {
+       "latE7": 350135000,
+       "lngE7": 1356778000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 1205.9,
+     "travelMode": "WALKING",
+     "confidence": 0.7818
+    },
+    "simplifiedRawPath": {
+     "points": [
+      {
+       "latE7": 350178287,
+       "lngE7": 1356711750,
+       "accuracyMeters": 10,
+       "timestamp": "2023-11-20T06:41:40.000Z"
+      },
+      {
+       "latE7": 350182101,
+       "lngE7": 1356705715,
+       "accuracyMeters": 16,
+       "timestamp": "2023-11-20T06:43:20.000Z"
+      },
+      {
+       "latE7": 350180703,
+       "lngE7": 1356713097,
+       "accuracyMeters": 17,
+       "timestamp": "2023-11-20T06:45:00.000Z"
+      },
+      {
+       "latE7": 350180141,
+       "lngE7": 1356720032,
+       "accuracyMeters": 10,
+       "timestamp": "2023-11-20T06:46:40.000Z"
+      },
+      {
+       "latE7": 350178569,
+       "lngE7": 1356727293,
+       "accuracyMeters": 18,
+       "timestamp": "2023-11-20T06:48:20.000Z"
+      },
+      {
+       "latE7": 350176891,
+       "lngE7": 1356735213,
+       "accuracyMeters": 7,
+       "timestamp": "2023-11-20T06:50:00.000Z"
+      },
+      {
+       "latE7": 350179949,
+       "lngE7": 1356744925,
+       "accuracyMeters": 11,
+       "timestamp": "2023-11-20T06:51:40.000Z"
+      },
+      {
+       "latE7": 350176211,
+       "lngE7": 1356749774,
+       "accuracyMeters": 11,
+       "timestamp": "2023-11-20T06:53:20.000Z"
+      },
+      {
+       "latE7": 350172512,
+       "lngE7": 1356755059,
+       "accuracyMeters": 12,
+       "timestamp": "2023-11-20T06:55:00.000Z"
+      },
+      {
+       "latE7": 350168910,
+       "lngE7": 1356759905,
+       "accuracyMeters": 15,
+       "timestamp": "2023-11-20T06:56:40.000Z"
+      },
+      {
+       "latE7": 350164963,
+       "lngE7": 1356765205,
+       "accuracyMeters": 9,
+       "timestamp": "2023-11-20T06:58:20.000Z"
+      },
+      {
+       "latE7": 350159898,
+       "lngE7": 1356768503,
+       "accuracyMeters": 8,
+       "timestamp": "2023-11-20T07:00:00.000Z"
+      },
+      {
+       "latE7": 350155065,
+       "lngE7": 1356771408,
+       "accuracyMeters": 16,
+       "timestamp": "2023-11-20T07:01:40.000Z"
+      },
+      {
+       "latE7": 350149914,
+       "lngE7": 1356775079,
+       "accuracyMeters": 7,
+       "timestamp": "2023-11-20T07:03:20.000Z"
+      },
+      {
+       "latE7": 350144874,
+       "lngE7": 1356776258,
+       "accuracyMeters": 15,
+       "timestamp": "2023-11-20T07:05:00.000Z"
+      },
+      {
+       "latE7": 350139829,
+       "lngE7": 1356777146,
+       "accuracyMeters": 15,
+       "timestamp": "2023-11-20T07:06:40.000Z"
+      },
+      {
+       "latE7": 350134708,
+       "lngE7": 1356777754,
+       "accuracyMeters": 12,
+       "timestamp": "2023-11-20T07:08:20.000Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 350128000,
+     "longitudeE7": 1356778000,
+     "placeId": "ChIJ79172def37a58ded64e0278",
+     "address": "日本〒616-8384 京都府京都市右京區嵯峨天龍寺芒ノ馬場町",
+     "name": "渡月橋",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 86.73,
+     "calibratedProbability": 91.52
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T07:10:00.000Z",
+     "endTimestamp": "2023-11-20T07:50:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 350127992,
+    "centerLngE7": 1356778033,
+    "visitConfidence": 80,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 81.34,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350128000,
+     "longitudeE7": 1356778000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 350186000,
+     "longitudeE7": 1356810000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T07:50:00.000Z",
+     "endTimestamp": "2023-11-20T08:10:00.000Z"
+    },
+    "distance": 710,
+    "activityType": "WALKING",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "WALKING",
+      "probability": 83.2546
+     },
+     {
+      "activityType": "STILL",
+      "probability": 1.8747
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350140000,
+       "lngE7": 1356782000
+      },
+      {
+       "latE7": 350155000,
+       "lngE7": 1356790000
+      },
+      {
+       "latE7": 350170000,
+       "lngE7": 1356800000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 710.2,
+     "travelMode": "WALKING",
+     "confidence": 0.8505
+    }
+   }
+  },
+  {
+   "activitySegment": {
+    "startLocation": {
+     "latitudeE7": 350186000,
+     "longitudeE7": 1356810000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "endLocation": {
+     "latitudeE7": 349858000,
+     "longitudeE7": 1357588000,
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     }
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T08:15:00.000Z",
+     "endTimestamp": "2023-11-20T08:35:00.000Z"
+    },
+    "distance": 9340,
+    "activityType": "IN_TRAIN",
+    "confidence": "HIGH",
+    "activities": [
+     {
+      "activityType": "IN_TRAIN",
+      "probability": 93.0808
+     },
+     {
+      "activityType": "STILL",
+      "probability": 2.1359
+     }
+    ],
+    "waypointPath": {
+     "waypoints": [
+      {
+       "latE7": 350148000,
+       "lngE7": 1357030000
+      },
+      {
+       "latE7": 350185000,
+       "lngE7": 1357222000
+      },
+      {
+       "latE7": 350166000,
+       "lngE7": 1357322000
+      },
+      {
+       "latE7": 350108000,
+       "lngE7": 1357420000
+      },
+      {
+       "latE7": 349955000,
+       "lngE7": 1357445000
+      },
+      {
+       "latE7": 349880000,
+       "lngE7": 1357520000
+      },
+      {
+       "latE7": 349860000,
+       "lngE7": 1357580000
+      }
+     ],
+     "source": "INFERRED",
+     "distanceMeters": 9340.6,
+     "travelMode": "TRAIN",
+     "confidence": 0.824
+    }
+   }
+  },
+  {
+   "placeVisit": {
+    "location": {
+     "latitudeE7": 349858000,
+     "longitudeE7": 1357588000,
+     "placeId": "ChIJ24c9d5018d8001e079c8cf4",
+     "address": "日本〒600-8216 京都府京都市下京區東塩小路町",
+     "name": "京都車站",
+     "semanticType": "TYPE_SEARCHED_ADDRESS",
+     "sourceInfo": {
+      "deviceTag": 1029384756
+     },
+     "locationConfidence": 72.25,
+     "calibratedProbability": 91.01
+    },
+    "duration": {
+     "startTimestamp": "2023-11-20T08:35:00.000Z",
+     "endTimestamp": "2023-11-20T09:05:00.000Z"
+    },
+    "placeConfidence": "HIGH_CONFIDENCE",
+    "centerLatE7": 349858020,
+    "centerLngE7": 1357588030,
+    "visitConfidence": 82,
+    "otherCandidateLocations": [],
+    "editConfirmationStatus": "NOT_CONFIRMED",
+    "locationConfidence": 96.49,
+    "placeVisitType": "SINGLE_PLACE",
+    "placeVisitImportance": "MAIN"
+   }
+  }
+ ]
+}

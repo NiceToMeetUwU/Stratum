@@ -1,0 +1,153 @@
+// features/chat/socket.js — WebSocket client for /chat/ws (docs/API.md).
+//
+//   const sock = createChatSocket({ url, getPosition, radiusM, onMessage, onPresence, onStatus });
+//   sock.connect()        open (or re-open, e.g. after an account switch)
+//   sock.disconnect()     close and stop reconnecting
+//   sock.sendPosition()   push the current position (also sent on every (re)connect)
+//
+// Reconnects with exponential backoff (1 s → 30 s, with jitter), pings every
+// 25 s, and gives up on close code 4401 (invalid token).
+// Status values passed to onStatus: 'idle' | 'connecting' | 'live' | 'offline' | 'unauthorized'.
+
+const PING_MS = 25000;
+const BACKOFF_BASE_MS = 1000;
+const BACKOFF_MAX_MS = 30000;
+const CLOSE_UNAUTHORIZED = 4401;
+
+export function createChatSocket(opts) {
+  let ws = null;
+  let generation = 0; // bumps on every open/close so stale socket callbacks are ignored
+  let attempt = 0;
+  let wanted = false; // true while we should stay connected
+  let reconnectTimer = null;
+  let pingTimer = null;
+
+  function setStatus(status, info) {
+    if (opts.onStatus) opts.onStatus(status, info || {});
+  }
+
+  function isOpen() {
+    return !!ws && ws.readyState === WebSocket.OPEN;
+  }
+
+  function send(payload) {
+    if (!isOpen()) return false;
+    try {
+      ws.send(JSON.stringify(payload));
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function sendPosition() {
+    const pos = opts.getPosition();
+    if (!pos) return false;
+    return send({ type: 'position', lat: pos.lat, lng: pos.lng, radius_m: opts.radiusM });
+  }
+
+  function clearTimers() {
+    window.clearTimeout(reconnectTimer);
+    window.clearInterval(pingTimer);
+    reconnectTimer = null;
+    pingTimer = null;
+  }
+
+  function closeSocket() {
+    if (!ws) return;
+    try { ws.close(1000); } catch (err) { /* already closed */ }
+    ws = null;
+  }
+
+  function handleFrame(raw) {
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (err) {
+      return;
+    }
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'message' && data.message && opts.onMessage) opts.onMessage(data.message);
+    else if (data.type === 'presence' && opts.onPresence) opts.onPresence(data.online_count);
+    // 'pong' needs no handling: the ping only keeps proxies from idling us out.
+  }
+
+  function scheduleReconnect() {
+    const delay = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * Math.pow(2, attempt)) + Math.floor(Math.random() * 500);
+    attempt += 1;
+    setStatus('offline', { retryInMs: delay });
+    reconnectTimer = window.setTimeout(open, delay);
+  }
+
+  function open() {
+    clearTimers();
+    closeSocket();
+    const url = opts.url();
+    if (!url) {
+      setStatus('idle');
+      return;
+    }
+    const gen = ++generation;
+    let sock;
+    try {
+      sock = new WebSocket(url);
+    } catch (err) {
+      scheduleReconnect();
+      return;
+    }
+    ws = sock;
+    setStatus('connecting');
+
+    sock.onopen = function () {
+      if (gen !== generation) return;
+      attempt = 0;
+      setStatus('live');
+      sendPosition();
+      pingTimer = window.setInterval(function () { send({ type: 'ping' }); }, PING_MS);
+    };
+    sock.onmessage = function (ev) {
+      if (gen === generation) handleFrame(ev.data);
+    };
+    sock.onclose = function (ev) {
+      if (gen !== generation) return;
+      ws = null;
+      clearTimers();
+      if (ev.code === CLOSE_UNAUTHORIZED) {
+        wanted = false;
+        setStatus('unauthorized');
+      } else if (wanted) {
+        scheduleReconnect();
+      }
+    };
+    sock.onerror = function () { /* a close event always follows */ };
+  }
+
+  /** Retry right away (instead of waiting for the backoff) when the network/tab comes back. */
+  function retrySoon() {
+    if (!wanted || ws) return;
+    attempt = 0;
+    open();
+  }
+
+  window.addEventListener('online', retrySoon);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') retrySoon();
+  });
+
+  return {
+    connect: function () {
+      wanted = true;
+      attempt = 0;
+      open();
+    },
+    disconnect: function () {
+      wanted = false;
+      generation += 1;
+      clearTimers();
+      closeSocket();
+      setStatus('idle');
+    },
+    sendPosition: sendPosition,
+    isOpen: isOpen,
+  };
+}

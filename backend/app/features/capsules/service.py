@@ -1,0 +1,248 @@
+"""capsules feature: unlock rules, visibility, SQL.
+
+Unlock rule (docs/API.md): distance <= unlock_radius_m AND (open_at is null or
+now >= open_at). The author is no exception — capsules only open on site.
+Visibility: your own capsules + friends' capsules with visibility='friends'.
+"""
+import sqlite3
+from datetime import datetime, timezone
+from typing import Any, Dict, Iterable, List, Mapping, Optional
+
+from ...core.areas import area_label_for
+from ...core.geo import haversine_m
+from ...core.ids import new_id, now_iso, parse_iso
+from ...core.schemas import user_columns, user_public
+from .schemas import ALLOWED_EMOJI
+
+_SELECT_CAPSULE = (
+    "SELECT c.*, " + user_columns("u", "u_") +
+    " FROM capsules c JOIN users u ON u.id = c.user_id"
+)
+# Rows the viewer may see: own, or a friend's 'friends' capsule.
+_VISIBLE_WHERE = (
+    " WHERE (c.user_id = :viewer OR (c.visibility = 'friends' AND c.user_id IN"
+    " (SELECT friend_id FROM friendships WHERE user_id = :viewer)))"
+)
+
+
+def utcnow() -> datetime:
+    """Current UTC time. Tests monkeypatch this to time-travel."""
+    return datetime.now(timezone.utc)
+
+
+# ---- pure rule ---------------------------------------------------------------
+def evaluate_lock(capsule: Mapping[str, Any], lat: float, lng: float, now: datetime) -> Dict[str, Any]:
+    """Lock state of `capsule` (needs lat, lng, unlock_radius_m, open_at) for a viewer at (lat, lng).
+
+    Returns {"distance_m": int, "is_unlocked": bool, "lock_reason": None|"too_far"|"not_yet"}.
+    When both conditions fail, "too_far" wins (you have to get there first).
+    """
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    distance = haversine_m(lat, lng, capsule["lat"], capsule["lng"])
+    open_at = parse_iso(capsule["open_at"])
+    if distance > capsule["unlock_radius_m"]:
+        reason = "too_far"
+    elif open_at is not None and now < open_at:
+        reason = "not_yet"
+    else:
+        reason = None
+    return {"distance_m": round(distance), "is_unlocked": reason is None, "lock_reason": reason}
+
+
+# ---- reads -------------------------------------------------------------------
+def get_visible_capsule(conn: sqlite3.Connection, viewer_id: str, capsule_id: str) -> Optional[Dict[str, Any]]:
+    row = conn.execute(
+        _SELECT_CAPSULE + _VISIBLE_WHERE + " AND c.id = :id",
+        {"viewer": viewer_id, "id": capsule_id},
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def list_visible_capsules(conn: sqlite3.Connection, viewer_id: str) -> List[Dict[str, Any]]:
+    rows = conn.execute(_SELECT_CAPSULE + _VISIBLE_WHERE, {"viewer": viewer_id})
+    return [dict(r) for r in rows]
+
+
+def _placeholders(ids: List[str]) -> str:
+    return ",".join("?" for _ in ids)
+
+
+def comment_counts(conn: sqlite3.Connection, ids: List[str]) -> Dict[str, int]:
+    if not ids:
+        return {}
+    rows = conn.execute(
+        "SELECT capsule_id, COUNT(*) AS n FROM capsule_comments"
+        f" WHERE capsule_id IN ({_placeholders(ids)}) GROUP BY capsule_id",
+        ids,
+    )
+    return {r["capsule_id"]: r["n"] for r in rows}
+
+
+def reaction_counts(conn: sqlite3.Connection, ids: List[str]) -> Dict[str, Dict[str, int]]:
+    """{capsule_id: {emoji: count}}, emoji keys in ALLOWED_EMOJI order, zeros omitted."""
+    if not ids:
+        return {}
+    raw: Dict[str, Dict[str, int]] = {}
+    rows = conn.execute(
+        "SELECT capsule_id, emoji, COUNT(*) AS n FROM capsule_reactions"
+        f" WHERE capsule_id IN ({_placeholders(ids)}) GROUP BY capsule_id, emoji",
+        ids,
+    )
+    for r in rows:
+        raw.setdefault(r["capsule_id"], {})[r["emoji"]] = r["n"]
+    return {cid: _ordered_counts(counts) for cid, counts in raw.items()}
+
+
+def _ordered_counts(counts: Mapping[str, int]) -> Dict[str, int]:
+    return {e: counts[e] for e in ALLOWED_EMOJI if counts.get(e)}
+
+
+def my_reactions(conn: sqlite3.Connection, capsule_id: str, user_id: str) -> List[str]:
+    mine = {r["emoji"] for r in conn.execute(
+        "SELECT emoji FROM capsule_reactions WHERE capsule_id = ? AND user_id = ?",
+        (capsule_id, user_id),
+    )}
+    return [e for e in ALLOWED_EMOJI if e in mine]
+
+
+def list_comments(conn: sqlite3.Connection, capsule_id: str) -> List[Dict[str, Any]]:
+    """Comments old -> new."""
+    rows = conn.execute(
+        "SELECT cm.id, cm.body, cm.created_at, " + user_columns("u", "u_") +
+        " FROM capsule_comments cm JOIN users u ON u.id = cm.user_id"
+        " WHERE cm.capsule_id = ? ORDER BY cm.created_at, cm.rowid",
+        (capsule_id,),
+    )
+    return [_comment_dict(r) for r in rows]
+
+
+def _comment_dict(row: Mapping[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": row["id"],
+        "user": user_public(row, prefix="u_"),
+        "body": row["body"],
+        "created_at": row["created_at"],
+    }
+
+
+# ---- API objects -------------------------------------------------------------
+def build_summary(
+    row: Mapping[str, Any], viewer_id: str, lock: Mapping[str, Any],
+    n_comments: int, reactions: Mapping[str, int],
+) -> Dict[str, Any]:
+    """CapsuleSummary dict. `body` is hidden (null) unless unlocked."""
+    return {
+        "id": row["id"],
+        "user": user_public(row, prefix="u_"),
+        "title": row["title"],
+        "place_label": row["place_label"],
+        "lat": row["lat"],
+        "lng": row["lng"],
+        "unlock_radius_m": int(round(row["unlock_radius_m"])),
+        "visibility": row["visibility"],
+        "open_at": row["open_at"],
+        "created_at": row["created_at"],
+        "distance_m": lock["distance_m"],
+        "is_unlocked": lock["is_unlocked"],
+        "lock_reason": lock["lock_reason"],
+        "is_mine": row["user_id"] == viewer_id,
+        "comment_count": n_comments,
+        "reaction_counts": dict(reactions),
+        "body": row["body"] if lock["is_unlocked"] else None,
+    }
+
+
+def summaries_for(
+    conn: sqlite3.Connection, viewer_id: str, lat: float, lng: float, now: datetime,
+) -> List[Dict[str, Any]]:
+    """All capsules visible to the viewer, nearest first."""
+    rows = list_visible_capsules(conn, viewer_id)
+    ids = [r["id"] for r in rows]
+    n_comments = comment_counts(conn, ids)
+    reactions = reaction_counts(conn, ids)
+    out = [
+        build_summary(r, viewer_id, evaluate_lock(r, lat, lng, now),
+                      n_comments.get(r["id"], 0), reactions.get(r["id"], {}))
+        for r in rows
+    ]
+    out.sort(key=lambda c: (c["distance_m"], c["created_at"]))
+    return out
+
+
+def detail_for(
+    conn: sqlite3.Connection, row: Mapping[str, Any], viewer_id: str,
+    lat: float, lng: float, now: datetime,
+) -> Dict[str, Any]:
+    """CapsuleDetail dict; comments are [] while locked."""
+    lock = evaluate_lock(row, lat, lng, now)
+    cid = row["id"]
+    data = build_summary(
+        row, viewer_id, lock,
+        comment_counts(conn, [cid]).get(cid, 0),
+        reaction_counts(conn, [cid]).get(cid, {}),
+    )
+    data["comments"] = list_comments(conn, cid) if lock["is_unlocked"] else []
+    data["my_reactions"] = my_reactions(conn, cid, viewer_id)
+    return data
+
+
+# ---- writes ------------------------------------------------------------------
+def create_capsule(conn: sqlite3.Connection, user_id: str, data: Mapping[str, Any]) -> str:
+    """Insert a capsule; place_label defaults to the area label. Returns the new id."""
+    capsule_id = new_id("cap")
+    place_label = data.get("place_label") or area_label_for(data["lat"], data["lng"])
+    conn.execute(
+        "INSERT INTO capsules (id, user_id, title, body, lat, lng, place_label,"
+        " unlock_radius_m, visibility, open_at, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (capsule_id, user_id, data["title"], data["body"], data["lat"], data["lng"],
+         place_label, data["unlock_radius_m"], data["visibility"], data.get("open_at"), now_iso()),
+    )
+    conn.commit()
+    return capsule_id
+
+
+def delete_capsule(conn: sqlite3.Connection, capsule_id: str) -> None:
+    """Delete a capsule; comments and reactions cascade."""
+    conn.execute("DELETE FROM capsules WHERE id = ?", (capsule_id,))
+    conn.commit()
+
+
+def add_comment(conn: sqlite3.Connection, capsule_id: str, user: Mapping[str, Any], body: str) -> Dict[str, Any]:
+    comment = {"id": new_id("cmt"), "body": body, "created_at": now_iso()}
+    conn.execute(
+        "INSERT INTO capsule_comments (id, capsule_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)",
+        (comment["id"], capsule_id, user["id"], body, comment["created_at"]),
+    )
+    conn.commit()
+    comment["user"] = user_public(user)
+    return {k: comment[k] for k in ("id", "user", "body", "created_at")}
+
+
+def toggle_reaction(conn: sqlite3.Connection, capsule_id: str, user_id: str, emoji: str) -> Dict[str, Any]:
+    """Add the reaction if absent, remove it if present. Returns counts + my reactions."""
+    cur = conn.execute(
+        "DELETE FROM capsule_reactions WHERE capsule_id = ? AND user_id = ? AND emoji = ?",
+        (capsule_id, user_id, emoji),
+    )
+    if cur.rowcount == 0:
+        conn.execute(
+            "INSERT INTO capsule_reactions (capsule_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
+            (capsule_id, user_id, emoji, now_iso()),
+        )
+    conn.commit()
+    return {
+        "reaction_counts": reaction_counts(conn, [capsule_id]).get(capsule_id, {}),
+        "my_reactions": my_reactions(conn, capsule_id, user_id),
+    }
+
+
+# ---- seed helper ---------------------------------------------------------------
+def insert_rows(conn: sqlite3.Connection, table: str, columns: Iterable[str], rows: Iterable[tuple]) -> None:
+    """Bulk insert used by seed.py (table/columns are trusted constants)."""
+    cols = list(columns)
+    conn.executemany(
+        f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
+        list(rows),
+    )

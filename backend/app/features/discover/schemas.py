@@ -1,0 +1,182 @@
+"""discover feature: request / response models (docs/API.md "discover").
+
+Response models document the exact API shapes in OpenAPI and guard against
+accidental extra/missing fields. Request models do the input validation.
+"""
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+from ...core.schemas import Role, UserPublic
+
+Category = Literal["food", "cafe", "nature", "culture", "shop", "nightlife", "stay", "other"]
+ReviewRoleFilter = Literal["all", "local", "traveler"]
+
+MAX_TAGS = 10
+MAX_TAG_LEN = 24
+
+LatField = Field(..., ge=-90, le=90)
+LngField = Field(..., ge=-180, le=180)
+
+
+# ---- responses -------------------------------------------------------------
+class MerchantRef(BaseModel):
+    id: str
+    name: str
+    category: str
+
+
+class ReviewSummary(BaseModel):
+    count: int
+    avg_rating: Optional[float] = None
+    local_count: int
+    local_avg: Optional[float] = None
+    traveler_count: int
+    traveler_avg: Optional[float] = None
+
+
+class Place(BaseModel):
+    id: str
+    name: str
+    category: Category
+    description: str
+    lat: float
+    lng: float
+    area_label: str
+    hidden_gem: bool
+    tags: List[str]
+    photo_url: Optional[str] = None
+    merchant: MerchantRef
+    distance_m: Optional[int] = None
+    review_summary: ReviewSummary
+    created_at: str
+
+
+class Merchant(BaseModel):
+    id: str
+    owner_user_id: str
+    name: str
+    category: str
+    description: str
+    lat: float
+    lng: float
+    address: str
+    area_label: str
+    place_count: int
+
+
+class Review(BaseModel):
+    id: str
+    place_id: str
+    user: UserPublic
+    rating: int
+    body: str
+    author_role: Role
+    created_at: str
+
+
+class PlacesOut(BaseModel):
+    places: List[Place]
+
+
+class PlaceDetailOut(BaseModel):
+    place: Place
+    merchant: Merchant
+
+
+class PlaceOut(BaseModel):
+    place: Place
+
+
+class ReviewsOut(BaseModel):
+    reviews: List[Review]
+
+
+class ReviewOut(BaseModel):
+    review: Review
+
+
+class MerchantPlacesOut(BaseModel):
+    merchant: Merchant
+    places: List[Place]
+
+
+# ---- requests --------------------------------------------------------------
+def _strip_required(value: str) -> str:
+    text = value.strip()
+    if not text:
+        raise ValueError("must not be blank")
+    return text
+
+
+def _clean_tags(tags: List[str]) -> List[str]:
+    """Strip, drop blanks, de-duplicate (order kept), enforce limits."""
+    seen, out = set(), []
+    for tag in tags:
+        text = tag.strip()
+        if not text or text in seen:
+            continue
+        if len(text) > MAX_TAG_LEN:
+            raise ValueError(f"each tag must be at most {MAX_TAG_LEN} characters")
+        seen.add(text)
+        out.append(text)
+    if len(out) > MAX_TAGS:
+        raise ValueError(f"at most {MAX_TAGS} tags")
+    return out
+
+
+class ReviewIn(BaseModel):
+    rating: int = Field(..., ge=1, le=5)
+    body: str = Field(..., min_length=1, max_length=1000)
+    lat: float = LatField
+    lng: float = LngField
+
+    @field_validator("body")
+    @classmethod
+    def _strip_body(cls, value: str) -> str:
+        return _strip_required(value)
+
+
+class PlaceIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    category: Category
+    description: str = Field(..., min_length=1, max_length=2000)
+    lat: float = LatField
+    lng: float = LngField
+    hidden_gem: bool = False
+    tags: List[str] = Field(default_factory=list)
+
+    @field_validator("name", "description")
+    @classmethod
+    def _strip_text(cls, value: str) -> str:
+        return _strip_required(value)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, value: List[str]) -> List[str]:
+        return _clean_tags(value)
+
+
+class PlacePatch(BaseModel):
+    """Partial update: only fields present in the JSON body are changed.
+
+    Explicit nulls are rejected in the router (every column is NOT NULL).
+    """
+
+    name: Optional[str] = Field(None, min_length=1, max_length=80)
+    category: Optional[Category] = None
+    description: Optional[str] = Field(None, min_length=1, max_length=2000)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lng: Optional[float] = Field(None, ge=-180, le=180)
+    hidden_gem: Optional[bool] = None
+    tags: Optional[List[str]] = None
+
+    @field_validator("name", "description")
+    @classmethod
+    def _strip_text(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else _strip_required(value)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, value: Optional[List[str]]) -> Optional[List[str]]:
+        return None if value is None else _clean_tags(value)

@@ -1,0 +1,768 @@
+/* discover.css — owned by the discover feature. Classes are prefixed .discover-.
+   Category colours are data-viz colours (not brand colours), set per
+   .discover-cat--<id> as --cat / --cat-soft and reused by pins, icons, chips. */
+
+.discover-cat--food { --cat: #ea580c; --cat-soft: #ffedd5; }
+.discover-cat--cafe { --cat: #92400e; --cat-soft: #fef3c7; }
+.discover-cat--nature { --cat: #15803d; --cat-soft: #dcfce7; }
+.discover-cat--culture { --cat: #b91c1c; --cat-soft: #fee2e2; }
+.discover-cat--shop { --cat: #7c3aed; --cat-soft: #ede9fe; }
+.discover-cat--nightlife { --cat: #be185d; --cat-soft: #fce7f3; }
+.discover-cat--stay { --cat: #0369a1; --cat-soft: #e0f2fe; }
+.discover-cat--other { --cat: #475569; --cat-soft: #f1f5f9; }
+
+/* ---- toolbar ---------------------------------------------------------------- */
+.discover-chipbar {
+  max-width: min(100%, 760px);
+}
+
+.discover-chip-sep {
+  flex: none;
+  width: 1px;
+  margin: 6px 2px;
+  background: var(--border-strong);
+}
+
+.discover-chip--gem.is-active {
+  background: linear-gradient(135deg, #7c3aed, var(--accent));
+}
+
+.discover-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  animation: discover-fade-in var(--dur) var(--ease);
+}
+
+.discover-status--empty {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+.discover-status--error {
+  padding: 0;
+  background: var(--danger-soft);
+}
+
+.discover-status-retry {
+  padding: 4px var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.discover-status-spinner {
+  width: 12px;
+  height: 12px;
+}
+
+@keyframes discover-fade-in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+
+/* ---- map pins ---------------------------------------------------------------- */
+.discover-pin-wrap {
+  background: none;
+  border: 0;
+}
+
+.discover-pin {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--cat, var(--accent));
+  border-radius: 50% 50% 50% 4px; /* the 4px corner becomes the tip */
+  background: var(--surface);
+  box-shadow: 0 3px 8px rgba(60, 40, 20, 0.3);
+  transform: rotate(-45deg);
+  transition: transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  cursor: pointer;
+}
+
+.discover-pin-emoji {
+  font-size: 17px;
+  line-height: 1;
+  transform: rotate(45deg);
+}
+
+.discover-pin.is-gem {
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.55), 0 3px 8px rgba(60, 40, 20, 0.3);
+}
+
+.discover-pin-gem {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  font-size: 13px;
+  line-height: 1;
+  transform: rotate(45deg);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+
+.leaflet-marker-icon:hover .discover-pin,
+.leaflet-marker-icon:focus-visible .discover-pin {
+  transform: rotate(-45deg) scale(1.1);
+}
+
+.discover-pin.is-selected,
+.leaflet-marker-icon:hover .discover-pin.is-selected {
+  background: var(--cat-soft, var(--accent-soft));
+  transform: rotate(-45deg) scale(1.28);
+  box-shadow: 0 0 0 4px var(--accent), 0 6px 14px rgba(60, 40, 20, 0.35);
+}
+
+.discover-pin--preview {
+  --cat: var(--accent);
+  border-style: dashed;
+  background: var(--accent-soft);
+  cursor: grab;
+  animation: discover-bob 1.2s ease-in-out infinite;
+}
+
+@keyframes discover-bob {
+  50% { transform: rotate(-45deg) translate(2px, -2px); }
+}
+
+.discover-tooltip {
+  font-weight: 600;
+  font-size: var(--fs-xs);
+}
+
+/* ---- shared bits ---------------------------------------------------------------- */
+.discover-cat-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--cat-soft, var(--surface-2));
+  box-shadow: inset 0 0 0 1.5px var(--cat, var(--border));
+  font-size: 20px;
+  line-height: 1;
+}
+
+.discover-cat-icon--lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  font-size: 26px;
+}
+
+.discover-section-title {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.discover-back {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin: 0 0 var(--space-3);
+  padding: 2px var(--space-2) 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discover-back:hover {
+  text-decoration: underline;
+}
+
+.discover-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
+  color: var(--text-muted);
+}
+
+.discover-error p {
+  margin-bottom: var(--space-3);
+}
+
+.discover-note {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.discover-note--merchant {
+  background: var(--role-merchant-soft);
+  color: var(--role-merchant);
+}
+
+.discover-empty-icon {
+  font-size: 32px;
+  margin-bottom: var(--space-2);
+}
+
+.discover-danger {
+  color: var(--danger);
+}
+
+/* ---- place cards (nearby list, merchant panel, console) ------------------------ */
+.discover-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.discover-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+
+.discover-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+.discover-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  text-align: left;
+}
+
+.discover-card-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.discover-card-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.discover-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discover-gem-dot {
+  flex: none;
+  font-size: 13px;
+}
+
+.discover-card-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.discover-card-rating {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+.discover-card-local {
+  color: var(--role-local);
+  font-weight: 700;
+}
+
+.discover-card-nolocal,
+.discover-card-count {
+  color: var(--text-faint);
+}
+
+.discover-card-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  padding-right: var(--space-3);
+}
+
+/* ---- place detail -------------------------------------------------------------------- */
+.discover-detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.discover-detail-meta {
+  min-width: 0;
+}
+
+.discover-detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.discover-cat-chip {
+  background: var(--cat-soft);
+  color: var(--cat);
+}
+
+.discover-gem-chip {
+  background: linear-gradient(135deg, #fef9c3, #ede9fe);
+  color: #6d28d9;
+}
+
+.discover-detail-sub {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.discover-merchant-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, var(--accent-soft), var(--surface) 75%);
+  color: var(--accent-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: left;
+}
+
+.discover-merchant-link:hover {
+  border-color: var(--accent);
+}
+
+.discover-merchant-link-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.discover-merchant-link-arrow {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.discover-tip {
+  position: relative;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4) var(--space-4) var(--space-3) var(--space-5);
+  border-left: 4px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface-2);
+}
+
+.discover-tip::before {
+  content: "\201C";
+  position: absolute;
+  top: -6px;
+  right: 12px;
+  font-family: Georgia, serif;
+  font-size: 64px;
+  line-height: 1;
+  color: var(--accent-soft);
+  pointer-events: none;
+}
+
+.discover-tip-label {
+  margin-bottom: var(--space-1);
+  color: var(--accent-strong);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.discover-tip-quote {
+  position: relative;
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+
+.discover-tip-by {
+  margin-top: var(--space-2);
+  text-align: right;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.discover-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+.discover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.discover-actions .btn {
+  flex: 1 1 140px;
+  text-decoration: none;
+}
+
+/* review summary: local vs traveler */
+.discover-summary {
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, var(--surface), var(--surface-2));
+}
+
+.discover-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.discover-summary-head .discover-section-title {
+  margin: 0;
+}
+
+.discover-summary-overall {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+
+.discover-summary-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.discover-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.discover-group--local { --group: var(--role-local); --group-soft: var(--role-local-soft); }
+.discover-group--traveler { --group: var(--role-traveler); --group-soft: var(--role-traveler-soft); }
+
+.discover-group-score {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.discover-group-avg {
+  color: var(--group);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.discover-group-count {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.discover-group.is-empty .discover-group-avg {
+  color: var(--text-faint);
+}
+
+.discover-group-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--group-soft);
+  overflow: hidden;
+}
+
+.discover-group-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--group);
+}
+
+.discover-summary-insight {
+  margin-top: var(--space-3);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.discover-summary-empty {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* review form */
+.discover-compose {
+  margin-top: var(--space-4);
+}
+
+.discover-write-btn {
+  border: 1px dashed var(--accent);
+  background: var(--surface);
+  color: var(--accent-strong);
+}
+
+.discover-review-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.discover-review-form-meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.discover-role-line {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.9;
+}
+
+.discover-role-slot {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.discover-counter {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.discover-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* reviews list */
+.discover-review-tabs {
+  max-width: 100%;
+  margin-bottom: var(--space-3);
+  overflow-x: auto;
+}
+
+.discover-review-tab {
+  white-space: nowrap;
+}
+
+.discover-reviews {
+  display: flex;
+  flex-direction: column;
+}
+
+.discover-review {
+  padding: var(--space-3) 0 var(--space-3) var(--space-3);
+  border-left: 3px solid var(--border);
+}
+
+.discover-review + .discover-review {
+  margin-top: var(--space-2);
+}
+
+.discover-review--local { border-left-color: var(--role-local); }
+.discover-review--traveler { border-left-color: var(--role-traveler); }
+
+.discover-review-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.discover-review-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.discover-review-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+}
+
+.discover-review-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.discover-review-sub .stars {
+  font-size: 12px;
+}
+
+.discover-review-body {
+  margin-top: var(--space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-sm);
+}
+
+.discover-reviews-empty {
+  padding: var(--space-4);
+}
+
+/* ---- merchant profile / panel ------------------------------------------------------------ */
+.discover-profile {
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface-2));
+}
+
+.discover-profile-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.discover-profile-meta {
+  min-width: 0;
+}
+
+.discover-profile-partner {
+  color: var(--accent-strong);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.discover-profile-name {
+  font-size: var(--fs-lg);
+  font-weight: 800;
+}
+
+.discover-profile-sub {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.discover-profile-desc {
+  margin-top: var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.discover-profile-address {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+/* ---- nearby panel -------------------------------------------------------------------------- */
+.discover-nearby-sub {
+  margin-bottom: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.discover-nearby-filter {
+  display: inline-flex;
+  margin-bottom: var(--space-3);
+}
+
+/* ---- merchant console -------------------------------------------------------------------- */
+.discover-console-intro {
+  margin: var(--space-3) 0;
+  font-size: var(--fs-sm);
+}
+
+.discover-place-form .switch {
+  margin-bottom: var(--space-3);
+}
+
+.discover-loc-value {
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.discover-loc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* ---- small screens --------------------------------------------------------------------------- */
+@media (max-width: 420px) {
+  .discover-card {
+    flex-wrap: wrap;
+  }
+
+  .discover-card-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding: 0 var(--space-3) var(--space-3);
+  }
+
+  .discover-group-avg {
+    font-size: 20px;
+  }
+
+  .discover-review-form-meta {
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+}

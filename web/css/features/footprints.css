@@ -1,0 +1,452 @@
+/* footprints.css — owned by the footprints feature. Classes are prefixed "fp-" (ARCHITECTURE §5). */
+
+/* ---- friend filter bar (in #mode-toolbar) ------------------------------------ */
+.fp-filter {
+  align-items: center;
+  max-width: min(720px, 100%);
+}
+
+.fp-filter-chips {
+  display: flex;
+  gap: 6px;
+}
+
+.fp-chip {
+  gap: 6px;
+  padding: 0 var(--space-3) 0 4px;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.fp-chip .avatar {
+  box-shadow: 0 0 0 2px var(--fp-color), var(--shadow-sm);
+}
+
+.fp-chip.is-on {
+  border-color: var(--fp-color);
+  box-shadow: inset 0 -3px 0 var(--fp-color);
+}
+
+.fp-chip.is-off {
+  color: var(--text-faint);
+  background: transparent;
+  border-style: dashed;
+}
+
+.fp-chip.is-off .avatar {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.fp-chip.is-empty .fp-chip-name {
+  opacity: 0.6;
+}
+
+.fp-chip-name {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fp-filter-status {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.fp-filter-status:empty {
+  display: none;
+}
+
+.fp-spinner {
+  width: 16px;
+  height: 16px;
+  margin: 0 var(--space-2);
+}
+
+.fp-filter-all {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent-strong);
+}
+
+.fp-filter-retry {
+  color: var(--danger);
+}
+
+/* ---- trails on the map ------------------------------------------------------- */
+.leaflet-interactive.fp-trail-line {
+  cursor: pointer;
+}
+
+/* While a location pick is pending (core/map.js adds .is-picking), let taps on
+   trails and visit dots fall through to the map so the pick resolves right on
+   a friend's path. Beats Leaflet's `.leaflet-pane > svg path.leaflet-interactive`. */
+.leaflet-container.is-picking path.fp-trail-line,
+.leaflet-container.is-picking path.fp-visit {
+  pointer-events: none;
+}
+
+.fp-trail-tip {
+  font-weight: 600;
+}
+
+.fp-popup-wrap .leaflet-popup-content {
+  margin: 12px 14px;
+}
+
+.fp-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+}
+
+.fp-popup-place {
+  font-size: var(--fs-base);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.fp-popup-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+
+.fp-popup-trip {
+  color: var(--accent-ink);
+  font-size: var(--fs-xs);
+}
+
+/* ---- nearby memory card (in #mode-toolbar, under the filter bar) ------------- */
+.fp-memory {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: min(460px, 100%);
+  padding: 6px 6px 6px 8px;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, #fffbeb, #fff7ed);
+  box-shadow: var(--shadow-lg);
+  animation: fp-memory-in var(--dur-slow) var(--ease);
+}
+
+.fp-memory-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fp-memory-main:hover {
+  background: rgba(217, 119, 6, 0.08);
+}
+
+.fp-memory-icon {
+  font-size: 20px;
+}
+
+.fp-memory-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.fp-memory-headline {
+  font-size: var(--fs-sm);
+  color: var(--accent-footprints-ink);
+}
+
+.fp-memory-place {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-memory-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+}
+
+.fp-memory-more {
+  padding: 2px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-footprints-soft);
+  color: var(--accent-footprints-ink);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fp-memory-close {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+@keyframes fp-memory-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+/* ---- memories list panel ----------------------------------------------------- */
+.fp-memlist-intro {
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.fp-memlist-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fp-memlist-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fp-memlist-item:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.fp-memlist-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fp-memlist-meta,
+.fp-memlist-trip {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.fp-memlist-dist {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+/* ---- import modal -------------------------------------------------------------- */
+.fp-import-guide {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--accent-footprints-soft);
+  color: var(--accent-footprints-ink);
+  font-size: var(--fs-sm);
+}
+
+.fp-import-guide summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fp-import-guide ol {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.3em;
+}
+
+.fp-import-guide li + li {
+  margin-top: 4px;
+}
+
+.fp-import-file {
+  padding: 6px;
+}
+
+.fp-import-privacy {
+  font-size: var(--fs-xs);
+}
+
+/* Optional date range (importer.js): two date inputs side by side. */
+.fp-import-range-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fp-import-range-row .input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.fp-import-range-hint {
+  font-size: var(--fs-xs);
+}
+
+.fp-import-error {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+}
+
+.fp-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.fp-import-done {
+  text-align: center;
+}
+
+.fp-import-done-title {
+  font-size: var(--fs-xl);
+  margin-bottom: var(--space-1);
+}
+
+.fp-import-done-name {
+  font-weight: 700;
+  margin-bottom: var(--space-3);
+}
+
+.fp-import-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.fp-import-stat {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.fp-import-stat strong {
+  font-size: var(--fs-xl);
+  color: var(--accent-footprints-strong);
+}
+
+.fp-import-done .fp-import-actions {
+  justify-content: center;
+}
+
+/* ---- my footprints panel --------------------------------------------------------- */
+.fp-mine-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fp-mine-item {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.fp-mine-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.fp-mine-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-base);
+  overflow-wrap: anywhere;
+}
+
+.fp-vis--friends {
+  background: var(--accent-footprints-soft);
+  color: var(--accent-footprints-ink);
+}
+
+.fp-vis--private {
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+
+.fp-mine-meta {
+  margin: 4px 0 var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.fp-mine-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fp-mine-delete {
+  color: var(--danger);
+}
+
+.fp-mine-rename {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: center;
+}
+
+.fp-mine-rename-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+}
+
+@media (max-width: 480px) {
+  .fp-chip-name {
+    max-width: 5.5em;
+  }
+
+  .fp-mine-actions .btn {
+    flex: 1 1 calc(50% - 6px);
+  }
+}

@@ -1,0 +1,329 @@
+{
+ "semanticSegments": [
+  {
+   "startTime": "2024-10-12T10:00:00.000+09:00",
+   "endTime": "2024-10-12T10:50:00.000+09:00",
+   "startTimeTimezoneUtcOffsetMinutes": 540,
+   "endTimeTimezoneUtcOffsetMinutes": 540,
+   "visit": {
+    "hierarchyLevel": 0,
+    "probability": 0.888775,
+    "topCandidate": {
+     "placeId": "ChIJ86bacf7b5cd321a94f8cc02",
+     "semanticType": "UNKNOWN",
+     "probability": 0.748766,
+     "placeLocation": {
+      "latLng": "35.0306000°, 135.7506000°"
+     }
+    }
+   }
+  },
+  {
+   "startTime": "2024-10-12T10:50:00.000+09:00",
+   "endTime": "2024-10-12T11:15:00.000+09:00",
+   "startTimeTimezoneUtcOffsetMinutes": 540,
+   "endTimeTimezoneUtcOffsetMinutes": 540,
+   "activity": {
+    "start": {
+     "latLng": "35.0306000°, 135.7506000°"
+    },
+    "end": {
+     "latLng": "35.0313000°, 135.7351000°"
+    },
+    "distanceMeters": 1766.8,
+    "probability": 0.97,
+    "topCandidate": {
+     "type": "WALKING",
+     "probability": 0.92
+    }
+   }
+  },
+  {
+   "startTime": "2024-10-12T10:50:00.000+09:00",
+   "endTime": "2024-10-12T11:15:00.000+09:00",
+   "timelinePath": [
+    {
+     "point": "35.0306000°, 135.7506000°",
+     "time": "2024-10-12T10:50:00.000+09:00"
+    },
+    {
+     "point": "35.0310000°, 135.7470000°",
+     "time": "2024-10-12T10:53:00.000+09:00"
+    },
+    {
+     "point": "35.0311000°, 135.7445000°",
+     "time": "2024-10-12T10:56:00.000+09:00"
+    },
+    {
+     "point": "35.0312000°, 135.7420000°",
+     "time": "2024-10-12T10:59:00.000+09:00"
+    },
+    {
+     "point": "35.0313000°, 135.7380000°",
+     "time": "2024-10-12T11:02:00.000+09:00"
+    },
+    {
+     "point": "35.0313000°, 135.7351000°",
+     "time": "2024-10-12T11:05:00.000+09:00"
+    }
+   ]
+  },
+  {
+   "startTime": "2024-10-12T11:15:00.000+09:00",
+   "endTime": "2024-10-12T12:20:00.000+09:00",
+   "startTimeTimezoneUtcOffsetMinutes": 540,
+   "endTimeTimezoneUtcOffsetMinutes": 540,
+   "visit": {
+    "hierarchyLevel": 0,
+    "probability": 0.732693,
+    "topCandidate": {
+     "placeId": "ChIJd7d79d2e3832bf880a43c1c",
+     "semanticType": "UNKNOWN",
+     "probability": 0.871455,
+     "placeLocation": {
+      "latLng": "35.0313000°, 135.7351000°"
+     }
+    }
+   }
+  },
+  {
+   "startTime": "2024-10-12T12:20:00.000+09:00",
+   "endTime": "2024-10-12T12:45:00.000+09:00",
+   "startTimeTimezoneUtcOffsetMinutes": 540,
+   "endTimeTimezoneUtcOffsetMinutes": 540,
+   "activity": {
+    "start": {
+     "latLng": "35.0313000°, 135.7351000°"
+    },
+    "end": {
+     "latLng": "35.0389000°, 135.7440000°"
+    },
+    "distanceMeters": 1463.5,
+    "probability": 0.97,
+    "topCandidate": {
+     "type": "WALKING",
+     "probability": 0.92
+    }
+   }
+  },
+  {
+   "startTime": "2024-10-12T12:20:00.000+09:00",
+   "endTime": "2024-10-12T12:45:00.000+09:00",
+   "timelinePath": [
+    {
+     "point": "35.0313000°, 135.7351000°",
+     "time": "2024-10-12T12:20:00.000+09:00"
+    },
+    {
+     "point": "35.0330000°, 135.7380000°",
+     "time": "2024-10-12T12:24:00.000+09:00"
+    },
+    {
+     "point": "35.0345000°, 135.7400000°",
+     "time": "2024-10-12T12:28:00.000+09:00"
+    },
+    {
+     "point": "35.0360000°, 135.7420000°",
+     "time": "2024-10-12T12:32:00.000+09:00"
+    },
+    {
+     "point": "35.0389000°, 135.7440000°",
+     "time": "2024-10-12T12:36:00.000+09:00"
+    }
+   ]
+  },
+  {
+   "startTime": "2024-10-12T12:45:00.000+09:00",
+   "endTime": "2024-10-12T14:00:00.000+09:00",
+   "startTimeTimezoneUtcOffsetMinutes": 540,
+   "endTimeTimezoneUtcOffsetMinutes": 540,
+   "visit": {
+    "hierarchyLevel": 0,
+    "probability": 0.643336,
+    "topCandidate": {
+     "placeId": "ChIJcd863a1ce9e4afa2db6edff",
+     "semanticType": "UNKNOWN",
+     "probability": 0.647674,
+     "placeLocation": {
+      "latLng": "35.0389000°, 135.7440000°"
+     }
+    }
+   }
+  },
+  {
+   "startTime": "2024-10-12T14:00:00.000+09:00",
+   "endTime": "2024-10-12T14:20:00.000+09:00",
+   "startTimeTimezoneUtcOffsetMinutes": 540,
+   "endTimeTimezoneUtcOffsetMinutes": 540,
+   "activity": {
+    "start": {
+     "latLng": "35.0389000°, 135.7440000°"
+    },
+    "end": {
+     "latLng": "35.0504000°, 135.7436000°"
+    },
+    "distanceMeters": 1599.1,
+    "probability": 0.97,
+    "topCandidate": {
+     "type": "WALKING",
+     "probability": 0.92
+    }
+   }
+  },
+  {
+   "startTime": "2024-10-12T14:00:00.000+09:00",
+   "endTime": "2024-10-12T14:20:00.000+09:00",
+   "timelinePath": [
+    {
+     "point": "35.0389000°, 135.7440000°",
+     "time": "2024-10-12T14:00:00.000+09:00"
+    },
+    {
+     "point": "35.0420000°, 135.7438000°",
+     "time": "2024-10-12T14:04:00.000+09:00"
+    },
+    {
+     "point": "35.0445000°, 135.7437500°",
+     "time": "2024-10-12T14:08:00.000+09:00"
+    },
+    {
+     "point": "35.0470000°, 135.7437000°",
+     "time": "2024-10-12T14:12:00.000+09:00"
+    },
+    {
+     "point": "35.0504000°, 135.7436000°",
+     "time": "2024-10-12T14:16:00.000+09:00"
+    }
+   ]
+  },
+  {
+   "startTime": "2024-10-12T14:20:00.000+09:00",
+   "endTime": "2024-10-12T15:00:00.000+09:00",
+   "startTimeTimezoneUtcOffsetMinutes": 540,
+   "endTimeTimezoneUtcOffsetMinutes": 540,
+   "visit": {
+    "hierarchyLevel": 0,
+    "probability": 0.831643,
+    "topCandidate": {
+     "placeId": "ChIJ512380c777229f0b208d9da",
+     "semanticType": "UNKNOWN",
+     "probability": 0.474713,
+     "placeLocation": {
+      "latLng": "35.0504000°, 135.7436000°"
+     }
+    }
+   }
+  },
+  {
+   "startTime": "2024-10-12T15:00:00.000+09:00",
+   "endTime": "2024-10-12T15:40:00.000+09:00",
+   "startTimeTimezoneUtcOffsetMinutes": 540,
+   "endTimeTimezoneUtcOffsetMinutes": 540,
+   "activity": {
+    "start": {
+     "latLng": "35.0504000°, 135.7436000°"
+    },
+    "end": {
+     "latLng": "35.0300000°, 135.7720000°"
+    },
+    "distanceMeters": 4299.5,
+    "probability": 0.97,
+    "topCandidate": {
+     "type": "IN_BUS",
+     "probability": 0.92
+    }
+   }
+  },
+  {
+   "startTime": "2024-10-12T15:40:00.000+09:00",
+   "endTime": "2024-10-12T18:30:00.000+09:00",
+   "startTimeTimezoneUtcOffsetMinutes": 540,
+   "endTimeTimezoneUtcOffsetMinutes": 540,
+   "visit": {
+    "hierarchyLevel": 0,
+    "probability": 0.836165,
+    "topCandidate": {
+     "placeId": "ChIJf6357acbf874c80d6830b6c",
+     "semanticType": "INFERRED_HOME",
+     "probability": 0.666976,
+     "placeLocation": {
+      "latLng": "35.0300000°, 135.7720000°"
+     }
+    }
+   }
+  }
+ ],
+ "rawSignals": [
+  {
+   "position": {
+    "LatLng": "35.0313000°, 135.7351000°",
+    "accuracyMeters": 10,
+    "altitudeMeters": 62.3,
+    "source": "WIFI",
+    "timestamp": "2024-10-12T12:20:00.000+09:00",
+    "speedMetersPerSecond": 1.1
+   }
+  },
+  {
+   "position": {
+    "LatLng": "35.0330000°, 135.7380000°",
+    "accuracyMeters": 24,
+    "altitudeMeters": 62.3,
+    "source": "WIFI",
+    "timestamp": "2024-10-12T12:24:00.000+09:00",
+    "speedMetersPerSecond": 1.1
+   }
+  },
+  {
+   "position": {
+    "LatLng": "35.0359500°, 135.7410000°",
+    "accuracyMeters": 13,
+    "altitudeMeters": 62.3,
+    "source": "WIFI",
+    "timestamp": "2024-10-12T12:28:00.000+09:00",
+    "speedMetersPerSecond": 1.1
+   }
+  },
+  {
+   "position": {
+    "LatLng": "35.0389000°, 135.7440000°",
+    "accuracyMeters": 5,
+    "altitudeMeters": 62.3,
+    "source": "WIFI",
+    "timestamp": "2024-10-12T12:32:00.000+09:00",
+    "speedMetersPerSecond": 1.1
+   }
+  },
+  {
+   "activityRecord": {
+    "probableActivities": [
+     {
+      "type": "WALKING",
+      "confidence": 0.9
+     }
+    ],
+    "timestamp": "2024-10-12T12:30:00.000+09:00"
+   }
+  },
+  {
+   "wifiScan": {
+    "deliveryTime": "2024-10-12T12:31:00.000+09:00",
+    "devicesRecords": [
+     {
+      "mac": 123456789,
+      "rawRssi": -70
+     }
+    ]
+   }
+  }
+ ],
+ "userLocationProfile": {
+  "frequentPlaces": [
+   {
+    "placeId": "ChIJe83249bd3ba79932e16fb1f",
+    "placeLocation": "35.0300000°, 135.7720000°",
+    "label": "HOME"
+   }
+  ]
+ }
+}

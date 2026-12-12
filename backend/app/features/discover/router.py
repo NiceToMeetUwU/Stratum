@@ -1,0 +1,183 @@
+"""discover feature: HTTP layer (docs/API.md "discover").
+
+Serves /places, /merchants and /merchant (no router prefix). Auth, permission
+checks and input validation live here; SQL and logic live in service.py.
+"""
+import sqlite3
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from ...core.db import conn_dep
+from ...core.security import get_current_user
+from . import service
+from .schemas import (
+    MerchantPlacesOut,
+    PlaceDetailOut,
+    PlaceIn,
+    PlaceOut,
+    PlacePatch,
+    PlacesOut,
+    ReviewIn,
+    ReviewOut,
+    ReviewRoleFilter,
+    ReviewsOut,
+)
+
+router = APIRouter(tags=["discover"])
+
+MAX_RADIUS_M = 50_000
+
+OptLat = Query(None, ge=-90, le=90)
+OptLng = Query(None, ge=-180, le=180)
+
+
+# ---- helpers -----------------------------------------------------------------
+def _check_latlng_pair(lat: Optional[float], lng: Optional[float]) -> None:
+    if (lat is None) != (lng is None):
+        raise HTTPException(status_code=400, detail="lat and lng must be given together")
+
+
+def _parse_category(category: Optional[str]) -> Optional[str]:
+    """'' means 'no filter'; anything else must be a known category (422)."""
+    if not category:
+        return None
+    if category not in service.CATEGORIES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown category '{category}'. Expected one of: {', '.join(service.CATEGORIES)}",
+        )
+    return category
+
+
+def _require_place(conn: sqlite3.Connection, place_id: str) -> None:
+    if not service.place_exists(conn, place_id):
+        raise HTTPException(status_code=404, detail="Place not found")
+
+
+def require_merchant(
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    """Dependency: the caller's Merchant dict. 403 for member accounts."""
+    if user["account_type"] != "merchant":
+        raise HTTPException(status_code=403, detail="Merchant account required")
+    merchant = service.get_merchant_by_owner(conn, user["id"])
+    if merchant is None:
+        raise HTTPException(status_code=404, detail="Merchant profile not found")
+    return merchant
+
+
+def _require_own_place(conn: sqlite3.Connection, place_id: str, merchant: Dict[str, Any]) -> None:
+    owner = service.place_merchant_id(conn, place_id)
+    if owner is None:
+        raise HTTPException(status_code=404, detail="Place not found")
+    if owner != merchant["id"]:
+        raise HTTPException(status_code=403, detail="You can only change your own places")
+
+
+# ---- public: places & reviews ---------------------------------------------------
+@router.get("/places", response_model=PlacesOut)
+def list_places(
+    lat: Optional[float] = OptLat,
+    lng: Optional[float] = OptLng,
+    radius_m: float = Query(service.DEFAULT_RADIUS_M, gt=0, le=MAX_RADIUS_M),
+    category: Optional[str] = Query(None),
+    hidden_gem: Optional[bool] = Query(None),
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    _check_latlng_pair(lat, lng)
+    places = service.list_places(
+        conn, lat, lng, radius_m, category=_parse_category(category), hidden_gem=hidden_gem
+    )
+    return {"places": places}
+
+
+@router.get("/places/{place_id}", response_model=PlaceDetailOut)
+def get_place(
+    place_id: str,
+    lat: Optional[float] = OptLat,
+    lng: Optional[float] = OptLng,
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    _check_latlng_pair(lat, lng)
+    place = service.get_place(conn, place_id, lat, lng)
+    if place is None:
+        raise HTTPException(status_code=404, detail="Place not found")
+    return {"place": place, "merchant": service.get_merchant(conn, place["merchant"]["id"])}
+
+
+@router.get("/places/{place_id}/reviews", response_model=ReviewsOut)
+def list_reviews(
+    place_id: str,
+    role: ReviewRoleFilter = Query("all"),
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    _require_place(conn, place_id)
+    return {"reviews": service.list_reviews(conn, place_id, role)}
+
+
+@router.post("/places/{place_id}/reviews", status_code=201, response_model=ReviewOut)
+def create_review(
+    place_id: str,
+    body: ReviewIn,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    if user["account_type"] == "merchant":
+        raise HTTPException(status_code=403, detail="Merchant accounts cannot write reviews")
+    _require_place(conn, place_id)
+    review = service.create_review(conn, place_id, user, body.rating, body.body, body.lat, body.lng)
+    return {"review": review}
+
+
+@router.get("/merchants/{merchant_id}", response_model=MerchantPlacesOut)
+def get_merchant(merchant_id: str, conn: sqlite3.Connection = Depends(conn_dep)) -> Dict[str, Any]:
+    merchant = service.get_merchant(conn, merchant_id)
+    if merchant is None:
+        raise HTTPException(status_code=404, detail="Merchant not found")
+    return {"merchant": merchant, "places": service.list_merchant_places(conn, merchant_id)}
+
+
+# ---- merchant dashboard ---------------------------------------------------------
+@router.get("/merchant/me", response_model=MerchantPlacesOut)
+def merchant_me(
+    merchant: Dict[str, Any] = Depends(require_merchant),
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    return {"merchant": merchant, "places": service.list_merchant_places(conn, merchant["id"])}
+
+
+@router.post("/merchant/places", status_code=201, response_model=PlaceOut)
+def create_place(
+    body: PlaceIn,
+    merchant: Dict[str, Any] = Depends(require_merchant),
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    return {"place": service.create_place(conn, merchant["id"], body.model_dump())}
+
+
+@router.patch("/merchant/places/{place_id}", response_model=PlaceOut)
+def update_place(
+    place_id: str,
+    body: PlacePatch,
+    merchant: Dict[str, Any] = Depends(require_merchant),
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    _require_own_place(conn, place_id, merchant)
+    updates = body.model_dump(exclude_unset=True)
+    nulls = sorted(k for k, v in updates.items() if v is None)
+    if nulls:
+        raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
+    return {"place": service.update_place(conn, place_id, updates)}
+
+
+@router.delete("/merchant/places/{place_id}")
+def delete_place(
+    place_id: str,
+    merchant: Dict[str, Any] = Depends(require_merchant),
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, bool]:
+    _require_own_place(conn, place_id, merchant)
+    service.delete_place(conn, place_id)
+    return {"ok": True}

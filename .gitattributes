@@ -1,0 +1,5 @@
+# Normalize line endings for a mixed Windows/macOS/Linux team (matches .editorconfig).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

@@ -1,0 +1,396 @@
+/* session.css — owned by the session feature: role chip, account button & panel,
+   location simulator dock, user position marker, role explanation modal. */
+
+/* ---- role chip (top bar) ---- */
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 46vw;
+  min-height: 36px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.role-chip--local {
+  background: var(--role-local-soft);
+  color: var(--role-local);
+  border-color: rgba(21, 128, 61, 0.18);
+}
+
+.role-chip--traveler {
+  background: var(--role-traveler-soft);
+  color: var(--role-traveler);
+  border-color: rgba(194, 65, 12, 0.18);
+}
+
+.role-chip--merchant {
+  background: var(--role-merchant-soft);
+  color: var(--role-merchant);
+  border-color: rgba(109, 40, 217, 0.18);
+}
+
+.role-chip.is-loading {
+  font-weight: 500;
+}
+
+.role-chip-icon {
+  flex: none;
+}
+
+.role-chip-label {
+  flex: none;
+}
+
+.role-chip-area {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.role-chip-area::before {
+  content: "·";
+  margin-right: 5px;
+}
+
+@media (min-width: 900px) {
+  .role-chip {
+    max-width: 280px;
+  }
+}
+
+/* ---- account button & panel ---- */
+.account-btn {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.session-account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.session-me {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  background: linear-gradient(135deg, var(--surface) 55%, var(--accent-soft));
+}
+
+.session-me-info {
+  min-width: 0;
+}
+
+.session-me-name {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.session-me-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+}
+
+.session-me-bio {
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.session-note {
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.session-group-title {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--text-faint);
+}
+
+.session-account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-account-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.session-account-row:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.session-account-row.is-current {
+  background: var(--accent-soft);
+}
+
+.session-accounts.is-busy .session-account-row:not(.is-current) {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.session-account-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* ---- location simulator dock (dev tool, bottom-left) ---- */
+.sim-dock-host {
+  position: fixed;
+  left: calc(var(--safe-left) + 10px);
+  bottom: calc(var(--safe-bottom) + 12px);
+  z-index: var(--z-map-ui);
+  max-width: calc(100vw - var(--fab-size) - 44px);
+}
+
+.sim-dock {
+  width: max-content;
+  max-width: 100%;
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.sim-dock.is-open {
+  width: var(--sim-dock-open-w);
+}
+
+/* The open dock is taller than the 60px gap shell.css leaves under Leaflet's
+   zoom control (bottom-left): on desktop put the control beside the dock;
+   on narrow screens there is no room, so hide it (pinch-zoom still works). */
+body {
+  --sim-dock-open-w: 288px;
+}
+
+@media (min-width: 900px) {
+  body.has-sim-dock-open .leaflet-bottom.leaflet-left {
+    left: calc(var(--safe-left) + 10px + var(--sim-dock-open-w) + 8px);
+    bottom: calc(var(--safe-bottom) + 12px);
+  }
+}
+
+@media (max-width: 899.98px) {
+  body.has-sim-dock-open .leaflet-bottom.leaflet-left .leaflet-control-zoom {
+    display: none;
+  }
+}
+
+.sim-dock-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 38px;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-align: left;
+}
+
+.sim-dock-chevron {
+  transition: transform var(--dur) var(--ease);
+}
+
+.sim-dock.is-open .sim-dock-chevron {
+  transform: rotate(180deg);
+}
+
+.sim-dock-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.sim-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.sim-row--nudge {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.sim-nudge {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  grid-template-rows: repeat(3, 30px);
+  gap: 2px;
+}
+
+.sim-nudge-btn {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 1;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.sim-nudge-btn:hover {
+  background: var(--accent-soft);
+}
+
+.sim-nudge-btn--north { grid-area: 1 / 2; }
+.sim-nudge-btn--west { grid-area: 2 / 1; }
+.sim-nudge-btn--east { grid-area: 2 / 3; }
+.sim-nudge-btn--south { grid-area: 3 / 2; }
+
+.sim-nudge-center {
+  grid-area: 2 / 2;
+  place-self: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.sim-meta {
+  min-width: 0;
+}
+
+.sim-coords {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.sim-hint {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+/* ---- user position marker (all modes) ---- */
+.session-user-marker {
+  position: relative;
+}
+
+.session-user-pulse,
+.session-user-dot {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--accent);
+  transition: background-color var(--dur-slow) var(--ease);
+}
+
+.session-user-pulse {
+  inset: 0;
+  opacity: 0.35;
+  animation: session-pulse 2.2s ease-out infinite;
+}
+
+.session-user-dot {
+  inset: 4px;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes session-pulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* ---- role explanation modal ---- */
+.session-role {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.session-role-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.session-role-head .role-badge {
+  padding: 4px var(--space-3) 4px var(--space-2);
+  font-size: 14px;
+}
+
+.session-role-reason {
+  font-size: var(--fs-base);
+}
+
+.session-role-line {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.session-role-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+}
+
+.session-role-note {
+  padding: var(--space-3) var(--space-4);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}

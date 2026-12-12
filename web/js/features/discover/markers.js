@@ -1,0 +1,77 @@
+// features/discover/markers.js — place pins on the 'discover.places' layer.
+// Pins are built with dom.h (no user text in HTML strings); the place name is a
+// DOM tooltip, so merchant-supplied text is never parsed as markup.
+
+import { categoryEmoji } from './shared.js';
+
+const LAYER_NAME = 'discover.places';
+// The pin is a 34px rotated square inside a 40x48 box; its tip sits at ~(20, 44).
+export const PIN_SIZE = [40, 48];
+export const PIN_ANCHOR = [20, 44];
+
+export function createMarkers(ctx, onSelect) {
+  const h = ctx.dom.h;
+  const layer = ctx.map.layer(LAYER_NAME);
+  const pins = new Map(); // placeId -> { marker, el }
+  let selectedId = null;
+
+  function pinElement(place) {
+    return h(
+      'div',
+      { class: 'discover-pin discover-cat--' + place.category + (place.hidden_gem ? ' is-gem' : '') },
+      h('span', { class: 'discover-pin-emoji' }, categoryEmoji(place.category)),
+      place.hidden_gem ? h('span', { class: 'discover-pin-gem' }, '✨') : null
+    );
+  }
+
+  function createPin(place) {
+    const el = pinElement(place);
+    const icon = L.divIcon({ className: 'discover-pin-wrap', html: el, iconSize: PIN_SIZE, iconAnchor: PIN_ANCHOR });
+    const marker = L.marker([place.lat, place.lng], { icon: icon, title: place.name, alt: place.name, riseOnHover: true });
+    marker.bindTooltip(h('span', null, place.name), { direction: 'top', offset: [0, -44], className: 'discover-tooltip' });
+    marker.on('click', function () {
+      // Markers don't bubble clicks to the map, so a pending location pick would
+      // otherwise open the detail panel (and close e.g. the merchant console).
+      if (ctx.store.get().pickingLocation) return;
+      onSelect(place);
+    });
+    return { marker: marker, el: el };
+  }
+
+  /** Replace all pins with `places`, keeping the current selection highlighted. */
+  function render(places) {
+    layer.clearLayers();
+    pins.clear();
+    places.forEach(function (place) {
+      const pin = createPin(place);
+      pins.set(place.id, pin);
+      pin.marker.addTo(layer);
+    });
+    select(selectedId);
+  }
+
+  /** Highlight one pin (null clears). */
+  function select(placeId) {
+    const prev = selectedId ? pins.get(selectedId) : null;
+    if (prev) {
+      prev.el.classList.remove('is-selected');
+      prev.marker.setZIndexOffset(0);
+    }
+    selectedId = placeId || null;
+    const next = selectedId ? pins.get(selectedId) : null;
+    if (next) {
+      next.el.classList.add('is-selected');
+      next.marker.setZIndexOffset(800);
+    }
+  }
+
+  function show() {
+    if (ctx.map.leaflet && !ctx.map.leaflet.hasLayer(layer)) layer.addTo(ctx.map.leaflet);
+  }
+
+  function hide() {
+    if (ctx.map.leaflet && ctx.map.leaflet.hasLayer(layer)) ctx.map.leaflet.removeLayer(layer);
+  }
+
+  return { render: render, select: select, show: show, hide: hide };
+}

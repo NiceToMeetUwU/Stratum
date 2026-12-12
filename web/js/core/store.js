@@ -1,0 +1,92 @@
+// core/store.js — single app state object with change subscriptions.
+//
+// Shared keys (ARCHITECTURE §5): token, me, friends, position, context, mode,
+// lang, pickingLocation. Feature keys use a prefix, e.g. 'discover.category'.
+//
+// Persistence: every key in `store.persistKeys` is mirrored to localStorage.
+// A feature that wants its own key persisted should do, during init():
+//     store.persistKeys.add('discover.category');
+//     store.restore(['discover.category']);   // load the saved value now
+
+const STORAGE_PREFIX = 'stratum:';
+
+let state = {
+  token: null,
+  me: null,
+  friends: [],
+  position: null,
+  context: null,
+  mode: 'discover',
+  lang: 'zh-TW',
+  pickingLocation: false,
+};
+
+const subscribers = new Set();
+const persistKeys = new Set(['token', 'lang', 'position', 'mode']);
+
+function storageGet(key) {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_PREFIX + key);
+    return raw === null ? undefined : JSON.parse(raw);
+  } catch (err) {
+    return undefined; // corrupted value or storage disabled
+  }
+}
+
+function storageSet(key, value) {
+  try {
+    if (value === null || value === undefined) {
+      window.localStorage.removeItem(STORAGE_PREFIX + key);
+    } else {
+      window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
+    }
+  } catch (err) {
+    /* quota exceeded / private mode: ignore, state still works in memory */
+  }
+}
+
+/** Returns the whole state object. Treat it as read-only; use set(). */
+function get() {
+  return state;
+}
+
+/** Shallow-merge `partial` into state and notify subscribers of changed keys. */
+function set(partial) {
+  const changed = Object.keys(partial || {}).filter(function (k) {
+    return state[k] !== partial[k];
+  });
+  if (!changed.length) return;
+  state = Object.assign({}, state, partial);
+  changed.forEach(function (k) {
+    if (persistKeys.has(k)) storageSet(k, state[k]);
+  });
+  Array.from(subscribers).forEach(function (fn) {
+    try {
+      fn(state, changed);
+    } catch (err) {
+      console.error('[store] subscriber failed', err);
+    }
+  });
+}
+
+/** fn(state, changedKeys) on every change. Returns unsubscribe(). */
+function subscribe(fn) {
+  subscribers.add(fn);
+  return function unsubscribe() {
+    subscribers.delete(fn);
+  };
+}
+
+/** Load persisted values from localStorage (all persistKeys, or only `keys`). */
+function restore(keys) {
+  const list = keys || Array.from(persistKeys);
+  const partial = {};
+  list.forEach(function (k) {
+    const v = storageGet(k);
+    if (v !== undefined) partial[k] = v;
+  });
+  set(partial);
+}
+
+export const store = { get, set, subscribe, restore, persistKeys };
+export default store;

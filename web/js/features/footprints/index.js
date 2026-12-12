@@ -1,0 +1,279 @@
+// features/footprints — owned by the footprints feature.
+// The private map mode: my + friends' trails (imported Google timelines),
+// a friend filter, nearby memories, import and "my footprints" management.
+//
+// Files:  index.js     mode registration + data loading + event wiring
+//         trails.js    Leaflet drawing (lines, visit dots, popups, highlight, fit)
+//         filterbar.js friend chips in #mode-toolbar (persisted hidden owners)
+//         memories.js  "阿哲 3 年前來過這附近" card + list panel
+//         importer.js  "⬆ 匯入足跡" modal (optional date range = one trip)
+//         viewport.js  which map area trails are loaded for (bbox + reload rule)
+//         mine.js      "🗂 我的足跡" panel (rename / visibility / delete)
+//         format.js    date helpers;  i18n.js  zh-TW + en strings
+//
+// Events: listens to session:changed, position:changed, data:changed {kind:'footprints'};
+//         emits data:changed {kind:'footprints'} after imports / edits.
+
+import { registerFootprintsMessages } from './i18n.js';
+import { createTrailLayer, visitPopupContent } from './trails.js';
+import { createFilterBar, getHidden, setHidden, HIDDEN_KEY } from './filterbar.js';
+import { createMemories } from './memories.js';
+import { openImportModal } from './importer.js';
+import { createMinePanel } from './mine.js';
+import { loadArea, needsReload } from './viewport.js';
+
+const MODE = 'footprints';
+const MAX_POINTS = 1500; // per-trail sampling budget inside the loaded area (server keeps every visit)
+const OVERVIEW_POINTS = 10; // whole-trail fetches only need extents (API minimum)
+const RELOAD_DEBOUNCE_MS = 300;
+const POPUP_DELAY_MS = 1300; // fallback if the map never fires moveend after flyTo
+
+export function init(ctx) {
+  registerFootprintsMessages();
+  ctx.store.persistKeys.add(HIDDEN_KEY);
+  ctx.store.restore([HIDDEN_KEY]);
+
+  const t = ctx.t;
+  const state = {
+    active: false, // footprints mode is on
+    loaded: false, // trails fetched for the current account
+    stale: true, // needs a refetch next time we are active
+    trails: [], // trails around the loaded area (bbox-clipped)
+    seq: 0,
+    loadedArea: null, // viewport.loadArea() of the last load
+    reloadTimer: null,
+    pendingSelectId: null, // highlight this import once it is drawn (after import / "show on map")
+    emptyHinted: false,
+  };
+
+  const trails = createTrailLayer(ctx);
+  const bar = createFilterBar(ctx, { onFitAll: fitAll, onRetry: loadTrails, trailOwners: trailOwners });
+  const memories = createMemories(ctx, { isActive: isActive, openMemory: openMemory });
+  const mine = createMinePanel(ctx, { showTrail: showTrail, openImport: openImport });
+
+  const toolbar = ctx.dom.qs('#mode-toolbar');
+  if (toolbar) {
+    toolbar.appendChild(bar.el);
+    toolbar.appendChild(memories.el);
+  }
+
+  function isActive() {
+    return state.active;
+  }
+
+  function trailOwners() {
+    return new Set(state.trails.map(function (tr) { return tr.user.id; }));
+  }
+
+  // ---- data ----------------------------------------------------------------
+  /** Load the trails around the current view (see viewport.js). */
+  async function loadTrails() {
+    const s = ctx.store.get();
+    if (!s.token || !s.me || !ctx.map.leaflet) return;
+    const mySeq = ++state.seq;
+    const area = loadArea(ctx.map.leaflet);
+    state.loadedArea = area; // also on failure: no retry storm on every pan (the bar has a retry button)
+    state.stale = false;
+    bar.setStatus('loading');
+    try {
+      const res = await ctx.api.get('/footprints', { max_points: MAX_POINTS, bbox: area.bbox });
+      if (mySeq !== state.seq) return; // a newer load (or account switch) won
+      state.trails = res.trails || [];
+      state.loaded = true;
+      trails.setTrails(state.trails, getHidden(ctx.store));
+      bar.render();
+      bar.setStatus(state.trails.length ? 'ready' : 'empty');
+      selectPending();
+      hintIfNoFootprints();
+    } catch (err) {
+      if (mySeq !== state.seq) return;
+      state.stale = true;
+      bar.setStatus('error');
+      ctx.ui.toastError(err, t('footprints.loadFailed'));
+    }
+  }
+
+  /** Mark trails outdated; refetch now if the mode is visible, else on next enter. */
+  function invalidate() {
+    state.stale = true;
+    if (isActive()) loadTrails();
+  }
+
+  /** Whole trails (no bbox, tiny path budget): only used to know where trails are. */
+  async function fetchWholeTrails(params) {
+    const res = await ctx.api.get('/footprints', Object.assign({ max_points: OVERVIEW_POINTS }, params));
+    return res.trails || [];
+  }
+
+  /** Nothing in view: once per account, suggest importing if I have no footprints at all. */
+  function hintIfNoFootprints() {
+    const me = ctx.store.get().me;
+    if (state.trails.length || state.emptyHinted || !isActive() || !me) return;
+    state.emptyHinted = true;
+    ctx.api.get('/footprints/imports').then(function (res) {
+      const still = ctx.store.get().me;
+      if (isActive() && still && still.id === me.id && !(res.imports || []).length) {
+        ctx.ui.toast(t('footprints.emptyHint'), { icon: '👣', duration: 5000 });
+      }
+    }).catch(function () { /* only a hint */ });
+  }
+
+  // ---- camera helpers ---------------------------------------------------------
+  function unhideMe() {
+    const me = ctx.store.get().me;
+    const hidden = getHidden(ctx.store);
+    if (me && hidden.indexOf(me.id) >= 0) setHidden(ctx.store, hidden.filter(function (id) { return id !== me.id; }));
+  }
+
+  /** "全部旅程": fit to every trip of the owners currently shown (wherever they are). */
+  async function fitAll() {
+    const hidden = getHidden(ctx.store);
+    try {
+      const points = [];
+      (await fetchWholeTrails({})).forEach(function (tr) {
+        if (hidden.indexOf(tr.user.id) < 0) Array.prototype.push.apply(points, tr.points);
+      });
+      if (!trails.fitPoints(points)) ctx.ui.toast(t('footprints.toolbar.nothingToFit'));
+    } catch (err) {
+      ctx.ui.toastError(err, t('footprints.loadFailed'));
+    }
+  }
+
+  /** Highlight the trail waiting for selection once it is drawn. */
+  function selectPending() {
+    const id = state.pendingSelectId;
+    if (id && isActive() && trails.selectTrail(id)) state.pendingSelectId = null;
+  }
+
+  /** Fly to one of my imports and highlight it (after the view's reload draws it). */
+  async function focusTrail(importId) {
+    const me = ctx.store.get().me;
+    if (!me) return;
+    try {
+      const trail = (await fetchWholeTrails({ user_ids: me.id })).find(function (tr) { return tr.id === importId; });
+      if (!trail) return ctx.ui.toast(t('footprints.mine.notOnMap'), { type: 'warning' });
+      if (!isActive()) return;
+      state.pendingSelectId = importId;
+      trails.fitPoints(trail.points); // -> moveend -> reload if needed -> selectPending()
+      selectPending(); // already drawn and the camera did not need to move
+    } catch (err) {
+      ctx.ui.toastError(err, t('footprints.loadFailed'));
+    }
+  }
+
+  /** "在地圖上顯示" from the my-footprints panel. Problems are reported by a toast. */
+  function showTrail(importId) {
+    unhideMe();
+    focusTrail(importId);
+    return true;
+  }
+
+  function onMoveEnd() {
+    if (!isActive()) return;
+    selectPending();
+    window.clearTimeout(state.reloadTimer);
+    state.reloadTimer = window.setTimeout(function () {
+      if (isActive() && needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
+    }, RELOAD_DEBOUNCE_MS);
+  }
+
+  /** Fly to a memory and open its visit popup (or a stand-alone one if its trail is not drawn). */
+  function openMemory(m) {
+    const leaflet = ctx.map.leaflet;
+    if (!leaflet || !m) return;
+    let opened = false;
+    function open() {
+      if (opened) return;
+      opened = true;
+      if (trails.openVisit(m.import_id, m.recorded_at, m.lat, m.lng)) return;
+      L.popup({ className: 'fp-popup-wrap', maxWidth: 280 })
+        .setLatLng([m.lat, m.lng])
+        .setContent(visitPopupContent(ctx, m.user, m.import_title, { place_name: m.place_name, t: m.recorded_at, lng: m.lng }))
+        .openOn(leaflet);
+    }
+    leaflet.once('moveend', open);
+    window.setTimeout(open, POPUP_DELAY_MS);
+    ctx.map.flyTo(m.lat, m.lng, Math.max(leaflet.getZoom(), 16));
+  }
+
+  function openImport() {
+    openImportModal(ctx, {
+      onImported: function (imp) {
+        unhideMe();
+        ctx.events.emit('data:changed', { kind: 'footprints' });
+        focusTrail(imp.id); // fly to the new trip, wherever it is
+      },
+    });
+  }
+
+  // ---- mode ----------------------------------------------------------------
+  function onEnter() {
+    state.active = true;
+    trails.attach();
+    bar.render();
+    // The map may have moved while another mode was shown.
+    if (state.stale || !state.loaded || needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
+    memories.refresh();
+  }
+
+  function onExit() {
+    state.active = false;
+    window.clearTimeout(state.reloadTimer);
+    trails.detach();
+    if (ctx.map.leaflet) ctx.map.leaflet.closePopup();
+    mine.close();
+    ctx.ui.closePanel(memories.panelId);
+  }
+
+  ctx.map.registerMode({
+    id: MODE,
+    label: t('footprints.mode.label'),
+    icon: '👣',
+    accent: 'var(--accent-footprints)',
+    onEnter: onEnter,
+    onExit: onExit,
+  });
+  ctx.ui.addFab({ id: 'footprints-import', icon: '⬆', label: t('footprints.import.fab'), modes: [MODE], onClick: openImport });
+  ctx.ui.addFab({ id: 'footprints-mine', icon: '🗂', label: t('footprints.mine.fab'), modes: [MODE], onClick: function () { mine.toggle(); } });
+
+  // ---- events ----------------------------------------------------------------
+  ctx.events.on('session:changed', function () {
+    state.seq++; // drop in-flight responses of the previous account
+    state.loaded = false;
+    state.trails = [];
+    state.loadedArea = null;
+    state.pendingSelectId = null;
+    state.emptyHinted = false;
+    trails.setTrails([], getHidden(ctx.store));
+    mine.close();
+    memories.reset();
+    bar.render();
+    invalidate();
+    if (isActive()) memories.refresh();
+  });
+
+  ctx.events.on('position:changed', function () {
+    if (isActive()) memories.schedule();
+  });
+
+  ctx.events.on('data:changed', function (payload) {
+    if (!payload || payload.kind !== 'footprints') return;
+    invalidate();
+  });
+
+  ctx.store.subscribe(function (s, changed) {
+    if (changed.indexOf(HIDDEN_KEY) >= 0) trails.applyVisibility(getHidden(ctx.store));
+    if (changed.indexOf(HIDDEN_KEY) >= 0 || changed.indexOf('friends') >= 0 || changed.indexOf('me') >= 0) bar.render();
+  });
+
+  if (ctx.map.leaflet) {
+    ctx.map.leaflet.on('moveend', onMoveEnd);
+    ctx.map.leaflet.on('click', function (e) {
+      if (e.handledByPick || !isActive()) return;
+      trails.clearSelection(); // clicking empty map un-dims the other trails
+    });
+  }
+
+  bar.render();
+  bar.setStatus('ready');
+}

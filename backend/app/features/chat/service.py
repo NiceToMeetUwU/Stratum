@@ -1,0 +1,127 @@
+"""chat feature: SQL + business logic for nearby group chat (docs/API.md "chat").
+
+All functions take an open sqlite3 connection; none of them know about HTTP or
+WebSockets. Messages are returned as API-shaped dicts (ChatMessage).
+"""
+import sqlite3
+from typing import Any, Dict, List, Mapping, Optional
+
+from ...core.areas import area_label_for
+from ...core.geo import bbox_around, haversine_m
+from ...core.ids import new_id, now_iso
+from ...core.schemas import user_columns, user_public
+from ..users import role_service
+
+DEFAULT_RADIUS_M = 3000
+DEFAULT_LIMIT = 50
+
+_SELECT_MESSAGES = (
+    "SELECT m.id, m.body, m.lat, m.lng, m.area_label, m.author_role, m.created_at, "
+    + user_columns("u", "u_")
+    + " FROM chat_messages m JOIN users u ON u.id = m.user_id"
+)
+
+
+def distance_m(message: Mapping[str, Any], lat: float, lng: float) -> int:
+    """Rounded distance in metres from (lat, lng) to a message."""
+    return round(haversine_m(lat, lng, message["lat"], message["lng"]))
+
+
+def with_distance(message: Mapping[str, Any], lat: float, lng: float) -> Dict[str, Any]:
+    """Copy of an API message with distance_m relative to another viewer."""
+    data = dict(message)
+    data["distance_m"] = distance_m(message, lat, lng)
+    return data
+
+
+def _to_api(row: Mapping[str, Any], viewer_lat: float, viewer_lng: float) -> Dict[str, Any]:
+    return {
+        "id": row["id"],
+        "user": user_public(row, prefix="u_"),
+        "body": row["body"],
+        "author_role": row["author_role"],
+        "area_label": row["area_label"],
+        "lat": row["lat"],
+        "lng": row["lng"],
+        "distance_m": distance_m(row, viewer_lat, viewer_lng),
+        "created_at": row["created_at"],
+    }
+
+
+def list_nearby(
+    conn: sqlite3.Connection,
+    lat: float,
+    lng: float,
+    radius_m: float = DEFAULT_RADIUS_M,
+    limit: int = DEFAULT_LIMIT,
+) -> List[Dict[str, Any]]:
+    """The newest `limit` messages within radius_m of (lat, lng), returned oldest -> newest."""
+    min_lat, min_lng, max_lat, max_lng = bbox_around(lat, lng, radius_m)
+    rows = conn.execute(
+        _SELECT_MESSAGES
+        + " WHERE m.lat BETWEEN ? AND ? AND m.lng BETWEEN ? AND ?"
+        " ORDER BY m.created_at DESC, m.rowid DESC",
+        (min_lat, max_lat, min_lng, max_lng),
+    )
+    newest_first: List[Dict[str, Any]] = []
+    for row in rows:  # bbox is a prefilter; the circle test is exact
+        if haversine_m(lat, lng, row["lat"], row["lng"]) > radius_m:
+            continue
+        newest_first.append(_to_api(row, lat, lng))
+        if len(newest_first) >= limit:
+            break
+    newest_first.reverse()
+    return newest_first
+
+
+def get_message(
+    conn: sqlite3.Connection, message_id: str, viewer_lat: float, viewer_lng: float
+) -> Optional[Dict[str, Any]]:
+    row = conn.execute(_SELECT_MESSAGES + " WHERE m.id = ?", (message_id,)).fetchone()
+    return _to_api(row, viewer_lat, viewer_lng) if row else None
+
+
+def create_message(
+    conn: sqlite3.Connection, user: Mapping[str, Any], body: str, lat: float, lng: float
+) -> Dict[str, Any]:
+    """Insert a message; author_role is snapshotted from the author's role at (lat, lng).
+
+    The returned distance_m is relative to the author (i.e. 0).
+    """
+    message_id = new_id("msg")
+    role = role_service.role_for(conn, user, lat, lng)
+    conn.execute(
+        "INSERT INTO chat_messages (id, user_id, body, lat, lng, area_label, author_role, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (message_id, user["id"], body, lat, lng, area_label_for(lat, lng), role, now_iso()),
+    )
+    conn.commit()
+    return get_message(conn, message_id, lat, lng)
+
+
+def find_demo_responders(
+    conn: sqlite3.Connection,
+    lat: float,
+    lng: float,
+    radius_m: float,
+    exclude_user_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Seeded people who 'live' near (lat, lng): members whose home is within radius_m
+    and merchants whose shop (or home, if no shop row) is within radius_m.
+
+    Each dict is a full users row plus `at_lat` / `at_lng` (where they would post from),
+    sorted nearest first. Used only by the prototype demo auto-reply.
+    """
+    rows = conn.execute(
+        "SELECT u.*, COALESCE(mc.lat, u.home_lat) AS at_lat, COALESCE(mc.lng, u.home_lng) AS at_lng"
+        " FROM users u LEFT JOIN merchants mc ON mc.owner_user_id = u.id"
+        " WHERE COALESCE(mc.lat, u.home_lat) IS NOT NULL AND u.id != ?",
+        (exclude_user_id or "",),
+    )
+    found = []
+    for row in rows:
+        d = haversine_m(lat, lng, row["at_lat"], row["at_lng"])
+        if d <= radius_m:
+            found.append((d, dict(row)))
+    found.sort(key=lambda pair: pair[0])
+    return [user for _, user in found]

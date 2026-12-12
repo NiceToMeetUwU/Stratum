@@ -1,0 +1,381 @@
+// features/discover/detail.js — place detail panel: header, merchant credit,
+// insider tip, tags, directions, the local-vs-traveler review summary (our key
+// differentiator), the review form and the review list with role tabs.
+
+import {
+  backLink,
+  categoryIcon,
+  categoryLabel,
+  directionsUrl,
+  distanceFromMe,
+  errorState,
+  formatAvg,
+  loadingState,
+} from './shared.js';
+
+export const PLACE_PANEL = 'discover-place';
+
+const INSIGHT_GAP = 0.3; // min avg difference to call one group "more enthusiastic"
+const REVIEW_MAX = 1000;
+const ROLE_TABS = ['all', 'local', 'traveler'];
+
+export function createPlaceDetail(app) {
+  const ctx = app.ctx;
+  const h = ctx.dom.h;
+  const t = ctx.t;
+  const ui = ctx.ui;
+  let view = null; // the open panel's state (null when closed)
+
+  // ---- open / load ----------------------------------------------------------
+  function open(placeId, opts) {
+    const options = opts || {};
+    const v = { placeId: placeId, back: options.back || null, tab: 'all', formOpen: false, roleSlot: null };
+    v.panel = ui.openPanel({
+      id: PLACE_PANEL,
+      title: t('core.loading'),
+      content: loadingState(ctx),
+      onClose: function () {
+        if (view !== v) return;
+        view = null;
+        app.selectMarker(null);
+      },
+    });
+    view = v;
+    app.selectMarker(placeId);
+    load(v, false);
+  }
+
+  /** Fetch place + reviews; keepScroll=true when refreshing after a change. */
+  async function load(v, keepScroll) {
+    const pos = ctx.store.get().position;
+    const params = pos ? { lat: pos.lat, lng: pos.lng } : null;
+    const path = '/places/' + encodeURIComponent(v.placeId);
+    try {
+      const results = await Promise.all([ctx.api.get(path, params), ctx.api.get(path + '/reviews')]);
+      if (view !== v) return; // panel was closed or replaced meanwhile
+      v.place = results[0].place;
+      v.merchant = results[0].merchant;
+      v.reviews = results[1].reviews || [];
+      const scroll = keepScroll ? v.panel.body.scrollTop : 0;
+      render(v);
+      v.panel.body.scrollTop = scroll;
+    } catch (err) {
+      if (view !== v) return;
+      renderError(v, err);
+    }
+  }
+
+  function renderError(v, err) {
+    const notFound = err && err.status === 404;
+    v.panel.setTitle(t(notFound ? 'discover.place.notFound' : 'discover.place.loadFailed'));
+    const retry = notFound ? null : function () {
+      setBody(v, loadingState(ctx));
+      load(v, false);
+    };
+    setBody(v, h('div', null, backLink(ctx, v.back), errorState(ctx, t(notFound ? 'discover.place.notFound' : 'discover.place.loadFailed'), retry)));
+    if (!notFound) ui.toastError(err, t('discover.place.loadFailed'));
+  }
+
+  function setBody(v, node) {
+    ctx.dom.clear(v.panel.body);
+    v.panel.body.appendChild(node);
+  }
+
+  function render(v) {
+    v.roleSlot = null; // re-created by renderCompose for members
+    v.panel.setTitle(v.place.name);
+    setBody(v, h(
+      'article',
+      { class: 'discover-detail' },
+      backLink(ctx, v.back),
+      renderHeader(v.place),
+      renderMerchantLink(v),
+      renderTip(v.place, v.merchant),
+      renderTags(v.place),
+      renderActions(v.place),
+      renderSummary(v.place.review_summary),
+      renderCompose(v),
+      renderReviews(v)
+    ));
+  }
+
+  // ---- place info -------------------------------------------------------------
+  function renderHeader(place) {
+    const d = distanceFromMe(ctx, place);
+    const sub = [place.area_label];
+    if (d !== null && d !== undefined) sub.push(t('discover.place.away', { dist: ctx.geo.formatDistance(d) }));
+    return h(
+      'header',
+      { class: 'discover-detail-head' },
+      categoryIcon(ctx, place.category, 'lg'),
+      h(
+        'div',
+        { class: 'discover-detail-meta' },
+        h(
+          'div',
+          { class: 'discover-detail-chips' },
+          h('span', { class: 'chip discover-cat-chip discover-cat--' + place.category }, categoryLabel(t, place.category)),
+          place.hidden_gem ? h('span', { class: 'chip discover-gem-chip' }, '✨ ' + t('discover.gem.badge')) : null
+        ),
+        h('p', { class: 'discover-detail-sub' }, sub.filter(Boolean).join(' · '))
+      )
+    );
+  }
+
+  function renderMerchantLink(v) {
+    const merchant = v.merchant;
+    const place = v.place;
+    return h(
+      'button',
+      {
+        type: 'button',
+        class: 'discover-merchant-link',
+        'on:click': function () {
+          app.openMerchant(merchant.id, { back: { label: place.name, fn: function () { open(place.id); } } });
+        },
+      },
+      h('span', { class: 'discover-merchant-link-icon', 'aria-hidden': 'true' }, '🏪'),
+      h('span', { class: 'discover-merchant-link-text' }, t('discover.place.recommendedBy', { name: merchant.name })),
+      h('span', { class: 'discover-merchant-link-arrow', 'aria-hidden': 'true' }, '›')
+    );
+  }
+
+  function renderTip(place, merchant) {
+    return h(
+      'figure',
+      { class: 'discover-tip' },
+      h('figcaption', { class: 'discover-tip-label' }, '💬 ' + t('discover.place.tipTitle')),
+      h('blockquote', { class: 'discover-tip-quote' }, place.description),
+      h('p', { class: 'discover-tip-by' }, '— ' + merchant.name)
+    );
+  }
+
+  function renderTags(place) {
+    if (!place.tags || !place.tags.length) return null;
+    return h('ul', { class: 'discover-tags' }, place.tags.map(function (tag) {
+      return h('li', { class: 'chip discover-tag' }, '#' + tag);
+    }));
+  }
+
+  function renderActions(place) {
+    return h(
+      'div',
+      { class: 'discover-actions' },
+      h('a', { class: 'btn btn--primary', href: directionsUrl(place), target: '_blank', rel: 'noopener noreferrer' }, t('discover.place.directions')),
+      h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { app.focusPlace(place); } }, t('discover.place.showOnMap'))
+    );
+  }
+
+  // ---- review summary: local vs traveler ------------------------------------------
+  function renderSummary(s) {
+    const head = h(
+      'div',
+      { class: 'discover-summary-head' },
+      h('h3', { class: 'discover-section-title' }, t('discover.summary.title')),
+      s.count
+        ? h('span', { class: 'discover-summary-overall' }, ui.stars(s.avg_rating), h('strong', null, formatAvg(s.avg_rating)), h('span', { class: 'muted' }, t('discover.summary.overall', { n: s.count })))
+        : null
+    );
+    if (!s.count) {
+      return h('section', { class: 'discover-summary' }, head, h('p', { class: 'discover-summary-empty' }, t('discover.summary.noReviews')));
+    }
+    const insight = summaryInsight(s);
+    return h(
+      'section',
+      { class: 'discover-summary' },
+      head,
+      h('div', { class: 'discover-summary-split' }, groupScore('local', s.local_avg, s.local_count), groupScore('traveler', s.traveler_avg, s.traveler_count)),
+      insight ? h('p', { class: 'discover-summary-insight' }, insight) : null
+    );
+  }
+
+  /** "🏠 在地人  ★4.5 (2)" with a proportional bar. */
+  function groupScore(role, avg, count) {
+    const hasAvg = count > 0 && avg !== null;
+    return h(
+      'div',
+      { class: 'discover-group discover-group--' + role + (hasAvg ? '' : ' is-empty') },
+      ui.roleBadge(role),
+      h(
+        'div',
+        { class: 'discover-group-score' },
+        h('span', { class: 'discover-group-avg' }, hasAvg ? '★' + formatAvg(avg) : '—'),
+        h('span', { class: 'discover-group-count' }, hasAvg ? '(' + count + ')' : t('discover.summary.noRating'))
+      ),
+      h('div', { class: 'discover-group-bar', 'aria-hidden': 'true' }, h('span', { style: { width: (hasAvg ? (avg / 5) * 100 : 0) + '%' } }))
+    );
+  }
+
+  function summaryInsight(s) {
+    if (s.local_count && s.traveler_count) {
+      const diff = s.local_avg - s.traveler_avg;
+      if (diff >= INSIGHT_GAP) return '🏠 ' + t('discover.summary.localsLove');
+      if (diff <= -INSIGHT_GAP) return '🧳 ' + t('discover.summary.travelersLove');
+      return '🤝 ' + t('discover.summary.agree');
+    }
+    if (s.local_count) return '💎 ' + t('discover.summary.onlyLocals');
+    if (s.traveler_count) return '🧳 ' + t('discover.summary.onlyTravelers');
+    return null;
+  }
+
+  // ---- review form ----------------------------------------------------------------
+  function renderCompose(v) {
+    const me = ctx.store.get().me;
+    if (!me) return h('p', { class: 'discover-note' }, t('discover.review.loginNote'));
+    if (me.account_type === 'merchant') return h('p', { class: 'discover-note discover-note--merchant' }, t('discover.review.merchantNote'));
+
+    const form = buildReviewForm(v);
+    const toggle = h('button', { type: 'button', class: 'btn btn--block discover-write-btn', 'on:click': expand }, t('discover.review.write'));
+    function expand() {
+      v.formOpen = true;
+      toggle.hidden = true;
+      form.el.hidden = false;
+      form.focus();
+    }
+    form.onCancel = function () {
+      v.formOpen = false;
+      form.el.hidden = true;
+      toggle.hidden = false;
+    };
+    toggle.hidden = v.formOpen;
+    form.el.hidden = !v.formOpen;
+    return h('section', { class: 'discover-compose' }, toggle, form.el);
+  }
+
+  function buildReviewForm(v) {
+    const stars = ui.starInput(0);
+    const counter = h('span', { class: 'discover-counter' }, t('discover.review.counter', { n: 0 }));
+    const textarea = h('textarea', {
+      class: 'textarea discover-review-input',
+      rows: 4,
+      maxlength: REVIEW_MAX,
+      placeholder: t('discover.review.placeholder'),
+      'aria-label': t('discover.review.placeholder'),
+      'on:input': function () { counter.textContent = t('discover.review.counter', { n: textarea.value.length }); },
+    });
+    v.roleSlot = h('span', { class: 'discover-role-slot' });
+    updateRoleSlot();
+
+    const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, t('discover.review.submit'));
+    // Handle returned to renderCompose (which wires expand / cancel).
+    const handle = { el: null, onCancel: null, focus: function () { textarea.focus(); } };
+    const cancel = h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { if (handle.onCancel) handle.onCancel(); } }, t('core.cancel'));
+
+    async function onSubmit(e) {
+      e.preventDefault();
+      const body = textarea.value.trim();
+      if (!stars.get()) return ui.toast(t('discover.review.needRating'), { type: 'warning' });
+      if (!body) return ui.toast(t('discover.review.needBody'), { type: 'warning' });
+      const pos = ctx.store.get().position;
+      if (!pos) return ui.toast(t('core.error.generic', { msg: 'position' }), { type: 'error' });
+      setBusy(true);
+      try {
+        const res = await ctx.api.post('/places/' + encodeURIComponent(v.placeId) + '/reviews', {
+          rating: stars.get(), body: body, lat: pos.lat, lng: pos.lng,
+        });
+        ui.toast(t('discover.review.posted', { role: t('core.role.' + res.review.author_role) }), { type: 'success' });
+        v.formOpen = false;
+        v.tab = 'all';
+        ctx.events.emit('data:changed', { kind: 'reviews', placeId: v.placeId });
+        load(v, true);
+      } catch (err) {
+        setBusy(false);
+        if (err.status === 403) ui.toast(t('discover.review.merchantNote'), { type: 'error' });
+        else ui.toastError(err);
+      }
+    }
+
+    function setBusy(busy) {
+      submit.disabled = busy;
+      submit.textContent = t(busy ? 'discover.review.posting' : 'discover.review.submit');
+    }
+
+    handle.el = h(
+      'form',
+      { class: 'discover-review-form', 'on:submit': onSubmit },
+      stars.el,
+      textarea,
+      h('div', { class: 'discover-review-form-meta' },
+        h('p', { class: 'discover-role-line' }, t('discover.review.asPrefix'), ' ', v.roleSlot, ' ', t('discover.review.asSuffix')),
+        counter
+      ),
+      h('div', { class: 'discover-form-actions' }, cancel, submit)
+    );
+    return handle;
+  }
+
+  /** Show the role the next review will be posted as (follows store.context). */
+  function updateRoleSlot() {
+    if (!view || !view.roleSlot) return;
+    const c = ctx.store.get().context;
+    ctx.dom.clear(view.roleSlot);
+    view.roleSlot.appendChild(c ? ui.roleBadge(c.role) : h('span', { class: 'muted' }, t('discover.review.roleUnknown')));
+  }
+
+  // ---- reviews list -------------------------------------------------------------------
+  function renderReviews(v) {
+    const counts = { all: v.reviews.length, local: 0, traveler: 0 };
+    v.reviews.forEach(function (r) { if (counts[r.author_role] !== undefined) counts[r.author_role] += 1; });
+
+    const list = h('ul', { class: 'discover-reviews' });
+    const tabs = ROLE_TABS.map(function (id) {
+      return h('button', {
+        type: 'button',
+        class: 'segmented-btn discover-review-tab',
+        dataset: { tab: id },
+        'on:click': function () { v.tab = id; sync(); },
+      }, t('discover.reviews.tab.' + id, { n: counts[id] }));
+    });
+
+    // Filtering is client-side: the list is small and already loaded.
+    function sync() {
+      tabs.forEach(function (tab) {
+        const active = tab.dataset.tab === v.tab;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      ctx.dom.clear(list);
+      const shown = v.reviews.filter(function (r) { return v.tab === 'all' || r.author_role === v.tab; });
+      if (!shown.length) {
+        list.appendChild(h('li', { class: 'empty-state discover-reviews-empty' }, t(v.reviews.length ? 'discover.reviews.emptyGroup' : 'discover.reviews.empty')));
+      }
+      shown.forEach(function (r) { list.appendChild(reviewItem(r)); });
+    }
+    sync();
+
+    return h(
+      'section',
+      { class: 'discover-reviews-section' },
+      h('h3', { class: 'discover-section-title' }, t('discover.reviews.title')),
+      h('div', { class: 'segmented discover-review-tabs', role: 'group', 'aria-label': t('discover.reviews.title') }, tabs),
+      list
+    );
+  }
+
+  function reviewItem(r) {
+    return h(
+      'li',
+      { class: 'discover-review discover-review--' + r.author_role },
+      h(
+        'div',
+        { class: 'discover-review-head' },
+        ui.avatar(r.user, 34),
+        h(
+          'div',
+          { class: 'discover-review-who' },
+          h('span', { class: 'discover-review-name' }, h('span', null, r.user.display_name), ui.roleBadge(r.author_role)),
+          h('span', { class: 'discover-review-sub' }, ui.stars(r.rating), h('time', { datetime: r.created_at, title: ui.formatDate(r.created_at) }, ui.timeAgo(r.created_at)))
+        )
+      ),
+      h('p', { class: 'discover-review-body' }, r.body)
+    );
+  }
+
+  // ---- public ---------------------------------------------------------------------------
+  return {
+    open: open,
+    /** Re-fetch the open panel (e.g. after a session switch or data change). */
+    refresh: function () { if (view) load(view, true); },
+    onContextChanged: updateRoleSlot,
+  };
+}

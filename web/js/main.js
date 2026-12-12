@@ -1,0 +1,99 @@
+// main.js — boot sequence (SHARED FILE: call out changes in the PR).
+//
+// 1. i18n core dictionary   2. restore persisted state   3. map
+// 4. ui shell               5. session (login, location simulator, role badge)
+// 6. feature modules (each isolated: one failing feature never breaks the app)
+// 7. initial mode           8. first position:changed so features load data
+
+import { api } from './core/api.js';
+import { store } from './core/store.js';
+import { events } from './core/events.js';
+import { map } from './core/map.js';
+import { ui } from './core/ui.js';
+import { i18n, t, registerMessages, getLang } from './core/i18n.js';
+import { geo } from './core/geo.js';
+import { dom } from './core/dom.js';
+import { coreMessages } from './i18n/core.js';
+
+import * as session from './features/session/index.js';
+import * as discover from './features/discover/index.js';
+import * as chat from './features/chat/index.js';
+import * as footprints from './features/footprints/index.js';
+import * as capsules from './features/capsules/index.js';
+
+// Default position = preset "home_shimokita" (ARCHITECTURE §6).
+const DEFAULT_POSITION = { lat: 35.6618, lng: 139.6675 };
+const DEFAULT_ZOOM = 15;
+const DEFAULT_MODE = 'discover';
+
+// Order matters only for FAB / mode switch ordering.
+const FEATURES = [
+  ['discover', discover],
+  ['chat', chat],
+  ['footprints', footprints],
+  ['capsules', capsules],
+];
+
+// session.init() runs (and emits the first session:changed) BEFORE the features'
+// init(): features read store.me during init (ARCHITECTURE §5 "啟動順序").
+const ctx = { api, store, events, map, ui, t, i18n, geo, dom };
+
+function isValidPosition(p) {
+  return p && typeof p.lat === 'number' && typeof p.lng === 'number' && isFinite(p.lat) && isFinite(p.lng);
+}
+
+function pickInitialMode() {
+  const stored = store.get().mode;
+  if (map.hasMode(stored)) return stored;
+  if (map.hasMode(DEFAULT_MODE)) return DEFAULT_MODE;
+  return map.listModes()[0] || null;
+}
+
+async function boot() {
+  registerMessages(coreMessages);
+  store.restore();
+  document.documentElement.lang = getLang();
+  store.set({ pickingLocation: false });
+  if (!isValidPosition(store.get().position)) store.set({ position: DEFAULT_POSITION });
+
+  map.init('map', { center: store.get().position, zoom: DEFAULT_ZOOM });
+  ui.initShell();
+
+  try {
+    await session.init(ctx);
+  } catch (err) {
+    console.error('[boot] session failed', err);
+    ui.toast(t('core.boot.sessionFailed'), { type: 'error' });
+  }
+
+  FEATURES.forEach(function (entry) {
+    const name = entry[0];
+    function fail(err) {
+      console.error('[boot] feature "' + name + '" failed', err);
+      ui.toast(t('core.boot.featureFailed', { name: name }), { type: 'error' });
+    }
+    try {
+      const result = entry[1].init(ctx);
+      // init() may be async; its later failure is reported the same way.
+      if (result && typeof result.then === 'function') result.catch(fail);
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+  const mode = pickInitialMode();
+  if (mode) map.setMode(mode);
+  else document.body.dataset.mode = DEFAULT_MODE;
+
+  const pos = store.get().position;
+  events.emit('position:changed', { lat: pos.lat, lng: pos.lng, source: 'init' });
+  document.body.classList.remove('is-booting');
+}
+
+boot().catch(function (err) {
+  console.error('[boot] fatal', err);
+  document.body.classList.remove('is-booting');
+});
+
+// Handy for debugging in the browser console (not part of the public API).
+window.__stratum = ctx;

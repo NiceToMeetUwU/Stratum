@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!-- SHARED FILE (core owner). Changes must be called out in the PR description. -->
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d9488">
+  <meta name="description" content="Stratum：在地人推薦的私房景點、附近群聊，以及你和朋友的旅行足跡與時空膠囊。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Stratum</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d9488'/%3E%3Cpath d='M32 12c-8.3 0-15 6.5-15 14.6C17 37.5 32 52 32 52s15-14.5 15-25.4C47 18.5 40.3 12 32 12z' fill='%23fff7ed'/%3E%3Ccircle cx='32' cy='27' r='6' fill='%23d97706'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="/icons/icon.svg">
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+
+  <!-- Leaflet 1.9.4 -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- App styles: tokens → base → shell → one file per feature -->
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/shell.css">
+  <link rel="stylesheet" href="/css/features/session.css">
+  <link rel="stylesheet" href="/css/features/discover.css">
+  <link rel="stylesheet" href="/css/features/chat.css">
+  <link rel="stylesheet" href="/css/features/footprints.css">
+  <link rel="stylesheet" href="/css/features/capsules.css">
+</head>
+<body class="is-booting" data-mode="discover">
+  <div id="app" class="shell">
+    <!-- Full-screen map (core/map.js) -->
+    <div id="map" class="shell-map" aria-label="地圖" role="region"></div>
+
+    <!-- Floating top area: top bar + per-mode toolbar -->
+    <div class="shell-top">
+      <header class="topbar" id="topbar">
+        <div class="topbar-brand" id="topbar-brand">
+          <span class="topbar-logo" aria-hidden="true"></span>
+          <span class="topbar-name">Stratum</span>
+        </div>
+        <!-- Rendered by core/map.js from map.registerMode(); hidden when < 2 modes -->
+        <nav class="mode-switch" id="mode-switch" hidden></nav>
+        <div class="topbar-right">
+          <!-- Filled by features/session: role badge chip + account avatar -->
+          <div class="topbar-slot" id="role-slot"></div>
+          <div class="topbar-slot" id="account-slot"></div>
+        </div>
+      </header>
+      <!--
+        Per-mode filter bars. Features append their bar here.
+        Add data-mode-only="discover|footprints" to auto-hide it in the other mode.
+      -->
+      <div class="mode-toolbar" id="mode-toolbar"></div>
+    </div>
+
+    <!-- Floating action buttons (ui.addFab) -->
+    <div class="fab-stack" id="fab-stack"></div>
+
+    <!-- Location simulator dock (features/session) -->
+    <div class="sim-dock-host" id="sim-dock"></div>
+
+    <!-- Map pick banner (map.startPick) -->
+    <div class="pick-banner-host" id="pick-host"></div>
+
+    <!-- Panels / modals / toasts (core/ui.js) -->
+    <div class="panel-host" id="panel-host"></div>
+    <div class="modal-host" id="modal-host"></div>
+    <div class="toast-host" id="toast-host" aria-live="polite" aria-atomic="false"></div>
+
+    <div class="boot-screen" id="boot-screen" aria-hidden="true">
+      <span class="boot-logo"></span>
+      <span class="boot-text">Stratum</span>
+    </div>
+  </div>
+
+  <noscript>Stratum 需要啟用 JavaScript。 / Stratum requires JavaScript.</noscript>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

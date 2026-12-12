@@ -1,0 +1,141 @@
+// features/discover/shared.js — constants and small view helpers shared by the
+// discover modules (markers, panels, console). No state lives here.
+
+export const RADIUS_M = 8000; // places search radius
+export const RELOAD_DISTANCE_M = 1000; // reload places after moving this far
+
+// Category order = chip order. `other` exists in the API but gets no chip.
+export const CATEGORIES = [
+  { id: 'food', emoji: '🍜' },
+  { id: 'cafe', emoji: '☕' },
+  { id: 'nature', emoji: '🌿' },
+  { id: 'culture', emoji: '⛩️' },
+  { id: 'shop', emoji: '🛍️' },
+  { id: 'nightlife', emoji: '🏮' },
+  { id: 'stay', emoji: '🛏️' },
+  { id: 'other', emoji: '📍' },
+];
+export const CHIP_CATEGORIES = CATEGORIES.filter(function (c) { return c.id !== 'other'; });
+
+export function categoryEmoji(id) {
+  for (let i = 0; i < CATEGORIES.length; i++) {
+    if (CATEGORIES[i].id === id) return CATEGORIES[i].emoji;
+  }
+  return '📍';
+}
+
+/** Localized category name; merchant categories outside the list fall back to the raw value. */
+export function categoryLabel(t, id) {
+  const key = 'discover.cat.' + id;
+  const label = t(key);
+  return label === key ? String(id || '') : label;
+}
+
+/** 4.666 → "4.7"; null → null. */
+export function formatAvg(avg) {
+  if (avg === null || avg === undefined) return null;
+  return (Math.round(avg * 10) / 10).toFixed(1);
+}
+
+export function directionsUrl(place) {
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + place.lat + ',' + place.lng;
+}
+
+/** Live distance from the user's current position (falls back to the API value). */
+export function distanceFromMe(ctx, place) {
+  const pos = ctx.store.get().position;
+  if (pos) return ctx.geo.distanceM(pos, place);
+  return place.distance_m;
+}
+
+/** Parse "清晨, 免費、親子" → ['清晨', '免費', '親子'] (also accepts full-width commas). */
+export function parseTags(text) {
+  const seen = {};
+  return String(text || '')
+    .split(/[,，、]/)
+    .map(function (s) { return s.trim(); })
+    .filter(function (s) {
+      if (!s || seen[s]) return false;
+      seen[s] = true;
+      return true;
+    });
+}
+
+/** Emoji in a category-coloured circle (used by cards and headers). */
+export function categoryIcon(ctx, category, size) {
+  return ctx.dom.h(
+    'span',
+    { class: 'discover-cat-icon discover-cat--' + category + (size ? ' discover-cat-icon--' + size : ''), 'aria-hidden': 'true' },
+    categoryEmoji(category)
+  );
+}
+
+/** Small "← back" link shown at the top of a panel opened from another one. */
+export function backLink(ctx, back) {
+  if (!back) return null;
+  return ctx.dom.h(
+    'button',
+    { type: 'button', class: 'discover-back', 'on:click': back.fn },
+    ctx.t('discover.back', { label: back.label })
+  );
+}
+
+export function loadingState(ctx) {
+  const h = ctx.dom.h;
+  return h('div', { class: 'discover-loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', null, ctx.t('core.loading')));
+}
+
+/** Error block with a retry button. */
+export function errorState(ctx, message, onRetry) {
+  const h = ctx.dom.h;
+  return h(
+    'div',
+    { class: 'discover-error empty-state', role: 'alert' },
+    h('p', null, message),
+    onRetry ? h('button', { type: 'button', class: 'btn btn--sm', 'on:click': onRetry }, ctx.t('core.retry')) : null
+  );
+}
+
+/**
+ * Clickable place card: emoji, name (+ gem), merchant · distance, local avg.
+ * opts: { onClick, showMerchant=true, showDistance=true, actions?: Node[] }
+ */
+export function placeCard(ctx, place, opts) {
+  const h = ctx.dom.h;
+  const t = ctx.t;
+  const options = opts || {};
+  const summary = place.review_summary || {};
+  const localAvg = formatAvg(summary.local_avg);
+
+  const meta = [];
+  if (options.showMerchant !== false) meta.push(place.merchant.name);
+  if (options.showDistance !== false) {
+    const d = distanceFromMe(ctx, place);
+    if (d !== null && d !== undefined) meta.push(ctx.geo.formatDistance(d));
+  }
+  if (options.showDistance === false && place.area_label) meta.push(place.area_label);
+
+  const main = h(
+    'button',
+    { type: 'button', class: 'discover-card-main', 'on:click': function () { if (options.onClick) options.onClick(place); } },
+    categoryIcon(ctx, place.category),
+    h(
+      'span',
+      { class: 'discover-card-body' },
+      h('span', { class: 'discover-card-name' },
+        h('span', { class: 'discover-card-title' }, place.name),
+        place.hidden_gem ? h('span', { class: 'discover-gem-dot', title: t('discover.gem.badge') }, '✨') : null
+      ),
+      h('span', { class: 'discover-card-meta' }, meta.join(' · ')),
+      h(
+        'span',
+        { class: 'discover-card-rating' },
+        localAvg
+          ? h('span', { class: 'discover-card-local' }, '🏠 ' + t('discover.card.localAvg', { avg: localAvg }))
+          : h('span', { class: 'discover-card-nolocal' }, t('discover.card.noLocal')),
+        summary.count ? h('span', { class: 'discover-card-count' }, t('discover.card.reviews', { n: summary.count })) : null
+      )
+    )
+  );
+  return h('li', { class: 'discover-card', dataset: { placeId: place.id } }, main, options.actions ? h('div', { class: 'discover-card-actions' }, options.actions) : null);
+}

@@ -1,8 +1,8 @@
 {
   "name": "Stratum",
   "short_name": "Stratum",
-  "description": "在地人推薦的私房景點、附近群聊，以及你和朋友的旅行足跡與時空膠囊。",
-  "lang": "zh-TW",
+  "description": "Hidden spots recommended by locals, nearby group chat, and the travel footprints and time capsules you share with friends.",
+  "lang": "en",
   "dir": "ltr",
   "start_url": "/",
   "scope": "/",

@@ -1,4 +1,4 @@
-// features/footprints/mine.js — "🗂 我的足跡" panel: list my imports with
+// features/footprints/mine.js — "🗂 My footprints" panel: list my imports with
 // show-on-map, rename, visibility toggle and delete.
 // Every change emits data:changed {kind:'footprints'} so the map reloads; this
 // panel also listens to it and quietly refreshes itself while open.
@@ -104,7 +104,7 @@ export function createMinePanel(ctx, deps) {
   function item(imp) {
     const head = h('div', { class: 'fp-mine-head' }, h('strong', { class: 'fp-mine-title' }, imp.title), visibilityChip(imp.visibility));
     const meta = [
-      formatRange(imp.started_at, imp.ended_at),
+      formatRange(imp.started_at, imp.ended_at, imp.utc_offset_hours), // the trip's local dates
       t('footprints.mine.points', { n: imp.point_count }),
       t('footprints.mine.visits', { n: imp.visit_count }),
       t('footprints.source.' + imp.source),

@@ -145,25 +145,40 @@ export function createSimulator(ctx) {
     presetSelect.value = ''; // the select is an action, not a state
   }
 
+  // Bumped when a GPS lookup starts and whenever the user moves another way, so a
+  // slow GPS fix that arrives after a manual move is ignored instead of teleporting.
+  let gpsSeq = 0;
+
   function useRealLocation() {
     if (!navigator.geolocation) {
       ctx.ui.toast(t('session.sim.gpsUnsupported'), { type: 'warning' });
       return;
     }
+    const seq = ++gpsSeq;
     gpsBtn.disabled = true;
     gpsBtn.textContent = t('session.sim.gpsLocating');
     navigator.geolocation.getCurrentPosition(
       function (pos) {
+        if (seq !== gpsSeq) return;
         resetGpsBtn();
         setPosition(ctx, pos.coords.latitude, pos.coords.longitude, 'gps', { fly: true, zoom: 16 });
       },
       function (err) {
+        if (seq !== gpsSeq) return;
         resetGpsBtn();
         ctx.ui.toast(t('session.sim.gpsFailed', { msg: err.message }), { type: 'error' });
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
     );
   }
+
+  ctx.events.on('position:changed', function (payload) {
+    if (payload && payload.source === 'gps') return;
+    if (gpsBtn.disabled) {
+      gpsSeq++; // a manual move supersedes the pending GPS lookup
+      resetGpsBtn();
+    }
+  });
 
   function resetGpsBtn() {
     gpsBtn.disabled = false;

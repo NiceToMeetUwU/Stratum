@@ -82,6 +82,9 @@ class PlacesOut(BaseModel):
 class PlaceDetailOut(BaseModel):
     place: Place
     merchant: Merchant
+    # Role the authenticated viewer would review this place with (relative to the
+    # place's location); null for anonymous requests.
+    viewer_role: Optional[Role] = None
 
 
 class PlaceOut(BaseModel):
@@ -126,10 +129,14 @@ def _clean_tags(tags: List[str]) -> List[str]:
 
 
 class ReviewIn(BaseModel):
+    """lat/lng are optional and IGNORED: author_role depends on the place's location,
+    not the reviewer's. They are still accepted (and range-checked) so older clients
+    that send them keep working."""
+
     rating: int = Field(..., ge=1, le=5)
     body: str = Field(..., min_length=1, max_length=1000)
-    lat: float = LatField
-    lng: float = LngField
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lng: Optional[float] = Field(None, ge=-180, le=180)
 
     @field_validator("body")
     @classmethod

@@ -4,7 +4,7 @@
 export const RADIUS_M = 8000; // places search radius
 export const RELOAD_DISTANCE_M = 1000; // reload places after moving this far
 
-// Category order = chip order. `other` exists in the API but gets no chip.
+// Category order = chip order (every category, including `other`, gets a chip).
 export const CATEGORIES = [
   { id: 'food', emoji: '🍜' },
   { id: 'cafe', emoji: '☕' },
@@ -15,7 +15,7 @@ export const CATEGORIES = [
   { id: 'stay', emoji: '🛏️' },
   { id: 'other', emoji: '📍' },
 ];
-export const CHIP_CATEGORIES = CATEGORIES.filter(function (c) { return c.id !== 'other'; });
+export const CHIP_CATEGORIES = CATEGORIES;
 
 export function categoryEmoji(id) {
   for (let i = 0; i < CATEGORIES.length; i++) {
@@ -48,11 +48,15 @@ export function distanceFromMe(ctx, place) {
   return place.distance_m;
 }
 
-/** Parse "清晨, 免費、親子" → ['清晨', '免費', '親子'] (also accepts full-width commas). */
+/**
+ * Parse "early morning, free, family" → ['early morning', 'free', 'family'].
+ * Also splits on the full-width comma (U+FF0C) and the ideographic comma (U+3001)
+ * that zh-TW keyboards produce.
+ */
 export function parseTags(text) {
   const seen = {};
   return String(text || '')
-    .split(/[,，、]/)
+    .split(/[,\uFF0C\u3001]/)
     .map(function (s) { return s.trim(); })
     .filter(function (s) {
       if (!s || seen[s]) return false;

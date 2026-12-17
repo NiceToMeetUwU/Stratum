@@ -1,8 +1,14 @@
-// features/capsules/form.js — "✉️ 留下膠囊" form (POST /capsules).
+// features/capsules/form.js — the "✉️ Leave a capsule" form (POST /capsules).
 // Rendered in a panel (not a modal) so the live unlock-radius preview on the map
 // stays visible and the map stays clickable for map.startPick().
+//
+// Open time: quick presets (in 1 hour, tomorrow 9:00, in 1 week / month / year) or a
+// custom date & time (datetime-local, min = now). Relative presets are resolved at
+// submit time and sent as an ISO UTC string; the server rejects times not in the future.
 
-import { PANEL_IDS, isDesktop, localDateToIso, todayLocal } from './util.js';
+import {
+  OPEN_PRESETS, PANEL_IDS, formatOpenAt, isDesktop, parseLocalInputValue, presetOpenAt, toLocalInputValue,
+} from './util.js';
 
 const TITLE_MAX = 80;
 const BODY_MAX = 2000;
@@ -17,7 +23,7 @@ export function createForm(feature) {
   const ui = ctx.ui;
   const previewLayer = ctx.map.layer(PREVIEW_LAYER);
 
-  // Draft of the open form: {location, picked, radius, visibility, refs}; null when closed.
+  // Draft of the open form: {location, picked, radius, visibility, openPreset, refs}; null when closed.
   let draft = null;
 
   // ---- map preview -------------------------------------------------------
@@ -124,6 +130,102 @@ export function createForm(feature) {
     return h('div', { class: 'field' }, label, input, h('span', { class: 'capsule-form-hint' }, t('capsules.form.radiusHint')));
   }
 
+  /** "When can it be opened?": preset chips + a datetime-local for a custom moment. */
+  function openAtControl() {
+    const custom = h('input', {
+      type: 'datetime-local',
+      class: 'input capsule-openat-custom',
+      'aria-label': t('capsules.form.openAtCustomLabel'),
+    });
+    custom.hidden = true;
+    const preview = h('span', { class: 'capsule-form-hint capsule-openat-preview', 'aria-live': 'polite' });
+    const chips = OPEN_PRESETS.map(function (preset) {
+      return h('button', {
+        type: 'button',
+        class: 'capsule-openat-chip',
+        role: 'radio',
+        dataset: { preset: preset },
+        'on:click': function () { select(preset, true); },
+      }, t('capsules.form.openAt.' + preset));
+    });
+    const group = h('div', {
+      class: 'capsule-openat-presets',
+      role: 'radiogroup',
+      'aria-label': t('capsules.form.fieldOpenAt'),
+    }, chips);
+
+    function refreshMin() {
+      custom.min = toLocalInputValue(new Date());
+    }
+
+    function select(preset, byUser) {
+      if (draft) draft.openPreset = preset;
+      chips.forEach(function (b) {
+        const on = b.dataset.preset === preset;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+        b.tabIndex = on ? 0 : -1;
+      });
+      custom.hidden = preset !== 'custom';
+      if (preset === 'custom') {
+        refreshMin();
+        if (!custom.value) custom.value = toLocalInputValue(presetOpenAt('morning', new Date()));
+        if (byUser) custom.focus();
+      }
+      renderPreview();
+    }
+
+    /** Arrow keys move between chips, like a native radio group. */
+    group.addEventListener('keydown', function (e) {
+      const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!step || !draft) return;
+      e.preventDefault();
+      const i = OPEN_PRESETS.indexOf(draft.openPreset);
+      const next = OPEN_PRESETS[(i + step + OPEN_PRESETS.length) % OPEN_PRESETS.length];
+      select(next, false);
+      chips[OPEN_PRESETS.indexOf(next)].focus();
+    });
+
+    function renderPreview() {
+      const preset = draft ? draft.openPreset : 'none';
+      const at = resolve();
+      preview.classList.remove('is-error');
+      if (preset === 'none') {
+        preview.textContent = t('capsules.form.openAtNone');
+      } else if (!at) {
+        preview.textContent = t('capsules.form.openAtPick');
+      } else if (at.getTime() <= Date.now()) {
+        preview.textContent = t('capsules.form.openAtPast');
+        preview.classList.add('is-error');
+      } else {
+        const iso = at.toISOString();
+        preview.textContent = t('capsules.form.openAtPreview', { date: formatOpenAt(ctx, iso), relative: ui.timeAgo(iso) });
+      }
+    }
+
+    /** The chosen opening moment as a Date, or null (no time lock, or custom not filled in). */
+    function resolve() {
+      const preset = draft ? draft.openPreset : 'none';
+      if (preset === 'custom') return parseLocalInputValue(custom.value);
+      return presetOpenAt(preset, new Date());
+    }
+
+    custom.addEventListener('focus', refreshMin);
+    custom.addEventListener('input', renderPreview);
+    custom.addEventListener('change', renderPreview);
+
+    const el = h('div', { class: 'field capsule-openat' },
+      h('span', { class: 'field-label' }, t('capsules.form.fieldOpenAt')),
+      group, custom, preview);
+    return {
+      el: el,
+      init: function () { select('none', false); },
+      resolve: resolve,
+      renderPreview: renderPreview,
+      focusCustom: function () { custom.focus(); },
+    };
+  }
+
   function locationControl() {
     const text = h('span', { class: 'capsule-form-loc-text' });
     const coords = h('span', { class: 'capsule-form-loc-coords' });
@@ -149,9 +251,16 @@ export function createForm(feature) {
     if (!s.me || !s.token) return ui.toast(t('capsules.signInFirst'), { type: 'warning' });
     if (!s.position) return ui.toast(t('capsules.form.noPosition'), { type: 'warning' });
 
-    draft = { location: { lat: s.position.lat, lng: s.position.lng }, picked: false, radius: RADIUS.initial, visibility: 'friends' };
+    draft = {
+      location: { lat: s.position.lat, lng: s.position.lng },
+      picked: false,
+      radius: RADIUS.initial,
+      visibility: 'friends',
+      openPreset: 'none',
+    };
     const refs = buildForm(s);
     draft.refs = refs;
+    refs.openAt.init();
     const myDraft = draft;
     ui.openPanel({
       id: PANEL_IDS.create,
@@ -181,7 +290,7 @@ export function createForm(feature) {
     });
     // Once the user types a label, stop auto-filling it from the location.
     refs.place.addEventListener('input', function () { if (draft) draft.placeEdited = true; });
-    refs.openAt = h('input', { type: 'date', class: 'input', min: todayLocal() });
+    refs.openAt = openAtControl();
     refs.location = locationControl();
     refs.submit = h('button', { type: 'submit', class: 'btn btn--primary btn--block' }, t('capsules.form.submit'));
     refs.form = h('form', { class: 'capsule-form', novalidate: true },
@@ -192,7 +301,7 @@ export function createForm(feature) {
       refs.location.el,
       radiusControl(),
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('capsules.form.fieldVisibility')), visibilityControl()),
-      field(t('capsules.form.fieldOpenAt'), refs.openAt, t('capsules.form.openAtHint')),
+      refs.openAt.el,
       refs.submit);
     refs.form.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -259,6 +368,19 @@ export function createForm(feature) {
       (title ? refs.body : refs.title).focus();
       return;
     }
+    const preset = draft.openPreset;
+    const openAt = refs.openAt.resolve();
+    if (preset === 'custom' && !openAt) {
+      ui.toast(t('capsules.form.openAtPick'), { type: 'warning' });
+      refs.openAt.focusCustom();
+      return;
+    }
+    if (openAt && openAt.getTime() <= Date.now()) {
+      ui.toast(t('capsules.form.openAtPast'), { type: 'warning' });
+      refs.openAt.renderPreview();
+      refs.openAt.focusCustom();
+      return;
+    }
     const payload = {
       title: title,
       body: body,
@@ -267,17 +389,33 @@ export function createForm(feature) {
       place_label: refs.place.value.trim() || null,
       unlock_radius_m: draft.radius,
       visibility: draft.visibility,
-      open_at: localDateToIso(refs.openAt.value),
+      open_at: openAt ? openAt.toISOString() : null, // ISO UTC, e.g. "2027-03-14T11:00:00.000Z"
     };
+    // The account and form this submit belongs to. An account switch closes the form
+    // (session:changed), and the user may close it or open a new one while the POST runs.
+    const myDraft = draft;
+    const s = ctx.store.get();
+    const accountId = s.me ? s.me.id : null;
+    const token = s.token;
+    function superseded() {
+      const me = ctx.store.get().me;
+      return !me || me.id !== accountId;
+    }
     refs.submit.disabled = true;
     refs.submit.textContent = t('capsules.form.submitting');
     try {
-      const res = await ctx.api.post('/capsules', payload);
-      ui.closePanel(PANEL_IDS.create);
+      const res = await ctx.api.post('/capsules', payload, { token: token });
+      // Signed in as someone else meanwhile: the capsule belongs to the old account, and
+      // session:changed already reloaded the new account's capsules. Drop the response.
+      if (superseded()) return;
       ui.toast(t('capsules.form.created', { title: res.capsule.title }), { type: 'success', icon: '✉️' });
       feature.notifyChanged();
+      // Form closed (or replaced by a new draft) meanwhile: leave the current panel alone.
+      if (draft !== myDraft) return;
+      ui.closePanel(PANEL_IDS.create);
       feature.openCapsule(res.capsule.id);
     } catch (err) {
+      if (superseded() || draft !== myDraft) return; // nobody is looking at this form any more
       ui.toastError(err, err.status === 422 ? null : t('capsules.form.failed'));
       refs.submit.disabled = false;
       refs.submit.textContent = t('capsules.form.submit');

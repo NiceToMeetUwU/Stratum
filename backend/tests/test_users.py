@@ -41,7 +41,7 @@ def test_demo_login_returns_token_and_user_me(client):
     body = res.json()
     assert body["token"]
     assert body["user"]["id"] == "u_an"
-    assert body["user"]["home_label"] == "東京・下北沢"
+    assert body["user"]["home_label"] == "Tokyo · Shimokitazawa"
     assert body["user"]["home_lat"] == pytest.approx(35.6618)
 
 
@@ -65,7 +65,7 @@ def test_presets(client):
 
 def test_area_label_known_and_fallback(client):
     res = client.get(f"{API}/areas/label", params={"lat": 35.0301, "lng": 135.7721})
-    assert res.json() == {"area_label": "京都・出町柳"}
+    assert res.json() == {"area_label": "Kyoto · Demachiyanagi"}
     res = client.get(f"{API}/areas/label", params={"lat": 10.5, "lng": -150.25})
     assert res.json() == {"area_label": "10.500, -150.250"}
 
@@ -87,7 +87,7 @@ def test_me(client, auth):
     me = client.get(f"{API}/me", headers=auth("u_mika")).json()
     assert me["id"] == "u_mika"
     assert me["account_type"] == "member"
-    assert me["home_label"] == "京都・出町柳"
+    assert me["home_label"] == "Kyoto · Demachiyanagi"
     assert set(me) == {"id", "display_name", "avatar", "color", "account_type",
                        "home_label", "home_lat", "home_lng", "bio"}
 
@@ -106,14 +106,14 @@ def test_an_at_home_is_local(client, auth):
     ctx = context(client, auth("u_an"), HOME["lat"], HOME["lng"])
     assert ctx["role"] == "local" and ctx["reason"] == "home"
     assert ctx["distance_from_home_m"] == 0
-    assert ctx["area_label"] == "東京・下北沢"
-    assert ctx["home_label"] == "東京・下北沢"
+    assert ctx["area_label"] == "Tokyo · Shimokitazawa"
+    assert ctx["home_label"] == "Tokyo · Shimokitazawa"
 
 
 def test_an_in_kyoto_is_traveler(client, auth):
     ctx = context(client, auth("u_an"), DEMACHI["lat"], DEMACHI["lng"])
     assert ctx["role"] == "traveler" and ctx["reason"] == "away"
-    assert ctx["area_label"] == "京都・出町柳"
+    assert ctx["area_label"] == "Kyoto · Demachiyanagi"
     assert isinstance(ctx["distance_from_home_m"], int)
     assert 350_000 < ctx["distance_from_home_m"] < 400_000
 

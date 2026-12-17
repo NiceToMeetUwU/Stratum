@@ -33,6 +33,9 @@ class FootprintImport(BaseModel):
     visit_count: int
     visibility: Visibility
     created_at: str
+    # Approximate UTC offset (hours) at the trip: round(mean longitude / 15).
+    # Format started_at / ended_at with it to show the trip's local dates.
+    utc_offset_hours: int = 0
 
 
 class TrailPoint(BaseModel):
@@ -68,8 +71,11 @@ class Memory(BaseModel):
 
 # ---- requests --------------------------------------------------------------------
 class ImportIn(BaseModel):
-    # Parsed Google JSON (object or top-level array) or a GPX / JSON string.
-    data: Union[Dict[str, Any], List[Any], str]
+    # Preferred: the raw file text (JSON or GPX) as one string; the web client
+    # sends this so big exports are never re-parsed / re-serialised in the browser.
+    # Already-parsed JSON (object or top-level array) is still accepted.
+    # str is listed first: a large string is validated as-is, without copying.
+    data: Union[str, Dict[str, Any], List[Any]]
     filename: Optional[str] = Field(None, max_length=255)
     title: Optional[str] = Field(None, max_length=TITLE_MAX)
     visibility: Visibility = "friends"

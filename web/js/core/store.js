@@ -17,7 +17,7 @@ let state = {
   position: null,
   context: null,
   mode: 'discover',
-  lang: 'zh-TW',
+  lang: 'en', // UI language; 'zh-TW' is the secondary language
   pickingLocation: false,
 };
 

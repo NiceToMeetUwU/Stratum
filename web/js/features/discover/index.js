@@ -8,11 +8,17 @@
 //         markers.js  place pins on map.layer('discover.places')
 //         detail.js   place detail panel (summary, reviews, review form)
 //         merchant.js public merchant panel (+ profileCard)
-//         nearby.js   "附近推薦" list panel
+//         nearby.js   "Nearby picks" list panel
 //         console.js  merchant dashboard (create / edit / delete places)
 //
 // The modules share one `app` object (ctx, state and cross-module actions) so
 // they never import each other's internals.
+//
+// What reloads /places: moving more than RELOAD_DISTANCE_M, a session switch, a
+// filter change and data:changed {kind:'places'}. context:changed does NOT: the
+// list does not depend on the role or the area label. Every trigger calls
+// invalidate() first, which bumps state.loadSeq immediately (even when the mode
+// is inactive) so a response for the old inputs is always dropped.
 
 import { registerDiscoverMessages } from './i18n.js';
 import { CHIP_CATEGORIES, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
@@ -49,8 +55,7 @@ export function init(ctx) {
     active: false, // discover mode is on
     dirty: true, // something changed while inactive → reload on enter
     lastLoadPos: null, // position of the last (or in-flight) load
-    loadSeq: 0,
-    contextKey: null, // role|area of the last context, to detect real changes
+    loadSeq: 0, // bumped whenever the inputs of /places change; stale responses are dropped
   };
 
   const app = { ctx: ctx, state: state };
@@ -68,6 +73,16 @@ export function init(ctx) {
   const merchantConsole = createConsole(app);
 
   app.reload = loadPlaces;
+  /** Fresh copy of a place (e.g. from the detail panel after a review): update the cached list. */
+  app.updatePlace = function (place) {
+    for (let i = 0; i < state.places.length; i++) {
+      if (state.places[i].id === place.id) {
+        state.places[i] = place;
+        nearby.refresh();
+        return;
+      }
+    }
+  };
   app.selectMarker = markers.select;
   app.openPlace = detail.open;
   app.openMerchant = merchantPanel.open;
@@ -132,10 +147,19 @@ export function init(ctx) {
     nearby.refresh();
   }
 
-  /** Load now if the mode is visible, otherwise on the next onEnter. */
+  /**
+   * The inputs of /places changed: drop any in-flight response right away
+   * (bumping loadSeq even while the mode is inactive) and remember to reload.
+   */
+  function invalidate() {
+    state.loadSeq += 1;
+    state.dirty = true;
+  }
+
+  /** Invalidate, then load now if the mode is visible, otherwise on the next onEnter. */
   function requestLoad() {
+    invalidate();
     if (state.active) loadPlaces();
-    else state.dirty = true;
   }
 
   function movedFar() {
@@ -167,6 +191,8 @@ export function init(ctx) {
     },
     onExit: function () {
       state.active = false;
+      // An in-flight load would land while hidden: drop it and reload on the next enter.
+      if (state.status === 'loading') invalidate();
       markers.hide();
       const open = ctx.ui.currentPanel();
       if (open && open.indexOf(PANEL_PREFIX) === 0) ctx.ui.closePanel(open);
@@ -175,33 +201,35 @@ export function init(ctx) {
 
   // ---- standard events --------------------------------------------------------------
   ctx.events.on('position:changed', function () {
-    if (movedFar()) requestLoad();
+    if (movedFar()) requestLoad(); // bumps loadSeq now, even when not in discover mode
     else nearby.refresh(); // distances changed a little
   });
 
-  ctx.events.on('context:changed', function (payload) {
-    const c = payload && payload.context;
-    const key = c ? c.role + '|' + c.area_label : null;
-    if (state.contextKey !== null && key !== state.contextKey) requestLoad();
-    state.contextKey = key;
-    detail.onContextChanged();
+  // The places list does not depend on the role / area label: only refresh the
+  // nearby subtitle (area label). No /places request here.
+  ctx.events.on('context:changed', function () {
     nearby.refresh();
   });
 
   ctx.events.on('session:changed', function () {
-    state.contextKey = null;
+    requestLoad(); // bump loadSeq before anything else so a stale response is dropped
     syncConsoleFab();
     merchantConsole.onSessionChanged();
-    detail.refresh(); // the review form depends on the account type
-    requestLoad();
+    detail.refresh(); // the review form and viewer_role depend on the account
   });
 
   ctx.events.on('data:changed', function (payload) {
     const kind = payload && payload.kind;
-    if (kind !== 'places' && kind !== 'reviews') return;
-    state.lastLoadPos = null;
-    requestLoad();
-    if (kind === 'places') detail.refresh();
+    if (kind === 'places') {
+      state.lastLoadPos = null;
+      requestLoad();
+      detail.refresh();
+    } else if (kind === 'footprints') {
+      // The 'frequent place' rule reads the user's footprints: viewer_role may change.
+      detail.refresh();
+    }
+    // kind 'reviews': the detail panel reloads itself and hands the fresh place
+    // (with its new review_summary) to app.updatePlace, so no list reload.
   });
 
   // session:changed already fired before features were initialised.

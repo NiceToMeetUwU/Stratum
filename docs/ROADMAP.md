@@ -1,62 +1,71 @@
-# Roadmap：從 prototype 到正式網頁＋App
+# Roadmap: from prototype to production web + app
 
-目前狀態：零建置的網頁 prototype（FastAPI + SQLite + 原生 ES Modules），API 已版本化為 `/api/v1`。以下依大致優先順序排列；每一項開工前先在 `docs/API.md` / `docs/ARCHITECTURE.md` 寫好約定。
+Current state: a zero-build web prototype (FastAPI + SQLite + native ES modules) with a versioned `/api/v1`. The items below are roughly in priority order. Before starting any of them, write the contract into `docs/API.md` / `docs/ARCHITECTURE.md`.
 
-## 1. 網頁 → App
+## Done in the prototype
 
-1. **PWA**：已有 `manifest.webmanifest`；補 service worker（離線殼、地圖圖磚快取）、安裝提示、theme-color 跟著模式變色。
-2. **App 外殼**（二選一，兩者都共用同一套 `/api/v1`）：
-   - **Capacitor** 包現有 web：最快上架，可用原生定位、推播、檔案選取。
-   - **React Native / Flutter** 重寫 UI：體驗最好，後端與 API 合約不變。
-3. API 契約測試：把 API.md 的欄位做成 OpenAPI／JSON schema 檢查，前後端與 App 共用。
+- **Place-relative review roles**: a review's `author_role` is the reviewer's role relative to the reviewed place (home radius or the "frequent place" rule), not where they stand when posting. `GET /places/{id}` returns `viewer_role` so the review form can preview it. (This replaced the earlier "local only within 10 km of the place" distance check.)
+- **Footprint import by date range**: `date_from` / `date_to` import a single trip out of a multi-year timeline; the 200,000-point cap applies after filtering.
+- **Viewport-based trail loading**: the web client loads `GET /footprints` for the visible map area (`bbox`), refetches on `moveend` when the view leaves the loaded area or the zoom changes a lot, so the per-trail `max_points` budget is spent on screen.
+- **Request-level upload limit**: bodies over 100 MB get 413 before parsing (both `Content-Length` and chunked uploads).
+- **Session expiry**: demo tokens expire after 30 days; expired rows are pruned at login.
+- **Antimeridian- and pole-safe radius queries** (`core.geo.bbox_sql`).
+- **Consistent transactions**: every service leaves commits to the router (`with transaction(conn):`).
+- **English-first UI** with a complete Traditional Chinese (zh-TW) translation and an i18n key checker (`scripts/check_i18n.py`).
 
-## 2. 帳號與驗證
+## 1. Web → app
 
-- 取代 demo-login：OAuth（Google / Apple / LINE）或手機號碼 OTP；token 改為可撤銷、有效期限的 session / JWT。
-- 好友邀請與好友管理 UI（目前好友關係只來自 seed）。
-- 「家」的設定與修改流程（目前來自 seed）。
+1. **PWA**: `manifest.webmanifest` exists; add a service worker (offline shell, map tile cache), an install prompt, and a theme-color that follows the mode.
+2. **App shell** (pick one; both use the same `/api/v1`):
+   - **Capacitor** wrapping the current web app: the fastest way into the stores, with native location, push notifications and file picking.
+   - **React Native / Flutter** UI rewrite: the best experience; the backend and API contract stay the same.
+3. API contract tests: turn the fields in API.md into OpenAPI / JSON Schema checks shared by backend, web and app.
 
-## 3. 位置可信度與防偽
+## 2. Accounts and authentication
 
-- 現在位置由客戶端傳入（位置模擬器）。正式版需：伺服器端合理性檢查（速度、跳躍距離）、行動裝置原生定位、可疑行為標記。
-- 在地人判斷要能抗刷：例如「常去地點」需要長期且連續的定位資料，不能只靠匯入檔。
-- 膠囊解鎖、評論角色快照都要以伺服器信任的位置為準。
-- 評論的 `author_role` 目前依「評論者送出的 lat/lng」判定（API.md），跟地點本身無關：人在東京也能以 local 身分評論京都的地點。需決定：改成「對這個地點而言是否在地」（以地點座標判定），或拒絕／標記離地點太遠的評論（需改 API 合約）。
+- Replace demo-login with OAuth (Google / Apple / LINE) or phone-number OTP. Sessions already expire (30 days); they still need to be revocable (logout, "sign out everywhere") or move to short-lived tokens with refresh.
+- Friend invitations and a friend management UI (friendships currently come only from the seed).
+- A flow to set and change "home" (currently from the seed).
 
-## 4. 足跡隱私
+## 3. Location trust and anti-spoofing
 
-- 足跡與膠囊內容加密儲存（至少 at-rest；評估端對端）。
-- 保留期限與一鍵刪除／匯出（個資法、GDPR）。
-- 細緻分享：指定好友、時間範圍、模糊化「家」附近的點、延遲公開。
-- 匯入檔大小限制在 request 層就擋（目前只在解析後限制點數）。
-- 真實的 Google 匯出常是多年完整紀錄：匯入時要能選日期範圍／旅程（只分享那趟旅行，而不是整個生活圈與住家），超過 `MAX_POINTS` 的檔案可只取選定範圍。前端 `GET /footprints` 目前不帶 bbox、每條 trail 抽樣 1500 點（visit 全保留，visit 太多時路徑點會被擠掉）；應改成依視窗 bbox 載入、`moveend` 重抓、在 bbox 內分段抽樣。
-- 群聊位置隱私：`GET /chat/nearby` 目前不需登入，且每則訊息回傳精確 lat/lng + 作者 id，可被用來追蹤某人的位置。正式版應要求登入，並只回 `distance_m`／`area_label`（或約 500 m 粒度的座標）——需改 API 合約（ChatMessage）。
+- Today the client sends its position (location simulator). Production needs server-side plausibility checks (speed, jump distance), native device location, and flagging of suspicious behaviour.
+- The "local" rule must resist gaming: for example, the "frequent place" rule should require long-term, continuous location data, not just an imported file. This matters more now that review roles use the frequent rule at the place's location: importing a fake timeline could make someone a "local" reviewer anywhere.
+- Capsule unlocking and chat role snapshots must be based on positions the server trusts.
 
-## 5. 自動足跡與推播
+## 4. Footprint privacy
 
-- 背景定位（App）自動記錄足跡，取代手動匯入；注意電量與權限說明。
-- 推播：接近好友的膠囊、膠囊到了 `open_at`、有人在你的膠囊留言、附近群聊有人回覆。
+- Encrypt footprints and capsule contents (at rest at least; evaluate end-to-end).
+- Retention limits and one-click delete / export (privacy law, GDPR).
+- Finer-grained sharing: specific friends, time ranges, blurring points near "home", delayed publishing.
+- Nearby-chat location privacy: `GET /chat/nearby` does not require sign-in, and every message returns an exact lat/lng plus the author id, which could be used to track someone. Production should require sign-in and return only `distance_m` / `area_label` (or coordinates rounded to about 500 m). This changes the API contract (ChatMessage).
 
-## 6. 商家
+## 5. Automatic footprints and push notifications
 
-- 商家申請、身分／店面驗證、審核流程。
-- 曝光方案與計費（訂閱或成效計價），後台成效報表（曝光、點擊、評論）。
-- 推薦內容支援照片上傳（物件儲存 + CDN）、營業時間。
+- Record footprints automatically with background location (app), replacing manual imports; be careful about battery use and permission prompts.
+- Push notifications: approaching a friend's capsule, a capsule reaching its `open_at`, someone commenting on your capsule, a reply in the nearby chat.
 
-## 7. 內容治理
+## 6. Merchants
 
-- 檢舉（評論、群聊、膠囊留言）、封鎖使用者、管理後台。
-- 自動過濾（垃圾訊息、個資外洩）、頻率限制。
+- Merchant applications, identity / storefront verification, review process.
+- Exposure plans and billing (subscription or performance-based), dashboard reports (impressions, clicks, reviews).
+- Photo uploads for recommendations (object storage + CDN), opening hours.
 
-## 8. 多語系
+## 7. Content moderation
 
-- UI 已有 zh-TW / en 架構；加入日文、韓文。
-- 使用者內容（評論、群聊）提供自動翻譯，保留原文。
+- Reporting (reviews, chat, capsule comments), blocking users, an admin console.
+- Automatic filtering (spam, personal data leaks) and rate limits.
 
-## 9. 基礎設施與擴充
+## 8. Localization
 
-- **資料庫**：SQLite → **PostgreSQL + PostGIS**（地理索引、半徑查詢、足跡線段）；migration 工具化（例如 Alembic，或沿用 SQL 檔流水號）。
-- **群聊擴充**：目前 WebSocket ConnectionManager 在單一 process 記憶體中；多 worker／多機需要 **Redis pub/sub**（或同等）做訊息 fan-out 與線上人數（presence）。
-- 刪除 prototype 專用程式：`chat/demo_autoreply.py`、位置模擬器。
-- 觀測性：結構化 log、錯誤追蹤、指標；CI（pytest、check_js、lint）。
-- 地圖圖磚改用有 SLA 的供應商或自架。
+- The UI ships in English (default) and Traditional Chinese; add Japanese and Korean.
+- Automatic translation of user content (reviews, chat), keeping the original.
+- Replace the prototype's offline area list (`core/areas.py`) with a real reverse-geocoding service that returns localized area names.
+
+## 9. Infrastructure and scaling
+
+- **Database**: SQLite → **PostgreSQL + PostGIS** (spatial indexes, radius queries, trail segments); proper migration tooling (for example Alembic, or keep numbered SQL files). Consider storing each import's `utc_offset_hours` instead of computing it per request.
+- **Chat scaling**: the WebSocket ConnectionManager lives in a single process's memory; multiple workers or machines need **Redis pub/sub** (or equivalent) for message fan-out and presence.
+- Remove prototype-only code: `chat/demo_autoreply.py`, the location simulator.
+- Observability: structured logs, error tracking, metrics; CI (pytest, `check_js.py`, `check_i18n.py`, lint).
+- **Map tiles**: the prototype uses OpenStreetMap's standard tiles (`tile.openstreetmap.org`), which are only acceptable for light development use under the OSM tile usage policy. Before launch, switch to a keyed provider with an SLA (MapTiler, Mapbox, Stadia, ...) or self-hosted tiles.

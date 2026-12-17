@@ -1,10 +1,11 @@
 """discover feature: demo seed data (merchants, their recommended places, reviews).
 
-Idempotent: skipped when the merchants table already has rows.
+Idempotent: skipped when the merchants table already has rows. Never commits
+(run_seed commits once at the end).
 Merchant IDs and owner users are fixed (docs/ARCHITECTURE.md §6). Places mix
 real public spots (landmarks, streets, nature) with FICTIONAL small shops.
-Each review's author_role is computed by role_service at the place's location,
-so seeded roles always follow the same rules as live reviews.
+Each review's author_role is computed with the same rule as live reviews
+(service.review_role): the author's role relative to the PLACE's location.
 """
 import json
 import sqlite3
@@ -17,399 +18,581 @@ SEED_CREATED_AT = "2023-01-01T00:00:00Z"
 
 # (id, owner_user_id, name, category, description, lat, lng, address)
 MERCHANTS = [
-    ("m_kamo", "u_m_kamo", "鴨川手沖咖啡", "cafe",
-     "出町柳鴨川三角洲旁只有六個座位的手沖咖啡店。店主每天清晨沿著河堤散步，最懂這一帶的節奏。",
-     35.0295, 135.7712, "京都市左京區 出町柳站步行 3 分鐘"),
-    ("m_nishijin", "u_m_nishijin", "西陣町家茶房", "cafe",
-     "百年西陣織町家改建的茶房。店主一家在西陣住了四代，熟悉每一條還聽得到機織聲的小巷。",
-     35.0338, 135.7478, "京都市上京區 今出川大宮附近的小巷內"),
-    ("m_onomichi", "u_m_onomichi", "尾道坂道書房", "shop",
-     "千光寺山半山腰的二手書店，書架間常有店貓巡邏。店主在尾道的坡道上走了二十年。",
-     34.4093, 133.2046, "廣島縣尾道市 千光寺山坡道中段"),
-    ("m_shimokita", "u_m_shimokita", "下北沢古著與唱片", "shop",
-     "下北沢巷弄裡的古著與黑膠小店。店主是土生土長的世田谷人，晚上常在附近的小 live house 出沒。",
-     35.6612, 139.6680, "東京都世田谷區北澤 下北沢站西口步行 4 分鐘"),
+    ("m_kamo", "u_m_kamo", "Kamo Pour-Over Coffee", "cafe",
+     "A six-seat pour-over coffee bar right by the Kamo River delta in Demachiyanagi. "
+     "The owner walks the riverbank every morning at dawn and knows the rhythm of this "
+     "neighborhood better than anyone.",
+     35.0295, 135.7712, "3 min walk from Demachiyanagi Station, Sakyo Ward, Kyoto"),
+    ("m_nishijin", "u_m_nishijin", "Nishijin Machiya Tea House", "cafe",
+     "A tea house in a hundred-year-old Nishijin weaver's townhouse. The owner's family "
+     "has lived in Nishijin for four generations and knows every lane where you can "
+     "still hear the looms clacking.",
+     35.0338, 135.7478, "Down a side lane near Imadegawa-Omiya, Kamigyo Ward, Kyoto"),
+    ("m_onomichi", "u_m_onomichi", "Onomichi Slope Books", "shop",
+     "A secondhand bookshop halfway up Mt. Senkoji, where the shop cats patrol the "
+     "shelves. The owner has been climbing Onomichi's slopes for twenty years.",
+     34.4093, 133.2046, "Midway up the Mt. Senkoji slope, Onomichi, Hiroshima"),
+    ("m_shimokita", "u_m_shimokita", "Shimokita Vintage & Vinyl", "shop",
+     "A tiny vintage clothing and vinyl shop tucked down a Shimokitazawa lane. The owner "
+     "is Setagaya born and bred, and spends most evenings at the little live houses nearby.",
+     35.6612, 139.6680, "4 min walk from Shimokitazawa Station West Exit, Kitazawa, Setagaya, Tokyo"),
 ]
 
 # Each place: reviews are (user_id, rating, created_at, body).
 PLACES: List[Dict[str, Any]] = [
-    # ---- 京都・出町柳 (m_kamo) ----------------------------------------------------
+    # ---- Kyoto · Demachiyanagi (m_kamo) ---------------------------------------------
     {
         "id": "plc_kamo_turtles", "merchant_id": "m_kamo", "category": "nature",
-        "name": "鴨川三角洲的跳烏龜石", "lat": 35.0297, "lng": 135.7723, "hidden_gem": True,
-        "tags": ["清晨", "免費", "親子", "拍照"], "created_at": "2023-03-01T00:00:00Z",
+        "name": "Turtle stepping stones on the Kamo River delta", "lat": 35.0297, "lng": 135.7723,
+        "hidden_gem": True,
+        "tags": ["early morning", "free", "family", "photo spot"], "created_at": "2023-03-01T00:00:00Z",
         "description": (
-            "賀茂川和高野川在這裡匯流成鴨川，河面上那排烏龜和千鳥形狀的踏石，是我們從小跳到大的地方。"
-            "建議早上 7 點前來：河面有薄霧、鷺鷥在淺灘找早餐，整片三角洲只有慢跑的人。"
-            "下過大雨的隔天水會漫過石面，請改走旁邊的橋。外帶一杯咖啡坐在三角洲最前端的草地上，就是在地人的早晨。"
+            "This is where the Kamogawa and Takano rivers meet to become the Kamo River, and that row of "
+            "turtle- and plover-shaped stepping stones is where we all grew up hopping across. "
+            "Come before 7 a.m.: there's mist on the water, herons hunting breakfast in the shallows, and "
+            "the only other people on the delta are joggers. The day after heavy rain the water runs over "
+            "the stones, so take the bridge instead. Grab a coffee to go and sit on the grass at the very "
+            "tip of the delta: that's a local's morning."
         ),
         "reviews": [
-            ("u_mika", 5, "2024-05-12T22:10:00Z", "從小學就在這裡跳石頭，到現在每週還是會來坐一下。清晨真的最美，人少、鳥多。"),
-            ("u_jay", 5, "2023-11-18T23:40:00Z", "一早照著推薦來，霧還沒散，一個人跳完整排烏龜石，莫名感動。"),
-            ("u_leo", 4, "2025-08-03T09:20:00Z", "Fun little stones! Afternoon was crowded with kids, come early like the tip says."),
-            ("u_an", 5, "2025-10-26T00:05:00Z", "坐在三角洲尖端喝咖啡看兩條河合流，終於懂為什麼京都人那麼愛鴨川。"),
+            ("u_mika", 5, "2024-05-12T22:10:00Z",
+             "I've been hopping these stones since primary school and I still come and sit here every week. "
+             "Early morning really is the best: hardly any people, lots of birds."),
+            ("u_jay", 5, "2023-11-18T23:40:00Z",
+             "Came first thing like the tip said, the mist hadn't lifted yet. Crossed the whole row of "
+             "turtles on my own and got strangely emotional."),
+            ("u_leo", 4, "2025-08-03T09:20:00Z",
+             "Fun little stones! Afternoon was crowded with kids, come early like the tip says."),
+            ("u_an", 5, "2025-10-26T00:05:00Z",
+             "Sat at the tip of the delta with a coffee, watching two rivers become one. "
+             "Finally I get why people in Kyoto love the Kamo River so much."),
         ],
     },
     {
         "id": "plc_kamo_tadasu", "merchant_id": "m_kamo", "category": "nature",
-        "name": "下鴨神社 糺之森", "lat": 35.0389, "lng": 135.7727, "hidden_gem": False,
-        "tags": ["森林浴", "世界遺產", "免費"], "created_at": "2023-03-02T00:00:00Z",
+        "name": "Tadasu no Mori forest at Shimogamo Shrine", "lat": 35.0389, "lng": 135.7727,
+        "hidden_gem": False,
+        "tags": ["forest bathing", "World Heritage", "free"], "created_at": "2023-03-02T00:00:00Z",
         "description": (
-            "糺之森是從平安時代留下來的原生林，參道兩側的老樹能讓夏天的氣溫降好幾度。"
-            "觀光客多半直奔本殿，我們推薦從南端的河合神社一路慢慢往北走，沿著「瀨見小川」聽水聲。"
-            "7 月土用丑日前後的御手洗祭可以赤腳踩進冰涼的池水祈福，是京都人的消暑儀式。早上常有附近居民在林間做體操，請放輕腳步。"
+            "Tadasu no Mori is a primeval forest that has survived since the Heian period, and in summer the "
+            "old trees along the approach keep it several degrees cooler than the city. Most visitors rush "
+            "straight to the main hall; we suggest starting at Kawai Shrine at the southern end and wandering "
+            "north slowly, listening to the Semi-no-Ogawa stream. Around the Day of the Ox in July, the "
+            "Mitarashi Festival lets you wade barefoot into the icy pond for good health: it's how Kyoto "
+            "people beat the heat. Neighbors often do their morning exercises among the trees, so tread softly."
         ),
         "reviews": [
-            ("u_mika", 5, "2024-07-25T01:30:00Z", "每年御手洗祭都會來踩水，腳冰到發麻但整個夏天都有精神了。"),
-            ("u_jay", 4, "2023-11-19T01:15:00Z", "秋天的參道落葉很美，照建議從南邊走進來，越走越安靜。"),
-            ("u_an", 5, "2025-10-26T02:40:00Z", "森林裡比外面涼好多，小溪聲很療癒，沒想到市區裡有這種地方。"),
+            ("u_mika", 5, "2024-07-25T01:30:00Z",
+             "I wade in at the Mitarashi Festival every year. My feet go numb with cold, but it keeps me "
+             "going for the whole summer."),
+            ("u_jay", 4, "2023-11-19T01:15:00Z",
+             "The autumn leaves on the approach were beautiful. I walked in from the south like the tip "
+             "said, and it got quieter with every step."),
+            ("u_an", 5, "2025-10-26T02:40:00Z",
+             "So much cooler inside the forest, and the stream is so soothing. "
+             "I had no idea a place like this existed in the middle of the city."),
         ],
     },
     {
         "id": "plc_kamo_masugata", "merchant_id": "m_kamo", "category": "shop",
-        "name": "出町桝形商店街", "lat": 35.0302, "lng": 135.7688, "hidden_gem": True,
-        "tags": ["商店街", "在地生活", "雨天備案"], "created_at": "2023-03-03T00:00:00Z",
+        "name": "Demachi Masugata Shopping Street", "lat": 35.0302, "lng": 135.7688, "hidden_gem": True,
+        "tags": ["shopping street", "local life", "rainy day"], "created_at": "2023-03-03T00:00:00Z",
         "description": (
-            "這條有拱頂的老商店街是附近居民的廚房：豆腐店、乾貨行、鯖魚壽司、二手書，還有掛滿手寫看板的魚舖。"
-            "下午 4 點左右最熱鬧，阿嬤們推著菜籃車邊買邊聊天。下雨天來逛特別舒服。"
-            "拍照前先跟店家點個頭，買一小包漬物當伴手禮，比任何紀念品都更像京都。"
+            "This old covered arcade is the neighborhood's kitchen: a tofu maker, dried-goods shops, mackerel "
+            "sushi, secondhand books, and a fishmonger covered in handwritten signs. It's liveliest around "
+            "4 p.m., when grandmas push their shopping trolleys and chat their way down the street. "
+            "Especially pleasant on a rainy day. Give the shopkeepers a nod before you take photos, and buy a "
+            "small bag of pickles to take home: it says Kyoto better than any souvenir."
         ),
         "reviews": [
-            ("u_mika", 4, "2025-02-08T07:20:00Z", "我家的晚餐材料有一半來自這裡，魚舖老闆會教你怎麼煮。"),
-            ("u_leo", 5, "2025-08-03T06:00:00Z", "Rainy day saver. Bought pickles and the shop lady explained each one."),
-            ("u_an", 4, "2025-10-25T07:45:00Z", "很有生活感的商店街，漬物試吃好大方，回東京後還在想念。"),
+            ("u_mika", 4, "2025-02-08T07:20:00Z",
+             "Half of what ends up on my dinner table comes from here. The fishmonger will tell you exactly "
+             "how to cook what you buy."),
+            ("u_leo", 5, "2025-08-03T06:00:00Z",
+             "Rainy day saver. Bought pickles and the shop lady explained each one."),
+            ("u_an", 4, "2025-10-25T07:45:00Z",
+             "A shopping street full of everyday life. They were so generous with the pickle samples, "
+             "and I was still missing them back in Tokyo."),
         ],
     },
     {
         "id": "plc_kamo_koharu", "merchant_id": "m_kamo", "category": "food",
-        "name": "三角洲旁的小晴食堂", "lat": 35.0287, "lng": 135.7702, "hidden_gem": True,
-        "tags": ["定食", "午餐", "只收現金"], "created_at": "2023-03-04T00:00:00Z",
+        "name": "Koharu Shokudo by the delta", "lat": 35.0287, "lng": 135.7702, "hidden_gem": True,
+        "tags": ["set meals", "lunch", "cash only"], "created_at": "2023-03-04T00:00:00Z",
         "description": (
-            "只有一張長吧台的家庭食堂，老闆娘每天看市場進了什麼魚，才決定當日定食。"
-            "推薦「本日烤魚定食」配一碗撒滿九條蔥的味噌湯，白飯可以免費續一次。"
-            "11:30 開門，12 點後附近上班族會湧進來，想坐得從容請早點到。只收現金；吃完把碗盤推到吧台邊緣，是這裡的小默契。"
+            "A family-run diner with a single long counter. Every morning the owner sees what fish came into "
+            "the market before deciding the day's set meal. Order the grilled fish of the day with a bowl of "
+            "miso soup heaped with Kujo green onions; your first rice refill is free. Doors open at 11:30, and "
+            "office workers pour in after noon, so come early if you want to take your time. Cash only. When "
+            "you finish, slide your dishes to the edge of the counter: it's the house custom."
         ),
         "reviews": [
-            ("u_mika", 5, "2024-11-02T03:00:00Z", "老闆娘的烤鯖魚是我心中京都第一，十年沒變過味道。"),
-            ("u_jay", 4, "2023-11-20T03:20:00Z", "一個人旅行最需要這種店，吧台很自在，味噌湯好喝。"),
-            ("u_leo", 3, "2025-08-03T03:40:00Z", "Tasty and cheap, but the wait after noon was long. Go before 12."),
+            ("u_mika", 5, "2024-11-02T03:00:00Z",
+             "Her grilled mackerel is the best in Kyoto as far as I'm concerned, and it hasn't changed in "
+             "ten years."),
+            ("u_jay", 4, "2023-11-20T03:20:00Z",
+             "Exactly the kind of place you need when traveling solo. The counter is relaxed and the miso "
+             "soup is lovely."),
+            ("u_leo", 3, "2025-08-03T03:40:00Z",
+             "Tasty and cheap, but the wait after noon was long. Go before 12."),
         ],
     },
     {
         "id": "plc_kamo_takano", "merchant_id": "m_kamo", "category": "nature",
-        "name": "高野川堤防的櫻花步道", "lat": 35.0360, "lng": 135.7765, "hidden_gem": True,
-        "tags": ["櫻花", "散步", "單車"], "created_at": "2023-03-05T00:00:00Z",
+        "name": "Cherry-blossom walk on the Takano River embankment", "lat": 35.0360, "lng": 135.7765,
+        "hidden_gem": True,
+        "tags": ["cherry blossoms", "walking", "cycling"], "created_at": "2023-03-05T00:00:00Z",
         "description": (
-            "大家都擠去哲學之道的時候，京都人會悄悄來高野川。從三角洲沿東岸往北走約 15 分鐘，兩岸的染井吉野和枝垂櫻幾乎沒有人潮。"
-            "4 月初的傍晚最美，夕陽把花染成淡橘色。這段堤防也是在地人騎單車通勤的路，散步時請靠邊、讓出中間的車道。"
+            "While everyone crams onto the Philosopher's Path, Kyoto locals quietly slip off to the Takano "
+            "River. Walk north along the east bank from the delta for about 15 minutes and you'll find "
+            "Somei-Yoshino and weeping cherries on both banks with barely a crowd in sight. Early April "
+            "evenings are the most beautiful, when the sunset tints the blossoms a soft orange. This "
+            "embankment is also the locals' cycling commute, so keep to the side when you stroll and leave "
+            "the middle for bikes."
         ),
         "reviews": [
-            ("u_mika", 5, "2025-04-04T09:10:00Z", "這才是京都人的賞櫻地點！帶便當坐在河邊，一點都不擠。"),
-            ("u_an", 4, "2026-04-03T08:30:00Z", "櫻花季來京都最怕人潮，這裡完全沒問題。單車真的很多，要小心。"),
+            ("u_mika", 5, "2025-04-04T09:10:00Z",
+             "This is where Kyoto people actually go for hanami! Bring a bento and sit by the river, "
+             "it's never crowded."),
+            ("u_an", 4, "2026-04-03T08:30:00Z",
+             "Crowds are my biggest fear in Kyoto during cherry-blossom season, and this place had none. "
+             "Lots of bikes though, so stay alert."),
         ],
     },
     {
         "id": "plc_kamo_yoakari", "merchant_id": "m_kamo", "category": "nightlife",
-        "name": "今出川夜燈立飲", "lat": 35.0293, "lng": 135.7680, "hidden_gem": True,
-        "tags": ["立飲", "日本酒", "一個人也OK"], "created_at": "2023-03-06T00:00:00Z",
+        "name": "Yoakari standing bar on Imadegawa", "lat": 35.0293, "lng": 135.7680, "hidden_gem": True,
+        "tags": ["standing bar", "sake", "solo friendly"], "created_at": "2023-03-06T00:00:00Z",
         "description": (
-            "今出川通巷子裡只站得下八個人的立飲小酒館，牆上黑板每天換一次伏見與滋賀的地酒。"
-            "先點「本日三種飲み比べ」，再配一碟關東煮的大根。熟客很樂意跟旅人聊天，但請不要在店裡大聲講電話。"
-            "營業到晚上 11 點，週一公休。"
+            "A standing bar down a lane off Imadegawa-dori with room for just eight people. The chalkboard "
+            "changes daily with local sake from Fushimi and Shiga. Start with the three-glass tasting flight "
+            "of the day, then add a plate of oden daikon. The regulars love chatting with travelers, but "
+            "please don't take loud phone calls inside. Open until 11 p.m., closed Mondays."
         ),
         "reviews": [
-            ("u_mika", 4, "2025-06-14T12:30:00Z", "下班後的固定行程，老闆挑的酒從沒讓我失望。"),
-            ("u_jay", 5, "2023-11-19T12:50:00Z", "旁邊的大叔請我喝了一杯，用破日文聊了一小時，旅程最棒的夜晚。"),
-            ("u_leo", 4, "2025-08-02T12:10:00Z", "Tiny standing bar, great sake flight. Locals were super friendly."),
+            ("u_mika", 4, "2025-06-14T12:30:00Z",
+             "My after-work ritual. The owner's sake picks have never let me down."),
+            ("u_jay", 5, "2023-11-19T12:50:00Z",
+             "The man next to me bought me a glass and we talked for an hour in my broken Japanese. "
+             "Best night of the whole trip."),
+            ("u_leo", 4, "2025-08-02T12:10:00Z",
+             "Tiny standing bar, great sake flight. Locals were super friendly."),
         ],
     },
-    # ---- 京都・西陣 (m_nishijin) --------------------------------------------------
+    # ---- Kyoto · Nishijin (m_nishijin) -----------------------------------------------
     {
         "id": "plc_nishi_senbon", "merchant_id": "m_nishijin", "category": "culture",
-        "name": "千本釋迦堂（大報恩寺）", "lat": 35.0317, "lng": 135.7432, "hidden_gem": True,
-        "tags": ["國寶", "安靜", "木造建築"], "created_at": "2023-04-01T00:00:00Z",
+        "name": "Senbon Shakado (Daihoonji Temple)", "lat": 35.0317, "lng": 135.7432, "hidden_gem": True,
+        "tags": ["national treasure", "quiet", "wooden architecture"], "created_at": "2023-04-01T00:00:00Z",
         "description": (
-            "本堂建於 1227 年，是京都市區最古老的木造建築，奇蹟似地躲過了應仁之亂的戰火，柱子上還留著當年的刀痕，請靠近細看。"
-            "寺裡幾乎沒有團體客，可以安靜坐在本堂的緣側發呆。12 月上旬的「大根焚」能吃到熱騰騰的燉蘿蔔，是西陣人迎接冬天的方式。"
+            "The main hall was built in 1227, making it the oldest wooden building in central Kyoto. It "
+            "miraculously survived the fires of the Onin War, and the pillars still bear sword marks from "
+            "those days, so get up close and look. Tour groups almost never come here; you can sit quietly "
+            "on the hall's veranda and let your mind wander. In early December, the Daikon-daki festival "
+            "serves steaming bowls of simmered daikon radish: it's how Nishijin welcomes winter."
         ),
         "reviews": [
-            ("u_mika", 5, "2024-12-07T02:00:00Z", "每年大根焚都會來排隊，一碗燉蘿蔔暖到心裡。"),
-            ("u_jay", 4, "2023-11-19T05:30:00Z", "找了好久才看到柱子上的刀痕，八百年的建築就這樣安靜地在巷子裡。"),
-            ("u_leo", 4, "2026-03-15T04:10:00Z", "Quiet and beautiful. Almost no one there on a weekday."),
+            ("u_mika", 5, "2024-12-07T02:00:00Z",
+             "I queue for Daikon-daki every year. One bowl of simmered daikon warms you right to your heart."),
+            ("u_jay", 4, "2023-11-19T05:30:00Z",
+             "It took me ages to find the sword marks on the pillars. An 800-year-old building, just "
+             "sitting quietly in a back street."),
+            ("u_leo", 4, "2026-03-15T04:10:00Z",
+             "Quiet and beautiful. Almost no one there on a weekday."),
         ],
     },
     {
         "id": "plc_nishi_kamishichiken", "merchant_id": "m_nishijin", "category": "culture",
-        "name": "上七軒的黃昏石板路", "lat": 35.0283, "lng": 135.7408, "hidden_gem": True,
-        "tags": ["花街", "黃昏", "拍照禮儀"], "created_at": "2023-04-02T00:00:00Z",
+        "name": "Kamishichiken's stone lanes at dusk", "lat": 35.0283, "lng": 135.7408, "hidden_gem": True,
+        "tags": ["geisha district", "dusk", "photo etiquette"], "created_at": "2023-04-02T00:00:00Z",
         "description": (
-            "上七軒是京都最古老的花街，比祇園安靜許多。傍晚 5 點半左右，茶屋點亮提燈、在門口灑水，石板路會閃著微光。"
-            "如果遇到正要赴宴的藝妓，請微笑讓路，千萬不要追著拍照或擋住去路——這是這條街最重要的禮儀。"
-            "夏天的啤酒花園是一般人也能走進茶屋的難得機會。"
+            "Kamishichiken is Kyoto's oldest geisha district, and far quieter than Gion. Around 5:30 p.m. the "
+            "teahouses light their lanterns and sprinkle water by the doors, and the stone paving starts to "
+            "shimmer. If you meet a geiko on her way to an engagement, smile and step aside; never chase her "
+            "for photos or block her path. That is the single most important rule on this street. The summer "
+            "beer garden is a rare chance for anyone to step inside a teahouse."
         ),
         "reviews": [
-            ("u_mika", 5, "2025-07-19T10:00:00Z", "夏天的啤酒花園每年必去，在茶屋的庭院喝啤酒是京都人的小奢侈。"),
-            ("u_an", 4, "2025-10-25T09:00:00Z", "黃昏提燈亮起來的瞬間好美，街上的人都很有默契地放低音量。"),
-            ("u_leo", 5, "2026-03-14T09:30:00Z", "Much calmer than Gion. Please follow the etiquette tip, it matters."),
+            ("u_mika", 5, "2025-07-19T10:00:00Z",
+             "The summer beer garden is a must every year. Drinking beer in a teahouse garden is our "
+             "little Kyoto luxury."),
+            ("u_an", 4, "2025-10-25T09:00:00Z",
+             "The moment the lanterns came on at dusk was gorgeous, and everyone on the street lowered "
+             "their voices without a word."),
+            ("u_leo", 5, "2026-03-14T09:30:00Z",
+             "Much calmer than Gion. Please follow the etiquette tip, it matters."),
         ],
     },
     {
         "id": "plc_nishi_funaoka", "merchant_id": "m_nishijin", "category": "nature",
-        "name": "船岡山的夕陽", "lat": 35.0388, "lng": 135.7432, "hidden_gem": True,
-        "tags": ["夕陽", "免費", "小健行"], "created_at": "2023-04-03T00:00:00Z",
+        "name": "Sunset from Funaokayama", "lat": 35.0388, "lng": 135.7432, "hidden_gem": True,
+        "tags": ["sunset", "free", "short hike"], "created_at": "2023-04-03T00:00:00Z",
         "description": (
-            "標高只有 112 公尺的小山，卻能把京都市區和東山連峰一眼看盡。從建勳神社的石階往上走大約 10 分鐘，"
-            "山頂那塊大岩石是附近高中生和老夫妻看夕陽的老位置。8 月 16 日五山送火的晚上，這裡能同時看到好幾座火字，但要很早來佔位。"
-            "山路沒有路燈，天黑後請帶手電筒下山。"
+            "A little hill only 112 meters high, yet it takes in the whole city and the Higashiyama range in "
+            "one view. Climb the stone steps from Kenkun Shrine for about 10 minutes; the big rock at the top "
+            "is where high-schoolers and elderly couples have always watched the sunset. On the night of "
+            "Gozan no Okuribi on August 16 you can see several of the bonfire characters at once, but come "
+            "very early to claim a spot. There are no lights on the path, so bring a flashlight for the walk "
+            "down after dark."
         ),
         "reviews": [
-            ("u_mika", 5, "2024-08-16T10:30:00Z", "送火的晚上和家人來，一次看到好幾個字，是京都人才知道的位置。"),
-            ("u_jay", 5, "2023-11-18T07:50:00Z", "爬十分鐘就有整片京都的夕陽，旅程第一天就被收服。"),
-            ("u_an", 4, "2025-10-26T08:20:00Z", "很輕鬆的小山，下山真的很暗，還好有看到提醒帶手電筒。"),
+            ("u_mika", 5, "2024-08-16T10:30:00Z",
+             "Came with my family on Okuribi night and saw several characters at once. A spot only Kyoto "
+             "people know about."),
+            ("u_jay", 5, "2023-11-18T07:50:00Z",
+             "Ten minutes of climbing for a sunset over all of Kyoto. It won me over on the first day of "
+             "my trip."),
+            ("u_an", 4, "2025-10-26T08:20:00Z",
+             "An easy little hill. It really is dark on the way down; glad I saw the reminder to bring "
+             "a flashlight."),
         ],
     },
     {
         "id": "plc_nishi_tenjin", "merchant_id": "m_nishijin", "category": "shop",
-        "name": "北野天滿宮的天神市", "lat": 35.0312, "lng": 135.7351, "hidden_gem": False,
-        "tags": ["市集", "每月25日", "古董"], "created_at": "2023-04-04T00:00:00Z",
+        "name": "Tenjin-san market at Kitano Tenmangu", "lat": 35.0312, "lng": 135.7351, "hidden_gem": False,
+        "tags": ["market", "25th of each month", "antiques"], "created_at": "2023-04-04T00:00:00Z",
         "description": (
-            "每個月 25 日，北野天滿宮境內和周邊會擺滿上千個攤位：舊和服布料、古陶器、手作點心、盆栽應有盡有。"
-            "在地人的訣竅是早上 8 點前到，好東西還沒被收藏家挑走；可以殺價，但請帶著笑容、一次只喊一個價。"
-            "2 月梅花季的天神市最熱鬧，逛累了在參道邊吃一串烤麻糬，就是西陣人的天神日。"
+            "On the 25th of every month, more than a thousand stalls fill the grounds of Kitano Tenmangu and "
+            "the streets around it: old kimono fabric, antique ceramics, handmade sweets, bonsai and much more. "
+            "The local trick is to arrive before 8 a.m., before collectors snap up the best pieces. Haggling is "
+            "fine, but do it with a smile and one offer at a time. The February market during plum-blossom "
+            "season is the liveliest; when your feet get tired, a skewer of grilled mochi by the approach is "
+            "how Nishijin people spend Tenjin day."
         ),
         "reviews": [
-            ("u_mika", 4, "2025-02-25T00:30:00Z", "8 點前到真的差很多，買到一塊很漂亮的老西陣織布。"),
-            ("u_leo", 3, "2025-05-25T03:00:00Z", "Interesting market but very crowded by 11am. Prices for tourists can be high."),
+            ("u_mika", 4, "2025-02-25T00:30:00Z",
+             "Getting there before 8 really makes a difference. I found a beautiful piece of old "
+             "Nishijin brocade."),
+            ("u_leo", 3, "2025-05-25T03:00:00Z",
+             "Interesting market but very crowded by 11am. Prices for tourists can be high."),
         ],
     },
     {
         "id": "plc_nishi_itoya", "merchant_id": "m_nishijin", "category": "food",
-        "name": "糸屋烏龍", "lat": 35.0346, "lng": 135.7462, "hidden_gem": True,
-        "tags": ["烏龍麵", "豆皮", "機織聲"], "created_at": "2023-04-05T00:00:00Z",
+        "name": "Itoya Udon", "lat": 35.0346, "lng": 135.7462, "hidden_gem": True,
+        "tags": ["udon", "yuba", "loom sounds"], "created_at": "2023-04-05T00:00:00Z",
         "description": (
-            "藏在機織工坊之間的小烏龍麵店，店名來自老闆的祖父曾經賣絲線。招牌是鋪滿京都甘煮豆皮的「衣笠烏龍」，湯頭清透、昆布香很深。"
-            "吃麵時仔細聽，隔壁工坊還傳得出喀噠喀噠的織布機聲。午餐只做到湯頭賣完為止，通常下午 1 點半就收。"
+            "A tiny udon shop hidden among the weaving workshops; the name comes from the owner's grandfather, "
+            "who once sold silk thread. The signature bowl is Kinugasa udon, topped with sweet simmered Kyoto "
+            "yuba in a clear broth with deep kombu flavor. Listen while you eat: you can still hear the clatter "
+            "of the loom next door. Lunch runs only until the broth sells out, usually around 1:30 p.m."
         ),
         "reviews": [
-            ("u_mika", 4, "2025-01-18T03:10:00Z", "冬天一碗衣笠烏龍，湯喝到一滴不剩。"),
-            ("u_jay", 5, "2023-11-19T03:40:00Z", "邊吃邊聽到隔壁織布機的聲音，這種體驗只有在西陣才有。"),
-            ("u_an", 5, "2025-10-25T03:15:00Z", "豆皮甜甜的、湯很清，排了 20 分鐘也值得。"),
+            ("u_mika", 4, "2025-01-18T03:10:00Z",
+             "A bowl of Kinugasa udon in winter, and I drank the broth down to the last drop."),
+            ("u_jay", 5, "2023-11-19T03:40:00Z",
+             "I could hear the loom next door while I ate. You only get that in Nishijin."),
+            ("u_an", 5, "2025-10-25T03:15:00Z",
+             "Sweet yuba, a clean broth. Worth the 20-minute wait."),
         ],
     },
-    # ---- 京都・伏見稻荷 (m_kamo / m_nishijin) ----------------------------------------
+    # ---- Kyoto · Fushimi Inari (m_kamo / m_nishijin) ---------------------------------------
     {
         "id": "plc_fushimi_backtrail", "merchant_id": "m_nishijin", "category": "nature",
-        "name": "稻荷山後山步道（經田中社的安靜路線）", "lat": 34.9708, "lng": 135.7832, "hidden_gem": True,
-        "tags": ["健行", "避開人潮", "清晨"], "created_at": "2023-05-01T00:00:00Z",
+        "name": "Inari's quiet back trail (via Tanaka Shrine)", "lat": 34.9708, "lng": 135.7832,
+        "hidden_gem": True,
+        "tags": ["hiking", "avoid crowds", "early morning"], "created_at": "2023-05-01T00:00:00Z",
         "description": (
-            "千本鳥居的人潮大多只到四之辻。從四之辻改往北、經過田中社往荒神峰的岔路，鳥居變少、竹林變多，"
-            "安靜得只聽得見烏鴉和自己的腳步聲。荒神峰旁的小展望台可以俯瞰京都南邊的街景。"
-            "整圈約 2 小時、石階很多，請穿好走的鞋並自備飲水；日落後山上很暗，請在下午 4 點前開始下山。"
+            "Most of the Senbon Torii crowds turn back at the Yotsutsuji crossroads. From there, head north "
+            "instead, past Tanaka Shrine and onto the fork toward Kojin Peak: the gates thin out, bamboo takes "
+            "over, and it gets so quiet you can hear only crows and your own footsteps. A small lookout near "
+            "Kojin Peak gives you a view over southern Kyoto. The full loop takes about two hours with plenty "
+            "of stone steps, so wear good shoes and bring water. It gets very dark on the mountain after "
+            "sunset; start heading down before 4 p.m."
         ),
         "reviews": [
-            ("u_jay", 5, "2023-11-19T00:30:00Z", "前半段人擠人，轉進這條路之後整座山都是我的。人生最喜歡的一段健行。"),
-            ("u_leo", 4, "2025-11-23T01:00:00Z", "Great escape from the crowds. Steep stairs, bring water."),
-            ("u_an", 5, "2025-10-27T00:50:00Z", "沿著阿哲的足跡走到這裡，展望台的風景好值得。"),
+            ("u_jay", 5, "2023-11-19T00:30:00Z",
+             "The first half was shoulder to shoulder, then I turned onto this path and had the whole "
+             "mountain to myself. My favorite hike ever."),
+            ("u_leo", 4, "2025-11-23T01:00:00Z",
+             "Great escape from the crowds. Steep stairs, bring water."),
+            ("u_an", 5, "2025-10-27T00:50:00Z",
+             "Followed Jay's footprints all the way up here. The view from the lookout was so worth it."),
         ],
     },
     {
         "id": "plc_fushimi_kitsune", "merchant_id": "m_kamo", "category": "food",
-        "name": "小狐立食烏龍", "lat": 34.9661, "lng": 135.7702, "hidden_gem": True,
-        "tags": ["立食", "狐狸烏龍", "平價"], "created_at": "2023-05-02T00:00:00Z",
+        "name": "Kogitsune standing udon", "lat": 34.9661, "lng": 135.7702, "hidden_gem": True,
+        "tags": ["standing counter", "kitsune udon", "budget"], "created_at": "2023-05-02T00:00:00Z",
         "description": (
-            "離開稻荷大社的參道、往西多走兩條巷子，就是這家只有站位的烏龍麵攤。來伏見當然要吃「狐狸烏龍」："
-            "兩片甜甜的炸豆皮蓋在麵上，一碗不到 600 日圓。早上 7 點就開，很多在地人上班前吃一碗就走；"
-            "點餐後 10 分鐘內吃完讓位，是立食的禮貌。"
+            "Leave the Inari shrine approach and walk two lanes west to find this standing-only udon counter. "
+            "In Fushimi you have to try kitsune udon, the fox's favorite: two sheets of sweet fried tofu laid "
+            "over the noodles, all for under 600 yen. It opens at 7 a.m. and plenty of locals slurp a bowl on "
+            "their way to work. Standing-bar manners: finish within ten minutes or so and make room for the "
+            "next person."
         ),
         "reviews": [
-            ("u_jay", 4, "2023-11-19T04:30:00Z", "爬完山來一碗剛剛好，豆皮好甜，站著吃也很有氣氛。"),
-            ("u_leo", 5, "2026-01-02T23:20:00Z", "Best cheap breakfast near Inari. In and out in 10 minutes."),
+            ("u_jay", 4, "2023-11-19T04:30:00Z",
+             "Just right after climbing the mountain. The fried tofu is so sweet, and eating standing up "
+             "has its own charm."),
+            ("u_leo", 5, "2026-01-02T23:20:00Z",
+             "Best cheap breakfast near Inari. In and out in 10 minutes."),
         ],
     },
     {
         "id": "plc_fushimi_sekihoji", "merchant_id": "m_nishijin", "category": "culture",
-        "name": "石峰寺的五百羅漢", "lat": 34.9612, "lng": 135.7745, "hidden_gem": True,
-        "tags": ["安靜", "竹林", "禁止攝影"], "created_at": "2023-05-03T00:00:00Z",
+        "name": "The 500 Rakan of Sekihoji", "lat": 34.9612, "lng": 135.7745, "hidden_gem": True,
+        "tags": ["quiet", "bamboo grove", "no photos"], "created_at": "2023-05-03T00:00:00Z",
         "description": (
-            "從伏見稻荷往南走 5 分鐘，石階頂端的紅色龍宮門後，是江戶畫家伊藤若冲晚年構想的五百羅漢石像。"
-            "每一尊表情都不一樣：有的在笑、有的在打盹、有的長滿青苔。這裡禁止拍照，反而讓人能好好用眼睛看。"
-            "需付少許參拜費，遊客很少，雨後青苔最美。"
+            "Five minutes south of Fushimi Inari, through the red Ryugu-style gate at the top of the stone "
+            "steps, are the five hundred stone Rakan disciples designed by the Edo painter Ito Jakuchu in his "
+            "later years. Every face is different: some laughing, some dozing, some wrapped in moss. Photos "
+            "are not allowed here, which somehow makes you really look. There's a small admission fee, very "
+            "few visitors, and the moss is at its best just after rain."
         ),
         "reviews": [
-            ("u_jay", 5, "2023-11-20T01:10:00Z", "不能拍照反而記得更清楚，竹林裡的羅漢一個比一個可愛。"),
-            ("u_an", 4, "2025-10-27T04:00:00Z", "離稻荷大社這麼近卻這麼安靜，雨後來真的很有氣氛。"),
+            ("u_jay", 5, "2023-11-20T01:10:00Z",
+             "Not being allowed to take photos made me remember it more clearly. Each Rakan in the "
+             "bamboo grove is cuter than the last."),
+            ("u_an", 4, "2025-10-27T04:00:00Z",
+             "So close to Fushimi Inari and yet so quiet. Coming right after the rain was really atmospheric."),
         ],
     },
-    # ---- 尾道 (m_onomichi) --------------------------------------------------------
+    # ---- Onomichi (m_onomichi) ---------------------------------------------------------
     {
         "id": "plc_ono_senkoji", "merchant_id": "m_onomichi", "category": "culture",
-        "name": "千光寺坂道（走上去，別搭纜車）", "lat": 34.4103, "lng": 133.2018, "hidden_gem": False,
-        "tags": ["坂道", "海景", "步行"], "created_at": "2023-06-01T00:00:00Z",
+        "name": "Senkoji slope (walk up, skip the ropeway)", "lat": 34.4103, "lng": 133.2018,
+        "hidden_gem": False,
+        "tags": ["slopes", "sea views", "on foot"], "created_at": "2023-06-01T00:00:00Z",
         "description": (
-            "多數人搭纜車上山再走下來，我們反而推薦從山腳的商店街慢慢往上爬：沿途會經過民家屋簷、石牆上的貓，"
-            "還有在屋縫間突然出現的尾道水道。走到千光寺本堂旁的「玉之岩」，回頭就是整片瀨戶內海的島影。"
-            "清晨 7 點的光線最柔和；坡道比看起來陡，記得帶水。"
+            "Most people ride the ropeway up and walk down. We suggest the opposite: climb slowly from the "
+            "shopping street at the bottom, past the eaves of people's homes, cats on the stone walls, and "
+            "the Onomichi Channel suddenly appearing in the gaps between roofs. At the Tama-no-iwa rock beside "
+            "Senkoji's main hall, turn around and the islands of the Seto Inland Sea are spread out behind "
+            "you. The light is softest at 7 a.m. The slope is steeper than it looks, so bring water."
         ),
         "reviews": [
-            ("u_an", 5, "2024-09-14T23:30:00Z", "清晨爬上去只有我跟貓，海面閃閃發光，完全值得那些階梯。"),
-            ("u_leo", 4, "2025-05-04T01:20:00Z", "Steeper than expected but the view at the top is unreal."),
-            ("u_mika", 4, "2026-05-03T00:40:00Z", "比京都的坡還陡！但每個轉角都有驚喜。"),
+            ("u_an", 5, "2024-09-14T23:30:00Z",
+             "Climbed up at dawn and it was just me and the cats. The sea was sparkling, totally worth "
+             "every one of those steps."),
+            ("u_leo", 4, "2025-05-04T01:20:00Z",
+             "Steeper than expected but the view at the top is unreal."),
+            ("u_mika", 4, "2026-05-03T00:40:00Z",
+             "Even steeper than Kyoto's hills! But there's a surprise around every corner."),
         ],
     },
     {
         "id": "plc_ono_nekonohosomichi", "merchant_id": "m_onomichi", "category": "culture",
-        "name": "貓之細道", "lat": 34.4097, "lng": 133.2032, "hidden_gem": True,
-        "tags": ["貓", "小巷", "安靜"], "created_at": "2023-06-02T00:00:00Z",
+        "name": "Neko no Hosomichi (Cat Alley)", "lat": 34.4097, "lng": 133.2032, "hidden_gem": True,
+        "tags": ["cats", "back alleys", "quiet"], "created_at": "2023-06-02T00:00:00Z",
         "description": (
-            "艮神社後方一條窄窄的石板小路，石頭上畫著圓滾滾的福石貓，真正的貓咪也常趴在屋簷上曬太陽。"
-            "請別餵食、也別抱貓，牠們都是附近居民一起照顧的。小路兩側是住家，請降低音量、腳架不要擋路。"
-            "下午 3 點後陽光斜照，貓咪比較願意出來散步。"
+            "A narrow stone path behind Ushitora Shrine, lined with round 'lucky stone cats' painted on rocks, "
+            "while the real cats sunbathe on the roofs above. Please don't feed or pick up the cats; the "
+            "neighbors look after them together. People live on both sides of the path, so keep your voice "
+            "down and don't let tripods block the way. After 3 p.m., when the sun comes in low, the cats are "
+            "much more willing to come out for a stroll."
         ),
         "reviews": [
-            ("u_an", 5, "2024-09-15T06:30:00Z", "遇到一隻橘貓帶路走完整條細道，好像被招待了一樣。"),
-            ("u_jay", 4, "2024-03-21T07:00:00Z", "小路很窄，大家都很安靜地在看貓，氣氛很好。"),
-            ("u_leo", 3, "2025-05-04T03:00:00Z", "Cute, but only saw two cats at noon. Come later in the afternoon."),
+            ("u_an", 5, "2024-09-15T06:30:00Z",
+             "A ginger cat walked me down the whole alley. It felt like being personally shown around."),
+            ("u_jay", 4, "2024-03-21T07:00:00Z",
+             "The path is really narrow and everyone was quietly watching the cats. Lovely atmosphere."),
+            ("u_leo", 3, "2025-05-04T03:00:00Z",
+             "Cute, but only saw two cats at noon. Come later in the afternoon."),
         ],
     },
     {
         "id": "plc_ono_ushitora", "merchant_id": "m_onomichi", "category": "culture",
-        "name": "艮神社的大楠樹", "lat": 34.4094, "lng": 133.2041, "hidden_gem": True,
-        "tags": ["神社", "老樹", "免費"], "created_at": "2023-06-03T00:00:00Z",
+        "name": "The great camphor tree at Ushitora Shrine", "lat": 34.4094, "lng": 133.2041,
+        "hidden_gem": True,
+        "tags": ["shrine", "ancient tree", "free"], "created_at": "2023-06-03T00:00:00Z",
         "description": (
-            "尾道最古老的神社之一，境內的大楠樹樹齡據說有九百年，把整個境內罩成一片綠蔭，纜車就從樹梢上方擦過。"
-            "夏天來這裡坐一下，溫度明顯比坡道涼爽。在地人過年會先來這裡參拜，再一路走上千光寺。"
+            "One of Onomichi's oldest shrines. The great camphor tree in its grounds is said to be nine hundred "
+            "years old and wraps the whole precinct in green shade; the ropeway cabins skim right over its "
+            "crown. Sit here for a while in summer and you'll feel how much cooler it is than the slopes. At "
+            "New Year, locals pray here first and then walk all the way up to Senkoji."
         ),
         "reviews": [
-            ("u_an", 4, "2024-09-15T05:40:00Z", "抬頭看到纜車從大樹上面經過的畫面好魔幻。"),
-            ("u_mika", 5, "2026-05-03T02:10:00Z", "樹好大、好安靜，是爬坡途中最好的休息點。"),
+            ("u_an", 4, "2024-09-15T05:40:00Z",
+             "Looking up to see the ropeway glide over the giant tree felt like magic."),
+            ("u_mika", 5, "2026-05-03T02:10:00Z",
+             "Such a huge, peaceful tree. The best rest stop on the way up."),
         ],
     },
     {
         "id": "plc_ono_ferry", "merchant_id": "m_onomichi", "category": "other",
-        "name": "向島渡船（百圓的海上通勤）", "lat": 34.4078, "lng": 133.1995, "hidden_gem": True,
-        "tags": ["渡船", "單車", "平價"], "created_at": "2023-06-04T00:00:00Z",
+        "name": "Mukaishima ferry (the 100-yen sea commute)", "lat": 34.4078, "lng": 133.1995,
+        "hidden_gem": True,
+        "tags": ["ferry", "cycling", "budget"], "created_at": "2023-06-04T00:00:00Z",
         "description": (
-            "尾道水道兩岸靠幾條小渡船連接，5 分鐘就到對岸的向島，高中生和單車族每天搭它上學、上班。"
-            "票價一百多圓，單車可以直接牽上船。推薦傍晚從向島回望尾道的山城，看燈一盞盞亮起來。"
-            "船班很密，不用查時刻表，在碼頭等一下就會來。"
+            "A few little ferries link the two shores of the Onomichi Channel, and in five minutes you're on "
+            "Mukaishima. High-schoolers and cyclists ride them every day to school and work. Tickets are just "
+            "over a hundred yen and you can wheel your bike straight on. Our favorite: in the early evening, "
+            "look back from Mukaishima at the hillside town as its lights come on one by one. Boats run so "
+            "often there's no need for a timetable; just wait at the pier and one will come."
         ),
         "reviews": [
-            ("u_an", 5, "2024-09-15T09:10:00Z", "傍晚從向島看回尾道，山上的燈一盞盞亮起來，好想住下來。"),
-            ("u_jay", 5, "2024-03-21T08:30:00Z", "跟高中生一起搭船過海，五分鐘的小旅行。"),
-            ("u_leo", 4, "2025-05-04T08:00:00Z", "Took my bike across for the Shimanami route. Super easy."),
+            ("u_an", 5, "2024-09-15T09:10:00Z",
+             "Watching the lights come on one by one across the hills of Onomichi from Mukaishima. "
+             "I wanted to move here on the spot."),
+            ("u_jay", 5, "2024-03-21T08:30:00Z",
+             "Crossed the water with a boatload of high-schoolers. A tiny five-minute journey."),
+            ("u_leo", 4, "2025-05-04T08:00:00Z",
+             "Took my bike across for the Shimanami route. Super easy."),
         ],
     },
     {
         "id": "plc_ono_nami", "merchant_id": "m_onomichi", "category": "food",
-        "name": "坂道中段的飯糰小舖「波音」", "lat": 34.4086, "lng": 133.2058, "hidden_gem": True,
-        "tags": ["飯糰", "外帶", "早餐"], "created_at": "2023-06-05T00:00:00Z",
+        "name": "Namioto rice-ball stand, halfway up the slope", "lat": 34.4086, "lng": 133.2058,
+        "hidden_gem": True,
+        "tags": ["onigiri", "takeaway", "breakfast"], "created_at": "2023-06-05T00:00:00Z",
         "description": (
-            "一對老夫婦在自家玄關開的飯糰小舖，用瀨戶內的海苔和附近產的米，每天早上捏到賣完為止。"
-            "推薦「小魚乾山椒」和「醬油漬鰆魚」兩種口味，外帶到千光寺的長椅上配海景吃。"
-            "只收現金、週三公休，通常 11 點前就賣光。"
+            "An elderly couple runs this rice-ball stand from the front entrance of their own home, using "
+            "Seto Inland Sea nori and rice grown nearby, and they keep shaping onigiri every morning until "
+            "they sell out. Try the baby sardine with sansho pepper and the soy-marinated Spanish mackerel, "
+            "then take them up to a bench at Senkoji to eat with a view of the sea. Cash only, closed "
+            "Wednesdays, and usually sold out before 11."
         ),
         "reviews": [
-            ("u_an", 5, "2024-09-15T00:20:00Z", "爬坡前買兩顆，到山頂配海景吃，海苔香到不行。"),
-            ("u_mika", 4, "2026-05-03T00:10:00Z", "老奶奶一直叫我多吃一點，鰆魚口味好特別。"),
+            ("u_an", 5, "2024-09-15T00:20:00Z",
+             "Bought two before the climb and ate them at the top with the sea view. The nori smelled amazing."),
+            ("u_mika", 4, "2026-05-03T00:10:00Z",
+             "The grandma kept telling me to eat more. The Spanish mackerel one was really unusual."),
         ],
     },
     {
         "id": "plc_ono_ukigumo", "merchant_id": "m_onomichi", "category": "stay",
-        "name": "坡頂老屋民宿「浮雲」", "lat": 34.4112, "lng": 133.2063, "hidden_gem": True,
-        "tags": ["老屋", "海景", "一晚一組"], "created_at": "2023-06-06T00:00:00Z",
+        "name": "Ukigumo, an old house inn at the top of the slope", "lat": 34.4112, "lng": 133.2063,
+        "hidden_gem": True,
+        "tags": ["old house", "sea views", "one group a night"], "created_at": "2023-06-06T00:00:00Z",
         "description": (
-            "坡道最上方一棟昭和初期的木造老屋，改成一天只接一組客人的民宿。行李得自己扛上一百多階石階，"
-            "換來的是二樓窗外整片尾道水道與造船廠的燈火。早上會被渡船的汽笛和寺院鐘聲叫醒。"
-            "沒有電視，書架上的書歡迎借閱，退房時放回原位就好。"
+            "An early-Showa wooden house at the very top of the slope, turned into an inn that takes just one "
+            "group a night. You'll carry your own luggage up more than a hundred stone steps, and in return "
+            "you get the whole Onomichi Channel and the shipyard lights outside the upstairs window. You wake "
+            "to ferry horns and temple bells. There's no TV; borrow any book from the shelves and just put it "
+            "back when you check out."
         ),
         "reviews": [
-            ("u_an", 5, "2024-09-15T13:00:00Z", "晚上看著造船廠的燈發呆，早上被鐘聲叫醒，這輩子最安靜的一晚。"),
-            ("u_leo", 4, "2025-05-04T12:30:00Z", "Lovely old house. Carrying luggage up the stairs is a workout though."),
+            ("u_an", 5, "2024-09-15T13:00:00Z",
+             "Spent the evening gazing at the shipyard lights and woke to temple bells. The quietest night "
+             "of my life."),
+            ("u_leo", 4, "2025-05-04T12:30:00Z",
+             "Lovely old house. Carrying luggage up the stairs is a workout though."),
         ],
     },
-    # ---- 東京・下北沢 (m_shimokita) -------------------------------------------------
+    # ---- Tokyo · Shimokitazawa (m_shimokita) -------------------------------------------
     {
         "id": "plc_shimo_ichibangai", "merchant_id": "m_shimokita", "category": "shop",
-        "name": "下北沢一番街商店街", "lat": 35.6637, "lng": 139.6693, "hidden_gem": False,
-        "tags": ["商店街", "古著", "散步"], "created_at": "2023-07-01T00:00:00Z",
+        "name": "Shimokitazawa Ichibangai shopping street", "lat": 35.6637, "lng": 139.6693,
+        "hidden_gem": False,
+        "tags": ["shopping street", "vintage", "strolling"], "created_at": "2023-07-01T00:00:00Z",
         "description": (
-            "站前南口一帶總是人擠人，在地人更常走北邊的一番街：老派蔬果店、澡堂、二手家具和新開的小古著店混在一起。"
-            "週末午後最有生活感，傍晚居酒屋會把桌子擺到路邊。古著店多半中午 12 點後才開，太早來會撲空。"
+            "The area around the South Exit is always packed, so locals tend to use Ichibangai to the north: "
+            "an old-school greengrocer, a public bathhouse, secondhand furniture and brand-new little vintage "
+            "shops all side by side. Weekend afternoons feel the most lived-in, and in the evening the "
+            "izakaya put their tables out on the street. Most vintage shops don't open until after noon, so "
+            "don't come too early."
         ),
         "reviews": [
-            ("u_an", 4, "2025-06-21T05:00:00Z", "住附近的人都走這條！澡堂旁的蔬果店老闆會偷偷多塞一顆番茄。"),
-            ("u_jay", 5, "2024-12-28T06:10:00Z", "比南口好逛太多，挖到一件很喜歡的舊外套。"),
-            ("u_mika", 4, "2026-02-11T05:30:00Z", "來東京找小安時逛的，古著店好多，但記得中午後再來。"),
+            ("u_an", 4, "2025-06-21T05:00:00Z",
+             "Everyone who lives around here walks this street! The greengrocer next to the bathhouse "
+             "always sneaks an extra tomato into my bag."),
+            ("u_jay", 5, "2024-12-28T06:10:00Z",
+             "So much nicer to browse than the South Exit. Dug up an old jacket I really love."),
+            ("u_mika", 4, "2026-02-11T05:30:00Z",
+             "Wandered here while visiting An in Tokyo. So many vintage shops, but remember to come "
+             "after noon."),
         ],
     },
     {
         "id": "plc_shimo_senrogai", "merchant_id": "m_shimokita", "category": "culture",
-        "name": "下北線路街的鐵道舊址散步", "lat": 35.6608, "lng": 139.6640, "hidden_gem": True,
-        "tags": ["散步", "建築", "免費"], "created_at": "2023-07-02T00:00:00Z",
+        "name": "Shimokita Senrogai: walking the old railway line", "lat": 35.6608, "lng": 139.6640,
+        "hidden_gem": True,
+        "tags": ["strolling", "architecture", "free"], "created_at": "2023-07-02T00:00:00Z",
         "description": (
-            "小田急線地下化之後，地面上原本的鐵軌變成一條長長的散步道，串起東北沢、下北沢到世田谷代田。"
-            "沿路有小廣場、植栽和低矮的店鋪建築，是附近居民遛狗、帶小孩散步的地方。"
-            "往西走到世田谷代田只要 10 分鐘，天氣好時代田一帶的陸橋上有機會看見富士山。"
+            "When the Odakyu Line moved underground, the old tracks above became a long walkway linking "
+            "Higashi-Kitazawa, Shimokitazawa and Setagaya-Daita. Along the way there are little plazas, "
+            "planting and low-slung shop buildings, and it's where neighbors walk their dogs and take the "
+            "kids out. Setagaya-Daita is just a 10-minute walk west, and on a clear day you might spot Mt. "
+            "Fuji from the overpass near Daita."
         ),
         "reviews": [
-            ("u_an", 5, "2025-01-03T00:30:00Z", "週末早上的散步路線，冬天空氣乾淨時真的看得到富士山！"),
-            ("u_leo", 4, "2025-09-20T04:00:00Z", "Nice modern walkway, good coffee stands along the way."),
+            ("u_an", 5, "2025-01-03T00:30:00Z",
+             "My weekend morning walk. On a crisp winter day you really can see Mt. Fuji!"),
+            ("u_leo", 4, "2025-09-20T04:00:00Z",
+             "Nice modern walkway, good coffee stands along the way."),
         ],
     },
     {
         "id": "plc_shimo_hachiman", "merchant_id": "m_shimokita", "category": "culture",
-        "name": "北澤八幡神社", "lat": 35.6662, "lng": 139.6634, "hidden_gem": True,
-        "tags": ["神社", "安靜", "祭典"], "created_at": "2023-07-03T00:00:00Z",
+        "name": "Kitazawa Hachiman Shrine", "lat": 35.6662, "lng": 139.6634, "hidden_gem": True,
+        "tags": ["shrine", "quiet", "festival"], "created_at": "2023-07-03T00:00:00Z",
         "description": (
-            "從車站走 8 分鐘、爬上一段石階，熱鬧的下北沢瞬間安靜下來。這裡是下北沢一帶的氏神，"
-            "境內大樹下有長椅，很多在地人逛累了會來坐坐。9 月初的例大祭會有神轎繞行商店街，是一年裡最有「老下北」味道的日子。"
+            "Eight minutes from the station and up a flight of stone steps, busy Shimokitazawa suddenly goes "
+            "quiet. This is the guardian shrine of the neighborhood, with benches under the big trees where "
+            "plenty of locals stop to rest after a day of wandering. At the grand festival in early September, "
+            "portable shrines are paraded through the shopping streets: the one day of the year that feels "
+            "most like old Shimokita."
         ),
         "reviews": [
-            ("u_an", 5, "2025-09-06T08:00:00Z", "每年例大祭都跟著神轎走一圈，這才是我認識的下北沢。"),
-            ("u_jay", 4, "2024-12-29T02:00:00Z", "小安帶我來的，完全想不到熱鬧的下北沢有這麼安靜的角落。"),
-            ("u_mika", 4, "2026-02-11T07:00:00Z", "石階上去風景一變，很像京都的小神社。"),
+            ("u_an", 5, "2025-09-06T08:00:00Z",
+             "Every year I follow the portable shrine around at the grand festival. This is the "
+             "Shimokitazawa I know."),
+            ("u_jay", 4, "2024-12-29T02:00:00Z",
+             "An brought me here. I'd never have guessed lively Shimokitazawa had such a quiet corner."),
+            ("u_mika", 4, "2026-02-11T07:00:00Z",
+             "Up the steps and the scenery changes completely. It feels a lot like a little Kyoto shrine."),
         ],
     },
     {
         "id": "plc_shimo_bside", "merchant_id": "m_shimokita", "category": "nightlife",
-        "name": "深夜唱片酒吧「B 面」", "lat": 35.6609, "lng": 139.6671, "hidden_gem": True,
-        "tags": ["黑膠", "威士忌", "深夜"], "created_at": "2023-07-04T00:00:00Z",
+        "name": "B-Side, a late-night record bar", "lat": 35.6609, "lng": 139.6671, "hidden_gem": True,
+        "tags": ["vinyl", "whisky", "late night"], "created_at": "2023-07-04T00:00:00Z",
         "description": (
-            "地下室裡只有十個座位的唱片酒吧，牆上三千張黑膠由老闆一張張親手挑選。點歌的規矩是寫在小紙條上交給吧台，別直接拿唱片。"
-            "週三是「B 面之夜」，只放每張專輯的 B 面歌曲。晚上 8 點後開門，入場點一杯飲料即可，一個人來也完全不尷尬。"
+            "A ten-seat record bar in a basement, with three thousand LPs on the walls, every one picked by "
+            "the owner. To request a song, write it on a slip of paper and hand it to the bar; don't pull "
+            "records off the shelf yourself. Wednesday is B-Side Night, when only B-side tracks get played. "
+            "Doors open after 8 p.m.; one drink gets you in, and coming alone is not awkward at all."
         ),
         "reviews": [
-            ("u_an", 5, "2025-11-12T13:30:00Z", "週三 B 面之夜是我的充電時間，老闆的選曲永遠有驚喜。"),
-            ("u_jay", 4, "2024-12-28T14:00:00Z", "點了一首很冷門的歌，老闆眼睛一亮，聊了好久。"),
-            ("u_leo", 5, "2025-09-20T13:00:00Z", "Incredible record collection. Felt like a secret club."),
+            ("u_an", 5, "2025-11-12T13:30:00Z",
+             "Wednesday B-Side Night is how I recharge. The owner's picks always surprise me."),
+            ("u_jay", 4, "2024-12-28T14:00:00Z",
+             "I requested a really obscure track, the owner's eyes lit up, and we ended up talking for ages."),
+            ("u_leo", 5, "2025-09-20T13:00:00Z",
+             "Incredible record collection. Felt like a secret club."),
         ],
     },
     {
         "id": "plc_shimo_kozo", "merchant_id": "m_shimokita", "category": "food",
-        "name": "巷底咖哩「小象」", "lat": 35.6624, "lng": 139.6662, "hidden_gem": True,
-        "tags": ["湯咖哩", "午餐", "排隊"], "created_at": "2023-07-05T00:00:00Z",
+        "name": "Kozo soup curry at the end of the alley", "lat": 35.6624, "lng": 139.6662,
+        "hidden_gem": True,
+        "tags": ["soup curry", "lunch", "expect a queue"], "created_at": "2023-07-05T00:00:00Z",
         "description": (
-            "下北沢是咖哩激戰區，但在地人最常回訪的是這家巷底只有吧台的小店。推薦「雞腿蔬菜湯咖哩」辣度 3，再加點一份炸舞菇。"
-            "週末 11:30 開門前就有人排隊，平日下午 2 點後最好入座。吃完跟老闆說聲「ごちそうさま」，他會很開心。"
+            "Shimokitazawa is curry battleground, but the place locals keep coming back to is this "
+            "counter-only shop at the end of an alley. Order the chicken leg and vegetable soup curry at "
+            "spice level 3, and add a side of fried maitake mushrooms. On weekends there's a line before it "
+            "opens at 11:30; on weekdays it's easiest to get a seat after 2 p.m. When you finish, tell the "
+            "owner \"gochisosama\" (thanks for the meal) and he'll light up."
         ),
         "reviews": [
-            ("u_an", 4, "2025-03-08T05:20:00Z", "辣度 3 剛剛好，炸舞菇一定要加。平日下午來不用排。"),
-            ("u_mika", 5, "2026-02-11T03:00:00Z", "湯頭好濃好香，被小安帶來之後念念不忘。"),
-            ("u_leo", 4, "2025-09-20T02:40:00Z", "Waited 30 min on Saturday but worth it."),
-            ("u_jay", 5, "2024-12-29T04:00:00Z", "東京吃過最好吃的湯咖哩，蔬菜都炸得很香。"),
+            ("u_an", 4, "2025-03-08T05:20:00Z",
+             "Spice level 3 is just right, and you have to add the fried maitake. No queue on weekday "
+             "afternoons."),
+            ("u_mika", 5, "2026-02-11T03:00:00Z",
+             "Such a rich, fragrant broth. An brought me here and I haven't stopped thinking about it."),
+            ("u_leo", 4, "2025-09-20T02:40:00Z",
+             "Waited 30 min on Saturday but worth it."),
+            ("u_jay", 5, "2024-12-29T04:00:00Z",
+             "The best soup curry I've had in Tokyo. Every vegetable was fried to perfection."),
         ],
     },
     {
         "id": "plc_shimo_ryokudo", "merchant_id": "m_shimokita", "category": "nature",
-        "name": "北沢川綠道的櫻花小徑", "lat": 35.6563, "lng": 139.6698, "hidden_gem": True,
-        "tags": ["櫻花", "散步", "親子"], "created_at": "2023-07-06T00:00:00Z",
+        "name": "Cherry-blossom path along the Kitazawa River greenway", "lat": 35.6563, "lng": 139.6698,
+        "hidden_gem": True,
+        "tags": ["cherry blossoms", "strolling", "family"], "created_at": "2023-07-06T00:00:00Z",
         "description": (
-            "從下北沢往南走 10 分鐘，有一條沿著暗渠整理成的綠道：細細的小溪、木棧道，兩旁櫻花樹一路延伸。"
-            "3 月底到 4 月初是附近居民的私房賞櫻地，不像目黑川那樣擠。初夏夜晚偶爾能看到螢火蟲，請不要用手電筒照牠們。"
+            "Ten minutes' walk south of Shimokitazawa is a greenway built over a buried river: a slender "
+            "stream, wooden boardwalks and cherry trees stretching along both sides. From late March to "
+            "early April it's the neighborhood's private hanami spot, nothing like the crush at the Meguro "
+            "River. On early-summer nights you may even see fireflies; please don't shine a flashlight at them."
         ),
         "reviews": [
-            ("u_an", 5, "2026-03-29T01:00:00Z", "我心中東京最好的賞櫻散步道，帶一杯咖啡慢慢走。"),
-            ("u_jay", 4, "2025-04-01T02:30:00Z", "完全沒有觀光客，只有遛狗的居民跟櫻花。"),
+            ("u_an", 5, "2026-03-29T01:00:00Z",
+             "In my opinion the best cherry-blossom walk in Tokyo. Bring a coffee and take your time."),
+            ("u_jay", 4, "2025-04-01T02:30:00Z",
+             "Not a tourist in sight, just residents walking their dogs, and the cherry blossoms."),
         ],
     },
 ]
@@ -441,7 +624,8 @@ def _insert_place(conn: sqlite3.Connection, place: Dict[str, Any]) -> None:
 
 def _insert_reviews(conn: sqlite3.Connection, place: Dict[str, Any], users: Dict[str, Any]) -> None:
     for i, (user_id, rating, created_at, body) in enumerate(place["reviews"], start=1):
-        # Same rule as live reviews: role of the author standing at the place.
+        # Same rule as live reviews (service.review_role): the author's role
+        # relative to the place's location, wherever they happened to be.
         role = role_service.role_for(conn, users[user_id], place["lat"], place["lng"])
         conn.execute(
             "INSERT INTO reviews (id, place_id, user_id, rating, body, author_role, created_at)"

@@ -6,17 +6,9 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 
-class NoCacheStaticFiles(StaticFiles):
-    """Zero-build frontend: tell browsers to revalidate every file so teammates never
-    run stale ES modules after an edit. (Production would use hashed filenames + a CDN.)"""
-
-    def file_response(self, *args, **kwargs):
-        response = super().file_response(*args, **kwargs)
-        response.headers["Cache-Control"] = "no-cache"
-        return response
-
 from .core import config
 from .core.db import delete_database, get_conn, migrate
+from .core.middleware import BodySizeLimitMiddleware
 from .features.capsules.router import router as capsules_router
 from .features.chat.router import router as chat_router
 from .features.discover.router import router as discover_router
@@ -28,6 +20,16 @@ API_PREFIX = "/api/v1"
 FEATURE_ROUTERS = (users_router, discover_router, chat_router, footprints_router, capsules_router)
 
 log = logging.getLogger("stratum")
+
+
+class NoCacheStaticFiles(StaticFiles):
+    """Zero-build frontend: tell browsers to revalidate every file so teammates never
+    run stale ES modules after an edit. (Production would use hashed filenames + a CDN.)"""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def init_database() -> None:
@@ -51,6 +53,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Stratum API", version=config.APP_VERSION, lifespan=lifespan)
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=config.MAX_REQUEST_BODY_BYTES)
     for router in FEATURE_ROUTERS:
         app.include_router(router, prefix=API_PREFIX)
     # Static frontend last, so /api/v1/* routes take precedence over "/".

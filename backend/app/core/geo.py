@@ -3,7 +3,9 @@ import math
 from typing import Any, Callable, List, Sequence, Tuple
 
 EARTH_RADIUS_M = 6371008.8
-_M_PER_DEG_LAT = 111320.0
+# Safety margin so the rectangular SQL prefilter always contains the exact circle
+# (float error, and the latitude where a circle's longitude span is widest).
+_BBOX_MARGIN = 1.001
 
 
 def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -16,15 +18,43 @@ def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 
 
 def bbox_around(lat: float, lng: float, radius_m: float) -> Tuple[float, float, float, float]:
-    """(min_lat, min_lng, max_lat, max_lng) enclosing a circle.
+    """(min_lat, min_lng, max_lat, max_lng) that fully contains the haversine circle.
 
-    Use it as a cheap SQL prefilter (`lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?`),
-    then filter exactly with haversine_m.
+    Uses the same sphere as haversine_m, takes the longitude span at the circle's
+    highest-|lat| edge (where it is widest), and adds a small margin. Longitudes may
+    fall outside [-180, 180]; use bbox_sql() to turn this into a SQL prefilter that
+    handles the antimeridian. Always re-check candidates with haversine_m.
     """
-    dlat = radius_m / _M_PER_DEG_LAT
-    cos_lat = max(math.cos(math.radians(lat)), 1e-6)
-    dlng = min(radius_m / (_M_PER_DEG_LAT * cos_lat), 180.0)
-    return (lat - dlat, lng - dlng, lat + dlat, lng + dlng)
+    dlat = math.degrees(radius_m / EARTH_RADIUS_M) * _BBOX_MARGIN
+    edge_lat = min(abs(lat) + dlat, 90.0)
+    cos_edge = math.cos(math.radians(edge_lat))
+    if edge_lat >= 89.9 or cos_edge <= 1e-9:
+        dlng = 180.0  # circle touches a pole: every longitude is possible
+    else:
+        dlng = min(math.degrees(radius_m / (EARTH_RADIUS_M * cos_edge)) * _BBOX_MARGIN, 180.0)
+    return (max(lat - dlat, -90.0), lng - dlng, min(lat + dlat, 90.0), lng + dlng)
+
+
+def bbox_sql(
+    lat: float, lng: float, radius_m: float, lat_col: str = "lat", lng_col: str = "lng"
+) -> Tuple[str, List[float]]:
+    """SQL prefilter `(fragment, params)` for points within radius_m of (lat, lng).
+
+    Example: `sql, params = bbox_sql(lat, lng, r, "p.lat", "p.lng")`, then
+    `WHERE ... AND {sql}`. Wraps correctly across the +/-180 meridian.
+    Column names are interpolated, so only pass trusted identifiers.
+    """
+    min_lat, min_lng, max_lat, max_lng = bbox_around(lat, lng, radius_m)
+    lat_part = f"{lat_col} BETWEEN ? AND ?"
+    if max_lng - min_lng >= 360.0:
+        return lat_part, [min_lat, max_lat]
+    if min_lng < -180.0:  # e.g. -185..-170 -> lng >= 175 OR lng <= -170
+        return (f"{lat_part} AND ({lng_col} >= ? OR {lng_col} <= ?)",
+                [min_lat, max_lat, min_lng + 360.0, max_lng])
+    if max_lng > 180.0:  # e.g. 170..185 -> lng >= 170 OR lng <= -175
+        return (f"{lat_part} AND ({lng_col} >= ? OR {lng_col} <= ?)",
+                [min_lat, max_lat, min_lng, max_lng - 360.0])
+    return f"{lat_part} AND {lng_col} BETWEEN ? AND ?", [min_lat, max_lat, min_lng, max_lng]
 
 
 def _is_visit(p: Any) -> bool:

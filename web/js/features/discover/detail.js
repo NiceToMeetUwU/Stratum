@@ -1,6 +1,10 @@
 // features/discover/detail.js — place detail panel: header, merchant credit,
 // insider tip, tags, directions, the local-vs-traveler review summary (our key
 // differentiator), the review form and the review list with role tabs.
+//
+// The review form previews `viewer_role` from GET /places/{id}: the role the
+// signed-in user reviews THIS place with (relative to the place's location, not
+// to where they stand). It never uses store.context.role.
 
 import {
   backLink,
@@ -29,7 +33,7 @@ export function createPlaceDetail(app) {
   // ---- open / load ----------------------------------------------------------
   function open(placeId, opts) {
     const options = opts || {};
-    const v = { placeId: placeId, back: options.back || null, tab: 'all', formOpen: false, roleSlot: null };
+    const v = { placeId: placeId, back: options.back || null, tab: 'all', formOpen: false, roleSlot: null, viewerRole: null, loadSeq: 0 };
     v.panel = ui.openPanel({
       id: PLACE_PANEL,
       title: t('core.loading'),
@@ -45,22 +49,29 @@ export function createPlaceDetail(app) {
     load(v, false);
   }
 
-  /** Fetch place + reviews; keepScroll=true when refreshing after a change. */
+  /**
+   * Fetch place + reviews; keepScroll=true when refreshing after a change.
+   * v.loadSeq is bumped on every call (e.g. a session switch triggers refresh()
+   * synchronously), so a response for the previous account is dropped.
+   */
   async function load(v, keepScroll) {
+    const seq = ++v.loadSeq;
     const pos = ctx.store.get().position;
     const params = pos ? { lat: pos.lat, lng: pos.lng } : null;
     const path = '/places/' + encodeURIComponent(v.placeId);
     try {
       const results = await Promise.all([ctx.api.get(path, params), ctx.api.get(path + '/reviews')]);
-      if (view !== v) return; // panel was closed or replaced meanwhile
+      if (view !== v || seq !== v.loadSeq) return; // closed, replaced or superseded meanwhile
       v.place = results[0].place;
       v.merchant = results[0].merchant;
+      v.viewerRole = results[0].viewer_role || null;
       v.reviews = results[1].reviews || [];
+      app.updatePlace(v.place); // keeps the list's review summary fresh after a new review
       const scroll = keepScroll ? v.panel.body.scrollTop : 0;
       render(v);
       v.panel.body.scrollTop = scroll;
     } catch (err) {
-      if (view !== v) return;
+      if (view !== v || seq !== v.loadSeq) return;
       renderError(v, err);
     }
   }
@@ -189,7 +200,7 @@ export function createPlaceDetail(app) {
     );
   }
 
-  /** "🏠 在地人  ★4.5 (2)" with a proportional bar. */
+  /** "🏠 Local  ★4.5 (2)" with a proportional bar. */
   function groupScore(role, avg, count) {
     const hasAvg = count > 0 && avg !== null;
     return h(
@@ -254,7 +265,7 @@ export function createPlaceDetail(app) {
       'on:input': function () { counter.textContent = t('discover.review.counter', { n: textarea.value.length }); },
     });
     v.roleSlot = h('span', { class: 'discover-role-slot' });
-    updateRoleSlot();
+    fillRoleSlot(v);
 
     const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, t('discover.review.submit'));
     // Handle returned to renderCompose (which wires expand / cancel).
@@ -266,12 +277,11 @@ export function createPlaceDetail(app) {
       const body = textarea.value.trim();
       if (!stars.get()) return ui.toast(t('discover.review.needRating'), { type: 'warning' });
       if (!body) return ui.toast(t('discover.review.needBody'), { type: 'warning' });
-      const pos = ctx.store.get().position;
-      if (!pos) return ui.toast(t('core.error.generic', { msg: 'position' }), { type: 'error' });
       setBusy(true);
       try {
+        // No lat/lng: the server derives author_role from the place's location.
         const res = await ctx.api.post('/places/' + encodeURIComponent(v.placeId) + '/reviews', {
-          rating: stars.get(), body: body, lat: pos.lat, lng: pos.lng,
+          rating: stars.get(), body: body,
         });
         ui.toast(t('discover.review.posted', { role: t('core.role.' + res.review.author_role) }), { type: 'success' });
         v.formOpen = false;
@@ -304,12 +314,11 @@ export function createPlaceDetail(app) {
     return handle;
   }
 
-  /** Show the role the next review will be posted as (follows store.context). */
-  function updateRoleSlot() {
-    if (!view || !view.roleSlot) return;
-    const c = ctx.store.get().context;
-    ctx.dom.clear(view.roleSlot);
-    view.roleSlot.appendChild(c ? ui.roleBadge(c.role) : h('span', { class: 'muted' }, t('discover.review.roleUnknown')));
+  /** Show the role the next review will be posted as: the server's viewer_role for this place. */
+  function fillRoleSlot(v) {
+    const role = v.viewerRole;
+    ctx.dom.clear(v.roleSlot);
+    v.roleSlot.appendChild(role ? ui.roleBadge(role) : h('span', { class: 'muted' }, t('discover.review.roleUnknown')));
   }
 
   // ---- reviews list -------------------------------------------------------------------
@@ -376,6 +385,5 @@ export function createPlaceDetail(app) {
     open: open,
     /** Re-fetch the open panel (e.g. after a session switch or data change). */
     refresh: function () { if (view) load(view, true); },
-    onContextChanged: updateRoleSlot,
   };
 }

@@ -1,32 +1,25 @@
-// features/footprints/importer.js — "⬆ 匯入足跡" modal.
+// features/footprints/importer.js — "⬆ Import footprints" modal.
 //
-// Reads the chosen file in the browser (FileReader). .json files are
-// JSON.parse'd and sent as objects; GPX is sent as a string. The server
-// auto-detects the format (docs/API.md POST /footprints/import). An optional
-// date range (date_from / date_to) imports just one trip of a long timeline.
+// Reads the chosen file as text and sends that raw text as the request's `data`
+// string. The browser never JSON.parse's / re-stringifies it (a Records.json can
+// be tens of MB), and the server auto-detects the format: Google JSON or GPX
+// (docs/API.md POST /footprints/import). An optional date range
+// (date_from / date_to) imports just one trip of a long timeline.
+//
+// Size limits: files over MAX_MB are refused here; the server rejects request
+// bodies over 100 MB with 413 (JSON-escaping the text adds some overhead).
 
 const MAX_MB = 60;
 
+/** The file's text (UTF-8). file.text() where available, FileReader otherwise. */
 function readText(file) {
+  if (typeof file.text === 'function') return file.text();
   return new Promise(function (resolve, reject) {
     const reader = new FileReader();
     reader.onload = function () { resolve(String(reader.result || '')); };
     reader.onerror = function () { reject(reader.error || new Error('read failed')); };
     reader.readAsText(file);
   });
-}
-
-/** File text → request `data` (object for JSON, string for GPX). Throws {badJson:true}. */
-function toPayload(file, text) {
-  const clean = text.replace(/^﻿/, '');
-  if (/\.gpx$/i.test(file.name) || /^\s*</.test(clean)) return clean;
-  try {
-    return JSON.parse(clean);
-  } catch (err) {
-    const e = new Error('bad json');
-    e.badJson = true;
-    throw e;
-  }
 }
 
 /** deps: { onImported(importObj, stats) } */
@@ -125,36 +118,58 @@ export function openImportModal(ctx, deps) {
   async function submit(e) {
     e.preventDefault();
     errorEl.hidden = true;
+    const session = ctx.store.get();
+    const accountId = session.me ? session.me.id : null; // the account that pressed Import
+    function accountChanged() {
+      const now = ctx.store.get().me;
+      return (now ? now.id : null) !== accountId;
+    }
     const file = fileInput.files && fileInput.files[0];
     if (!file) return showError(t('footprints.import.noFile'));
     if (file.size > MAX_MB * 1024 * 1024) return showError(t('footprints.import.tooLarge', { mb: MAX_MB }));
     // 'YYYY-MM-DD' strings compare chronologically.
     if (fromInput.value && toInput.value && fromInput.value > toInput.value) return showError(t('footprints.import.rangeOrder'));
 
-    // The server's 400 explanations (parsers.py) are zh-TW only: show them as-is
-    // in zh-TW and a translated summary in other languages.
+    // The server's 400 explanations (parsers.py) are English: show them as-is in
+    // English and a translated summary in other languages.
     function importErrorText(err) {
       if (err.status === 0) return t('core.error.network');
-      if (err.status === 400 && ctx.i18n.getLang() !== 'zh-TW') return t('footprints.import.rejected');
+      if (err.status === 413) return t('footprints.import.serverTooLarge');
+      if (err.status === 400 && ctx.i18n.getLang() !== 'en') return t('footprints.import.rejected');
       return t('footprints.import.failed', { msg: err.detail || err.message });
     }
 
     let data;
     try {
       setBusy(t('footprints.import.reading'));
-      data = toPayload(file, await readText(file));
+      data = await readText(file); // raw text: the server parses JSON / GPX itself
     } catch (err) {
       setBusy(null);
-      return showError(err.badJson ? t('footprints.import.badJson') : t('footprints.import.readFailed'));
+      return showError(t('footprints.import.readFailed'));
     }
-
+    if (!/\S/.test(data)) {
+      setBusy(null);
+      return showError(t('footprints.import.emptyFile'));
+    }
+    // Signed in as someone else while the file was being read: never upload one
+    // account's location history under another account's token.
+    if (accountChanged()) {
+      setBusy(null);
+      return;
+    }
     setBusy(t('footprints.import.uploading'));
     try {
       const body = { data: data, filename: file.name, visibility: visSelect.value };
       if (titleInput.value.trim()) body.title = titleInput.value.trim();
       if (fromInput.value) body.date_from = fromInput.value;
       if (toInput.value) body.date_to = toInput.value;
-      const res = await ctx.api.post('/footprints/import', body);
+      // Pin the token checked above, so the import is created for accountId.
+      const res = await ctx.api.post('/footprints/import', body, { token: session.token });
+      if (accountChanged()) {
+        // Signed in as someone else meanwhile: the import belongs to the old account.
+        ctx.events.emit('data:changed', { kind: 'footprints' });
+        return;
+      }
       showDone(res.import, res.stats);
       ctx.ui.toast(t('footprints.import.doneToast', { title: res.import.title }), { type: 'success' });
       deps.onImported(res.import, res.stats);

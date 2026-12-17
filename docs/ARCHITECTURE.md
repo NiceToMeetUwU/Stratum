@@ -1,191 +1,221 @@
-# Stratum 架構說明（Architecture）
+# Stratum Architecture
 
-> 本文件是多人協作的「單一事實來源」。改動任何跨模組的約定（資料表、API 形狀、前端 core 介面、seed ID）時，請先改這份文件與 `docs/API.md`，再改程式碼。
+> This document is the **single source of truth** for collaborators. Before you change any cross-module contract (tables, API shapes, frontend core interfaces, seed IDs), update this file and `docs/API.md` first, then the code. Code comments refer to its sections by number (§1 to §6), so keep the numbering stable.
 
-## 1. 產品概念
+## 1. Product concept
 
-Stratum 一打開就是一張地圖，有兩種模式，可隨時切換：
+Stratum opens straight onto a map. The map has two modes, and you can switch between them at any time:
 
-| 模式 | 用途 | 資料來源 |
+| Mode | Purpose | Data source |
 |---|---|---|
-| 🧭 **探索 Discover**（公開） | 在地商家推薦的私房景點、評論、附近群聊 | 合作商家（商家提供在地推薦，我們提供曝光） |
-| 👣 **足跡 Footprints**（私密） | 自己與朋友的旅行足跡、時空膠囊 | 使用者匯入的 Google 時間軸、使用者建立的膠囊 |
+| 🧭 **Discover** (public) | Hidden gems recommended by local merchants, reviews, nearby group chat | Partner merchants (they provide local recommendations, we provide exposure) |
+| 👣 **Footprints** (private) | Your own and your friends' travel trails, time capsules | Google Maps Timeline exports imported by users, capsules created by users |
 
-### 帳號類型與角色
+### Account types and roles
 
-- **帳號類型 `account_type`**：`member`（一般使用者）或 `merchant`（商家）。
-- **情境角色 `role`**（只有 member 會變動，依「目前位置」即時判斷）：
-  - `local` 在地人：在「家」附近，或在「很常去的地方」。
-  - `traveler` 旅人：其他地方。
-  - `merchant` 商家：商家帳號固定為此角色。
-- 角色差異**只**表現在：留評論時顯示的徽章、群聊訊息顯示的徽章（以及據此做的篩選／統計）。
-- 角色在寫入當下**快照**到資料（`reviews.author_role`、`chat_messages.author_role`），之後不會因使用者搬家而改變。
+- **Account type `account_type`**: `member` (regular user) or `merchant`.
+- **Contextual role `role`** (only changes for members; computed from a location):
+  - `local`: near home, or at a place the user visits often.
+  - `traveler`: anywhere else.
+  - `merchant`: merchant accounts always have this role.
+- Roles **only** affect the badge shown on reviews and chat messages (and the filters and stats built on it).
+- The role is **snapshotted** when the row is written (`reviews.author_role`, `chat_messages.author_role`); it does not change later, for example if the user moves house.
+- Which location the role is computed for:
+  - **Role badge / `GET /me/context`**: the user's current position.
+  - **Chat messages**: the position the message was sent from.
+  - **Reviews**: the **reviewed place's** location, not the reviewer's current position: `role_service.role_for(conn, user, place.lat, place.lng)`. A Kyoto local can review Kyoto spots from anywhere; a Tokyo resident reviewing a Kyoto spot is a traveler there, even if they post from home. `GET /places/{id}` returns this as `viewer_role`, and the Discover review form previews `viewer_role`, never `store.context.role`.
 
-### 角色判斷規則（`backend/app/features/users/role_service.py`）
+### Role rules (`backend/app/features/users/role_service.py`)
 
-1. `account_type == 'merchant'` → `merchant`，reason=`merchant`
-2. 與 home 距離 ≤ `HOME_RADIUS_M`（5000 m）→ `local`，reason=`home`
-3. 使用者自己的 `footprint_points` 中，距離目前位置 ≤ `FREQUENT_RADIUS_M`（1500 m）的點，分布在 ≥ `FREQUENT_MIN_DAYS`（4）個不同日期 → `local`，reason=`frequent`
-4. 其他 → `traveler`，reason=`away`
+1. `account_type == 'merchant'` → `merchant`, reason=`merchant`
+2. Distance from home ≤ `HOME_RADIUS_M` (5000 m) → `local`, reason=`home`
+3. The user's own `footprint_points` within `FREQUENT_RADIUS_M` (1500 m) of the location fall on ≥ `FREQUENT_MIN_DAYS` (4) distinct local dates → `local`, reason=`frequent`
+4. Otherwise → `traveler`, reason=`away`
 
-常數放在 `backend/app/core/config.py`。
+The constants live in `backend/app/core/config.py`. "Local date" means UTC + round(lng / 15) hours, with halves rounded up (`floor(lng / 15 + 0.5)`, the same as JavaScript's `Math.round`); footprints uses the same rule everywhere.
 
-## 2. 技術選型（刻意保持「零建置」）
+## 2. Tech stack (deliberately zero-build)
 
-- **後端**：Python 3.10+、FastAPI、SQLite（標準庫 `sqlite3`），不使用 ORM。
-- **前端**：原生 ES Modules（`<script type="module">`），不需 Node / 打包工具；Leaflet 1.9（CDN）；底圖用 CARTO Voyager。
-- **測試**：pytest + FastAPI TestClient。
-- 之後要做 App：API-first，前端已是 mobile-first + PWA manifest；未來可用 Capacitor 包 web、或用 React Native/Flutter 重寫 UI 共用同一套 `/api/v1`。見 `docs/ROADMAP.md`。
+- **Backend**: Python 3.10+, FastAPI, SQLite (standard library `sqlite3`), no ORM.
+- **Frontend**: native ES modules (`<script type="module">`), no Node or bundler; Leaflet 1.9 (CDN). The basemap is **OpenStreetMap standard tiles** (`tile.openstreetmap.org`, no API key). That is fine for light development use under the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/), but switch to a keyed provider (MapTiler, Mapbox, ...) or self-hosted tiles before production (see `docs/ROADMAP.md`).
+- **Tests**: pytest + FastAPI TestClient. Dev scripts `scripts/check_js.py` and `scripts/check_i18n.py` use `esprima` (in `requirements-dev.txt`).
+- **UI language**: English (`en`) is the default; Traditional Chinese (`zh-TW`) is maintained as a complete secondary language (§5).
+- Native app later: the backend is API-first, and the frontend is already mobile-first with a PWA manifest. We can wrap the web app with Capacitor, or rewrite the UI in React Native / Flutter against the same `/api/v1`. See `docs/ROADMAP.md`.
 
-## 3. 目錄結構（以「功能」為單位切分，方便分工）
+## 3. Directory layout (split by feature, so work divides cleanly)
 
 ```
 stratum/
-├─ run.py                         # 啟動：python run.py → http://127.0.0.1:8000
+├─ run.py                         # start: python run.py → http://127.0.0.1:8000
 ├─ requirements.txt / requirements-dev.txt
 ├─ docs/  ARCHITECTURE.md  API.md  ROADMAP.md
 ├─ CONTRIBUTING.md
-├─ samples/google-timeline/      # 可拿來測試匯入的範例檔
-├─ legacy/v0/                    # 舊版 prototype（僅供參考，不再維護）
+├─ scripts/  check_js.py  check_i18n.py   # frontend syntax (ES2018) and i18n key checks
+├─ samples/google-timeline/      # sample files for trying the import
+├─ legacy/v0/                    # old prototype (reference only, not maintained)
 ├─ backend/
 │  ├─ app/
-│  │  ├─ main.py                 # create_app()：掛 router、靜態檔、啟動時 migrate+seed
-│  │  ├─ core/                   # 跨功能共用（只有 core owner 改；改了要通知大家）
-│  │  │  ├─ config.py            # 路徑、常數（半徑、門檻）
-│  │  │  ├─ db.py                # get_conn()、migrate()、transaction helper、row→dict
-│  │  │  ├─ ids.py               # new_id(prefix)、now_iso()
-│  │  │  ├─ geo.py               # haversine_m()、bbox、downsample
-│  │  │  ├─ areas.py             # 已知地區清單 + area_label_for(lat,lng) + PRESETS
-│  │  │  ├─ security.py          # get_current_user / get_optional_user（Bearer token）
-│  │  │  └─ schemas.py           # UserPublic 等共用 pydantic model + user_public(row)
+│  │  ├─ main.py                 # create_app(): routers, body-size middleware, static files, migrate+seed on startup
+│  │  ├─ core/                   # shared by all features (core owner only; announce changes)
+│  │  │  ├─ config.py            # paths, constants (radii, thresholds, SESSION_TTL_DAYS, MAX_REQUEST_BODY_BYTES)
+│  │  │  ├─ db.py                # get_conn(), conn_dep, migrate(), transaction(), row → dict
+│  │  │  ├─ ids.py               # new_id(prefix), now_iso(), parse_iso(), to_iso()
+│  │  │  ├─ geo.py               # haversine_m(), bbox_around(), bbox_sql(), downsample()
+│  │  │  ├─ areas.py             # known areas + area_label_for(lat, lng) + PRESETS
+│  │  │  ├─ middleware.py        # BodySizeLimitMiddleware (413 for oversized bodies)
+│  │  │  ├─ security.py          # get_current_user / get_optional_user (Bearer token), session TTL
+│  │  │  └─ schemas.py           # shared pydantic models (UserPublic, UserMe, Context) + user_public(row)
 │  │  ├─ db/migrations/001_init.sql
 │  │  ├─ seed/
-│  │  │  ├─ __init__.py          # run_seed(conn)：依序呼叫各 feature 的 seed
-│  │  │  └─ users.py             # 使用者、好友、商家帳號（固定 ID，見 §6）
+│  │  │  ├─ __init__.py          # run_seed(conn): calls each feature's seed in order, commits once
+│  │  │  └─ users.py             # users, friendships, merchant owner accounts (fixed IDs, see §6)
 │  │  └─ features/
-│  │     ├─ users/   router.py role_service.py service.py   # auth、me、context、friends、presets
-│  │     ├─ discover/router.py schemas.py service.py seed.py   # 推薦地點、評論、商家後台
-│  │     ├─ chat/    router.py service.py ws.py seed.py    # 附近群聊 + WebSocket
-│  │     │           demo_autoreply.py                     #   prototype 專用：在地人自動回覆（STRATUM_DEMO_AUTOREPLY）
+│  │     ├─ users/   router.py role_service.py service.py   # auth, me, context, friends, presets
+│  │     ├─ discover/router.py schemas.py service.py seed.py   # recommended places, reviews, merchant console
+│  │     ├─ chat/    router.py service.py ws.py seed.py    # nearby chat + WebSocket
+│  │     │           demo_autoreply.py                     #   prototype only: canned local replies (STRATUM_DEMO_AUTOREPLY)
 │  │     ├─ footprints/router.py schemas.py service.py parsers.py seed.py
-│  │     │           routes.py                             #   足跡匯入/查詢、附近回憶；routes.py = seed 用的路線產生器
-│  │     └─ capsules/router.py schemas.py service.py seed.py   # 時空膠囊、留言、反應
-│  └─ tests/  conftest.py  test_users.py  test_discover.py  test_chat.py  test_footprints.py  test_capsules.py
-└─ web/                          # 由 FastAPI 以靜態檔提供（/）
+│  │     │           routes.py                             #   import/query trails, nearby memories; routes.py = route generator for the seed
+│  │     └─ capsules/router.py schemas.py service.py seed.py   # time capsules, comments, reactions
+│  └─ tests/  conftest.py  test_core.py  test_users.py  test_discover.py  test_chat.py  test_footprints.py  test_capsules.py
+└─ web/                          # served by FastAPI as static files (/)
    ├─ index.html  manifest.webmanifest
    ├─ css/  tokens.css  base.css  shell.css  features/<feature>.css
    └─ js/
-      ├─ main.js                 # 啟動流程，依序 init 各 feature
+      ├─ main.js                 # boot sequence, initializes each feature in order
       ├─ core/  api.js store.js events.js map.js i18n.js geo.js dom.js ui.js
-      ├─ i18n/  core.js           # core／app shell 的字串（"core." keys，共用區）
+      ├─ i18n/  core.js           # strings for core / the app shell ("core." keys, shared)
       └─ features/
          ├─ session/   index.js i18n.js position.js simulator.js role.js account.js
-         │                                 # 帳號切換、位置模擬器、角色徽章
+         │                                 # account switching, location simulator, role badge
          ├─ discover/  index.js i18n.js shared.js toolbar.js markers.js detail.js merchant.js nearby.js console.js
-         │                                 # 探索圖層、地點卡、評論、商家頁與商家後台
+         │                                 # Discover layer, place cards, reviews, merchant page and console
          ├─ chat/      index.js i18n.js view.js socket.js messages.js
-         │                                 # 附近群聊面板 + WebSocket 連線
+         │                                 # nearby chat panel + WebSocket connection
          ├─ footprints/index.js i18n.js filterbar.js trails.js memories.js mine.js importer.js format.js viewport.js
-         │                                 # 足跡圖層、好友篩選、附近回憶、我的匯入、匯入
+         │                                 # Footprints layer, friend filter, nearby memories, my imports, import
          └─ capsules/  index.js i18n.js markers.js list.js detail.js form.js util.js
-                                           # 膠囊圖層、清單、詳情、建立、留言／反應
+                                           # capsule layer, list, detail, create form, comments / reactions
 ```
 
-> 每個 feature 除了必備的 `index.js`（匯出 `init(ctx)`）與 `i18n.js`，其餘檔案由該 feature owner 自行切分；只能透過 `ctx` 使用 core，不要直接 import 其他 feature。唯一例外：feature 的 `i18n.js`（以及需要切換語言的 session）可以直接 `import { registerMessages, getLang, setLang } from '../../core/i18n.js'`（同樣的函式也在 `ctx.i18n`）。
+> Besides the required `index.js` (exports `init(ctx)`) and `i18n.js`, each feature owner splits their files as they see fit. Features use core only through `ctx` and never import another feature directly. The one exception: a feature's `i18n.js` (and session, which switches languages) may `import { registerMessages, getLang, setLang } from '../../core/i18n.js'` directly (the same functions are on `ctx.i18n`).
 
-**所有權規則**：每個 feature 資料夾（前後端各一）通常由一人負責；`core/`、`index.html`、`main.js`、`001_init.sql` 屬共用區，修改需在 PR 說明中標註。新增資料表請新增 `002_xxx.sql`，**不要改**已合併的 migration。
+**Ownership**: each feature folder (backend and frontend) usually has one owner. `core/`, `index.html`, `main.js` and `001_init.sql` are shared; call out changes to them in the PR description. Add new tables in a new `002_xxx.sql`; **never edit** a migration that has been merged.
 
-## 4. 後端慣例
+## 4. Backend conventions
 
-- 所有 API 前綴 `/api/v1`，JSON in/out，錯誤用 FastAPI 預設 `{"detail": "..."}`。
-- 每個 feature 的 `router.py` 匯出 `router = APIRouter(prefix="/xxx", tags=["xxx"])`，在 `main.py` 統一 `app.include_router(router, prefix="/api/v1")`。**例外**：`users`（`/health`、`/auth/…`、`/me…`、`/presets`、`/areas/…`）與 `discover`（`/places…`、`/merchants/…`、`/merchant/…`）的 router 沒有 prefix、直接掛在 `/api/v1` 下，路徑以 `docs/API.md` 為準。新 feature 請用 prefix。
-- 寫入與 commit（目前有兩種寫法，**每個 service.py 的 docstring 要寫明是哪一種**）：
-  - discover、chat、capsules、users：每個寫入用的 service 函式本身就是一個完整的 unit of work，**自己 `conn.commit()`**。不要把多個這種呼叫包進 `transaction()` 期待整體原子性（中途已 commit）。
-  - footprints：service 函式**不 commit**，呼叫端（router、script）必須用 `with core.db.transaction(conn): ...`，否則連線關閉時寫入會遺失；seed runner 最後統一 commit。
-  - 新 feature 建議用後者（router 擁有 transaction），一個 request 一個 transaction。
-- 分層：`router.py`（HTTP、驗證、權限）→ `service.py`（商業邏輯 + SQL）。純函式（如 parser、角色判斷）要可單獨測試。
-- DB：`core.db.get_conn()` 回傳 `sqlite3.Connection`（`row_factory=sqlite3.Row`、`PRAGMA foreign_keys=ON`）。FastAPI dependency `core.db.conn_dep` 每個 request 一個連線並在結束時關閉。
-- ID：`core.ids.new_id("plc")` → `plc_` + 12 位 hex。時間一律 UTC ISO8601 字串，結尾 `Z`（`core.ids.now_iso()`）。
-- 布林存 0/1，API 回傳 true/false；JSON 陣列欄位（如 `tags`）以 TEXT 存 JSON。
-- 位置在 prototype 階段由客戶端傳入（位置模擬器）。正式版需改為伺服器端驗證／防偽，見 ROADMAP。
-- 環境變數：`STRATUM_DB_PATH`（預設 `backend/stratum.db`）、`STRATUM_RESET_DB=1`（啟動時刪庫重建 + seed）。測試使用暫存 DB。
+- Every API path is prefixed with `/api/v1`, JSON in and out. Errors use FastAPI's default `{"detail": "..."}`; `detail` strings are English.
+- Each feature's `router.py` exports `router = APIRouter(prefix="/xxx", tags=["xxx"])`, and `main.py` mounts them all with `app.include_router(router, prefix="/api/v1")`. **Exceptions**: the `users` router (`/health`, `/auth/…`, `/me…`, `/presets`, `/areas/…`) and the `discover` router (`/places…`, `/merchants/…`, `/merchant/…`) have no prefix and sit directly under `/api/v1`; `docs/API.md` is authoritative for their paths. New features should use a prefix.
+- **Transactions: routers own them, services never commit.**
+  - Service functions (`service.py`) never call `conn.commit()`. Every service docstring says so.
+  - Routers wrap every write in `with core.db.transaction(conn): ...` (commit on success, rollback on error). One request = one transaction. Side effects that must see committed data (for example the chat WebSocket broadcast) run after the `with` block.
+  - Any other caller of a write function (scripts, tests, the demo auto-reply) must also use `transaction(conn)`, or the write is lost when the connection closes.
+  - Seed functions never commit either; `run_seed()` commits once after all seeds ran (rollback on failure).
+- Layers: `router.py` (HTTP, validation, permissions) → `service.py` (business logic + SQL). Pure functions (parsers, role rules) must be testable on their own.
+- DB: `core.db.get_conn()` returns a `sqlite3.Connection` (`row_factory=sqlite3.Row`, `PRAGMA foreign_keys=ON`). The FastAPI dependency `core.db.conn_dep` opens one connection per request and closes it afterwards.
+- IDs: `core.ids.new_id("plc")` → `plc_` + 12 hex chars. Times are always UTC ISO 8601 strings ending in `Z` (`core.ids.now_iso()`).
+- Booleans are stored as 0/1 and returned as true/false; JSON array columns (such as `tags`) are stored as JSON TEXT.
+- **Geo prefilters**: for "within radius" queries, prefilter in SQL with `core.geo.bbox_sql(lat, lng, radius_m, lat_col, lng_col)` → `(sql_fragment, params)`, then re-check each candidate with `haversine_m`. `bbox_sql` handles the antimeridian (splits the longitude test into `lng >= a OR lng <= b`) and drops the longitude test when the circle touches a pole. The underlying `bbox_around()` is conservative (it always contains the full circle) and may return longitudes outside [-180, 180], so do not use its raw output as a SQL filter.
+- **Request body limit**: `core.middleware.BodySizeLimitMiddleware` (installed in `main.py`, `max_bytes = config.MAX_REQUEST_BODY_BYTES` = 100 MiB) answers 413 `{"detail": "Request body is too large (limit 100 MB)."}`. It checks `Content-Length` up front and also counts chunked / streamed bodies (raising `BodyTooLarge`, an `HTTPException(413)` subclass), so oversized uploads are cut off before they are parsed.
+- Locations are sent by the client during the prototype (location simulator). Production needs server-side verification / anti-spoofing; see ROADMAP.
+- Environment variables: `STRATUM_DB_PATH` (default `backend/stratum.db`), `STRATUM_RESET_DB=1` (delete and rebuild the DB + seed on startup), `STRATUM_DEMO_AUTOREPLY` (default on; `0` turns off the chat auto-reply). Tests use a temporary DB.
 
-### 驗證（prototype）
+### Authentication (prototype)
 
-- `POST /api/v1/auth/demo-login {user_id}` 取得 token（存於 `sessions` 表），之後 `Authorization: Bearer <token>`。WebSocket 用 query `?token=`。
-- `core.security.get_current_user` → 回傳 user dict（DB row），未登入 401。
-- 正式版會換成真正的註冊／OAuth；API 形狀不變。
+- `POST /api/v1/auth/demo-login {user_id}` returns a token (stored in the `sessions` table); then send `Authorization: Bearer <token>`. WebSockets pass it as the `?token=` query parameter.
+- Sessions expire after `config.SESSION_TTL_DAYS` (30) days (`core.security.session_cutoff_iso()`). An expired token gets 401 on HTTP, and `user_from_token()` returns `None` for WebSockets (close code 4401). Expired rows are deleted at each demo-login.
+- `core.security.get_current_user` returns the user dict (DB row), or 401 when not signed in; `get_optional_user` returns `None` instead.
+- Production will switch to real sign-up / OAuth; the API shapes stay the same.
 
-## 5. 前端慣例
+## 5. Frontend conventions
 
-- 不使用框架，每個 feature 匯出 `export function init(ctx)`，由 `main.js` 呼叫。`ctx = { api, store, events, map, ui, t, i18n, geo, dom }`（各 core 模組；`i18n = {t, registerMessages, getLang, setLang}`）。
-- **啟動順序**：`main.js` 先 `await session.init(ctx)`（登入 → 發出第一次 `session:changed`），之後才依序呼叫各 feature 的 `init(ctx)`。所以 feature **在 `init()` 裡要直接讀 `store.get().me`／`token`** 來載入使用者相關資料，`session:changed` 只用來處理之後的帳號切換。所有 feature init 完後，main.js 會發出一次 `position:changed {source:'init'}`。
-- **core 介面（feature 只能依賴這些）**：
-  - `api.get(path, params?)`、`api.post(path, body?)`、`api.patch(path, body)`、`api.del(path)`：自動加 `/api/v1` 前綴與 token；非 2xx 丟 `ApiError {status, detail}`。`api.wsUrl(path)` 產生含 token 的 ws URL。
-  - `store`：`store.get()` 取整個 state、`store.set(partial)`、`store.subscribe(fn(state, changedKeys))` 回傳 unsubscribe。
-    - 持久化：`store.persistKeys`（Set）裡的 key 會同步到 localStorage。feature 要保存自己的 key 時，在 `init()` 裡 `store.persistKeys.add('discover.category'); store.restore(['discover.category']);`。跟帳號有關的偏好請以 `me.id` 分開存（例如 `footprints.hiddenUserIds = {[meId]: [...]}`）。
-    - 共用 state key：`token`、`me`（UserMe|null）、`friends`（UserPublic[]）、`position`（`{lat,lng}`）、`context`（`/me/context` 回傳）、`mode`（`'discover'|'footprints'`）、`lang`（`'zh-TW'|'en'`）、`pickingLocation`（bool）。
-    - feature 自己的 state 用自己的前綴，例如 `discover.category`、`footprints.visibleUserIds`。
-  - `events`：`events.on(name, fn)` 回傳 off、`events.emit(name, payload)`。標準事件：
-    - `session:changed` `{me}` — 登入／切換帳號後（第一次發生在任何 feature init 之前，見上方「啟動順序」）
-    - `position:changed` `{lat, lng, source}` — 位置改變（模擬器、真實 GPS、點地圖）
-    - `context:changed` `{context}` — 角色／地區重新計算後
-    - `mode:changed` `{mode, prev}`
-    - `map:pick` `{lat, lng}` — 在 `pickingLocation` 模式點地圖時（建立膠囊／商家新增地點用）
-    - `data:changed` `{kind}` — 例如 `{kind:'capsules'}` 讓相關圖層重抓
-  - `map`：`map.leaflet`（L.Map 實體）、`map.registerMode({id, label, icon, accent, onEnter(), onExit()})`、`map.setMode(id)`、`map.layer(name)`（取得／建立具名 `L.layerGroup`，模式切換時由 feature 自行 add/remove）、`map.flyTo(lat,lng,zoom?)`、`map.startPick(promptText)` → Promise<{lat,lng}|null>。
-  - `ui`：`ui.toast(msg, {type})`、`ui.openPanel({id, title, content, onClose, wide})`（手機為 bottom sheet、桌機為右側面板；同時只開一個）、`ui.closePanel(id?)`、`ui.openModal({title, content, onClose})`、`ui.closeModal()`、`ui.confirm(msg)` → Promise<bool>、`ui.addFab({id, icon, label, onClick, modes:['discover']})`（依模式自動顯示）、`ui.roleBadge(role)` → HTMLElement、`ui.avatar(user, size)` → HTMLElement、`ui.timeAgo(iso)` → 字串、`ui.stars(rating)` → HTMLElement。
-  - `t(key, vars?)`：i18n；`registerMessages({ 'zh-TW': {...}, en: {...} })` 由各 feature 在 `i18n.js` 呼叫。key 用 feature 前綴，例如 `discover.writeReview`。
-  - `dom.h(tag, attrs, ...children)` 建立元素（attrs 支援 `class`、`style`、`on:click` 等）；`dom.esc(str)` 跳脫 HTML。**插入使用者內容一律用 textContent 或 h()，不要用未跳脫的 innerHTML。**
-  - `geo.distanceM(a, b)`、`geo.formatDistance(m)`。
-  - 額外可用（向下相容的擴充）：`map.getMode/hasMode/listModes/cancelPick`；`ui.toastError(err)`、`ui.currentPanel()`、`ui.formatDate(iso)`、`ui.starInput(n)`；`openPanel` 回傳 `{el, body, close, setTitle}`、`openModal` 接受 `actions: Node[]`；`ui.addFab` 回傳 `{el, setBadge, setActive, remove}`；`events.once`；`geo.offsetM`；`i18n.getLang/setLang`（切語言會重新載入頁面）。
-  - 被 `map.startPick` 吃掉的地圖點擊會帶 `e.handledByPick = true`，其他 Leaflet click 監聽者應忽略這種事件。
-- CSS：設計 token 在 `tokens.css`（CSS 變數），feature 樣式寫在 `css/features/<feature>.css`，class 以 feature 名為前綴（`.discover-…`、`.fp-…`、`.capsule-…`、`.chat-…`）。
-- 兩種模式有各自的 accent：探索 `--accent-discover`（teal）、足跡 `--accent-footprints`（暖琥珀）；`body[data-mode]` 會切換，足跡模式底圖會套上較暗的懷舊濾鏡。
+- No framework. Each feature exports `export function init(ctx)`, called by `main.js`. `ctx = { api, store, events, map, ui, t, i18n, geo, dom }` (the core modules; `i18n = {t, registerMessages, getLang, setLang, LANGS, DEFAULT_LANG}`).
 
-## 6. Seed 資料（固定 ID，跨 feature 共用）
+### Boot order
 
-示範情境：使用者「小安」住東京下北沢；好友「阿哲」三年前（2023-11）去過京都，匯入了 Google 足跡並在伏見稻荷附近留了膠囊；好友「美香」住京都出町柳。
+`main.js` registers the core strings, restores persisted state, creates the map and UI shell, then `await session.init(ctx)` (sign in → the first `session:changed`), and only then calls each feature's `init(ctx)` in order. So inside `init()` a feature **reads `store.get().me` / `token` directly** to load user-specific data; `session:changed` is only for later account switches. After every feature has initialized, `main.js` sets the initial mode and emits one `position:changed {source:'init'}`.
 
-| id | 顯示名稱 | 類型 | home | 顏色 | 說明 |
+### Core interfaces (the only things features may depend on)
+
+- `api.get(path, params?, opts?)`, `api.post(path, body?, opts?)`, `api.patch(path, body, opts?)`, `api.del(path, opts?)`: add the `/api/v1` prefix and the stored Bearer token; `opts.token` (optional) sends that token instead (session uses it to load a new account before switching the store over). Non-2xx responses throw `ApiError {status, detail}` (network failures use status 0; FastAPI 422 detail arrays are flattened to one string). `api.wsUrl(path)` builds a ws URL with the token.
+- `store`: `store.get()` returns the whole state, `store.set(partial)`, `store.subscribe(fn(state, changedKeys))` returns an unsubscribe function.
+  - Persistence: keys in `store.persistKeys` (a Set) are mirrored to localStorage. A feature that wants to persist its own key does, in `init()`: `store.persistKeys.add('discover.category'); store.restore(['discover.category']);`. Store per-account preferences keyed by `me.id` (for example `footprints.hiddenUserIds = {[meId]: [...]}`).
+  - Shared state keys: `token`, `me` (UserMe|null), `friends` (UserPublic[]), `position` (`{lat,lng}`), `context` (the `/me/context` response), `mode` (`'discover'|'footprints'`), `lang` (`'en'|'zh-TW'`, default `'en'`), `pickingLocation` (bool).
+  - A feature's own state keys use its prefix, for example `discover.category`, `footprints.visibleUserIds`.
+- `events`: `events.on(name, fn)` returns an off function; `events.emit(name, payload)`. Standard events:
+  - `session:changed` `{me}`: after sign-in / an account switch. The first one fires before any feature initializes (see "Boot order"). A switch is atomic: the new account's `token`, `me`, `friends` and `context: null` are set in a single `store.set` before the event is emitted, and a switch overtaken by a newer one emits nothing.
+  - `position:changed` `{lat, lng, source}`: the position changed (simulator, real GPS, tap on the map).
+  - `context:changed` `{context}`: after the role / area was recomputed. `session/role.js` drops `/me/context` responses for a previous account or position, so `store.context` always matches the current account and position.
+  - `mode:changed` `{mode, prev}`
+  - `map:pick` `{lat, lng}`: a map tap while in `pickingLocation` mode (used to create capsules and merchant places).
+  - `data:changed` `{kind}`: for example `{kind:'capsules'}`, so related layers refetch. `{kind:'footprints'}` also makes session refetch `/me/context` (the "frequent place" rule may change).
+- `map`: `map.leaflet` (the `L.Map`), `map.registerMode({id, label, icon, accent, onEnter(), onExit()})`, `map.setMode(id)`, `map.layer(name)` (get or create a named `L.layerGroup`; features add/remove their layers on mode change), `map.flyTo(lat, lng, zoom?)`, `map.startPick(promptText)` → Promise<{lat,lng}|null>.
+- `ui`: `ui.toast(msg, {type})`, `ui.openPanel({id, title, content, onClose, wide})` (bottom sheet on phones, right-hand panel on desktop; only one open at a time), `ui.closePanel(id?)`, `ui.openModal({title, content, onClose})`, `ui.closeModal()`, `ui.confirm(msg)` → Promise<bool>, `ui.addFab({id, icon, label, onClick, modes:['discover']})` (shown per mode automatically), `ui.roleBadge(role)` → HTMLElement, `ui.avatar(user, size)` → HTMLElement, `ui.timeAgo(iso)` → string, `ui.stars(rating)` → HTMLElement.
+- `t(key, vars?)`: i18n lookup. Each feature calls `registerMessages({ en: {...}, 'zh-TW': {...} })` in its `i18n.js`. Keys use the feature prefix, for example `discover.writeReview`. English (`en`) is the default language; `zh-TW` is the secondary one and must have **the same keys** (`scripts/check_i18n.py` enforces this). Lookup order: current language → `en` → the key itself. Plurals: when `vars.n === 1` and `<key>_one` exists, it is used (`_one` keys are optional).
+- `dom.h(tag, attrs, ...children)` builds elements (attrs support `class`, `style`, `on:click`, ...); `dom.esc(str)` escapes HTML. **Always insert user content with textContent or h(), never with unescaped innerHTML.**
+- `geo.distanceM(a, b)`, `geo.formatDistance(m)`.
+- Also available (backward-compatible extras): `map.getMode/hasMode/listModes/cancelPick`; `ui.toastError(err)`, `ui.currentPanel()`, `ui.formatDate(iso)`, `ui.starInput(n)`; `openPanel` returns `{el, body, close, setTitle}`, `openModal` accepts `actions: Node[]`; `ui.addFab` returns `{el, setBadge, setActive, remove}`; `events.once`; `geo.offsetM`; `i18n.getLang/setLang` (switching language reloads the page).
+- A map click consumed by `map.startPick` carries `e.handledByPick = true`; other Leaflet click listeners should ignore such events.
+
+### Async UI state
+
+Every fetch that can be superseded is guarded by a sequence number. Bump it **immediately** when an input changes (account switch, position change, mode change, panel close), not only when a debounced request starts, and drop any response whose sequence number is stale. Features still bump their own sequence numbers on `session:changed`.
+
+### Feature behaviour notes
+
+- **Discover**: `/places` reloads on a move of more than 1 km, a session switch, a filter change or `data:changed {kind:'places'}`; `context:changed` never refetches it. The review form shows the server's `viewer_role` (§1).
+- **Chat**: cached nearby messages and the unread badge belong to an *anchor*, the position they were loaded around. Moves of up to `CHAT_RESET_DISTANCE_M` (10 km) keep them; a larger move clears the messages, the unread badge and the online count whether or not the panel is open, then reloads immediately if the panel is open, otherwise on next open. Live WebSocket messages more than 2× the chat radius (6 km) from the current position are ignored.
+- **Footprints**: `GET /footprints` is always called with the visible map area (padded) as `bbox`, and refetched when the view leaves the loaded area or the zoom changes by 2 or more levels. Dates use the place-local rule (§1); import date ranges use the import's `utc_offset_hours`.
+- **Capsules**: the open-time picker offers presets (In 1 hour, Tomorrow morning 9:00, In 1 week, In 1 month, In 1 year, On a date & time…) plus a `datetime-local` input (min = now), and sends `open_at` as ISO UTC. When the earliest loaded `not_yet` capsule reaches its `open_at`, the list refreshes on its own (timer clamped to 2^31-1 ms, re-armed after each load, cleared on mode exit and session change) and a "Time's up!" toast appears if it unlocked.
+
+### CSS
+
+- Design tokens live in `tokens.css` (CSS variables). Feature styles go in `css/features/<feature>.css`, with classes prefixed by the feature name (`.discover-…`, `.fp-…`, `.capsule-…`, `.chat-…`).
+- Each mode has its own accent: Discover `--accent-discover` (teal), Footprints `--accent-footprints` (warm amber). `body[data-mode]` switches them, and in Footprints mode the base tiles get a darker, nostalgic filter.
+
+## 6. Seed data (fixed IDs, shared across features)
+
+Demo story: **An** lives in Shimokitazawa, Tokyo. Her friend **Jay** visited Kyoto three years ago (Nov 2023), imported his Google timeline and left a capsule near Fushimi Inari. Her friend **Mika** lives in Demachiyanagi, Kyoto. All seed content is English.
+
+| id | Display name | Type | Home | Color | Notes |
 |---|---|---|---|---|---|
-| `u_an` | 小安 An | member | 東京・下北沢 35.6618,139.6675 | #2563eb | 主角，好友：jay、mika |
-| `u_jay` | 阿哲 Jay | member | 台北 25.0330,121.5654 | #ea580c | 2023-11-18~20 京都足跡 |
-| `u_mika` | 美香 Mika | member | 京都・出町柳 35.0300,135.7720 | #db2777 | 京都在地人 |
-| `u_leo` | Leo | member | 大阪 34.6937,135.5023 | #16a34a | 非好友，群聊中的陌生旅人 |
-| `u_m_kamo` | 鴨川手沖咖啡（店主） | merchant | 京都 | #0f766e | merchant id `m_kamo` |
-| `u_m_nishijin` | 西陣町家茶房（店主） | merchant | 京都 | #7c3aed | merchant id `m_nishijin` |
-| `u_m_onomichi` | 尾道坂道書房（店主） | merchant | 尾道 | #b45309 | merchant id `m_onomichi` |
-| `u_m_shimokita` | 下北沢古著與唱片（店主） | merchant | 東京・下北沢 | #be123c | merchant id `m_shimokita` |
+| `u_an` | An | member | Tokyo · Shimokitazawa 35.6618, 139.6675 | #2563eb | Main character; friends: jay, mika |
+| `u_jay` | Jay | member | Taipei 25.0330, 121.5654 | #ea580c | Kyoto footprints, 2023-11-18 to 20 |
+| `u_mika` | Mika | member | Kyoto · Demachiyanagi 35.0300, 135.7720 | #db2777 | Kyoto local |
+| `u_leo` | Leo | member | Osaka 34.6937, 135.5023 | #16a34a | Not a friend; the stranger in the chat |
+| `u_m_kamo` | Kamo Pour-Over Coffee (owner) | merchant | Kyoto · Demachiyanagi | #0f766e | merchant id `m_kamo` ("Kamo Pour-Over Coffee") |
+| `u_m_nishijin` | Nishijin Machiya Tea House (owner) | merchant | Kyoto · Nishijin | #7c3aed | merchant id `m_nishijin` ("Nishijin Machiya Tea House") |
+| `u_m_onomichi` | Onomichi Slope Books (owner) | merchant | Onomichi | #b45309 | merchant id `m_onomichi` ("Onomichi Slope Books") |
+| `u_m_shimokita` | Shimokita Vintage & Vinyl (owner) | merchant | Tokyo · Shimokitazawa | #be123c | merchant id `m_shimokita` ("Shimokita Vintage & Vinyl") |
 
-好友關係（雙向）：an–jay、an–mika、jay–mika。商家皆為虛構店家。
+Friendships (both directions): an–jay, an–mika, jay–mika. All merchants are fictional.
 
-位置模擬器預設點（`core/areas.py` 的 `PRESETS`）：
+Location-simulator presets (`PRESETS` in `core/areas.py`):
 
-| id | label | lat,lng |
+| id | label | lat, lng |
 |---|---|---|
-| `home_shimokita` | 🏠 下北沢（小安的家） | 35.6618, 139.6675 |
-| `kyoto_demachi` | 京都・出町柳 | 35.0300, 135.7720 |
-| `kyoto_fushimi` | 京都・伏見稻荷 | 34.9671, 135.7727 |
-| `kyoto_nishijin` | 京都・西陣 | 35.0335, 135.7475 |
-| `onomichi` | 尾道・千光寺坂道 | 34.4090, 133.2050 |
+| `home_shimokita` | 🏠 Shimokitazawa (An's home) | 35.6618, 139.6675 |
+| `kyoto_demachi` | Kyoto · Demachiyanagi | 35.0300, 135.7720 |
+| `kyoto_fushimi` | Kyoto · Fushimi Inari | 34.9671, 135.7727 |
+| `kyoto_nishijin` | Kyoto · Nishijin | 35.0335, 135.7475 |
+| `onomichi` | Onomichi · Senkoji slope | 34.4090, 133.2050 |
 
-Seed 執行順序：`users` → `discover` → `footprints` → `capsules` → `chat`。每個 seed 必須是 idempotent（表格已有資料就跳過）。
+Seed order (`SEEDS` in `backend/app/seed/__init__.py`): `users` → `footprints` → `discover` → `capsules` → `chat`. Footprints must run before discover, because seeded review roles use the "frequent place" rule, which reads `footprint_points`. Every seed must be idempotent (skip if its table already has rows) and must not commit (`run_seed` commits once). Because seeds skip non-empty tables, a database seeded by an older version keeps its old demo content: `run_seed` records `SEED_CONTENT_VERSION` (a `seed:…` row in `schema_migrations`) when it seeds a fresh database and logs a start-up warning when an existing database lacks it. Bump the constant when demo content changes, and restart with `STRATUM_RESET_DB=1` to pick it up.
 
-其他固定 seed ID（測試與示範會用到；seed 用可讀的固定 ID，執行期新建的資料一律用 `new_id()`）：
+Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, anything created at runtime uses `new_id()`). One exception: seeded chat messages get random `new_id("msg")` IDs and timestamps relative to start-up, so they change on every reset; tests must look them up by body or author, never by ID.
 
-| 類型 | ID | 說明 |
+| Type | ID | Notes |
 |---|---|---|
-| 足跡匯入 | `imp_jay_kyoto2023` | 阿哲 2023-11-18~20 京都（friends） |
-| | `imp_an_tokyo2026` | 小安 2026 東京日常，24 天（含 7 天在吉祥寺） |
-| | `imp_an_onomichi25` | 小安 2025 夏天尾道（來自 `samples/google-timeline/sample_route.gpx`） |
-| | `imp_mika_kyoto` | 美香 京都日常 |
-| | `imp_leo_kobe_priv` | Leo 私密匯入（任何人都看不到，用來測可見性） |
-| 膠囊 | `cap_jay_fushimi` | 阿哲在伏見稻荷的膠囊（friends，示範主角） |
-| | `cap_jay_demachi`、`cap_mika_delta` | 出町柳／鴨川三角洲 |
-| | `cap_an_future` | 小安在家附近、`open_at` 2027-02-28T15:00Z（示範 `not_yet`） |
-| | `cap_an_onomichi` | 小安在尾道 |
-| | `cap_leo_demachi` | Leo（非小安好友）→ 小安看不到 |
-| 地點／評論 | `plc_…`、`rev_…` | 可讀的固定 ID，例如 `plc_kamo_turtles`、`rev_kamo_turtles_1` |
+| Footprint imports | `imp_jay_kyoto2023` | Jay, "Kyoto in autumn, 2023", Nov 18 to 20, 2023 (friends); parsed from `samples/google-timeline/jay_kyoto_2023_semantic.json` |
+| | `imp_an_tokyo2026` | An, "Everyday Tokyo", 2026, 24 days (7 of them in Kichijoji) |
+| | `imp_an_onomichi25` | An, "Onomichi's hillside lanes, summer 2025" (from `samples/google-timeline/sample_route.gpx`) |
+| | `imp_mika_kyoto` | Mika, "Everyday walks in Kyoto" |
+| | `imp_leo_kobe_priv` | Leo, "A quiet Kobe stroll (just for me)", private (nobody else can see it; used to test visibility) |
+| Capsules | `cap_jay_fushimi` | Jay at Fushimi Inari, "For whoever comes to Fushimi next" (friends; the star of the demo) |
+| | `cap_jay_demachi`, `cap_mika_delta` | Demachiyanagi ("Turtle stones on the Kamo: don't fall in") / Kamo River delta ("Cherry blossom season on the delta") |
+| | `cap_an_future` | An near home, "To me, one year from now", `open_at` 2027-03-14T11:00Z (demonstrates `not_yet`) |
+| | `cap_an_onomichi` | An in Onomichi, "Cats on the slopes" |
+| | `cap_leo_demachi` | Leo (not An's friend), "The green door with no sign" → An cannot see it |
+| Places / reviews | `plc_…`, `rev_…` | Readable fixed IDs, e.g. `plc_kamo_turtles` ("Turtle stepping stones on the Kamo River delta"), `rev_kamo_turtles_1` |
 
-注意：因為 `imp_an_tokyo2026`，**小安在 東京・吉祥寺 會被判定為在地人（reason=`frequent`）**；在渋谷等地依足跡天數而定。寫測試時不要假設她在東京任何地方都是旅人。
+Note: because of `imp_an_tokyo2026`, **An counts as a local in Tokyo · Kichijoji (reason=`frequent`)**; in Shibuya and elsewhere it depends on how many days her footprints cover. Do not assume in tests that she is a traveler everywhere in Tokyo.

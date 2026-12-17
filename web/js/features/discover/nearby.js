@@ -1,4 +1,4 @@
-// features/discover/nearby.js — "📋 附近推薦" panel: the loaded places sorted by
+// features/discover/nearby.js — "📋 Nearby picks" panel: the loaded places sorted by
 // live distance. Re-renders when places reload or the user moves.
 
 import { RADIUS_M, categoryLabel, distanceFromMe, errorState, loadingState, placeCard } from './shared.js';

@@ -8,7 +8,13 @@
 //         list.js    "💌 n" toolbar chip + list panel
 //         form.js    create form with live radius preview + map pick
 //         util.js    shared helpers / constants
-//         i18n.js    zh-TW + en strings ("capsules." keys)
+//         i18n.js    en + zh-TW strings ("capsules." keys)
+//
+// Async rules: every list load carries a sequence number (state.seq). Anything that
+// changes the inputs (position, account, mode) bumps it IMMEDIATELY, so a response for
+// an old position / account / mode is dropped even while the debounced reload waits.
+// When a loaded capsule is on site but still time-locked (lock_reason 'not_yet'), a
+// timer reloads the list right after its open_at, so it unlocks in front of the user.
 
 import { registerCapsuleMessages } from './i18n.js';
 import { createMarkers } from './markers.js';
@@ -20,6 +26,10 @@ import { PANEL_IDS } from './util.js';
 const MODE = 'footprints';
 const POSITION_DEBOUNCE_MS = 400;
 const MAX_UNLOCK_TOASTS = 3;
+const MAX_TIMEOUT_MS = 2147483647;  // setTimeout's limit (2^31 - 1); longer delays fire at once
+const OPEN_GRACE_MS = 1500;         // reload a moment after open_at so the server agrees it is open
+const OPEN_RETRY_MS = 10000;        // open_at passed but the server still said not_yet (clock skew)
+const OPEN_RETRY_FAILED_MS = 60000; // ...or the last load failed
 
 export function init(ctx) {
   registerCapsuleMessages();
@@ -30,7 +40,8 @@ export function init(ctx) {
     loadedFor: null,   // user id the list belongs to (null = nothing loaded yet)
     seq: 0,            // newest request id; older responses are dropped
     failed: false,     // last load failed (avoid repeating the same error toast)
-    timer: null,
+    timer: null,       // debounced reload after a position change
+    openTimer: null,   // reload when the earliest time-locked capsule opens
   };
 
   // Small facade the sub-modules use to talk back to the controller.
@@ -59,9 +70,15 @@ export function init(ctx) {
 
   // ---- data ----------------------------------------------------------------
 
+  /** Drop any in-flight list response: its inputs (position / account / mode) are outdated. */
+  function invalidate() {
+    state.seq++;
+  }
+
   async function refresh() {
     const s = ctx.store.get();
     if (!state.active || !s.token || !s.me || !s.position) return;
+    window.clearTimeout(state.timer); // this load supersedes a pending debounced one
     const seq = ++state.seq;
     const userId = s.me.id;
     try {
@@ -75,16 +92,56 @@ export function init(ctx) {
       render();
       if (prev) toastNewUnlocks(prev, state.capsules);
       detail.syncWith(state.capsules);
+      armOpenTimer();
     } catch (err) {
       if (seq !== state.seq) return;
       if (!state.failed) ctx.ui.toastError(err, ctx.t('capsules.loadFailed'));
       state.failed = true;
+      armOpenTimer();
     }
   }
 
   function scheduleRefresh() {
+    invalidate(); // the position changed: a response for the old one must not land
     window.clearTimeout(state.timer);
     state.timer = window.setTimeout(refresh, POSITION_DEBOUNCE_MS);
+  }
+
+  // ---- open-time timer -------------------------------------------------------
+
+  /** Earliest open_at (ms) among loaded capsules that are on site but still time-locked. */
+  function nextOpenTime() {
+    let next = null;
+    state.capsules.forEach(function (c) {
+      if (c.lock_reason !== 'not_yet' || !c.open_at) return;
+      const at = new Date(c.open_at).getTime();
+      if (!isNaN(at) && (next === null || at < next)) next = at;
+    });
+    return next;
+  }
+
+  /** (Re-)arm the reload for the next capsule to open. Called after every load. */
+  function armOpenTimer() {
+    clearOpenTimer();
+    if (!state.active) return;
+    const openAt = nextOpenTime();
+    if (openAt === null) return;
+    let delay = openAt - Date.now() + OPEN_GRACE_MS;
+    if (delay <= OPEN_GRACE_MS) {
+      // Already past open_at on our clock, yet the server still said not_yet (or the load failed):
+      // retry calmly instead of spinning.
+      delay = state.failed ? OPEN_RETRY_FAILED_MS : OPEN_RETRY_MS;
+    }
+    // Delays beyond the limit fire early: refresh() then simply re-arms for the remainder.
+    state.openTimer = window.setTimeout(function () {
+      state.openTimer = null;
+      refresh();
+    }, Math.min(delay, MAX_TIMEOUT_MS));
+  }
+
+  function clearOpenTimer() {
+    if (state.openTimer !== null) window.clearTimeout(state.openTimer);
+    state.openTimer = null;
   }
 
   function render() {
@@ -101,25 +158,35 @@ export function init(ctx) {
   }
 
   function toastNewUnlocks(prev, next) {
-    const wasLocked = {};
-    prev.forEach(function (c) { if (!c.is_unlocked) wasLocked[c.id] = true; });
+    const previous = {};
+    prev.forEach(function (c) { previous[c.id] = c; });
     next
-      .filter(function (c) { return c.is_unlocked && wasLocked[c.id]; })
+      .filter(function (c) { return c.is_unlocked && previous[c.id] && !previous[c.id].is_unlocked; })
       .slice(0, MAX_UNLOCK_TOASTS)
-      .forEach(toastUnlock);
+      .forEach(function (c) { toastUnlock(c, previous[c.id].lock_reason === 'not_yet'); });
   }
 
-  function toastUnlock(c) {
-    const msg = c.is_mine
-      ? ctx.t('capsules.unlockedMine', { title: c.title })
-      : ctx.t('capsules.unlocked', { name: c.user.display_name, title: c.title });
+  /** `byTime`: the user was already here and the capsule just reached its open_at. */
+  function toastUnlock(c, byTime) {
+    let msg;
+    if (byTime) {
+      msg = c.is_mine
+        ? ctx.t('capsules.openedMine', { title: c.title })
+        : ctx.t('capsules.opened', { name: c.user.display_name, title: c.title });
+    } else {
+      msg = c.is_mine
+        ? ctx.t('capsules.unlockedMine', { title: c.title })
+        : ctx.t('capsules.unlocked', { name: c.user.display_name, title: c.title });
+    }
     const el = ctx.ui.toast(msg, { type: 'success', icon: '💌', duration: 6000 });
     el.classList.add('capsule-unlock-toast');
     el.addEventListener('click', function () { detail.open(c.id); }); // tap the toast to read it
   }
 
   function resetData() {
-    state.seq++; // drop in-flight responses
+    invalidate(); // drop in-flight responses
+    window.clearTimeout(state.timer);
+    clearOpenTimer();
     state.capsules = [];
     state.loadedFor = null;
     state.failed = false;
@@ -139,7 +206,9 @@ export function init(ctx) {
   function deactivate() {
     if (!state.active) return;
     state.active = false;
+    invalidate(); // a response landing after we left the mode must not render
     window.clearTimeout(state.timer);
+    clearOpenTimer();
     markers.hide();
     list.unmount();
     ctx.ui.closePanel(PANEL_IDS.detail);
@@ -154,7 +223,9 @@ export function init(ctx) {
   });
   ctx.events.on('position:changed', function (e) {
     form.onPositionChanged(e);
+    detail.onPositionChanged();
     if (state.active) scheduleRefresh();
+    else invalidate();
   });
   ctx.events.on('session:changed', function () {
     detail.close();

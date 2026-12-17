@@ -4,6 +4,11 @@
 // GET /footprints/nearby-memories. If friends left visits nearby, shows a
 // dismissible card under the filter bar; "+N" opens a panel with all of them.
 // The first time memories show up in a new ~5 km area, a toast also announces it.
+// Dates are the visit's local date at the place (format.js).
+//
+// Stale responses: `seq` is bumped as soon as the inputs change (position change
+// via schedule(), mode exit via cancel(), account switch via reset()), not only
+// when the debounced request starts, so an older answer is always dropped.
 
 import { formatPlaceDay } from './format.js';
 
@@ -12,7 +17,7 @@ const DEBOUNCE_MS = 400;
 const AREA_GRID = 20; // 1/20° ≈ 5 km cells for "new area" toasts
 const PANEL_ID = 'footprints-memories';
 
-/** "阿哲 Jay" → "阿哲": the short form reads better inside a sentence. */
+/** "Jay Tanaka" → "Jay": the short form reads better inside a sentence. */
 function shortName(user) {
   const name = (user && user.display_name) || '';
   return name.split(/\s+/)[0] || name;
@@ -24,7 +29,7 @@ function signature(list) {
 
 /**
  * deps: { isActive() → bool, openMemory(memory) }
- * → { el, schedule(), refresh(), reset() }
+ * → { el, schedule(), refresh(), cancel(), reset(), panelId }
  */
 export function createMemories(ctx, deps) {
   const h = ctx.dom.h;
@@ -122,9 +127,17 @@ export function createMemories(ctx, deps) {
     }
   }
 
+  /** The position changed: drop any in-flight answer now, ask again after the debounce. */
   function schedule() {
     window.clearTimeout(timer);
+    seq++;
     timer = window.setTimeout(refresh, DEBOUNCE_MS);
+  }
+
+  /** Leaving the mode: stop the pending request and drop any in-flight answer. */
+  function cancel() {
+    window.clearTimeout(timer);
+    seq++;
   }
 
   function listItem(m) {
@@ -182,5 +195,5 @@ export function createMemories(ctx, deps) {
     ctx.ui.closePanel(PANEL_ID);
   }
 
-  return { el: el, schedule: schedule, refresh: refresh, reset: reset, panelId: PANEL_ID };
+  return { el: el, schedule: schedule, refresh: refresh, cancel: cancel, reset: reset, panelId: PANEL_ID };
 }

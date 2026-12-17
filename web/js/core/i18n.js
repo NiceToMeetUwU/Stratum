@@ -1,13 +1,14 @@
 // core/i18n.js — message lookup with {var} interpolation.
-//   registerMessages({ 'zh-TW': {...}, en: {...} })  (each feature's i18n.js)
+//   registerMessages({ en: {...}, 'zh-TW': {...} })  (each feature's i18n.js)
 //   t('discover.writeReview', { name: 'x' })
-// Lookup order: current lang → zh-TW → the key itself.
+// English is the default language; zh-TW (Traditional Chinese) is the secondary one.
+// Every key must exist in both. Lookup order: current lang → en → the key itself.
 // Plurals (optional): when vars.n === 1 and "<key>_one" exists, it is used.
 
 import { store } from './store.js';
 
-export const DEFAULT_LANG = 'zh-TW';
-export const LANGS = ['zh-TW', 'en'];
+export const DEFAULT_LANG = 'en';
+export const LANGS = ['en', 'zh-TW'];
 
 const dicts = {};
 

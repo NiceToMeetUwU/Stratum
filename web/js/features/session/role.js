@@ -2,6 +2,11 @@
 // On position:changed / session:changed / data:changed{kind:'footprints'}
 // (debounced 250 ms) → GET /me/context
 // → store.context + context:changed. Toasts when local ⇄ traveler flips.
+//
+// Staleness: requestSeq is bumped the moment an input changes (in schedule(), not
+// when the debounced request starts), so a /me/context response for a previous
+// account or position is always dropped: it can never land in store.context or
+// trigger a role-change toast.
 
 const DEBOUNCE_MS = 250;
 const ROLE_ICONS = { local: '🏠', traveler: '🧳', merchant: '🏪' };
@@ -35,17 +40,25 @@ export function createRoleChip(ctx) {
   }
 
   function schedule() {
+    requestSeq++; // inputs changed: any in-flight response is stale from now on
     window.clearTimeout(timer);
     timer = window.setTimeout(refresh, DEBOUNCE_MS);
   }
 
   async function refresh() {
+    timer = null;
     const s = ctx.store.get();
     if (!s.token || !s.me || !s.position) return;
     const seq = ++requestSeq;
+    const meId = s.me.id;
+    const position = s.position;
     try {
-      const context = await ctx.api.get('/me/context', { lat: s.position.lat, lng: s.position.lng });
-      if (seq !== requestSeq) return; // a newer request superseded this one
+      const context = await ctx.api.get('/me/context', { lat: position.lat, lng: position.lng });
+      if (seq !== requestSeq) return; // superseded by a newer input change
+      const now = ctx.store.get();
+      // Belt and braces: never apply a context computed for another account/position.
+      if (!now.me || now.me.id !== meId || !now.position ||
+          now.position.lat !== position.lat || now.position.lng !== position.lng) return;
       ctx.store.set({ context: context });
       ctx.events.emit('context:changed', { context: context });
       maybeToastRoleChange(context);

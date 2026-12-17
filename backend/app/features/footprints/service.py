@@ -5,16 +5,22 @@ their friends' imports with visibility='friends'. Never anyone else's.
 
 Service functions never commit; the router wraps writes in core.db.transaction
 and the seed runner commits once at the end.
+
+Place-local dates: every footprint date uses UTC + round(lng / 15) h
+(parsers.utc_offset_hours). A whole import uses the offset of the mean
+longitude of its points, exposed as FootprintImport.utc_offset_hours so
+clients can format started_at..ended_at without loading points.
 """
 import sqlite3
-from datetime import timedelta
+from datetime import date
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ...core.db import rows_to_dicts
-from ...core.geo import bbox_around, downsample, haversine_m
+from ...core.geo import bbox_sql, downsample, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
 from ..users import service as users_service
+from .parsers import local_date, mean_longitude, utc_offset_hours
 
 MAX_MEMORIES = 20
 Bbox = Tuple[float, float, float, float]  # (min_lat, min_lng, max_lat, max_lng)
@@ -28,30 +34,76 @@ _IMPORT_FIELDS = ("id", "title", "source", "started_at", "ended_at", "point_coun
                   "visit_count", "visibility", "created_at")
 
 
-def import_to_api(row: Any) -> Dict[str, Any]:
-    """DB row (from _IMPORT_SELECT) -> FootprintImport dict."""
+def import_to_api(row: Any, utc_offset: int = 0) -> Dict[str, Any]:
+    """DB row (from _IMPORT_SELECT) + its utc offset (see import_offsets) -> FootprintImport dict."""
     data = {f: row[f] for f in _IMPORT_FIELDS}
+    data["utc_offset_hours"] = utc_offset
     data["user"] = user_public(row, prefix="u_")
     return data
 
 
+def import_offsets(conn: sqlite3.Connection, import_ids: Sequence[str]) -> Dict[str, int]:
+    """{import_id: utc_offset_hours of the mean longitude of its points} (0 if no points).
+
+    Same result as parsers.mean_longitude, computed in SQL (index on import_id):
+    if the points span more than 180 degrees of longitude, average them on 0..360.
+    """
+    if not import_ids:
+        return {}
+    rows = conn.execute(
+        "SELECT import_id, MIN(lng) AS lo, MAX(lng) AS hi, AVG(lng) AS mean,"
+        " AVG(CASE WHEN lng < 0 THEN lng + 360 ELSE lng END) AS mean360"
+        f" FROM footprint_points WHERE import_id IN ({_placeholders(len(import_ids))})"
+        " GROUP BY import_id",
+        tuple(import_ids),
+    )
+    offsets = {}
+    for r in rows:
+        mean = r["mean"]
+        if r["hi"] - r["lo"] > 180:
+            mean = r["mean360"] - 360 if r["mean360"] > 180 else r["mean360"]
+        offsets[r["import_id"]] = utc_offset_hours(mean)
+    return {imp_id: offsets.get(imp_id, 0) for imp_id in import_ids}
+
+
+def _rows_to_api(conn: sqlite3.Connection, rows: Sequence[Any]) -> List[Dict[str, Any]]:
+    offsets = import_offsets(conn, [r["id"] for r in rows])
+    return [import_to_api(r, offsets[r["id"]]) for r in rows]
+
+
 # ---- titles --------------------------------------------------------------------
-def _local_date(iso: str, lng: float):
-    """Approximate local calendar date: UTC shifted by round(lng / 15) h (same rule as users)."""
-    return (parse_iso(iso) + timedelta(hours=round(lng / 15))).date()
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
-def default_title(points: Sequence[Dict[str, Any]]) -> str:
-    """'2023/11/18 – 11/20 的足跡' (same day: '2023/11/18 的足跡'; years differ: full dates)."""
+def _md(day: date) -> str:
+    return f"{_MONTHS[day.month - 1]} {day.day}"
+
+
+def default_title(points: Sequence[Dict[str, Any]], utc_offset: Optional[int] = None) -> str:
+    """Date-based English title, in the place's local dates (offset of the mean longitude
+    unless `utc_offset` is given):
+
+        'Footprints · Nov 19, 2023'               (one day)
+        'Footprints · Nov 18–20, 2023'            (same month)
+        'Footprints · Nov 28 – Dec 2, 2023'       (same year)
+        'Footprints · Dec 30, 2023 – Jan 2, 2024' (years differ)
+        'My footprints'                           (no points)
+    """
     if not points:
-        return "我的足跡"
-    first, last = points[0], points[-1]
-    start, end = _local_date(first["t"], first["lng"]), _local_date(last["t"], last["lng"])
+        return "My footprints"
+    if utc_offset is None:
+        utc_offset = utc_offset_hours(mean_longitude(p["lng"] for p in points) or 0.0)
+    start = local_date(parse_iso(points[0]["t"]), offset_hours=utc_offset)
+    end = local_date(parse_iso(points[-1]["t"]), offset_hours=utc_offset)
     if start == end:
-        return f"{start:%Y/%m/%d} 的足跡"
-    if start.year == end.year:
-        return f"{start:%Y/%m/%d} – {end:%m/%d} 的足跡"
-    return f"{start:%Y/%m/%d} – {end:%Y/%m/%d} 的足跡"
+        span = f"{_md(start)}, {start.year}"
+    elif (start.year, start.month) == (end.year, end.month):
+        span = f"{_md(start)}–{end.day}, {start.year}"
+    elif start.year == end.year:
+        span = f"{_md(start)} – {_md(end)}, {start.year}"
+    else:
+        span = f"{_md(start)}, {start.year} – {_md(end)}, {end.year}"
+    return f"Footprints · {span}"
 
 
 # ---- imports CRUD -----------------------------------------------------------------
@@ -89,7 +141,7 @@ def get_import(conn: sqlite3.Connection, import_id: str) -> Optional[Dict[str, A
     row = conn.execute(_IMPORT_SELECT + " WHERE i.id = ?", (import_id,)).fetchone()
     if row is None:
         return None
-    data = import_to_api(row)
+    data = import_to_api(row, import_offsets(conn, [import_id])[import_id])
     data["user_id"] = row["user_id"]
     return data
 
@@ -99,8 +151,8 @@ def list_user_imports(conn: sqlite3.Connection, user_id: str) -> List[Dict[str, 
     rows = conn.execute(
         _IMPORT_SELECT + " WHERE i.user_id = ? ORDER BY i.started_at DESC, i.created_at DESC",
         (user_id,),
-    )
-    return [import_to_api(r) for r in rows]
+    ).fetchall()
+    return _rows_to_api(conn, rows)
 
 
 def update_import(conn: sqlite3.Connection, import_id: str, changes: Dict[str, Any]) -> None:
@@ -180,14 +232,10 @@ def list_trails(
         (*owners, viewer_id),
     ).fetchall()
     points = _points_by_import(conn, [r["id"] for r in rows], bbox)
-    trails = []
-    for r in rows:
-        pts = points.get(r["id"])
-        if not pts:
-            continue
-        trail = import_to_api(r)
-        trail["points"] = downsample(pts, max_points)  # keeps every visit
-        trails.append(trail)
+    rows = [r for r in rows if points.get(r["id"])]
+    trails = _rows_to_api(conn, rows)
+    for trail in trails:
+        trail["points"] = downsample(points[trail["id"]], max_points)  # keeps every visit
     return trails
 
 
@@ -199,7 +247,7 @@ def nearby_memories(conn: sqlite3.Connection, viewer_id: str, lat: float, lng: f
     One memory per (friend, place_name) — the latest — sorted by distance, max 20.
     Unnamed visits are grouped by ~10 m rounded coordinates instead of name.
     """
-    min_lat, min_lng, max_lat, max_lng = bbox_around(lat, lng, radius_m)
+    box_sql, box_params = bbox_sql(lat, lng, radius_m, "p.lat", "p.lng")
     rows = conn.execute(
         "SELECT p.import_id, p.lat, p.lng, p.recorded_at, p.place_name, p.user_id,"
         " i.title AS import_title, " + user_columns("u", "u_") +
@@ -208,8 +256,8 @@ def nearby_memories(conn: sqlite3.Connection, viewer_id: str, lat: float, lng: f
         " JOIN friendships f ON f.user_id = ? AND f.friend_id = p.user_id"
         " JOIN users u ON u.id = p.user_id"
         " WHERE p.kind = 'visit' AND i.visibility = 'friends' AND p.user_id != ?"
-        " AND p.lat BETWEEN ? AND ? AND p.lng BETWEEN ? AND ?",
-        (viewer_id, viewer_id, min_lat, max_lat, min_lng, max_lng),
+        " AND " + box_sql,
+        [viewer_id, viewer_id] + box_params,
     )
     latest: Dict[Tuple[str, str], Dict[str, Any]] = {}
     for r in rows:

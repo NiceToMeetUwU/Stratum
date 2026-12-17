@@ -48,7 +48,7 @@ def make_capsule(client, auth, db):
     created = []
 
     def _make(user_id="u_an", **overrides):
-        payload = {"title": "測試膠囊", "body": "測試內容", **at(FUSHIMI)}
+        payload = {"title": "Test capsule", "body": "Test message", **at(FUSHIMI)}
         payload.update(overrides)
         res = client.post(f"{API}/capsules", json=payload, headers=auth(user_id))
         assert res.status_code == 201, res.text
@@ -149,8 +149,8 @@ def test_an_unlocks_jays_fushimi_capsule_on_site(client, auth):
     c = by_id(list_capsules(client, auth("u_an"), FUSHIMI))["cap_jay_fushimi"]
     assert c["is_unlocked"] is True and c["lock_reason"] is None
     assert c["distance_m"] <= 150
-    assert c["title"] == "給下次來伏見的你"
-    assert "四ツ辻" in c["body"]
+    assert c["title"] == "For whoever comes to Fushimi next"
+    assert "Yotsutsuji" in c["body"]
     assert c["user"]["id"] == "u_jay" and c["is_mine"] is False
     assert c["visibility"] == "friends" and c["open_at"] is None
     assert c["created_at"].startswith("2023-11-19") and c["created_at"].endswith("Z")
@@ -197,20 +197,20 @@ def test_author_must_be_on_site_too(client, auth):
 
 def test_seeded_future_capsule_respects_open_at(client, auth):
     c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_an_future"]
-    assert c["title"] == "給一年後的自己"
-    assert c["visibility"] == "private" and c["open_at"].startswith("2027-02-28T15:00")
+    assert c["title"] == "To me, one year from now"
+    assert c["visibility"] == "private" and c["open_at"].startswith("2027-03-14T11:00")
     assert c["distance_m"] <= c["unlock_radius_m"]
-    if service.utcnow() < datetime(2027, 2, 28, 15, tzinfo=timezone.utc):
+    if service.utcnow() < datetime(2027, 3, 14, 11, tzinfo=timezone.utc):
         assert c["lock_reason"] == "not_yet" and c["body"] is None
     else:
         assert c["is_unlocked"] is True
 
 
 def test_time_travel_opens_future_capsule(client, auth, monkeypatch):
-    monkeypatch.setattr(service, "utcnow", lambda: datetime(2027, 3, 2, tzinfo=timezone.utc))
+    monkeypatch.setattr(service, "utcnow", lambda: datetime(2027, 3, 15, tzinfo=timezone.utc))
     c = get_capsule(client, auth("u_an"), "cap_an_future", HOME).json()["capsule"]
-    assert c["is_unlocked"] is True and "一年後" in c["body"]
-    monkeypatch.setattr(service, "utcnow", lambda: datetime(2027, 2, 1, tzinfo=timezone.utc))
+    assert c["is_unlocked"] is True and "one year from now" in c["body"]
+    monkeypatch.setattr(service, "utcnow", lambda: datetime(2027, 3, 1, tzinfo=timezone.utc))
     c = get_capsule(client, auth("u_an"), "cap_an_future", HOME).json()["capsule"]
     assert c["lock_reason"] == "not_yet" and c["body"] is None
 
@@ -255,15 +255,15 @@ def test_detail_invisible_is_404(client, auth, user_id, capsule_id):
 
 # ---- create ----------------------------------------------------------------------------
 def test_create_capsule_defaults(client, auth, make_capsule):
-    c = make_capsule("u_an", title="  伏見的晚霞  ", body="記得帶水")
+    c = make_capsule("u_an", title="  Sunset at Fushimi  ", body="Bring water!")
     assert set(c) == DETAIL_KEYS
     assert c["id"].startswith("cap_")
-    assert c["title"] == "伏見的晚霞"   # trimmed
+    assert c["title"] == "Sunset at Fushimi"   # trimmed
     assert c["unlock_radius_m"] == 150 and c["visibility"] == "friends"
-    assert c["place_label"] == "京都・伏見稻荷"  # default = area label
+    assert c["place_label"] == "Kyoto · Fushimi Inari"  # default = area label
     assert c["open_at"] is None and c["created_at"].endswith("Z")
     assert c["user"]["id"] == "u_an" and c["is_mine"] is True
-    assert c["is_unlocked"] is True and c["distance_m"] == 0 and c["body"] == "記得帶水"
+    assert c["is_unlocked"] is True and c["distance_m"] == 0 and c["body"] == "Bring water!"
     assert c["comments"] == [] and c["comment_count"] == 0
     assert c["reaction_counts"] == {} and c["my_reactions"] == []
     # visible to a friend, invisible to a stranger
@@ -272,26 +272,61 @@ def test_create_capsule_defaults(client, auth, make_capsule):
 
 
 def test_create_private_with_label_radius_and_open_at(client, auth, make_capsule):
-    c = make_capsule("u_an", place_label="稻荷山頂", unlock_radius_m=1000, visibility="private",
+    c = make_capsule("u_an", place_label="Summit of Mount Inari", unlock_radius_m=1000, visibility="private",
                      open_at="2099-01-01")
-    assert c["place_label"] == "稻荷山頂" and c["unlock_radius_m"] == 1000
+    assert c["place_label"] == "Summit of Mount Inari" and c["unlock_radius_m"] == 1000
     assert c["open_at"] == "2099-01-01T00:00:00.000Z"
     assert c["is_unlocked"] is False and c["lock_reason"] == "not_yet" and c["body"] is None
     assert get_capsule(client, auth("u_jay"), c["id"], FUSHIMI).status_code == 404
 
 
 def test_create_normalizes_open_at_offset(make_capsule):
-    c = make_capsule("u_an", open_at="2020-03-01T00:00:00+09:00")
-    assert c["open_at"] == "2020-02-29T15:00:00.000Z"
-    assert c["is_unlocked"] is True
+    c = make_capsule("u_an", open_at="2099-03-01T00:00:00+09:00")
+    assert c["open_at"] == "2099-02-28T15:00:00.000Z"
+    assert c["lock_reason"] == "not_yet"
+
+
+def test_create_open_at_minutes_ahead_is_accepted(client, auth, make_capsule, monkeypatch):
+    now = datetime(2026, 12, 18, 9, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(service, "utcnow", lambda: now)
+    c = make_capsule("u_an", open_at="2026-12-18T09:01:00Z")  # "in 1 minute"
+    assert c["open_at"] == "2026-12-18T09:01:00.000Z" and c["lock_reason"] == "not_yet"
+    # ...and it unlocks for a viewer on site once the clock passes open_at.
+    monkeypatch.setattr(service, "utcnow", lambda: now + timedelta(minutes=1))
+    c = get_capsule(client, auth("u_an"), c["id"], FUSHIMI).json()["capsule"]
+    assert c["is_unlocked"] is True and c["body"] == "Test message"
+
+
+@pytest.mark.parametrize("open_at", [
+    "2026-12-18T09:00:00Z",          # exactly now
+    "2026-12-18T08:59:59Z",          # one second ago
+    "2026-12-18T17:59:00+09:00",     # one minute ago, written with an offset
+    "2026-12-18",                    # date-only = midnight UTC today, already past
+    "2020-03-01T00:00:00+09:00",
+])
+def test_create_rejects_open_at_not_in_future(client, auth, db, monkeypatch, open_at):
+    monkeypatch.setattr(service, "utcnow", lambda: datetime(2026, 12, 18, 9, 0, tzinfo=timezone.utc))
+    before = db.execute("SELECT COUNT(*) FROM capsules").fetchone()[0]
+    payload = {"title": "t", "body": "b", **at(FUSHIMI), "open_at": open_at}
+    res = client.post(f"{API}/capsules", json=payload, headers=auth("u_an"))
+    assert res.status_code == 422, res.text
+    assert "future" in res.json()["detail"], "expected a clear English message"
+    after = db.execute("SELECT COUNT(*) FROM capsules").fetchone()[0]
+    assert after == before, "a rejected capsule must not be stored"
+
+
+@pytest.mark.parametrize("open_at", [None, ""])
+def test_create_without_open_at_is_unrestricted(make_capsule, open_at):
+    c = make_capsule("u_an", open_at=open_at)
+    assert c["open_at"] is None and c["is_unlocked"] is True
 
 
 @pytest.mark.parametrize("override", [
-    {"title": ""}, {"title": "   "}, {"title": "字" * 81},
-    {"body": ""}, {"body": "字" * 2001},
+    {"title": ""}, {"title": "   "}, {"title": "x" * 81},
+    {"body": ""}, {"body": "x" * 2001},
     {"unlock_radius_m": 49}, {"unlock_radius_m": 1001},
     {"visibility": "public"}, {"lat": 91}, {"lng": -181},
-    {"open_at": "next tuesday"}, {"place_label": "字" * 81},
+    {"open_at": "next tuesday"}, {"place_label": "x" * 81},
     # valid ISO but outside year 1..9999 once converted to UTC (used to be a 500)
     {"open_at": "9999-12-31T23:59:59-01:00"}, {"open_at": "0001-01-01T00:00:00+01:00"},
 ])
@@ -309,7 +344,7 @@ def test_create_missing_fields(client, auth, missing):
 
 
 def test_create_boundary_values_ok(make_capsule):
-    c = make_capsule("u_jay", title="字" * 80, body="字" * 2000, unlock_radius_m=50)
+    c = make_capsule("u_jay", title="x" * 80, body="x" * 2000, unlock_radius_m=50)
     assert len(c["title"]) == 80 and c["unlock_radius_m"] == 50
 
 
@@ -342,12 +377,12 @@ def test_author_can_delete_from_anywhere(client, auth, make_capsule):
 def test_comment_when_unlocked(client, auth, make_capsule):
     c = make_capsule("u_an")
     res = client.post(f"{API}/capsules/{c['id']}/comments",
-                      json={"body": "  我也來了！ ", **at(FUSHIMI)}, headers=auth("u_mika"))
+                      json={"body": "  I made it here too! ", **at(FUSHIMI)}, headers=auth("u_mika"))
     assert res.status_code == 201, res.text
     comment = res.json()["comment"]
     assert set(comment) == {"id", "user", "body", "created_at"}
-    assert comment["id"].startswith("cmt_") and comment["body"] == "我也來了！"
-    assert comment["user"] == {"id": "u_mika", "display_name": "美香 Mika", "avatar": "🌸",
+    assert comment["id"].startswith("cmt_") and comment["body"] == "I made it here too!"
+    assert comment["user"] == {"id": "u_mika", "display_name": "Mika", "avatar": "🌸",
                                "color": "#db2777", "account_type": "member"}
     detail = get_capsule(client, auth("u_an"), c["id"], FUSHIMI).json()["capsule"]
     assert detail["comment_count"] == 1 and detail["comments"][0]["id"] == comment["id"]
@@ -358,14 +393,15 @@ def test_comment_too_far_is_403_with_message(client, auth, make_capsule):
     res = client.post(f"{API}/capsules/{c['id']}/comments",
                       json={"body": "hi", **at(DEMACHI)}, headers=auth("u_jay"))
     assert res.status_code == 403
-    assert "現場" in res.json()["detail"] and "150" in res.json()["detail"]
+    detail = res.json()["detail"]
+    assert "locked" in detail and "150 m" in detail
 
 
 def test_comment_not_yet_is_403(client, auth, make_capsule):
     c = make_capsule("u_an", open_at="2099-01-01T00:00:00Z")
     res = client.post(f"{API}/capsules/{c['id']}/comments",
                       json={"body": "hi", **at(FUSHIMI)}, headers=auth("u_an"))
-    assert res.status_code == 403 and "時間" in res.json()["detail"]
+    assert res.status_code == 403 and "opening time" in res.json()["detail"]
 
 
 def test_comment_invisible_is_404(client, auth):
@@ -375,7 +411,7 @@ def test_comment_invisible_is_404(client, auth):
 
 
 @pytest.mark.parametrize("payload", [
-    {"body": ""}, {"body": "  "}, {"body": "字" * 501},
+    {"body": ""}, {"body": "  "}, {"body": "x" * 501},
     {"body": "hi", "lat": None}, {"body": "hi", "lat": 100},
 ])
 def test_comment_validation(client, auth, payload):
@@ -422,7 +458,7 @@ def test_reaction_rejects_unknown_emoji(client, auth, emoji):
 
 def test_reaction_requires_unlock(client, auth):
     res = react(client, auth("u_an"), "cap_jay_fushimi", HEART, place=HOME)
-    assert res.status_code == 403 and "現場" in res.json()["detail"]
+    assert res.status_code == 403 and "go back to the spot" in res.json()["detail"]
 
 
 def test_reaction_invisible_is_404(client, auth):
@@ -451,3 +487,35 @@ def test_seed_story_positions():
     onomichi = rows["cap_an_onomichi"]
     assert haversine_m(ONOMICHI["lat"], ONOMICHI["lng"], onomichi[4], onomichi[5]) <= onomichi[7]
     assert all(e in ALLOWED_EMOJI for _, _, e, _ in capsules_seed.REACTIONS)
+
+
+def test_seed_future_capsule_stays_in_the_future_for_the_demo():
+    rows = {c[0]: c for c in capsules_seed.CAPSULES}
+    open_at = datetime.fromisoformat(rows["cap_an_future"][9].replace("Z", "+00:00"))
+    assert open_at >= datetime(2027, 3, 1, tzinfo=timezone.utc)
+
+
+def test_seed_content_is_english():
+    """Seed text is shown to non-Chinese-speaking collaborators: no CJK / kana allowed."""
+    def has_cjk(text):
+        return any("\u3040" <= ch <= "\u30ff" or "\u3400" <= ch <= "\u9fff" or "\uff00" <= ch <= "\uffef"
+                   for ch in text)
+    texts = [v for row in capsules_seed.CAPSULES for v in row if isinstance(v, str)]
+    texts += [row[3] for row in capsules_seed.COMMENTS]
+    offenders = [t[:40] for t in texts if has_cjk(t)]
+    assert not offenders, f"non-English seed text: {offenders}"
+
+
+# ---- transactions ---------------------------------------------------------------------
+def test_service_writes_do_not_commit(db):
+    """Services never commit; the router's `with transaction(conn):` does."""
+    capsule_id = service.create_capsule(db, "u_an", {
+        "title": "uncommitted", "body": "b", "lat": FUSHIMI["lat"], "lng": FUSHIMI["lng"],
+        "unlock_radius_m": 150, "visibility": "friends", "open_at": None,
+    })
+    service.add_comment(db, capsule_id, {"id": "u_an", "display_name": "An", "avatar": "", "color": "",
+                                         "account_type": "member"}, "hi")
+    assert service.toggle_reaction(db, capsule_id, "u_an", HEART) is True
+    assert db.in_transaction
+    db.rollback()
+    assert db.execute("SELECT 1 FROM capsules WHERE id = ?", (capsule_id,)).fetchone() is None

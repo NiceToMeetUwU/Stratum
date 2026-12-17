@@ -1,51 +1,57 @@
-# Google 地圖時間軸範例檔
+# Google Maps Timeline sample files
 
-這個資料夾裡的檔案可以直接拿來測試「👣 足跡 → ⬆ 匯入足跡」。所有座標、時間都是示範用的假資料（路線大致沿著真實街道），店名與旅館為虛構。
+Every file in this folder can be used to try "👣 Footprints → ⬆ Import footprints" right away. All coordinates and times are made-up demo data (the routes roughly follow real streets); the shops and the inn are fictional.
 
-後端解析器在 `backend/app/features/footprints/parsers.py`，會**自動偵測格式**，不需要選檔案類型。
+The backend parsers live in `backend/app/features/footprints/parsers.py` and **detect the format automatically**, so you never have to pick a file type.
 
-## 檔案說明
+## Files
 
-| 檔案 | 格式（`detected_format`） | 內容 |
+| File | Format (`detected_format`) | Contents |
 |---|---|---|
-| `jay_kyoto_2023_semantic.json` | `google_semantic` | **主要示範資料**：阿哲 2023/11/18–11/20 的京都三天兩夜。京都車站 → 東本願寺 → 鴨川 → 京都塔；花見小路 → 八坂神社 → 二年坂 → 清水寺 → 東福寺 → 伏見稻荷（千本鳥居、四ツ辻、一ノ峰山頂步道）→ 鴨川河岸 → 先斗町；下鴨神社 → 鴨川三角洲 → 錦市場 → 天龍寺 → 嵐山竹林 → 渡月橋。共 26 個停留點（`placeVisit`）與步行／公車／電車路段（`activitySegment`，含 `waypointPath`，稻荷山步道與竹林另含帶時間的 `simplifiedRawPath`）。seed 會用它建立 `u_jay` 的「2023 京都秋天」。 |
-| `sample_records.json` | `google_records` | 舊版 Takeout 的 `Records.json`：2019 年櫻花季從銀閣寺沿哲學之道走到南禪寺的原始 GPS 點。前半段用舊式 `timestampMs`（毫秒字串），後半段用 ISO `timestamp`。 |
-| `sample_device_timeline.json` | `google_device` | Android 手機端匯出的 `Timeline.json`：2024/10/12 西陣 → 北野天滿宮 → 船岡溫泉 → 今宮神社。座標是 `"35.0306000°, 135.7506000°"` 這種字串，時間帶 `+09:00` 時區。包含 `semanticSegments`（visit / activity / timelinePath）與 `rawSignals`。 |
-| `sample_ios_timeline.json` | `google_ios` | iOS 匯出：頂層是陣列，座標為 `geo:35.011000,135.794300`。2024/4/3 南禪寺 → 蹴上傾斜鐵道 → 平安神宮，含 `timelinePath`（`durationMinutesOffsetFromStartTime`）與會被略過的 `timelineMemory`。 |
-| `sample_route.gpx` | `gpx` | 尾道坂道散步（2025/8/12）：尾道駅 → 商店街 → 千光寺公園 → 千光寺 → 貓之細道 → 坂道上的二手書店。`<trkpt>` 為路徑、`<wpt>` 視為停留點。seed 也用它建立 `u_an` 的尾道旅程。 |
+| `jay_kyoto_2023_semantic.json` | `google_semantic` | **The main demo data**: Jay's three days in Kyoto, Nov 18–20, 2023. Kyoto Station → Higashi Hongan-ji → Kamo River → Kyoto Tower; Hanamikoji Street → Yasaka Shrine → Ninenzaka → Kiyomizu-dera → Tofuku-ji → Fushimi Inari Taisha (Senbon Torii, Yotsutsuji, the Ichinomine summit trail) → Kamo riverbank → Pontocho; Shimogamo Shrine → Kamo River delta → Nishiki Market → Tenryu-ji → Arashiyama Bamboo Grove → Togetsukyo Bridge. 26 stops (`placeVisit`) plus walking / bus / train legs (`activitySegment` with `waypointPath`; the Mt. Inari trail and the bamboo grove also carry a timed `simplifiedRawPath`). The seed imports it through the real parser as `u_jay`'s "Kyoto in autumn, 2023". |
+| `sample_records.json` | `google_records` | An old Takeout `Records.json`: raw GPS points of a cherry-blossom walk in 2019 from Ginkaku-ji along the Philosopher's Path to Nanzen-ji. The first half uses the old `timestampMs` (milliseconds as a string), the second half ISO `timestamp`. |
+| `sample_device_timeline.json` | `google_device` | An Android on-device `Timeline.json`: Oct 12, 2024, Nishijin → Kitano Tenmangu → Funaoka Onsen → Imamiya Shrine. Coordinates are strings like `"35.0306000°, 135.7506000°"` and times carry a `+09:00` offset. Contains `semanticSegments` (visit / activity / timelinePath) and `rawSignals`. |
+| `sample_ios_timeline.json` | `google_ios` | An iOS export: a top-level array with coordinates like `geo:35.011000,135.794300`. Apr 3, 2024, Nanzen-ji → Keage Incline → Heian Shrine, including a `timelinePath` (`durationMinutesOffsetFromStartTime`) and a `timelineMemory` entry that is skipped. |
+| `sample_route.gpx` | `gpx` | An Onomichi hillside walk (Aug 12, 2025): Onomichi Station → Hondori Shopping Arcade → Senkoji Park → Senkoji → Cat Alley → Onomichi Slope Books. `<trkpt>` points become the path and `<wpt>` points become stops. The seed also uses it for `u_an`'s Onomichi trip. |
 
-> 手機端匯出（Android / iOS）的停留點只有座標和 Google 的 placeId，**沒有地點名稱**；地圖上會顯示為「停留點」。Takeout 的 Semantic Location History 與 GPX 的 `<wpt><name>` 才有名稱。
+> Phone exports (Android / iOS) only store coordinates and a Google placeId for each stop, **not the place name**, so those stops show up as "Stop" on the map (home / work are labelled "Home" / "Work"). Takeout's Semantic Location History and GPX `<wpt><name>` do carry names.
+>
+> When an Android segment or iOS entry has both an `activity` summary and a `timelinePath`, both are imported and exact duplicates are removed.
 
-## 怎麼從 Google 地圖匯出自己的時間軸
+## How to export your own Google Maps Timeline
 
-Google 在 2024 年把時間軸改成「只存在手機上」，所以新的資料要從手機匯出；2024 年以前用 Takeout 下載過的舊檔也能用。
+In 2024 Google moved Timeline to "stored on your phone only", so new data has to be exported from the phone. Older Takeout downloads (from before 2024) still work too.
 
 ### Android
 
-1. 打開手機的 **設定 › 位置 › 位置資訊服務 › 時間軸**
-2. 點 **匯出時間軸資料**，選擇儲存位置
-3. 會得到 `Timeline.json`（格式 `google_device`）
+1. Open your phone's **Settings › Location › Location services › Timeline**
+2. Tap **Export Timeline data** and choose where to save it
+3. You get `Timeline.json` (format `google_device`)
 
 ### iOS
 
-1. 打開 **Google 地圖 App**，點右上角大頭貼 › **你的時間軸**
-2. 點右上角 **⋯ › 設定和隱私權 › 個人內容**（或「位置資訊與隱私權設定」）
-3. 點 **匯出時間軸資料**，存到「檔案」或用 AirDrop 傳到電腦
-4. 會得到一個 JSON 陣列檔（格式 `google_ios`）
+1. Open the **Google Maps app**, tap your profile picture (top right) › **Your Timeline**
+2. Tap **⋯ (top right) › Settings and privacy › Personal content** (or "Location and privacy settings")
+3. Tap **Export Timeline data** and save it to Files or AirDrop it to your computer
+4. You get a JSON array file (format `google_ios`)
 
-### 舊版 Google Takeout（2024 年以前下載的備份）
+### Older Google Takeout backups (downloaded before 2024)
 
-1. 到 <https://takeout.google.com>，只勾選「定位記錄（時間軸）」
-2. 解壓縮後：
-   - `Semantic Location History/2023/2023_NOVEMBER.json` 這類月檔 → `google_semantic`（有地點名稱，最推薦）
-   - `Records.json` → `google_records`（原始 GPS 點，檔案可能很大）
+1. Go to <https://takeout.google.com> and select only "Location History (Timeline)"
+2. After unzipping:
+   - monthly files such as `Semantic Location History/2023/2023_NOVEMBER.json` → `google_semantic` (includes place names; recommended)
+   - `Records.json` → `google_records` (raw GPS points; can be very large)
 
 ### GPX
 
-任何運動／登山 App（Strava、Garmin、YAMAP 等）匯出的 `.gpx` 都可以。
+Any `.gpx` exported by a fitness or hiking app (Strava, Garmin, YAMAP, ...) works.
 
-## 限制
+## Limits
 
-- 單次匯入最多 **200,000** 個點；`Records.json` 太大時請先裁切時間範圍。
-- 缺座標、缺時間、座標超出範圍的點會被略過，並計入回傳的 `stats.skipped`。
-- 連續重複的點會被合併。
+- The web app sends the file's raw text; files up to **60 MB** can be chosen in the browser, and the server rejects request bodies over **100 MB** (413).
+- At most **200,000** points per import. For a huge `Records.json`, pick a date range in the import dialog (or trim the export) to import a single trip.
+- GPX files must not contain `DOCTYPE` / `ENTITY` declarations (anywhere in the file).
+- Points without coordinates or a time, or with out-of-range coordinates, are skipped and counted in the returned `stats.skipped`.
+- Duplicate points are removed: consecutive repeats, and exact duplicates (same time, coordinates, kind and name) anywhere in the file.
+- Dates (default titles, the date range filter, dates shown in the app) use the approximate local time at the place: UTC + round(longitude / 15) hours, with halves rounded up. The date range filter uses each point's own longitude; trip titles and date ranges use one offset per import (`utc_offset_hours`, from the mean longitude).
+- Without a title, an import gets an English default such as "Footprints · Nov 18–20, 2023".

@@ -22,6 +22,10 @@ HOME_RADIUS_M = 5000        # within this distance of home -> local (reason=home
 FREQUENT_RADIUS_M = 1500    # own footprint points within this radius ...
 FREQUENT_MIN_DAYS = 4       # ... on at least this many distinct days -> local (reason=frequent)
 
+# ---- auth / limits ------------------------------------------------------------
+SESSION_TTL_DAYS = 30                  # demo tokens expire; expired rows are pruned at login
+MAX_REQUEST_BODY_BYTES = 100 * 1024 * 1024  # rejects larger uploads with 413 (footprint import)
+
 
 def _flag(name: str, default: str = "0") -> bool:
     return os.environ.get(name, default).strip().lower() in ("1", "true", "yes", "on")

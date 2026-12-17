@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Query, WebSocket
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 
-from ...core.db import conn_dep, get_conn
+from ...core.db import conn_dep, get_conn, transaction
 from ...core.schemas import Role, UserPublic, user_public
 from ...core.areas import area_label_for
 from ...core.security import get_current_user, user_from_token
@@ -92,11 +92,21 @@ async def post_message(
     # sqlite3 blocks (up to the 10 s lock timeout): keep it off the event loop
     # so WebSockets stay responsive while another request holds the write lock.
     message = await run_in_threadpool(
-        service.create_message, conn, user, payload.body, payload.lat, payload.lng
+        _create_message_tx, conn, user, payload.body, payload.lat, payload.lng
     )
+    # Broadcast only after the commit, so a client that refetches /chat/nearby
+    # right after receiving the WS frame always finds the message.
     await manager.broadcast_message(message)
     demo_autoreply.maybe_schedule(message, user)  # prototype-only, no-op unless enabled
     return {"message": message}
+
+
+def _create_message_tx(
+    conn: sqlite3.Connection, user: Dict[str, Any], body: str, lat: float, lng: float
+) -> Dict[str, Any]:
+    """One unit of work: insert the message and commit (rolled back on error)."""
+    with transaction(conn):
+        return service.create_message(conn, user, body, lat, lng)
 
 
 # ---- WebSocket ----------------------------------------------------------------

@@ -3,7 +3,7 @@
 // One avatar chip per person (me + store.friends) toggles their trails on/off.
 // Hidden owners persist in store key 'footprints.hiddenUserIds', per signed-in
 // account: { [meId]: [hidden userIds] } (switching account never inherits them).
-// A status slot shows loading / retry; "全部旅程" fits the map to visible trails.
+// A status slot shows loading / retry; "All trips" fits the map to visible trails.
 
 export const HIDDEN_KEY = 'footprints.hiddenUserIds';
 

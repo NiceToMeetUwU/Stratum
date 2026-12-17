@@ -1,97 +1,113 @@
-# 協作指南（Contributing）
+# Contributing
 
-先讀 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（架構與跨模組約定）與 [`docs/API.md`](docs/API.md)（API 合約）。
+Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (architecture and cross-module contracts) and [`docs/API.md`](docs/API.md) (the API contract) first.
 
-## 1. 所有權（Ownership）
+## 1. Ownership
 
-以「功能」切分，前後端同名，通常一人（或一組）負責一個功能：
+Work is split by feature, with the same names on the backend and the frontend. Usually one person (or one small group) owns a feature:
 
-| 區塊 | 後端 | 前端 | 備註 |
+| Area | Backend | Frontend | Notes |
 |---|---|---|---|
-| 帳號／角色／位置模擬 | `backend/app/features/users/`、`backend/app/seed/users.py` | `web/js/features/session/`、`web/css/features/session.css` | 角色判斷 `role_service.py` |
-| 探索（推薦、評論、商家） | `backend/app/features/discover/` | `web/js/features/discover/`、`web/css/features/discover.css` | |
-| 附近群聊 | `backend/app/features/chat/` | `web/js/features/chat/`、`web/css/features/chat.css` | WebSocket `ws.py` |
-| 足跡 | `backend/app/features/footprints/` | `web/js/features/footprints/`、`web/css/features/footprints.css` | 匯入格式 `parsers.py`、範例檔 `samples/` |
-| 時空膠囊 | `backend/app/features/capsules/` | `web/js/features/capsules/`、`web/css/features/capsules.css` | |
-| **共用區（core）** | `backend/app/core/`、`main.py`、`seed/__init__.py`、`db/migrations/` | `web/index.html`、`web/js/main.js`、`web/js/core/`、`web/js/i18n/core.js`、`web/css/{tokens,base,shell}.css` | 修改需在 PR 說明標註，並通知所有人 |
-| 文件 | `docs/`、`README.md`、`CONTRIBUTING.md` | | 跨模組約定改動要先改文件 |
+| Accounts / roles / location simulator | `backend/app/features/users/`, `backend/app/seed/users.py` | `web/js/features/session/`, `web/css/features/session.css` | Role rules in `role_service.py` |
+| Discover (recommendations, reviews, merchants) | `backend/app/features/discover/` | `web/js/features/discover/`, `web/css/features/discover.css` | |
+| Nearby chat | `backend/app/features/chat/` | `web/js/features/chat/`, `web/css/features/chat.css` | WebSocket in `ws.py` |
+| Footprints | `backend/app/features/footprints/` | `web/js/features/footprints/`, `web/css/features/footprints.css` | Import formats in `parsers.py`, sample files in `samples/` |
+| Time capsules | `backend/app/features/capsules/` | `web/js/features/capsules/`, `web/css/features/capsules.css` | |
+| **Shared (core)** | `backend/app/core/`, `main.py`, `seed/__init__.py`, `db/migrations/` | `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css` | Call out changes in the PR description and tell everyone |
+| Docs and tooling | `docs/`, `README.md`, `CONTRIBUTING.md`, `scripts/` | | Update the docs first when a cross-module contract changes |
 
-功能之間**不要互相 import**：後端只依賴 `core/`（以及 `users` 匯出的 `role_service`、`service.friend_ids()`）；前端只透過 `init(ctx)` 拿到的 `ctx` 使用 core，功能間溝通用 `events`（標準事件見 ARCHITECTURE §5）與 `store`。
+Features **never import each other**. The backend depends only on `core/` (plus `role_service` and `service.friend_ids()` exported by `users`); the frontend uses core only through the `ctx` passed to `init(ctx)`, and features talk to each other through `events` (standard events in ARCHITECTURE §5) and `store`.
 
-## 2. 流程：API-first
+## 2. Language
 
-1. **先改合約**：新增／改動端點或回傳欄位 → 先改 `docs/API.md`（必要時 `docs/ARCHITECTURE.md`），在 PR 或 issue 中讓前後端 owner 確認。
-2. 後端實作 + 測試（`backend/tests/test_<feature>.py`）。
-3. 前端實作（只能依賴 API.md 寫的欄位）。
-4. 跑完測試與 JS 檢查再開 PR。
+**English is the project language.** Use it for code, identifiers, comments and docstrings, log messages, API error `detail` strings, tests, seed / demo content, docs, commit messages, branch names, issues and PRs.
 
-### 分支命名
+- **UI strings always go through i18n** (`t('<feature>.<key>')`), never hard-coded in JS or HTML. Every key needs an `en` string (the default language) **and** a `zh-TW` string (the maintained secondary language) with the same keys. The i18n dictionaries are the only place outside `legacy/v0/` where non-English text belongs.
+- Japanese place names in seed data and samples are written in romanized English (for example "Fushimi Inari Taisha", "Kamo River delta", "Senkoji").
+- Use the canonical English names from `backend/app/core/areas.py` (area labels such as "Kyoto · Demachiyanagi") and `backend/app/seed/users.py` (users and merchants) instead of inventing variants.
+- If code must match non-English user input (for example CJK keywords in the chat demo auto-reply), write those strings as `\u` escapes with an English comment saying what they mean.
 
-`feature/<area>-<desc>`，例如 `feature/discover-photo-upload`、`feature/chat-typing-indicator`。修 bug 用 `fix/<area>-<desc>`，文件用 `docs/<desc>`。
+## 3. Workflow: API-first
+
+1. **Change the contract first**: a new or changed endpoint or response field → update `docs/API.md` (and `docs/ARCHITECTURE.md` if needed) first, and get the backend and frontend owners to agree in the PR or issue.
+2. Backend implementation + tests (`backend/tests/test_<feature>.py`).
+3. Frontend implementation (rely only on fields documented in API.md).
+4. Run the tests and the JS / i18n checks before opening the PR.
+
+### Branch names
+
+`feature/<area>-<desc>`, for example `feature/discover-photo-upload` or `feature/chat-typing-indicator`. Use `fix/<area>-<desc>` for bug fixes and `docs/<desc>` for docs.
 
 ### PR checklist
 
-- [ ] `python -m pytest backend/tests -q` 全過
-- [ ] `python scripts/check_js.py` 全過（ES2018）
-- [ ] API 形狀有變 → `docs/API.md` 已更新
-- [ ] 動到共用區（core / index.html / main.js / migrations）→ PR 說明已標註
-- [ ] 新增 UI 文字都有 `zh-TW` 與 `en` 兩種翻譯
-- [ ] 使用者產生的文字只用 `textContent` / `dom.h()` 插入
-- [ ] seed 仍是 idempotent；新的固定 seed ID 已寫進 ARCHITECTURE §6
-- [ ] 在瀏覽器實際走過一次相關流程（`STRATUM_RESET_DB=1 python run.py`）
+- [ ] `python -m pytest backend/tests -q` passes
+- [ ] `python scripts/check_js.py` passes (ES2018)
+- [ ] `python scripts/check_i18n.py` passes (`en` and `zh-TW` have the same keys; every `t('key')` exists)
+- [ ] API shape changed → `docs/API.md` updated
+- [ ] Shared files touched (core / index.html / main.js / migrations) → called out in the PR description
+- [ ] Every new UI string has `en` and `zh-TW` translations
+- [ ] Code, comments, error messages, tests, seed content, commit messages and the PR description are in English
+- [ ] User-generated text is inserted only with `textContent` / `dom.h()`
+- [ ] Writes are wrapped in `with transaction(conn):` in the router; services and seeds never commit
+- [ ] Seeds are still idempotent; any new fixed seed ID is listed in ARCHITECTURE §6
+- [ ] You walked through the affected flow in a browser (`STRATUM_RESET_DB=1 python run.py`)
 
-## 3. 新增一個功能（end-to-end）
+## 4. Adding a feature (end to end)
 
-以 `photos` 為例：
+Using `photos` as an example:
 
-**後端**
-1. 建 `backend/app/features/photos/`：`__init__.py`、`router.py`（`router = APIRouter(prefix="/photos", tags=["photos"])`）、`service.py`（所有 SQL 放這裡）、需要時 `schemas.py`（pydantic models）與 `seed.py`（`def seed(conn)`，表格有資料就跳過）。
-2. 在 `backend/app/main.py` 的 `FEATURE_ROUTERS` 加上 router；有 seed 的話加進 `backend/app/seed/__init__.py` 的 `SEEDS`（注意順序）。
-3. 需要新資料表 → 新增 migration（見下節）。
-4. 寫 `backend/tests/test_photos.py`，使用 `conftest.py` 的 `client`、`auth`、`db` fixture。測試共用同一個 session DB，改了資料要自己清掉。
+**Backend**
+1. Create `backend/app/features/photos/`: `__init__.py`, `router.py` (`router = APIRouter(prefix="/photos", tags=["photos"])`), `service.py` (all SQL goes here; never `conn.commit()`), and if needed `schemas.py` (pydantic models) and `seed.py` (`def seed(conn)`, skip if the table already has rows, no commit).
+2. Add the router to `FEATURE_ROUTERS` in `backend/app/main.py`; if there is a seed, add it to `SEEDS` in `backend/app/seed/__init__.py` (mind the order).
+3. In the router, wrap every write in `with core.db.transaction(conn):`.
+4. Need a new table → add a migration (see the next section).
+5. Write `backend/tests/test_photos.py` using the `client`, `auth` and `db` fixtures from `conftest.py`. Tests share one session DB, so clean up any data you change.
 
-**前端**
-1. 建 `web/js/features/photos/index.js`（`export function init(ctx) {...}`）與 `i18n.js`（`registerMessages({'zh-TW': {...}, en: {...}})`，key 以 `photos.` 開頭）。
-2. 在 `web/js/main.js` 的 `FEATURES` 加入；樣式寫在 `web/css/features/photos.css`（class 前綴 `.photos-`），並在 `web/index.html` 加 `<link>`。
-3. 地圖圖層用 `ctx.map.layer('photos')`，在 `mode:changed` 時自行 add/remove；按鈕用 `ctx.ui.addFab({..., modes: ['discover']})`；面板用 `ctx.ui.openPanel()`。
-4. 資料變動後 `ctx.events.emit('data:changed', {kind: 'photos'})`。
+**Frontend**
+1. Create `web/js/features/photos/index.js` (`export function init(ctx) {...}`) and `i18n.js` (`registerMessages({ en: {...}, 'zh-TW': {...} })`, keys starting with `photos.`).
+2. Add it to `FEATURES` in `web/js/main.js`; put styles in `web/css/features/photos.css` (class prefix `.photos-`) and add a `<link>` in `web/index.html`.
+3. Use `ctx.map.layer('photos')` for map layers and add/remove them on `mode:changed`; `ctx.ui.addFab({..., modes: ['discover']})` for buttons; `ctx.ui.openPanel()` for panels.
+4. Guard every fetch that can be superseded with a sequence number, bumped as soon as its inputs change (ARCHITECTURE §5, "Async UI state").
+5. After changing data, `ctx.events.emit('data:changed', {kind: 'photos'})`.
 
-## 4. 新增 migration
+## 5. Adding a migration
 
-- **不要修改已合併的 migration**（包含 `001_init.sql`）。
-- 新增 `backend/app/db/migrations/00N_<desc>.sql`（流水號遞增），用 `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN`。
-- `core/db.migrate()` 依檔名順序執行，並記錄在 `schema_migrations` 表，每個檔只跑一次。
-- 本機測試：`STRATUM_RESET_DB=1` 重建；同時確認在「舊 DB 上直接啟動」也能升級。
-- 更新 `docs/ARCHITECTURE.md`（如果影響其他功能）。
+- **Never edit a merged migration** (including `001_init.sql`).
+- Add `backend/app/db/migrations/00N_<desc>.sql` (increasing number), using `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN`.
+- `core/db.migrate()` runs files in filename order and records them in the `schema_migrations` table, so each file runs once.
+- Local testing: rebuild with `STRATUM_RESET_DB=1`, and also check that starting on an **existing** DB upgrades it.
+- Update `docs/ARCHITECTURE.md` if other features are affected.
 
-## 5. 程式風格
+## 6. Code style
 
-**共通**
-- 小函式、短註解（寫「為什麼」，不寫「做什麼」）。
-- ID 用 `core.ids.new_id("xxx")`；時間一律 UTC ISO8601 結尾 `Z`（`now_iso()`）；距離單位公尺。
-- 錯誤回 `{"detail": "..."}`，狀態碼依 API.md 開頭的規則。
+**General**
+- Small functions, short comments (say *why*, not *what*).
+- IDs come from `core.ids.new_id("xxx")`; times are always UTC ISO 8601 ending in `Z` (`now_iso()`); distances are in metres.
+- Errors are returned as `{"detail": "..."}` with an English message, using the status codes listed at the top of API.md.
 
-**後端（Python）**
-- `router.py` 只處理 HTTP／驗證／權限，SQL 與商業邏輯放 `service.py`；純函式（parser、角色判斷）要能單獨測試。
-- 不用 ORM；用參數化查詢（`?`），不要字串拼 SQL 值。
-- 取得目前使用者用 `core.security.get_current_user`；角色判斷用 `users.role_service`，不要自己重算。
+**Backend (Python)**
+- `router.py` handles only HTTP, validation, permissions and the transaction (`with transaction(conn):`); SQL and business logic live in `service.py`, which never commits. Pure functions (parsers, role rules) must be testable on their own.
+- No ORM; use parameterized queries (`?`), never build SQL values by string concatenation.
+- For "within radius" queries, prefilter with `core.geo.bbox_sql(...)` and re-check with `haversine_m`.
+- Get the current user with `core.security.get_current_user`; compute roles with `users.role_service`, never by hand.
 
-**前端（JS）**
-- **ES2018**：不能用 optional chaining `?.`、nullish `??`、class fields。`scripts/check_js.py` 會擋。
-- 原生 ES Modules、不用框架、不用打包；Leaflet 是全域 `L`。
-- **使用者內容不可用未跳脫的 `innerHTML`**，一律 `textContent` 或 `dom.h()`。
-- 所有 UI 文字走 `t('<feature>.<key>')`，預設 zh-TW，必須同時提供 en。複數可用 `<key>_one`。
-- 共用 state key 見 ARCHITECTURE §5；功能自己的 key 加前綴（`discover.category`）。
-- CSS 用 `tokens.css` 的變數，class 加功能前綴。
+**Frontend (JS)**
+- **ES2018**: no optional chaining `?.`, no nullish coalescing `??`, no class fields. `scripts/check_js.py` catches them.
+- Native ES modules, no framework, no bundler; Leaflet is the global `L`.
+- **Never use unescaped `innerHTML` for user content**; always use `textContent` or `dom.h()`.
+- All UI text goes through `t('<feature>.<key>')`. English (`en`) is the default and is required; `zh-TW` must have the same keys. Plurals can use an optional `<key>_one`. Run `scripts/check_i18n.py`.
+- Shared state keys are listed in ARCHITECTURE §5; a feature's own keys get its prefix (`discover.category`).
+- CSS uses the variables from `tokens.css`, and classes get the feature prefix.
 
-## 6. 測試
+## 7. Tests
 
 ```powershell
-.\.venv\Scripts\python -m pytest backend/tests -q                 # 全部
-.\.venv\Scripts\python -m pytest backend/tests/test_capsules.py -q  # 單一功能
-.\.venv\Scripts\python scripts\check_js.py                         # 前端語法
+.\.venv\Scripts\python -m pytest backend/tests -q                 # everything
+.\.venv\Scripts\python -m pytest backend/tests/test_capsules.py -q  # one feature
+.\.venv\Scripts\python scripts\check_js.py                         # frontend syntax
+.\.venv\Scripts\python scripts\check_i18n.py                       # i18n keys
 ```
 
-- 測試使用 `conftest.py` 建立的暫存 DB，自動關閉群聊自動回覆；**絕不碰** `backend/stratum.db`。
-- 跟時間有關的邏輯（例如膠囊 `open_at`）用 monkeypatch 時鐘，不要依賴今天的日期。
-- 新功能至少要測：正常路徑、權限（401/403/404）、回傳欄位名稱符合 API.md。
+- Tests use a temporary DB created by `conftest.py` and turn off the chat auto-reply automatically; they **never touch** `backend/stratum.db`.
+- For time-dependent logic (for example capsule `open_at`), monkeypatch the clock instead of depending on today's date.
+- A new feature needs at least: the happy path, permissions (401/403/404), and response field names that match API.md.

@@ -42,7 +42,11 @@ class CapsuleCreateIn(_In):
     @field_validator("open_at")
     @classmethod
     def _normalize_open_at(cls, value: Optional[str]) -> Optional[str]:
-        """Accept any ISO8601 date/datetime; store as UTC '...Z'. Empty -> None."""
+        """Accept any ISO8601 date/datetime; store as UTC '...Z'. Empty -> None.
+
+        "Must be in the future" depends on the clock, so the router checks it at
+        creation time (against service.utcnow(), which tests can monkeypatch).
+        """
         if value is None or value == "":
             return None
         try:

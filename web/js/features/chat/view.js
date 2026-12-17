@@ -111,7 +111,7 @@ export function createChatView(ctx, opts) {
   }
 
   function onKeyDown(e) {
-    // Enter sends, Shift+Enter = newline. Never send while an IME (注音/倉頡/かな) is composing.
+    // Enter sends, Shift+Enter = newline. Never send while an IME (Zhuyin, Cangjie, kana...) is composing.
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
     e.preventDefault();
     submit(input.value);
@@ -167,7 +167,7 @@ export function createChatView(ctx, opts) {
     statusEl.hidden = !text;
   }
 
-  /** "你目前以 [badge] 身分發言"; the badge element is spliced into the translated sentence. */
+  /** "You are speaking as [badge]"; the badge element is spliced into the translated sentence. */
   function setRole(me, context) {
     ctx.dom.clear(roleLine);
     input.disabled = !me;

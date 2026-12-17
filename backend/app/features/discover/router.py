@@ -2,14 +2,15 @@
 
 Serves /places, /merchants and /merchant (no router prefix). Auth, permission
 checks and input validation live here; SQL and logic live in service.py.
+Every write runs inside `with transaction(conn):` (services never commit).
 """
 import sqlite3
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ...core.db import conn_dep
-from ...core.security import get_current_user
+from ...core.db import conn_dep, transaction
+from ...core.security import get_current_user, get_optional_user
 from . import service
 from .schemas import (
     MerchantPlacesOut,
@@ -98,13 +99,19 @@ def get_place(
     place_id: str,
     lat: Optional[float] = OptLat,
     lng: Optional[float] = OptLng,
+    user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: sqlite3.Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
     place = service.get_place(conn, place_id, lat, lng)
     if place is None:
         raise HTTPException(status_code=404, detail="Place not found")
-    return {"place": place, "merchant": service.get_merchant(conn, place["merchant"]["id"])}
+    return {
+        "place": place,
+        "merchant": service.get_merchant(conn, place["merchant"]["id"]),
+        # What a review by this viewer would be recorded as (null when anonymous).
+        "viewer_role": service.review_role(conn, place_id, user) if user else None,
+    }
 
 
 @router.get("/places/{place_id}/reviews", response_model=ReviewsOut)
@@ -127,7 +134,10 @@ def create_review(
     if user["account_type"] == "merchant":
         raise HTTPException(status_code=403, detail="Merchant accounts cannot write reviews")
     _require_place(conn, place_id)
-    review = service.create_review(conn, place_id, user, body.rating, body.body, body.lat, body.lng)
+    # body.lat / body.lng are accepted for backward compatibility but ignored:
+    # the author's role is computed relative to the place's location.
+    with transaction(conn):
+        review = service.create_review(conn, place_id, user, body.rating, body.body)
     return {"review": review}
 
 
@@ -154,7 +164,9 @@ def create_place(
     merchant: Dict[str, Any] = Depends(require_merchant),
     conn: sqlite3.Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    return {"place": service.create_place(conn, merchant["id"], body.model_dump())}
+    with transaction(conn):
+        place = service.create_place(conn, merchant["id"], body.model_dump())
+    return {"place": place}
 
 
 @router.patch("/merchant/places/{place_id}", response_model=PlaceOut)
@@ -169,7 +181,9 @@ def update_place(
     nulls = sorted(k for k, v in updates.items() if v is None)
     if nulls:
         raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
-    return {"place": service.update_place(conn, place_id, updates)}
+    with transaction(conn):
+        place = service.update_place(conn, place_id, updates)
+    return {"place": place}
 
 
 @router.delete("/merchant/places/{place_id}")
@@ -179,5 +193,6 @@ def delete_place(
     conn: sqlite3.Connection = Depends(conn_dep),
 ) -> Dict[str, bool]:
     _require_own_place(conn, place_id, merchant)
-    service.delete_place(conn, place_id)
+    with transaction(conn):
+        service.delete_place(conn, place_id)
     return {"ok": True}

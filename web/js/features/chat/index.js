@@ -4,12 +4,21 @@
 //         view.js      panel DOM (status, role filter, message list, composer)
 //         socket.js    /chat/ws client (backoff reconnect, ping, position updates)
 //         messages.js  deduped chronological message list
-//         i18n.js      zh-TW / en strings ("chat." keys)
+//         i18n.js      en (default) + zh-TW strings ("chat." keys)
 //
 // Data flow: GET /chat/nearby fills the list when the panel opens (and when the
 // position changes while it is open); the WebSocket streams new messages and the
 // online count; POST /chat/messages sends. The POST response and the WS echo are
 // the same message, deduped by id.
+//
+// Area anchor: the cached messages (and the unread badge) belong to the position
+// they were loaded around (state.anchor). Small moves keep them; once the user is
+// more than CHAT_RESET_DISTANCE_M from the anchor, the cache and the badge are
+// cleared (panel open or closed) and the list reloads (now if open, else on open).
+//
+// Stale responses: every /chat/nearby request carries state.fetchSeq. The seq is
+// bumped as soon as an input changes (account, position, panel close, area reset),
+// so a late response for the old account / area is dropped.
 
 import { registerChatMessages } from './i18n.js';
 import { createMessageList } from './messages.js';
@@ -21,7 +30,12 @@ const RADIUS_M = 3000;
 const FETCH_LIMIT = 50;
 const MAX_CHARS = 500;
 const REFETCH_DEBOUNCE_MS = 400;
-const TICK_MS = 60000; // refresh "5 分鐘前" labels while open
+const TICK_MS = 60000; // refresh "5 min ago" labels while open
+// Moving farther than this from where the cached messages were loaded clears them.
+const CHAT_RESET_DISTANCE_M = 10000;
+// A live message farther than this from the current position belongs to a previous
+// area (the server had not seen our new position yet): ignore it.
+const LIVE_MAX_DISTANCE_M = RADIUS_M * 2;
 const QUICK_PROMPT_KEYS = ['chat.quick.breakfast', 'chat.quick.crowd', 'chat.quick.cafe', 'chat.quick.secret'];
 
 export function init(ctx) {
@@ -39,6 +53,8 @@ export function init(ctx) {
     statusInfo: {},
     fetchSeq: 0,
     liveDuringFetch: null, // WS messages that arrived while a fetch was in flight
+    anchor: null, // {lat, lng} the cached messages were loaded around; null = empty cache
+    cacheEpoch: 0, // bumps whenever the cache is thrown away (account switch, area reset)
   };
   let view = null; // non-null while the panel is open
   let panel = null;
@@ -107,20 +123,33 @@ export function init(ctx) {
   }
 
   // ---- data ---------------------------------------------------------------------
+  /**
+   * Drop any in-flight /chat/nearby response (its inputs are no longer current).
+   * loadState is left alone: callers start a new fetch, reset it, or (panel close)
+   * rely on openPanel() fetching again.
+   */
+  function invalidateFetch() {
+    state.fetchSeq += 1;
+    state.liveDuringFetch = null;
+  }
+
   function fetchNearby(forceScroll) {
     const pos = ctx.store.get().position;
     if (!pos) return;
+    window.clearTimeout(refetchTimer);
     const seq = ++state.fetchSeq;
+    const at = { lat: pos.lat, lng: pos.lng };
     state.liveDuringFetch = [];
     if (!messages.size()) {
       state.loadState = 'loading';
       render();
     }
-    ctx.api.get('/chat/nearby', { lat: pos.lat, lng: pos.lng, radius_m: RADIUS_M, limit: FETCH_LIMIT })
+    ctx.api.get('/chat/nearby', { lat: at.lat, lng: at.lng, radius_m: RADIUS_M, limit: FETCH_LIMIT })
       .then(function (res) {
-        if (seq !== state.fetchSeq) return; // superseded by a newer fetch
+        if (seq !== state.fetchSeq) return; // superseded: newer fetch, move, account switch or close
         messages.reset(res.messages, state.liveDuringFetch);
         state.liveDuringFetch = null;
+        state.anchor = at;
         state.areaLabel = res.area_label;
         state.online = res.online_count;
         state.loadState = 'ready';
@@ -132,7 +161,7 @@ export function init(ctx) {
       .catch(function (err) {
         if (seq !== state.fetchSeq) return;
         state.liveDuringFetch = null;
-        state.loadState = messages.size() ? 'ready' : 'error';
+        state.loadState = messages.size() ? 'ready' : 'error'; // empty cache -> error + retry
         ctx.ui.toastError(err, t('chat.loadFailed'));
         render();
       });
@@ -143,9 +172,42 @@ export function init(ctx) {
     refetchTimer = window.setTimeout(function () { if (view) fetchNearby(true); }, REFETCH_DEBOUNCE_MS);
   }
 
+  /**
+   * The user left the area the cache was loaded for: forget its messages and the
+   * unread badge (panel open or closed), drop any in-flight fetch, and reload
+   * right away if the panel is open (showing the loading state, never old messages).
+   */
+  function resetArea() {
+    invalidateFetch();
+    window.clearTimeout(refetchTimer);
+    messages.clear();
+    state.cacheEpoch += 1;
+    state.anchor = null;
+    state.unread = 0;
+    state.online = null; // the socket pushes a fresh presence count for the new circle
+    state.areaLabel = null; // the next fetch / context:changed names the new area
+    state.loadState = 'idle';
+    updateBadge();
+    if (!view) return;
+    panel.setTitle(headerTitle());
+    view.setOnline(null);
+    fetchNearby(true); // empty cache -> renders the loading state first
+  }
+
+  function isFromAnotherArea(message) {
+    const pos = ctx.store.get().position;
+    if (!pos || typeof message.lat !== 'number' || typeof message.lng !== 'number') return false;
+    return ctx.geo.distanceM(pos, message) > LIVE_MAX_DISTANCE_M;
+  }
+
   function onLiveMessage(message) {
+    if (isFromAnotherArea(message)) return;
     if (state.liveDuringFetch) state.liveDuringFetch.push(message);
     if (!messages.add(message)) return; // duplicate (e.g. our own POST already added it)
+    if (!state.anchor) { // first message of an empty cache: it belongs to where we are now
+      const pos = ctx.store.get().position;
+      if (pos) state.anchor = { lat: pos.lat, lng: pos.lng };
+    }
     if (view) {
       render(message.user && message.user.id === myId());
     } else if (!message.user || message.user.id !== myId()) {
@@ -157,9 +219,11 @@ export function init(ctx) {
   function sendMessage(body) {
     const s = ctx.store.get();
     if (!s.me || !s.position) return Promise.reject(new Error('not ready'));
+    const epoch = state.cacheEpoch;
     return ctx.api.post('/chat/messages', { body: body, lat: s.position.lat, lng: s.position.lng })
       .then(function (res) {
-        messages.add(res.message);
+        if (epoch !== state.cacheEpoch) return; // account switched / area reset meanwhile
+        if (messages.add(res.message) && !state.anchor) state.anchor = { lat: s.position.lat, lng: s.position.lng };
         render(true);
       })
       .catch(function (err) {
@@ -208,15 +272,21 @@ export function init(ctx) {
     fab.setActive(false);
     window.clearInterval(tickTimer);
     window.clearTimeout(refetchTimer);
+    invalidateFetch(); // a response arriving after close must not touch the cache
   }
 
   // ---- events -------------------------------------------------------------------
   ctx.events.on('session:changed', function () {
+    invalidateFetch(); // drop the previous account's in-flight /chat/nearby
+    window.clearTimeout(refetchTimer);
     messages.clear();
+    state.cacheEpoch += 1;
+    state.anchor = null;
     state.unread = 0;
     state.online = null;
+    state.loadState = 'idle';
     updateBadge();
-    socket.connect(); // new token → new socket
+    socket.connect(); // new token -> new socket
     if (!view) return;
     const s = ctx.store.get();
     view.setOnline(null);
@@ -226,7 +296,17 @@ export function init(ctx) {
 
   ctx.events.on('position:changed', function () {
     socket.sendPosition();
-    if (view) scheduleRefetch();
+    const pos = ctx.store.get().position;
+    if (state.anchor && pos && ctx.geo.distanceM(state.anchor, pos) > CHAT_RESET_DISTANCE_M) {
+      resetArea();
+      return;
+    }
+    // Small move: keep the cache and the badge; refresh the open list (debounced),
+    // dropping the response of any fetch made for the previous position.
+    if (view) {
+      invalidateFetch();
+      scheduleRefetch();
+    }
   });
 
   ctx.events.on('context:changed', function (payload) {

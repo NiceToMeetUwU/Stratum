@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Stratum sample" xmlns="http://www.topografix.com/GPX/1/1">
-  <metadata><name>尾道坂道散步</name><time>2025-08-12T06:00:00Z</time></metadata>
-  <wpt lat="34.404600" lon="133.195300"><time>2025-08-12T06:00:00Z</time><name>尾道駅</name></wpt>
-  <wpt lat="34.407300" lon="133.199500"><time>2025-08-12T06:15:04Z</time><name>尾道本通り商店街</name></wpt>
-  <wpt lat="34.408700" lon="133.204400"><time>2025-08-12T06:44:16Z</time><name>千光寺纜車 山麓站</name></wpt>
-  <wpt lat="34.411400" lon="133.200900"><time>2025-08-12T06:57:27Z</time><name>千光寺公園 展望台</name></wpt>
-  <wpt lat="34.409900" lon="133.201400"><time>2025-08-12T07:25:51Z</time><name>千光寺</name></wpt>
-  <wpt lat="34.409300" lon="133.203000"><time>2025-08-12T07:48:50Z</time><name>貓之細道</name></wpt>
-  <wpt lat="34.408900" lon="133.203800"><time>2025-08-12T08:05:26Z</time><name>艮神社</name></wpt>
-  <wpt lat="34.409400" lon="133.204600"><time>2025-08-12T08:17:10Z</time><name>坂道上的二手書店</name></wpt>
-  <wpt lat="34.404700" lon="133.195400"><time>2025-08-12T09:12:16Z</time><name>尾道駅</name></wpt>
-  <trk><name>尾道坂道散步</name><type>walking</type><trkseg>
+  <metadata><name>Onomichi hillside walk</name><time>2025-08-12T06:00:00Z</time></metadata>
+  <wpt lat="34.404600" lon="133.195300"><time>2025-08-12T06:00:00Z</time><name>Onomichi Station</name></wpt>
+  <wpt lat="34.407300" lon="133.199500"><time>2025-08-12T06:15:04Z</time><name>Onomichi Hondori Shopping Arcade</name></wpt>
+  <wpt lat="34.408700" lon="133.204400"><time>2025-08-12T06:44:16Z</time><name>Senkoji Ropeway (lower station)</name></wpt>
+  <wpt lat="34.411400" lon="133.200900"><time>2025-08-12T06:57:27Z</time><name>Senkoji Park observation deck</name></wpt>
+  <wpt lat="34.409900" lon="133.201400"><time>2025-08-12T07:25:51Z</time><name>Senkoji</name></wpt>
+  <wpt lat="34.409300" lon="133.203000"><time>2025-08-12T07:48:50Z</time><name>Cat Alley (Neko no Hosomichi)</name></wpt>
+  <wpt lat="34.408900" lon="133.203800"><time>2025-08-12T08:05:26Z</time><name>Ushitora Shrine</name></wpt>
+  <wpt lat="34.409400" lon="133.204600"><time>2025-08-12T08:17:10Z</time><name>Onomichi Slope Books</name></wpt>
+  <wpt lat="34.404700" lon="133.195400"><time>2025-08-12T09:12:16Z</time><name>Onomichi Station</name></wpt>
+  <trk><name>Onomichi hillside walk</name><type>walking</type><trkseg>
     <trkpt lat="34.404597" lon="133.195302"><ele>12.9</ele><time>2025-08-12T06:00:00Z</time></trkpt>
     <trkpt lat="34.404887" lon="133.195744"><ele>14.6</ele><time>2025-08-12T06:07:13Z</time></trkpt>
     <trkpt lat="34.405206" lon="133.196185"><ele>13.6</ele><time>2025-08-12T06:07:57Z</time></trkpt>

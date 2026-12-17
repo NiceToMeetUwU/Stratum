@@ -35,7 +35,7 @@ const FEATURES = [
 ];
 
 // session.init() runs (and emits the first session:changed) BEFORE the features'
-// init(): features read store.me during init (ARCHITECTURE §5 "啟動順序").
+// init(): features read store.me during init (ARCHITECTURE §5, "Boot order").
 const ctx = { api, store, events, map, ui, t, i18n, geo, dom };
 
 function isValidPosition(p) {
@@ -53,6 +53,8 @@ async function boot() {
   registerMessages(coreMessages);
   store.restore();
   document.documentElement.lang = getLang();
+  const mapEl = document.getElementById('map');
+  if (mapEl) mapEl.setAttribute('aria-label', t('core.map.label'));
   store.set({ pickingLocation: false });
   if (!isValidPosition(store.get().position)) store.set({ position: DEFAULT_POSITION });
 

@@ -5,14 +5,18 @@
 // Files:  index.js     mode registration + data loading + event wiring
 //         trails.js    Leaflet drawing (lines, visit dots, popups, highlight, fit)
 //         filterbar.js friend chips in #mode-toolbar (persisted hidden owners)
-//         memories.js  "阿哲 3 年前來過這附近" card + list panel
-//         importer.js  "⬆ 匯入足跡" modal (optional date range = one trip)
+//         memories.js  "Jay was near here 3 years ago" card + list panel
+//         importer.js  "⬆ Import footprints" modal (optional date range = one trip)
 //         viewport.js  which map area trails are loaded for (bbox + reload rule)
-//         mine.js      "🗂 我的足跡" panel (rename / visibility / delete)
-//         format.js    date helpers;  i18n.js  zh-TW + en strings
+//         mine.js      "🗂 My footprints" panel (rename / visibility / delete)
+//         format.js    place-local date helpers;  i18n.js  en + zh-TW strings
 //
 // Events: listens to session:changed, position:changed, data:changed {kind:'footprints'};
 //         emits data:changed {kind:'footprints'} after imports / edits.
+//
+// Stale responses: state.seq guards trail loads and is bumped as soon as the
+// inputs change (account switch, mode exit, the view leaving the loaded area);
+// state.epoch guards one-off camera fetches (account switch, mode exit).
 
 import { registerFootprintsMessages } from './i18n.js';
 import { createTrailLayer, visitPopupContent } from './trails.js';
@@ -39,7 +43,9 @@ export function init(ctx) {
     loaded: false, // trails fetched for the current account
     stale: true, // needs a refetch next time we are active
     trails: [], // trails around the loaded area (bbox-clipped)
-    seq: 0,
+    seq: 0, // bumped whenever an in-flight trail load becomes stale
+    loading: false, // a trail load is in flight
+    epoch: 0, // bumped on account switch / mode exit (camera fetches check it)
     loadedArea: null, // viewport.loadArea() of the last load
     reloadTimer: null,
     pendingSelectId: null, // highlight this import once it is drawn (after import / "show on map")
@@ -74,10 +80,12 @@ export function init(ctx) {
     const area = loadArea(ctx.map.leaflet);
     state.loadedArea = area; // also on failure: no retry storm on every pan (the bar has a retry button)
     state.stale = false;
+    state.loading = true;
     bar.setStatus('loading');
     try {
       const res = await ctx.api.get('/footprints', { max_points: MAX_POINTS, bbox: area.bbox });
-      if (mySeq !== state.seq) return; // a newer load (or account switch) won
+      if (mySeq !== state.seq) return; // a newer load, a pan, a mode exit or an account switch won
+      state.loading = false;
       state.trails = res.trails || [];
       state.loaded = true;
       trails.setTrails(state.trails, getHidden(ctx.store));
@@ -87,6 +95,7 @@ export function init(ctx) {
       hintIfNoFootprints();
     } catch (err) {
       if (mySeq !== state.seq) return;
+      state.loading = false;
       state.stale = true;
       bar.setStatus('error');
       ctx.ui.toastError(err, t('footprints.loadFailed'));
@@ -125,17 +134,20 @@ export function init(ctx) {
     if (me && hidden.indexOf(me.id) >= 0) setHidden(ctx.store, hidden.filter(function (id) { return id !== me.id; }));
   }
 
-  /** "全部旅程": fit to every trip of the owners currently shown (wherever they are). */
+  /** "All trips": fit to every trip of the owners currently shown (wherever they are). */
   async function fitAll() {
-    const hidden = getHidden(ctx.store);
+    const epoch = state.epoch;
     try {
+      const whole = await fetchWholeTrails({});
+      if (epoch !== state.epoch) return; // account switch or mode exit meanwhile
+      const hidden = getHidden(ctx.store);
       const points = [];
-      (await fetchWholeTrails({})).forEach(function (tr) {
+      whole.forEach(function (tr) {
         if (hidden.indexOf(tr.user.id) < 0) Array.prototype.push.apply(points, tr.points);
       });
       if (!trails.fitPoints(points)) ctx.ui.toast(t('footprints.toolbar.nothingToFit'));
     } catch (err) {
-      ctx.ui.toastError(err, t('footprints.loadFailed'));
+      if (epoch === state.epoch) ctx.ui.toastError(err, t('footprints.loadFailed'));
     }
   }
 
@@ -149,19 +161,20 @@ export function init(ctx) {
   async function focusTrail(importId) {
     const me = ctx.store.get().me;
     if (!me) return;
+    const epoch = state.epoch;
     try {
       const trail = (await fetchWholeTrails({ user_ids: me.id })).find(function (tr) { return tr.id === importId; });
+      if (epoch !== state.epoch || !isActive()) return; // account switch or mode exit meanwhile
       if (!trail) return ctx.ui.toast(t('footprints.mine.notOnMap'), { type: 'warning' });
-      if (!isActive()) return;
       state.pendingSelectId = importId;
       trails.fitPoints(trail.points); // -> moveend -> reload if needed -> selectPending()
       selectPending(); // already drawn and the camera did not need to move
     } catch (err) {
-      ctx.ui.toastError(err, t('footprints.loadFailed'));
+      if (epoch === state.epoch) ctx.ui.toastError(err, t('footprints.loadFailed'));
     }
   }
 
-  /** "在地圖上顯示" from the my-footprints panel. Problems are reported by a toast. */
+  /** "Show on map" from the my-footprints panel. Problems are reported by a toast. */
   function showTrail(importId) {
     unhideMe();
     focusTrail(importId);
@@ -172,6 +185,12 @@ export function init(ctx) {
     if (!isActive()) return;
     selectPending();
     window.clearTimeout(state.reloadTimer);
+    if (state.loading && needsReload(state.loadedArea, ctx.map.leaflet)) {
+      // The view already left the area being loaded: drop that answer now.
+      state.seq++;
+      state.loading = false;
+      state.loadedArea = null; // -> the debounced check below reloads
+    }
     state.reloadTimer = window.setTimeout(function () {
       if (isActive() && needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
     }, RELOAD_DEBOUNCE_MS);
@@ -218,7 +237,15 @@ export function init(ctx) {
 
   function onExit() {
     state.active = false;
+    state.epoch++;
     window.clearTimeout(state.reloadTimer);
+    if (state.loading) {
+      // Drop the in-flight load; reload on the next enter.
+      state.seq++;
+      state.loading = false;
+      state.stale = true;
+    }
+    memories.cancel();
     trails.detach();
     if (ctx.map.leaflet) ctx.map.leaflet.closePopup();
     mine.close();
@@ -239,6 +266,8 @@ export function init(ctx) {
   // ---- events ----------------------------------------------------------------
   ctx.events.on('session:changed', function () {
     state.seq++; // drop in-flight responses of the previous account
+    state.epoch++;
+    state.loading = false;
     state.loaded = false;
     state.trails = [];
     state.loadedArea = null;

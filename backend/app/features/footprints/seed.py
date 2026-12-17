@@ -1,11 +1,15 @@
 """footprints feature: demo seed (ARCHITECTURE §6 story). Idempotent: skips if any import exists.
 
+Never commits: run_seed() commits once after every feature has seeded.
+
 Demo beats:
-- 阿哲 u_jay: "2023 京都秋天" imported from samples/google-timeline/jay_kyoto_2023_semantic.json
-  THROUGH the real parser -> friends see his 2023 trail and get "nearby memories" in Kyoto.
-- 小安 u_an: "東京日常" (2026, 24 days around 下北沢 / 渋谷 / 吉祥寺 -> she is a 'frequent'
-  local at 吉祥寺) + "2025 夏天・尾道坂道" from samples/google-timeline/sample_route.gpx.
-- 美香 u_mika: Kyoto daily walks (出町柳 / 鴨川 / 西陣).
+- Jay u_jay: "Kyoto in autumn, 2023" imported from
+  samples/google-timeline/jay_kyoto_2023_semantic.json THROUGH the real parser
+  -> friends see his 2023 trail and get "nearby memories" in Kyoto.
+- An u_an: "Everyday Tokyo" (2026, 24 days around Shimokitazawa / Shibuya / Kichijoji
+  -> she is a 'frequent' local in Kichijoji) + "Onomichi's hillside lanes, summer 2025"
+  from samples/google-timeline/sample_route.gpx.
+- Mika u_mika: everyday Kyoto walks (Demachiyanagi / Kamo River / Nishijin).
 - Leo u_leo: one PRIVATE import (Kobe) that must never be visible to anyone else.
 """
 import logging
@@ -28,22 +32,22 @@ AN_ONOMICHI = "imp_an_onomichi25"
 MIKA_KYOTO = "imp_mika_kyoto"
 LEO_PRIVATE = "imp_leo_kobe_priv"
 
-# ---- 小安: Tokyo daily life -------------------------------------------------------
+# ---- An: everyday Tokyo -------------------------------------------------------
 TOKYO_SPOTS = {
-    "shimo_st": ("下北沢駅", 35.6613, 139.6680),
-    "cafe": ("巷子裡的咖啡店", 35.6600, 139.6660),
-    "records": ("下北沢古著與唱片", 35.6609, 139.6686),
+    "shimo_st": ("Shimokitazawa Station", 35.6613, 139.6680),
+    "cafe": ("The little café down the alley", 35.6600, 139.6660),
+    "records": ("Shimokita Vintage & Vinyl", 35.6609, 139.6686),
     "bonus": ("BONUS TRACK", 35.6638, 139.6633),
-    "honda": ("本多劇場", 35.6625, 139.6695),
-    "shibuya_st": ("渋谷駅", 35.6580, 139.7016),
-    "scramble": ("渋谷スクランブル交差点", 35.6595, 139.7005),
+    "honda": ("Honda Theater", 35.6625, 139.6695),
+    "shibuya_st": ("Shibuya Station", 35.6580, 139.7016),
+    "scramble": ("Shibuya Scramble Crossing", 35.6595, 139.7005),
     "miyashita": ("MIYASHITA PARK", 35.6623, 139.7020),
-    "okushibu": ("奧澀谷的小書店", 35.6640, 139.6950),
-    "yoyogi": ("代々木公園", 35.6717, 139.6949),
-    "kichi_st": ("吉祥寺駅", 35.7030, 139.5798),
-    "sunroad": ("吉祥寺サンロード", 35.7050, 139.5795),
-    "harmonica": ("ハモニカ横丁", 35.7038, 139.5803),
-    "inokashira": ("井の頭恩賜公園", 35.6997, 139.5735),
+    "okushibu": ("The tiny bookshop in Oku-Shibuya", 35.6640, 139.6950),
+    "yoyogi": ("Yoyogi Park", 35.6717, 139.6949),
+    "kichi_st": ("Kichijoji Station", 35.7030, 139.5798),
+    "sunroad": ("Kichijoji Sun Road arcade", 35.7050, 139.5795),
+    "harmonica": ("Harmonica Yokocho", 35.7038, 139.5803),
+    "inokashira": ("Inokashira Park", 35.6997, 139.5735),
 }
 # Keio Inokashira line, roughly (station by station).
 LINE_EAST = [(35.6605, 139.6735), (35.6584, 139.6843), (35.6574, 139.6935)]
@@ -63,7 +67,7 @@ TOKYO_PLANS = {
                   ("inokashira", 90), ("walk", 10, [(35.7010, 139.5790)]), ("kichi_st", 5),
                   ("train", 22, list(reversed(LINE_WEST))), ("shimo_st", 5)],
 }
-# (month, day, plan, start time JST) — 24 distinct days in 2026, 7 of them in 吉祥寺.
+# (month, day, plan, start time JST) — 24 distinct days in 2026, 7 of them in Kichijoji.
 TOKYO_DAYS = [
     (1, 10, "shimokita", "11:00"), (1, 24, "kichijoji", "10:30"), (2, 7, "shibuya", "13:00"),
     (2, 21, "kichijoji", "11:00"), (3, 7, "shimokita", "12:00"), (3, 21, "shibuya", "14:00"),
@@ -75,17 +79,17 @@ TOKYO_DAYS = [
     (10, 31, "shimokita", "19:00"), (11, 14, "shibuya", "12:00"), (11, 28, "shimokita", "11:30"),
 ]
 
-# ---- 美香: Kyoto daily walks ------------------------------------------------------
+# ---- Mika: everyday Kyoto walks ------------------------------------------------------
 KYOTO_SPOTS = {
-    "delta": ("鴨川三角洲", 35.0300, 135.7718),
-    "kamo_cafe": ("鴨川手沖咖啡", 35.0295, 135.7712),
-    "aoi": ("葵橋・鴨川堤", 35.0350, 135.7702),
-    "tadasu": ("糺之森", 35.0360, 135.7727),
-    "masugata": ("出町桝形商店街", 35.0297, 135.7680),
-    "orimono": ("西陣織會館", 35.0306, 135.7506),
-    "sabo": ("西陣町家茶房", 35.0338, 135.7478),
-    "funaoka": ("船岡溫泉", 35.0389, 135.7440),
-    "kitano": ("北野天滿宮", 35.0313, 135.7351),
+    "delta": ("Kamo River delta", 35.0300, 135.7718),
+    "kamo_cafe": ("Kamo Pour-Over Coffee", 35.0295, 135.7712),
+    "aoi": ("Aoi Bridge · Kamo riverbank", 35.0350, 135.7702),
+    "tadasu": ("Tadasu no Mori forest", 35.0360, 135.7727),
+    "masugata": ("Demachi Masugata Shopping Street", 35.0297, 135.7680),
+    "orimono": ("Nishijin Textile Center", 35.0306, 135.7506),
+    "sabo": ("Nishijin Machiya Tea House", 35.0338, 135.7478),
+    "funaoka": ("Funaoka Onsen", 35.0389, 135.7440),
+    "kitano": ("Kitano Tenmangu", 35.0313, 135.7351),
 }
 IMADEGAWA_ST = [(35.0298, 135.7650), (35.0300, 135.7590), (35.0302, 135.7530)]
 KYOTO_PLANS = {
@@ -104,10 +108,10 @@ KYOTO_DAYS = [
 
 # ---- Leo: a private Kobe walk -------------------------------------------------------
 KOBE_SPOTS = {
-    "sannomiya": ("三宮駅", 34.6946, 135.1955),
-    "kitano": ("北野異人館街", 34.6990, 135.1905),
-    "nankin": ("南京町", 34.6880, 135.1880),
-    "meriken": ("美利堅公園", 34.6820, 135.1880),
+    "sannomiya": ("Sannomiya Station", 34.6946, 135.1955),
+    "kitano": ("Kitano Ijinkan quarter", 34.6990, 135.1905),
+    "nankin": ("Nankinmachi Chinatown", 34.6880, 135.1880),
+    "meriken": ("Meriken Park", 34.6820, 135.1880),
 }
 KOBE_PLAN = [("sannomiya", 10), ("walk", 20, [(34.6975, 135.1940)]), ("kitano", 60),
              ("walk", 25, [(34.6950, 135.1900), (34.6900, 135.1890)]), ("nankin", 50),
@@ -137,23 +141,23 @@ def seed(conn: sqlite3.Connection) -> None:
 
     jay = _sample_points("jay_kyoto_2023_semantic.json")
     if jay:
-        service.create_import(conn, "u_jay", jay, source="google_semantic", title="2023 京都秋天",
+        service.create_import(conn, "u_jay", jay, source="google_semantic", title="Kyoto in autumn, 2023",
                               visibility="friends", import_id=JAY_KYOTO, created_at="2026-10-30T12:00:00Z")
 
     tokyo_days = [(2026, m, d, plan, start) for m, d, plan, start in TOKYO_DAYS]
     service.create_import(conn, "u_an", _points_from_plans(tokyo_days, TOKYO_PLANS, TOKYO_SPOTS, 2026),
-                          source="seed", title="東京日常", visibility="friends",
+                          source="seed", title="Everyday Tokyo", visibility="friends",
                           import_id=AN_TOKYO, created_at="2026-11-30T13:00:00Z")
 
     onomichi = _sample_points("sample_route.gpx")
     if onomichi:
-        service.create_import(conn, "u_an", onomichi, source="gpx", title="2025 夏天・尾道坂道",
+        service.create_import(conn, "u_an", onomichi, source="gpx", title="Onomichi's hillside lanes, summer 2025",
                               visibility="friends", import_id=AN_ONOMICHI, created_at="2025-08-20T10:00:00Z")
 
     service.create_import(conn, "u_mika", _points_from_plans(KYOTO_DAYS, KYOTO_PLANS, KYOTO_SPOTS, 39),
-                          source="seed", title="京都日常散步", visibility="friends",
+                          source="seed", title="Everyday walks in Kyoto", visibility="friends",
                           import_id=MIKA_KYOTO, created_at="2026-11-15T09:00:00Z")
 
     leo = _points_from_plans([(2024, 9, 14, "kobe", "13:00")], {"kobe": KOBE_PLAN}, KOBE_SPOTS, 7)
-    service.create_import(conn, "u_leo", leo, source="seed", title="神戶散步（只有我）",
+    service.create_import(conn, "u_leo", leo, source="seed", title="A quiet Kobe stroll (just for me)",
                           visibility="private", import_id=LEO_PRIVATE, created_at="2024-09-20T09:00:00Z")

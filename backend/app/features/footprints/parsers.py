@@ -1,4 +1,4 @@
-"""Location-history parsers (pure functions, no DB) — docs/API.md "支援的匯入格式".
+"""Location-history parsers (pure functions, no DB) — docs/API.md "Supported import formats".
 
     detect_format(data) -> 'google_semantic' | 'google_records' | 'google_device' | 'google_ios' | 'gpx'
     parse(data, date_from=None, date_to=None)
@@ -10,7 +10,10 @@
      "kind": "visit" | "path", "place_name": str | None}
 sorted by time. Unusable entries (missing / invalid coordinates or time) are
 skipped and counted in stats["skipped"]. Unknown formats raise ValueError with
-a user-facing zh-TW message.
+a user-facing English message (the router returns it as the 400 "detail").
+
+Place-local time: dates derived from points use the same approximation as the
+rest of the app, UTC + round(lng / 15) h (see utc_offset_hours / local_date).
 """
 import json
 import math
@@ -26,21 +29,25 @@ FORMATS = ("google_semantic", "google_records", "google_device", "google_ios", "
 MAX_POINTS = 200_000  # hard cap per import (router answers 400 above this)
 
 UNKNOWN_FORMAT_MSG = (
-    "無法辨識的檔案格式。請上傳 Google 地圖時間軸匯出的 JSON"
-    "（手機匯出的 Timeline.json、Takeout 的 Records.json 或 Semantic Location History 月檔）"
-    "，或是 GPX 檔。"
+    "Unrecognized file format. Please upload a Google Maps Timeline export as JSON"
+    " (Timeline.json from your phone, Records.json from Takeout, or a monthly"
+    " Semantic Location History file), or a GPX file."
 )
-NO_POINTS_MSG = "檔案裡沒有可用的位置紀錄（可能是空檔，或所有點都缺少座標／時間）。"
-NO_POINTS_IN_RANGE_MSG = "所選的日期範圍內沒有可用的位置紀錄，請調整開始／結束日期。"
+NO_POINTS_MSG = ("The file has no usable location records (it may be empty, or every"
+                 " entry is missing coordinates or a time).")
+NO_POINTS_IN_RANGE_MSG = ("There are no usable location records in the selected date range."
+                          " Please adjust the start or end date.")
 TOO_MANY_MSG = (
-    "檔案太大：最多可匯入 {max:,} 個點（這個檔案有 {n:,} 個）。"
-    "請選擇日期範圍只匯入一趟旅程，或改用較短時間範圍的匯出。"
+    "The file is too large: at most {max:,} points can be imported (this file has {n:,})."
+    " Choose a date range to import a single trip, or export a shorter time span."
 )
+DTD_MSG = "GPX files must not contain DOCTYPE or ENTITY declarations."
+BAD_GPX_MSG = "The GPX file is malformed and could not be read ({error})."
 
-# Android device export has no place names, only a semantic type.
+# Android / iOS exports have no place names, only a semantic type.
 _SEMANTIC_TYPE_NAMES = {
-    "HOME": "家", "INFERRED_HOME": "家", "TYPE_HOME": "家",
-    "WORK": "工作地點", "INFERRED_WORK": "工作地點", "TYPE_WORK": "工作地點",
+    "HOME": "Home", "INFERRED_HOME": "Home", "TYPE_HOME": "Home",
+    "WORK": "Work", "INFERRED_WORK": "Work", "TYPE_WORK": "Work",
 }
 
 Point = Dict[str, Any]
@@ -269,22 +276,38 @@ def _device_latlng(value: Any) -> Tuple[Optional[float], Optional[float]]:
     return pair if pair else (None, None)
 
 
-def _parse_device_segment(seg: Dict, out: _Collector) -> None:
-    start = parse_time(seg.get("startTime"))
-    end = parse_time(seg.get("endTime")) or start
-    if isinstance(seg.get("visit"), dict):
-        top = seg["visit"].get("topCandidate") or {}
-        name = _first(top, "name") or _SEMANTIC_TYPE_NAMES.get(str(top.get("semanticType", "")).upper())
-        out.add(*_device_latlng(top.get("placeLocation")), start, "visit", name)
-    elif isinstance(seg.get("activity"), dict):
-        act = seg["activity"]
+def _visit_name(top: Dict) -> Optional[str]:
+    return _first(top, "name") or _SEMANTIC_TYPE_NAMES.get(str(top.get("semanticType", "")).upper())
+
+
+def _add_visit_and_activity(entry: Dict, start: Optional[datetime], end: Optional[datetime],
+                            out: _Collector) -> bool:
+    """Shared by the Android and iOS formats. Returns True if the entry had either part."""
+    handled = False
+    if isinstance(entry.get("visit"), dict):
+        top = entry["visit"].get("topCandidate") or {}
+        out.add(*_device_latlng(top.get("placeLocation")), start, "visit", _visit_name(top))
+        handled = True
+    if isinstance(entry.get("activity"), dict):
+        act = entry["activity"]
         out.add(*_device_latlng(act.get("start")), start, "path")
         out.add(*_device_latlng(act.get("end")), end, "path")
-    elif isinstance(seg.get("timelinePath"), list):
+        handled = True
+    return handled
+
+
+def _parse_device_segment(seg: Dict, out: _Collector) -> None:
+    """One semantic segment. A segment may carry an activity summary AND its
+    timelinePath: both are used (duplicates are removed in parse())."""
+    start = parse_time(seg.get("startTime"))
+    end = parse_time(seg.get("endTime")) or start
+    handled = _add_visit_and_activity(seg, start, end, out)
+    if isinstance(seg.get("timelinePath"), list):
+        handled = True
         for p in seg["timelinePath"]:
             out.add(*_device_latlng(p.get("point") if isinstance(p, dict) else None),
                     parse_time(_first(p, "time")), "path")
-    elif "timelineMemory" not in seg:
+    if not handled and "timelineMemory" not in seg:
         out.skipped += 1
 
 
@@ -314,23 +337,19 @@ def _ios_offset_time(start: datetime, point: Dict) -> Optional[datetime]:
 
 
 def _parse_ios_entry(entry: Dict, out: _Collector) -> None:
+    """One top-level entry. Like Android, an entry may carry an activity summary
+    AND a timelinePath: both are used (duplicates are removed in parse())."""
     start = parse_time(entry.get("startTime"))
     end = parse_time(entry.get("endTime")) or start
-    if isinstance(entry.get("visit"), dict):
-        top = entry["visit"].get("topCandidate") or {}
-        name = _first(top, "name") or _SEMANTIC_TYPE_NAMES.get(str(top.get("semanticType", "")).upper())
-        out.add(*_device_latlng(top.get("placeLocation")), start, "visit", name)
-    elif isinstance(entry.get("activity"), dict):
-        act = entry["activity"]
-        out.add(*_device_latlng(act.get("start")), start, "path")
-        out.add(*_device_latlng(act.get("end")), end, "path")
-    elif isinstance(entry.get("timelinePath"), list):
+    handled = _add_visit_and_activity(entry, start, end, out)
+    if isinstance(entry.get("timelinePath"), list):
+        handled = True
         for p in entry["timelinePath"]:
             if not isinstance(p, dict) or start is None:
                 out.skipped += 1
                 continue
             out.add(*_device_latlng(p.get("point")), _ios_offset_time(start, p), "path")
-    elif "timelineMemory" not in entry:
+    if not handled and "timelineMemory" not in entry:
         out.skipped += 1
 
 
@@ -354,14 +373,22 @@ def _child_text(el: ET.Element, name: str) -> Optional[str]:
     return None
 
 
+_DTD_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)", re.IGNORECASE)
+
+
+def _reject_dtd(text: str) -> None:
+    """No DTDs at all (avoids entity-expansion tricks). Scans the WHOLE document,
+    case-insensitively, so padding with whitespace or comments cannot hide one."""
+    if _DTD_RE.search(text):
+        raise ValueError(DTD_MSG)
+
+
 def _parse_gpx(text: str, out: _Collector) -> None:
-    head = text[:4096].upper()
-    if "<!DOCTYPE" in head or "<!ENTITY" in head:  # no DTDs: avoids entity-expansion tricks
-        raise ValueError("GPX 檔不可包含 DOCTYPE／ENTITY 宣告。")
+    _reject_dtd(text)
     try:
         root = ET.fromstring(text)
     except ET.ParseError as exc:
-        raise ValueError(f"GPX 檔格式錯誤，無法讀取（{exc}）。") from None
+        raise ValueError(BAD_GPX_MSG.format(error=exc)) from None
     for el in root.iter():
         tag = _local(el.tag)
         if tag not in ("trkpt", "rtept", "wpt"):
@@ -400,11 +427,16 @@ def _looks_like_records(items: List) -> bool:
     return any(isinstance(e, dict) and "latitudeE7" in e for e in items[:50])
 
 
+_GPX_ROOT_RE = re.compile(r"<(\w+:)?gpx[\s>/]")
+
+
 def detect_format(data: Any) -> str:
-    """Name of the format of `data`; raises ValueError (zh-TW message) if unknown."""
+    """Name of the format of `data`; raises ValueError (English message) if unknown."""
     data = _coerce(data)
     if isinstance(data, str):
-        if re.search(r"<(\w+:)?gpx[\s>/]", data[:4096]):
+        # Search the whole text: a long comment / whitespace prolog must not hide
+        # the root element (DTDs are rejected later, in _parse_gpx).
+        if _GPX_ROOT_RE.search(data):
             return "gpx"
     elif isinstance(data, dict):
         if isinstance(data.get("timelineObjects"), list):
@@ -441,11 +473,18 @@ def _same_as_previous(prev: Optional[Point], p: Point) -> bool:
     return same_spot and (p["kind"] == "path" or prev["t"] == p["t"])
 
 
-def _dedupe_consecutive(points: Iterable[Point]) -> List[Point]:
+def _dedupe(points: Iterable[Point]) -> List[Point]:
+    """Drop exact duplicates (same time, coords, kind and name: e.g. an activity's
+    end point repeated as the first sample of its timelinePath) and consecutive
+    duplicates (see _same_as_previous)."""
     result: List[Point] = []
+    seen = set()
     for p in points:
-        if not _same_as_previous(result[-1] if result else None, p):
-            result.append(p)
+        key = (p["t"], p["lat"], p["lng"], p["kind"], p["place_name"])
+        if key in seen or _same_as_previous(result[-1] if result else None, p):
+            continue
+        seen.add(key)
+        result.append(p)
     return result
 
 
@@ -455,13 +494,35 @@ def compute_stats(fmt: str, points: List[Point], skipped: int) -> Dict[str, Any]
             "paths": len(points) - visits, "skipped": skipped}
 
 
-def local_date(when: datetime, lng: float) -> date:
-    """Approximate local calendar date: UTC shifted by round(lng / 15) h
-    (same rule as footprints.service default titles)."""
+def utc_offset_hours(lng: float) -> int:
+    """Approximate UTC offset of a place: round(lng / 15) h, rounding halves up like
+    JavaScript's Math.round (Python's round() would send 127.5 E to +8, JS to +9).
+    The single rule for place-local dates on both backend and frontend
+    (web/js/features/footprints/format.js)."""
+    return int(math.floor(lng / 15 + 0.5))
+
+
+def local_date(when: datetime, lng: Optional[float] = None, offset_hours: Optional[int] = None) -> date:
+    """Approximate local calendar date at the place: UTC + utc_offset_hours(lng),
+    or UTC + offset_hours when given (e.g. an import's mean offset)."""
+    hours = offset_hours if offset_hours is not None else utc_offset_hours(lng or 0.0)
     try:
-        return (when + timedelta(hours=round(lng / 15))).date()
+        return (when + timedelta(hours=hours)).date()
     except OverflowError:  # within hours of year 1 / 9999
         return when.date()
+
+
+def mean_longitude(lngs: Iterable[float]) -> Optional[float]:
+    """Mean longitude that copes with trips across the antimeridian
+    (e.g. Fiji: 179.9 and -179.9 average to 180, not 0). None if empty."""
+    values = list(lngs)
+    if not values:
+        return None
+    lo, hi = min(values), max(values)
+    if hi - lo <= 180:
+        return sum(values) / len(values)
+    shifted = sum(v + 360 if v < 0 else v for v in values) / len(values)
+    return shifted - 360 if shifted > 180 else shifted
 
 
 def _in_range(when: datetime, lng: float, date_from: Optional[date], date_to: Optional[date]) -> bool:
@@ -474,7 +535,7 @@ def parse(data: Any, date_from: Optional[date] = None, date_to: Optional[date] =
 
     date_from / date_to (inclusive, local calendar dates) keep only one trip
     out of a multi-year export; the MAX_POINTS cap applies after this filter.
-    Raises ValueError (zh-TW message) for unknown formats, empty results or
+    Raises ValueError (English message) for unknown formats, empty results or
     more than MAX_POINTS points.
     """
     data = _coerce(data)
@@ -486,7 +547,7 @@ def parse(data: Any, date_from: Optional[date] = None, date_to: Optional[date] =
         out.points = [tp for tp in out.points if _in_range(tp[0], tp[1]["lng"], date_from, date_to)]
     # Stable sort by time; at equal times a visit comes before the path leaving it.
     out.points.sort(key=lambda tp: (tp[0], tp[1]["kind"] != "visit"))
-    points = _dedupe_consecutive(p for _, p in out.points)
+    points = _dedupe(p for _, p in out.points)
     if not points:
         raise ValueError(NO_POINTS_IN_RANGE_MSG if ranged else NO_POINTS_MSG)
     if len(points) > MAX_POINTS:

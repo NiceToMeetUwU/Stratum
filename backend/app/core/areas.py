@@ -12,30 +12,30 @@ AREA_MATCH_RADIUS_M = 6000
 
 # Approximate area centers. Order does not matter; the nearest match wins.
 KNOWN_AREAS: List[Dict] = [
-    {"label": "東京・下北沢", "lat": 35.6618, "lng": 139.6675},
-    {"label": "東京・渋谷", "lat": 35.6595, "lng": 139.7005},
-    {"label": "東京・新宿", "lat": 35.6909, "lng": 139.7003},
-    {"label": "東京・吉祥寺", "lat": 35.7030, "lng": 139.5795},
-    {"label": "京都・出町柳", "lat": 35.0300, "lng": 135.7720},
-    {"label": "京都・祇園", "lat": 35.0037, "lng": 135.7788},
-    {"label": "京都・伏見稻荷", "lat": 34.9671, "lng": 135.7727},
-    {"label": "京都・西陣", "lat": 35.0335, "lng": 135.7475},
-    {"label": "京都・嵐山", "lat": 35.0094, "lng": 135.6668},
-    {"label": "京都・銀閣寺", "lat": 35.0270, "lng": 135.7982},
-    {"label": "京都車站", "lat": 34.9858, "lng": 135.7588},
-    {"label": "大阪・難波", "lat": 34.6655, "lng": 135.5013},
-    {"label": "大阪・梅田", "lat": 34.7025, "lng": 135.4959},
-    {"label": "尾道", "lat": 34.4090, "lng": 133.2050},
-    {"label": "台北", "lat": 25.0330, "lng": 121.5654},
+    {"label": "Tokyo · Shimokitazawa", "lat": 35.6618, "lng": 139.6675},
+    {"label": "Tokyo · Shibuya", "lat": 35.6595, "lng": 139.7005},
+    {"label": "Tokyo · Shinjuku", "lat": 35.6909, "lng": 139.7003},
+    {"label": "Tokyo · Kichijoji", "lat": 35.7030, "lng": 139.5795},
+    {"label": "Kyoto · Demachiyanagi", "lat": 35.0300, "lng": 135.7720},
+    {"label": "Kyoto · Gion", "lat": 35.0037, "lng": 135.7788},
+    {"label": "Kyoto · Fushimi Inari", "lat": 34.9671, "lng": 135.7727},
+    {"label": "Kyoto · Nishijin", "lat": 35.0335, "lng": 135.7475},
+    {"label": "Kyoto · Arashiyama", "lat": 35.0094, "lng": 135.6668},
+    {"label": "Kyoto · Ginkakuji", "lat": 35.0270, "lng": 135.7982},
+    {"label": "Kyoto Station", "lat": 34.9858, "lng": 135.7588},
+    {"label": "Osaka · Namba", "lat": 34.6655, "lng": 135.5013},
+    {"label": "Osaka · Umeda", "lat": 34.7025, "lng": 135.4959},
+    {"label": "Onomichi", "lat": 34.4090, "lng": 133.2050},
+    {"label": "Taipei", "lat": 25.0330, "lng": 121.5654},
 ]
 
 # Location-simulator presets (docs/ARCHITECTURE.md §6). IDs are shared with the frontend.
 PRESETS: List[Dict] = [
-    {"id": "home_shimokita", "label": "🏠 下北沢（小安的家）", "lat": 35.6618, "lng": 139.6675},
-    {"id": "kyoto_demachi", "label": "京都・出町柳", "lat": 35.0300, "lng": 135.7720},
-    {"id": "kyoto_fushimi", "label": "京都・伏見稻荷", "lat": 34.9671, "lng": 135.7727},
-    {"id": "kyoto_nishijin", "label": "京都・西陣", "lat": 35.0335, "lng": 135.7475},
-    {"id": "onomichi", "label": "尾道・千光寺坂道", "lat": 34.4090, "lng": 133.2050},
+    {"id": "home_shimokita", "label": "🏠 Shimokitazawa (An's home)", "lat": 35.6618, "lng": 139.6675},
+    {"id": "kyoto_demachi", "label": "Kyoto · Demachiyanagi", "lat": 35.0300, "lng": 135.7720},
+    {"id": "kyoto_fushimi", "label": "Kyoto · Fushimi Inari", "lat": 34.9671, "lng": 135.7727},
+    {"id": "kyoto_nishijin", "label": "Kyoto · Nishijin", "lat": 35.0335, "lng": 135.7475},
+    {"id": "onomichi", "label": "Onomichi · Senkoji slope", "lat": 34.4090, "lng": 133.2050},
 ]
 
 

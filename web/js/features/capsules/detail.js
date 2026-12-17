@@ -3,8 +3,9 @@
 //   unlocked → letter body, reactions bar, comments + composer
 //   author   → delete button
 // All user text goes through h()/textContent.
+// Loads are sequence-guarded: a response for an older position / capsule / panel is dropped.
 
-import { EMOJI, PANEL_IDS, capsuleStatus, reactionTotal, statusChip, visibilityChip } from './util.js';
+import { EMOJI, PANEL_IDS, capsuleStatus, formatOpenAt, reactionTotal, statusChip, visibilityChip } from './util.js';
 
 const COMMENT_MAX = 500;
 
@@ -14,7 +15,7 @@ export function createDetail(feature) {
   const t = ctx.t;
   const ui = ctx.ui;
 
-  // The open panel: {id, panel, capsule, reactionsHost, commentsHost}; null when closed.
+  // The open panel: {id, panel, capsule, loading, reactionsHost, commentsHost}; null when closed.
   let current = null;
   let loadSeq = 0;
 
@@ -41,15 +42,18 @@ export function createDetail(feature) {
 
   async function load(id) {
     const pos = feature.position();
-    if (!pos) return;
+    if (!pos || !isCurrent(id)) return;
     const seq = ++loadSeq;
+    current.loading = true;
     try {
       const res = await ctx.api.get(capsulePath(id), { lat: pos.lat, lng: pos.lng });
       if (seq !== loadSeq || !isCurrent(id)) return;
+      current.loading = false;
       current.capsule = res.capsule;
       render();
     } catch (err) {
       if (seq !== loadSeq || !isCurrent(id)) return;
+      current.loading = false;
       ui.toastError(err, err.status === 404 ? t('capsules.detail.loadFailed') : null);
       if (err.status === 404) close();
       else showError(id);
@@ -57,15 +61,29 @@ export function createDetail(feature) {
   }
 
   function close() {
+    loadSeq++; // drop an in-flight load for the closed panel
     ui.closePanel(PANEL_IDS.detail);
     current = null;
   }
 
+  /**
+   * The position changed. A load still in flight was computed for the old position
+   * (its lock state may be wrong now): restart it right away with the new one.
+   * A capsule already shown is re-checked by syncWith() after the list reloads.
+   */
+  function onPositionChanged() {
+    if (current && current.loading) load(current.id);
+  }
+
   /** Keep the open panel in sync after the list was re-fetched (position / data changes). */
   function syncWith(list) {
-    if (!current || !current.capsule) return;
+    if (!current) return;
     const fresh = list.filter(function (c) { return c.id === current.id; })[0];
     if (!fresh) return close(); // deleted or no longer visible
+    if (!current.capsule) {
+      if (!current.loading) load(current.id); // the first load failed: try again with fresh data
+      return;
+    }
     const shown = current.capsule;
     const lockChanged = fresh.is_unlocked !== shown.is_unlocked || fresh.lock_reason !== shown.lock_reason;
     const distanceChanged = !fresh.is_unlocked && fresh.distance_m !== shown.distance_m;
@@ -123,11 +141,13 @@ export function createDetail(feature) {
 
   function lockedView(c) {
     const notYet = c.lock_reason === 'not_yet';
-    const openDate = c.open_at ? ui.formatDate(c.open_at) : '';
+    const openDate = c.open_at ? formatOpenAt(ctx, c.open_at) : '';
     const opensLater = c.open_at && new Date(c.open_at).getTime() > Date.now();
     const lines = [];
     if (notYet) {
       lines.push(h('p', { class: 'capsule-locked-msg' }, t('capsules.locked.notYet', { date: openDate })));
+      lines.push(h('p', { class: 'capsule-locked-countdown' },
+        h('time', { datetime: c.open_at }, t('capsules.locked.countdown', { relative: ui.timeAgo(c.open_at) }))));
       lines.push(h('p', { class: 'capsule-locked-sub' }, t('capsules.locked.notYetHint')));
     } else {
       const remaining = Math.max(1, c.distance_m - c.unlock_radius_m);
@@ -184,7 +204,7 @@ export function createDetail(feature) {
     });
   }
 
-  /** Localized 403 text (server details are zh-TW only; the reload shows the exact reason). */
+  /** Localized 403 text (server details are English only; the reload shows the exact reason). */
   function lockedMessage() {
     const c = current && current.capsule;
     return t('capsules.lockedAction', { radius: c ? c.unlock_radius_m : '' });
@@ -306,6 +326,7 @@ export function createDetail(feature) {
     open: open,
     close: close,
     syncWith: syncWith,
+    onPositionChanged: onPositionChanged,
     isOpen: function () { return !!current; },
   };
 }

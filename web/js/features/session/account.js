@@ -4,10 +4,25 @@
 import { setLang, getLang } from '../../core/i18n.js';
 
 const PANEL_ID = 'session-account';
+// English first (default). `script` is the BCP 47 tag used to name the language in
+// its own script (Intl.DisplayNames), so a reader can find it whatever the UI language.
 const LANG_OPTIONS = [
-  { id: 'zh-TW', label: '中' },
-  { id: 'en', label: 'EN' },
+  { id: 'en', script: 'en' },
+  { id: 'zh-TW', script: 'zh-Hant' },
 ];
+
+/** The language's own name ("English", Traditional Chinese in its own script), or null. */
+function nativeLanguageName(tag) {
+  try {
+    if (typeof Intl === 'object' && typeof Intl.DisplayNames === 'function') {
+      const name = new Intl.DisplayNames([tag], { type: 'language' }).of(tag);
+      if (name && name !== tag) return name.charAt(0).toUpperCase() + name.slice(1);
+    }
+  } catch (err) {
+    /* older browser: fall back to the translated name */
+  }
+  return null;
+}
 
 let demoAccounts = null; // cached /auth/demo-accounts result
 
@@ -134,13 +149,16 @@ export function createAccountUI(ctx, actions) {
       h('h3', { class: 'section-title' }, t('session.lang.title')),
       h('div', { class: 'segmented', role: 'group', 'aria-label': t('session.lang.title') }, LANG_OPTIONS.map(function (opt) {
         const active = opt.id === current;
+        const translated = t('session.lang.name.' + opt.id);
+        const native = nativeLanguageName(opt.script);
         return h('button', {
           type: 'button',
           class: 'segmented-btn' + (active ? ' is-active' : ''),
           'aria-pressed': active ? 'true' : 'false',
-          lang: opt.id,
+          lang: native ? opt.id : null,
+          title: active ? translated : t('session.lang.switchTo', { name: translated }),
           'on:click': function () { setLang(opt.id); },
-        }, opt.label);
+        }, native || translated);
       }))
     );
   }

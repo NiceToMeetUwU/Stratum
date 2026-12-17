@@ -1,4 +1,4 @@
-// features/discover/console.js — merchant dashboard ("🏪 商家後台").
+// features/discover/console.js — merchant dashboard ("🏪 Merchant console").
 // List view: profile + own places (view / edit / delete).
 // Form view: create or edit a place; location from map.startPick, the current
 // position, or by dragging the preview pin. After every change it emits
@@ -29,7 +29,7 @@ export function createConsole(app) {
       ui.toast(t('discover.console.notMerchant'), { type: 'warning' });
       return;
     }
-    const v = {};
+    const v = { loadSeq: 0 };
     v.panel = ui.openPanel({
       id: CONSOLE_PANEL,
       title: t('discover.console.title'),
@@ -67,15 +67,20 @@ export function createConsole(app) {
   }
 
   // ---- list view --------------------------------------------------------------
+  // v.loadSeq guards against an account switch while /merchant/me is in flight:
+  // onSessionChanged() calls loadList again, and the older response is dropped.
   async function loadList(v) {
+    const seq = ++v.loadSeq;
     clearPreview();
     v.panel.setTitle(t('discover.console.title'));
     setBody(v, loadingState(ctx));
     try {
-      v.data = await ctx.api.get('/merchant/me');
-      if (view === v) renderList(v);
+      const data = await ctx.api.get('/merchant/me');
+      if (view !== v || seq !== v.loadSeq) return;
+      v.data = data;
+      renderList(v);
     } catch (err) {
-      if (view !== v) return;
+      if (view !== v || seq !== v.loadSeq) return;
       if (err.status === 403) {
         ui.closePanel(CONSOLE_PANEL);
         ui.toast(t('discover.console.notMerchant'), { type: 'warning' });

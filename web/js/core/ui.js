@@ -10,7 +10,7 @@ import { t, getLang } from './i18n.js';
 const ANIM_MS = 240;
 
 let panelState = null; // {id, el, onClose, returnFocus}
-let modalState = null; // {el, onClose, returnFocus}
+let modalState = null; // {el, dialog, onClose, returnFocus}
 const fabs = new Map(); // id -> {el, modes}
 
 function reducedMotion() {
@@ -52,6 +52,12 @@ function initShell() {
 }
 
 function onKeyDown(e) {
+  // Focus trap, handled on document so it also runs when focus has left the dialog
+  // (e.g. after clicking its non-focusable text, activeElement is <body>).
+  if (e.key === 'Tab' && modalState) {
+    trapFocus(e, modalState.dialog);
+    return;
+  }
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   if (modalState) {
     e.preventDefault();
@@ -218,15 +224,45 @@ function openModal(opts) {
   backdrop.addEventListener('click', function (e) {
     if (e.target === backdrop) closeModal();
   });
-
   host('modal-host').appendChild(backdrop);
   window.requestAnimationFrame(function () { backdrop.classList.add('is-open'); });
-  modalState = { el: backdrop, onClose: options.onClose, returnFocus: returnFocus };
+  modalState = { el: backdrop, dialog: dialog, onClose: options.onClose, returnFocus: returnFocus };
 
   // Focus the first meaningful control (falls back to the close button).
   const focusable = body.querySelector('input, textarea, select') || (footer && footer.querySelector('button:last-child')) || dialog.querySelector('button');
   restoreFocus(focusable);
   return { el: dialog, body: body, close: closeModal };
+}
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
+  'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Tab / Shift+Tab cycle inside the open dialog instead of escaping to the page behind it. */
+function trapFocus(e, container) {
+  if (e.key !== 'Tab') return;
+  // Only elements Tab can actually reach: skip tabindex="-1" (e.g. a button taken out of
+  // the tab order) and hidden ones.
+  const items = Array.prototype.filter.call(container.querySelectorAll(FOCUSABLE), function (el) {
+    return el.tabIndex >= 0 && (el.offsetParent !== null || el === document.activeElement);
+  });
+  const active = document.activeElement;
+  if (!items.length) {
+    e.preventDefault(); // nothing to cycle through: keep focus from leaving the dialog
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (!container.contains(active)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  } else if (e.shiftKey && active === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 function closeModal() {
@@ -360,7 +396,7 @@ function avatar(user, size) {
 
 const DAY_S = 86400;
 
-/** "剛剛" / "5 分鐘前" / "3 年前" (and "3 天後" for future dates). */
+/** "just now" / "5 minutes ago" / "3 years ago" (and "in 3 days" for future dates). */
 function timeAgo(iso) {
   const d = new Date(iso);
   if (!iso || isNaN(d.getTime())) return '';
@@ -378,7 +414,7 @@ function timeAgo(iso) {
   return t('core.time.' + unit + (future ? 'Later' : 'Ago'), { n: n });
 }
 
-/** Localized date, e.g. "2023年11月19日" / "Nov 19, 2023". `opts` = Intl options. */
+/** Localized date in the UI language, e.g. "Nov 19, 2023". `opts` = Intl options. */
 function formatDate(iso, opts) {
   const d = new Date(iso);
   if (!iso || isNaN(d.getTime())) return '';

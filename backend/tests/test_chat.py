@@ -2,12 +2,14 @@
 presence, seed data and the (prototype-only) demo auto-reply. See docs/API.md "chat"."""
 import asyncio
 import random
+import re
 import time
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from backend.app.core.areas import preset_by_id
+from backend.app.core.db import get_conn
 from backend.app.core.geo import haversine_m
 from backend.app.core.ids import parse_iso
 from backend.app.features.chat import demo_autoreply, seed as chat_seed, service
@@ -21,6 +23,8 @@ ONOMICHI = preset_by_id("onomichi")
 SAPPORO = {"lat": 43.0618, "lng": 141.3545}  # no seeded chat, no seeded locals
 MESSAGE_KEYS = {"id", "user", "body", "author_role", "area_label", "lat", "lng", "distance_m", "created_at"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
+# Kana, CJK ideographs and full-width forms: demo content must be English.
+CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +65,7 @@ def send_position(ws, point, radius_m=3000):
 def test_nearby_shape_and_order(client):
     data = nearby(client, DEMACHI)
     assert set(data) == {"area_label", "radius_m", "online_count", "messages"}
-    assert data["area_label"] == "京都・出町柳"
+    assert data["area_label"] == "Kyoto · Demachiyanagi"
     assert data["radius_m"] == 3000
     assert data["online_count"] == 0
     msgs = data["messages"]
@@ -138,14 +142,14 @@ def test_post_requires_auth(client):
 
 
 def test_post_creates_message(client, auth):
-    res = post(client, auth("u_leo"), "  Hello 出町柳!  ", DEMACHI)
+    res = post(client, auth("u_leo"), "  Hello Demachiyanagi!  ", DEMACHI)
     assert res.status_code == 201, res.text
     msg = res.json()["message"]
     assert set(msg) == MESSAGE_KEYS
-    assert msg["body"] == "Hello 出町柳!"  # trimmed
+    assert msg["body"] == "Hello Demachiyanagi!"  # trimmed
     assert msg["user"]["id"] == "u_leo"
     assert set(msg["user"]) == USER_KEYS
-    assert msg["area_label"] == "京都・出町柳"
+    assert msg["area_label"] == "Kyoto · Demachiyanagi"
     assert msg["distance_m"] == 0
     assert msg["lat"] == pytest.approx(DEMACHI["lat"])
     assert msg["created_at"].endswith("Z")
@@ -168,7 +172,7 @@ def test_post_author_role(client, auth, user_id, point, role):
 
 
 def test_author_role_is_a_snapshot(client, auth, db):
-    msg = post(client, auth("u_leo"), "旅人視角", DEMACHI).json()["message"]
+    msg = post(client, auth("u_leo"), "a traveler's view", DEMACHI).json()["message"]
     assert msg["author_role"] == "traveler"
     home = db.execute("SELECT home_lat, home_lng FROM users WHERE id = 'u_leo'").fetchone()
     db.execute("UPDATE users SET home_lat = ?, home_lng = ? WHERE id = 'u_leo'", (DEMACHI["lat"], DEMACHI["lng"]))
@@ -199,7 +203,7 @@ def test_post_validation(client, auth, payload):
 
 
 def test_post_max_length_ok(client, auth):
-    res = post(client, auth("u_an"), "字" * 500, SAPPORO)
+    res = post(client, auth("u_an"), "é" * 500, SAPPORO)  # counted in characters, not bytes
     assert res.status_code == 201
     assert len(res.json()["message"]["body"]) == 500
 
@@ -208,6 +212,29 @@ def test_post_body_is_stored_verbatim(client, auth):
     body = "<script>alert(1)</script> & 'quotes'"
     msg = post(client, auth("u_an"), body, SAPPORO).json()["message"]
     assert msg["body"] == body  # escaping is the frontend's job (textContent)
+
+
+def test_create_message_does_not_commit(db):
+    """Services never commit: the router's transaction() owns the unit of work."""
+    user = dict(db.execute("SELECT * FROM users WHERE id = 'u_an'").fetchone())
+    msg = service.create_message(db, user, "uncommitted", SAPPORO["lat"], SAPPORO["lng"])
+    other = get_conn()
+    try:
+        seen = other.execute("SELECT 1 FROM chat_messages WHERE id = ?", (msg["id"],)).fetchone()
+        assert seen is None, "create_message must not commit"
+    finally:
+        other.close()
+    db.rollback()
+    assert db.execute("SELECT 1 FROM chat_messages WHERE id = ?", (msg["id"],)).fetchone() is None
+
+
+def test_post_is_committed_before_broadcast(client, auth):
+    msg = post(client, auth("u_an"), "committed", SAPPORO).json()["message"]
+    other = get_conn()
+    try:
+        assert other.execute("SELECT 1 FROM chat_messages WHERE id = ?", (msg["id"],)).fetchone()
+    finally:
+        other.close()
 
 
 # ---- WebSocket ----------------------------------------------------------------
@@ -237,8 +264,8 @@ def test_ws_ignores_malformed_frames(client, auth):
 
 
 def test_ws_presence_and_radius_broadcast(client, auth):
-    """mika + leo in 出町柳, an in 下北沢. Presence counts per circle; a message
-    from leo reaches the two Kyoto sockets (distance per recipient) but not an."""
+    """mika + leo in Demachiyanagi, an in Shimokitazawa. Presence counts per circle;
+    a message from leo reaches the two Kyoto sockets (distance per recipient) but not an."""
     with client.websocket_connect(ws_url(client, auth, "u_mika")) as mika, \
             client.websocket_connect(ws_url(client, auth, "u_leo")) as leo, \
             client.websocket_connect(ws_url(client, auth, "u_an")) as an:
@@ -257,7 +284,7 @@ def test_ws_presence_and_radius_broadcast(client, auth):
         assert nearby(client, DEMACHI)["online_count"] == 2
         assert nearby(client, SHIMOKITA)["online_count"] == 1
 
-        res = post(client, auth("u_leo"), "有人在鴨川嗎?", leo_pos)
+        res = post(client, auth("u_leo"), "Anyone down by the Kamo River?", leo_pos)
         assert res.status_code == 201
         msg_id = res.json()["message"]["id"]
 
@@ -302,11 +329,11 @@ def test_ws_position_update_moves_the_circle(client, auth):
         assert an.receive_json()["online_count"] == 1
         send_position(an, DEMACHI, radius_m=1000)  # always re-sent after a move
         assert an.receive_json() == {"type": "presence", "online_count": 1}
-        post(client, auth("u_mika"), "出町柳的大家好", DEMACHI)
+        post(client, auth("u_mika"), "Hello everyone in Demachiyanagi", DEMACHI)
         got = an.receive_json()
         assert got["type"] == "message" and got["message"]["user"]["id"] == "u_mika"
         # outside the 1 km circle -> not delivered
-        post(client, auth("u_mika"), "西陣這邊", preset_by_id("kyoto_nishijin"))
+        post(client, auth("u_mika"), "Over here in Nishijin", preset_by_id("kyoto_nishijin"))
         an.send_json({"type": "ping"})
         assert an.receive_json() == {"type": "pong"}
 
@@ -357,6 +384,13 @@ def test_seed_roles(client):
             assert m["author_role"] == "merchant"
 
 
+
+def test_seed_is_english(db):
+    bodies = [r["body"] for r in db.execute("SELECT body FROM chat_messages")]
+    assert bodies
+    for body in bodies:
+        assert not CJK.search(body), body
+
 def test_seed_is_idempotent(db):
     count = db.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0]
     chat_seed.seed(db)
@@ -365,22 +399,64 @@ def test_seed_is_idempotent(db):
 
 
 # ---- demo auto-reply (prototype-only) -----------------------------------------
+QUICK_PROMPTS = [  # the chat panel's quick questions, en and zh-TW, with the expected topic
+    ("Any breakfast recommendations?", "breakfast"),
+    ("Is it crowded right now?", "crowds"),
+    ("Is there a quiet café nearby?", "coffee"),
+    ("Any spots only locals know?", "local tips"),
+    ("\u6709\u63a8\u85a6\u7684\u65e9\u9910\u55ce\uff1f", "breakfast"),
+    ("\u73fe\u5728\u4eba\u591a\u55ce\uff1f", "crowds"),
+    ("\u9644\u8fd1\u6709\u5b89\u975c\u7684\u5496\u5561\u5ef3\u55ce\uff1f", "coffee"),
+    ("\u6709\u4ec0\u9ebc\u5728\u5730\u4eba\u624d\u77e5\u9053\u7684\u5730\u65b9\uff1f", "local tips"),
+]
+
+
 def test_is_question():
-    assert demo_autoreply.is_question("有推薦的早餐嗎？")
     assert demo_autoreply.is_question("crowded?")
-    assert not demo_autoreply.is_question("今天天氣很好")
+    assert demo_autoreply.is_question("\u6709\u63a8\u85a6\u7684\u65e9\u9910\u55ce\uff1f")  # zh-TW, full-width "?"
+    assert demo_autoreply.is_question("\u304a\u3059\u3059\u3081\u306e\u30e9\u30fc\u30e1\u30f3\u306f\uff1f")  # ja, full-width "?"
+    assert not demo_autoreply.is_question("Lovely weather today")
+    assert not demo_autoreply.is_question("\u4eca\u5929\u5929\u6c23\u5f88\u597d")  # zh-TW statement
+
+
+@pytest.mark.parametrize("question,topic", QUICK_PROMPTS + [
+    ("Where can I get good RAMEN?", "food"),
+    ("Will it rain later?", "rain"),
+    ("\u304a\u3059\u3059\u3081\u306e\u30e9\u30fc\u30e1\u30f3\u306f\uff1f", "food"),  # ja: recommended ramen? (food wins over tips)
+    ("\u96e8\u304c\u964d\u3063\u3066\u304d\u305f\u3001\u3069\u3053\u306b\u884c\u3051\u3070\u3044\u3044\uff1f", "rain"),  # ja: it started raining
+    ("\u671d\u3054\u306f\u3093\u306f\u3069\u3053\u304c\u3044\u3044\uff1f", "breakfast"),  # ja: where for breakfast?
+])
+def test_match_topic_english_and_cjk(question, topic):
+    found = demo_autoreply.match_topic(question)
+    assert found is not None and found.name == topic, question
+
+
+def test_match_topic_english_is_word_prefix_only():
+    assert demo_autoreply.match_topic("Is this a great place?") is None  # "eat" inside "great"
+    assert demo_autoreply.match_topic("hi?") is None
+
+
+def test_canned_replies_are_english():
+    replies = list(demo_autoreply.GENERIC_REPLIES) + [demo_autoreply.MERCHANT_SUFFIX]
+    for topic in demo_autoreply.TOPICS:
+        replies += topic.replies
+    for text in replies:
+        assert not CJK.search(text), text
 
 
 def test_pick_reply_matches_keywords():
-    member = {"account_type": "member", "display_name": "美香 Mika"}
-    merchant = {"account_type": "merchant", "display_name": "鴨川手沖咖啡（店主）"}
+    member = {"account_type": "member", "display_name": "Mika"}
+    merchant = {"account_type": "merchant", "display_name": "Kamo Pour-Over Coffee (owner)"}
     rng = random.Random(1)
-    breakfast = [r.replace("{area}", "京都・出町柳") for r in demo_autoreply.KEYWORD_REPLIES[0][1]]
-    assert demo_autoreply.pick_reply("有推薦的早餐嗎？", member, "京都・出町柳", rng) in breakfast
-    generic = demo_autoreply.pick_reply("嗨？", member, "x", rng)
+    area = "Kyoto · Demachiyanagi"
+    breakfast = [r.replace("{area}", area) for r in demo_autoreply.TOPICS[0].replies]
+    assert demo_autoreply.pick_reply("Any breakfast recommendations?", member, area, rng) in breakfast
+    assert demo_autoreply.pick_reply("\u6709\u63a8\u85a6\u7684\u65e9\u9910\u55ce\uff1f", member, area, rng) in breakfast
+    generic = demo_autoreply.pick_reply("hi?", member, "x", rng)
     assert generic in demo_autoreply.GENERIC_REPLIES
-    shop_reply = demo_autoreply.pick_reply("現在人多嗎？", merchant, "x", rng)
-    assert shop_reply.endswith("歡迎來鴨川手沖咖啡坐坐～）")
+    shop_reply = demo_autoreply.pick_reply("Is it crowded right now?", merchant, "x", rng)
+    assert shop_reply.endswith("drop in at Kamo Pour-Over Coffee and say hi!)")
+    assert "(owner)" not in shop_reply
     assert "{" not in shop_reply
 
 
@@ -399,33 +475,38 @@ def test_find_demo_responders(db):
 
 
 def test_autoreply_disabled_in_tests(client, auth):
-    post(client, auth("u_an"), "有推薦的早餐嗎？", SHIMOKITA)
+    post(client, auth("u_an"), "Any breakfast recommendations?", SHIMOKITA)
     assert not demo_autoreply._pending
 
 
-def test_autoreply_posts_local_answer(client, auth, db, monkeypatch):
+@pytest.mark.parametrize("question", ["Is there a quiet café nearby?", "\u9644\u8fd1\u6709\u5b89\u975c\u7684\u5496\u5561\u5ef3\u55ce\uff1f"])
+def test_autoreply_posts_local_answer(client, auth, db, monkeypatch, question):
     monkeypatch.setenv("STRATUM_DEMO_AUTOREPLY", "1")
     monkeypatch.setattr(demo_autoreply, "REPLY_DELAY_S", 0.0)
     with client.websocket_connect(ws_url(client, auth, "u_an")) as an:
         send_position(an, SHIMOKITA)
         an.receive_json()  # presence
-        question = post(client, auth("u_an"), "附近有安靜的咖啡廳嗎？", SHIMOKITA).json()["message"]
-        assert an.receive_json()["message"]["id"] == question["id"]
+        asked = post(client, auth("u_an"), question, SHIMOKITA).json()["message"]
+        assert an.receive_json()["message"]["id"] == asked["id"]
         reply = an.receive_json()["message"]  # broadcast by the auto-reply task
     assert reply["user"]["id"] == "u_m_shimokita"
     assert reply["author_role"] == "merchant"
-    assert "下北沢古著與唱片" in reply["body"]
-    assert reply["created_at"] >= question["created_at"]
+    assert "Shimokita Vintage & Vinyl" in reply["body"]
+    coffee = [r.replace("{area}", reply["area_label"]) for r in demo_autoreply.match_topic(question).replies]
+    assert any(reply["body"].startswith(r) for r in coffee)
+    assert reply["created_at"] >= asked["created_at"]
+    # committed before it was broadcast: visible to a fresh connection
+    assert db.execute("SELECT 1 FROM chat_messages WHERE id = ?", (reply["id"],)).fetchone()
 
 
 def test_autoreply_skips_merchants_statements_and_lonely_places(client, auth, monkeypatch):
     monkeypatch.setenv("STRATUM_DEMO_AUTOREPLY", "1")
-    message = {"body": "有人嗎？", "lat": FUSHIMI["lat"], "lng": FUSHIMI["lng"],
-               "area_label": "京都・伏見稻荷", "user": {"id": "u_an"}}
+    message = {"body": "Anyone around?", "lat": FUSHIMI["lat"], "lng": FUSHIMI["lng"],
+               "area_label": "Kyoto · Fushimi Inari", "user": {"id": "u_an"}}
 
     async def run():
         assert demo_autoreply.maybe_schedule(message, {"account_type": "merchant"}) is None
         assert demo_autoreply.maybe_schedule(dict(message, body="statement"), {"account_type": "member"}) is None
-        return await demo_autoreply.reply_to(message, delay_s=0)  # nobody local near 伏見
+        return await demo_autoreply.reply_to(message, delay_s=0)  # nobody local near Fushimi
 
     assert asyncio.run(run()) is None

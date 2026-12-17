@@ -6,8 +6,8 @@
      "latitudeE7": 349858000,
      "longitudeE7": 1357588000,
      "placeId": "ChIJ24c9d5018d8001e079c8cf4",
-     "address": "日本〒600-8216 京都府京都市下京區東塩小路町",
-     "name": "京都車站",
+     "address": "Higashishiokoji-cho, Shimogyo Ward, Kyoto, 600-8216, Japan",
+     "name": "Kyoto Station",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -91,8 +91,8 @@
      "latitudeE7": 349833000,
      "longitudeE7": 1357578000,
      "placeId": "ChIJa71f4da90efccfbbd1f74a2",
-     "address": "日本〒601-8003 京都府京都市南區東九條西山王町",
-     "name": "八條口的小旅館",
+     "address": "Higashikujo Nishisanno-cho, Minami Ward, Kyoto, 601-8003, Japan",
+     "name": "The little inn by Hachijo Exit",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -188,8 +188,8 @@
      "latitudeE7": 349912000,
      "longitudeE7": 1357577000,
      "placeId": "ChIJ3153af5c91f1ed129aac410",
-     "address": "日本〒600-8505 京都府京都市下京區烏丸通七條上る",
-     "name": "東本願寺",
+     "address": "Karasuma-dori Shichijo-agaru, Shimogyo Ward, Kyoto, 600-8505, Japan",
+     "name": "Higashi Hongan-ji",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -336,8 +336,8 @@
      "latitudeE7": 350039000,
      "longitudeE7": 1357714000,
      "placeId": "ChIJ4d2e0c97295834507306916",
-     "address": "日本〒605-0074 京都府京都市東山區祇園町南側",
-     "name": "四條大橋・鴨川",
+     "address": "Gionmachi Minamigawa, Higashiyama Ward, Kyoto, 605-0074, Japan",
+     "name": "Shijo Bridge · Kamo River",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -480,8 +480,8 @@
      "latitudeE7": 349875000,
      "longitudeE7": 1357593000,
      "placeId": "ChIJcae821c36b340ab0158581a",
-     "address": "日本〒600-8216 京都府京都市下京區烏丸通七條下る東塩小路町721-1",
-     "name": "京都塔",
+     "address": "721-1 Higashishiokoji-cho, Karasuma-dori Shichijo-sagaru, Shimogyo Ward, Kyoto, 600-8216, Japan",
+     "name": "Kyoto Tower",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -565,8 +565,8 @@
      "latitudeE7": 349833000,
      "longitudeE7": 1357578000,
      "placeId": "ChIJa71f4da90efccfbbd1f74a2",
-     "address": "日本〒601-8003 京都府京都市南區東九條西山王町",
-     "name": "八條口的小旅館",
+     "address": "Higashikujo Nishisanno-cho, Minami Ward, Kyoto, 601-8003, Japan",
+     "name": "The little inn by Hachijo Exit",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -709,8 +709,8 @@
      "latitudeE7": 350024000,
      "longitudeE7": 1357751000,
      "placeId": "ChIJ5a203607dfc5b9de5eca109",
-     "address": "日本〒605-0074 京都府京都市東山區祇園町南側",
-     "name": "花見小路",
+     "address": "Gionmachi Minamigawa, Higashiyama Ward, Kyoto, 605-0074, Japan",
+     "name": "Hanamikoji Street",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -798,8 +798,8 @@
      "latitudeE7": 350037000,
      "longitudeE7": 1357788000,
      "placeId": "ChIJaaa92d44417b2bb1165ce29",
-     "address": "日本〒605-0073 京都府京都市東山區祇園町北側625",
-     "name": "八坂神社",
+     "address": "625 Gionmachi Kitagawa, Higashiyama Ward, Kyoto, 605-0073, Japan",
+     "name": "Yasaka Shrine",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -887,8 +887,8 @@
      "latitudeE7": 349979000,
      "longitudeE7": 1357807000,
      "placeId": "ChIJb6e10356e0f15d005a1253f",
-     "address": "日本〒605-0826 京都府京都市東山區桝屋町",
-     "name": "二年坂",
+     "address": "Masuya-cho, Higashiyama Ward, Kyoto, 605-0826, Japan",
+     "name": "Ninenzaka",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -976,8 +976,8 @@
      "latitudeE7": 349949000,
      "longitudeE7": 1357850000,
      "placeId": "ChIJf491c57a873541a283ebcdc",
-     "address": "日本〒605-0862 京都府京都市東山區清水1丁目294",
-     "name": "清水寺",
+     "address": "1-294 Kiyomizu, Higashiyama Ward, Kyoto, 605-0862, Japan",
+     "name": "Kiyomizu-dera",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -1120,8 +1120,8 @@
      "latitudeE7": 349768000,
      "longitudeE7": 1357740000,
      "placeId": "ChIJ79efdfbdc85e0fd34d8cf3e",
-     "address": "日本〒605-0981 京都府京都市東山區本町15丁目778",
-     "name": "東福寺（通天橋）",
+     "address": "15-778 Honmachi, Higashiyama Ward, Kyoto, 605-0981, Japan",
+     "name": "Tofuku-ji (Tsutenkyo Bridge)",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -1213,8 +1213,8 @@
      "latitudeE7": 349671000,
      "longitudeE7": 1357727000,
      "placeId": "ChIJa20a3db6d6c1e7777698c36",
-     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町68",
-     "name": "伏見稻荷大社",
+     "address": "68 Fukakusa Yabunouchi-cho, Fushimi Ward, Kyoto, 612-0882, Japan",
+     "name": "Fushimi Inari Taisha",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -1294,8 +1294,8 @@
      "latitudeE7": 349669000,
      "longitudeE7": 1357748000,
      "placeId": "ChIJ30389484b8e2cee8624d964",
-     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町",
-     "name": "千本鳥居",
+     "address": "Fukakusa Yabunouchi-cho, Fushimi Ward, Kyoto, 612-0882, Japan",
+     "name": "Senbon Torii",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -1441,8 +1441,8 @@
      "latitudeE7": 349646000,
      "longitudeE7": 1357822000,
      "placeId": "ChIJ77f6596cd45024336a82a52",
-     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町",
-     "name": "四ツ辻（稻荷山觀景台）",
+     "address": "Fukakusa Yabunouchi-cho, Fushimi Ward, Kyoto, 612-0882, Japan",
+     "name": "Yotsutsuji (Mt. Inari viewpoint)",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -1566,8 +1566,8 @@
      "latitudeE7": 349676000,
      "longitudeE7": 1357863000,
      "placeId": "ChIJ2d5d7feea0005a37bd80a1c",
-     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町",
-     "name": "稻荷山山頂（一ノ峰）",
+     "address": "Fukakusa Yabunouchi-cho, Fushimi Ward, Kyoto, 612-0882, Japan",
+     "name": "Mt. Inari summit (Ichinomine)",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -1691,8 +1691,8 @@
      "latitudeE7": 349646000,
      "longitudeE7": 1357822000,
      "placeId": "ChIJ77f6596cd45024336a82a52",
-     "address": "日本〒612-0882 京都府京都市伏見區深草藪之內町",
-     "name": "四ツ辻（稻荷山觀景台）",
+     "address": "Fukakusa Yabunouchi-cho, Fushimi Ward, Kyoto, 612-0882, Japan",
+     "name": "Yotsutsuji (Mt. Inari viewpoint)",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -2055,8 +2055,8 @@
      "latitudeE7": 350065000,
      "longitudeE7": 1357718000,
      "placeId": "ChIJe543178c0d2dc2279c40726",
-     "address": "日本〒604-8004 京都府京都市中京區",
-     "name": "鴨川河岸（四條～三條）",
+     "address": "Nakagyo Ward, Kyoto, 604-8004, Japan",
+     "name": "Kamo riverbank (Shijo to Sanjo)",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -2132,8 +2132,8 @@
      "latitudeE7": 350060000,
      "longitudeE7": 1357706000,
      "placeId": "ChIJ67cf8d8abab57e183643fef",
-     "address": "日本〒604-8014 京都府京都市中京區先斗町",
-     "name": "先斗町",
+     "address": "Pontocho, Nakagyo Ward, Kyoto, 604-8014, Japan",
+     "name": "Pontocho",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -2319,8 +2319,8 @@
      "latitudeE7": 349833000,
      "longitudeE7": 1357578000,
      "placeId": "ChIJa71f4da90efccfbbd1f74a2",
-     "address": "日本〒601-8003 京都府京都市南區東九條西山王町",
-     "name": "八條口的小旅館",
+     "address": "Higashikujo Nishisanno-cho, Minami Ward, Kyoto, 601-8003, Japan",
+     "name": "The little inn by Hachijo Exit",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -2534,8 +2534,8 @@
      "latitudeE7": 350390000,
      "longitudeE7": 1357728000,
      "placeId": "ChIJcd9958921e66470530cb77a",
-     "address": "日本〒606-0807 京都府京都市左京區下鴨泉川町59",
-     "name": "下鴨神社（糺之森）",
+     "address": "59 Shimogamo Izumikawa-cho, Sakyo Ward, Kyoto, 606-0807, Japan",
+     "name": "Shimogamo Shrine (Tadasu no Mori)",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -2623,8 +2623,8 @@
      "latitudeE7": 350296000,
      "longitudeE7": 1357718000,
      "placeId": "ChIJ2c0ad8ed3acaa714db678fe",
-     "address": "日本〒606-0846 京都府京都市左京區下鴨宮河町",
-     "name": "鴨川三角洲（跳烏龜石）",
+     "address": "Shimogamo Miyakawa-cho, Sakyo Ward, Kyoto, 606-0846, Japan",
+     "name": "Kamo River delta (turtle stepping stones)",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -2809,8 +2809,8 @@
      "latitudeE7": 350050000,
      "longitudeE7": 1357645000,
      "placeId": "ChIJ897240a8ef8809de6837b9c",
-     "address": "日本〒604-8054 京都府京都市中京區錦小路通",
-     "name": "錦市場",
+     "address": "Nishikikoji-dori, Nakagyo Ward, Kyoto, 604-8054, Japan",
+     "name": "Nishiki Market",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -3012,8 +3012,8 @@
      "latitudeE7": 350157000,
      "longitudeE7": 1356741000,
      "placeId": "ChIJ88e376a99759d45dfd2307d",
-     "address": "日本〒616-8385 京都府京都市右京區嵯峨天龍寺芒ノ馬場町68",
-     "name": "天龍寺",
+     "address": "68 Saga Tenryuji Susukinobaba-cho, Ukyo Ward, Kyoto, 616-8385, Japan",
+     "name": "Tenryu-ji",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -3093,8 +3093,8 @@
      "latitudeE7": 350173000,
      "longitudeE7": 1356719000,
      "placeId": "ChIJ991e1bd88a45e4a4f55682a",
-     "address": "日本〒616-8394 京都府京都市右京區嵯峨小倉山田淵山町",
-     "name": "嵐山竹林小徑",
+     "address": "Saga Ogurayama Tabuchiyama-cho, Ukyo Ward, Kyoto, 616-8394, Japan",
+     "name": "Arashiyama Bamboo Grove",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -3304,8 +3304,8 @@
      "latitudeE7": 350128000,
      "longitudeE7": 1356778000,
      "placeId": "ChIJ79172def37a58ded64e0278",
-     "address": "日本〒616-8384 京都府京都市右京區嵯峨天龍寺芒ノ馬場町",
-     "name": "渡月橋",
+     "address": "Saga Tenryuji Susukinobaba-cho, Ukyo Ward, Kyoto, 616-8384, Japan",
+     "name": "Togetsukyo Bridge",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756
@@ -3460,8 +3460,8 @@
      "latitudeE7": 349858000,
      "longitudeE7": 1357588000,
      "placeId": "ChIJ24c9d5018d8001e079c8cf4",
-     "address": "日本〒600-8216 京都府京都市下京區東塩小路町",
-     "name": "京都車站",
+     "address": "Higashishiokoji-cho, Shimogyo Ward, Kyoto, 600-8216, Japan",
+     "name": "Kyoto Station",
      "semanticType": "TYPE_SEARCHED_ADDRESS",
      "sourceInfo": {
       "deviceTag": 1029384756

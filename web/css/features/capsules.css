@@ -485,6 +485,64 @@
   gap: var(--space-1);
 }
 
+/* open time: preset chips + custom datetime-local */
+.capsule-openat-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.capsule-openat-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.capsule-openat-chip:hover {
+  background: var(--surface-2);
+}
+
+.capsule-openat-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.capsule-openat-chip.is-active {
+  border-color: var(--accent-footprints);
+  background: var(--accent-footprints-soft);
+  color: var(--accent-footprints-ink);
+}
+
+.capsule-openat-custom {
+  margin-top: var(--space-2);
+}
+
+.capsule-openat-preview {
+  margin-top: var(--space-1);
+}
+
+.capsule-openat-preview.is-error {
+  color: var(--danger);
+}
+
+/* detail: "Opens in 3 days" under the not_yet message */
+.capsule-locked-countdown {
+  color: var(--accent-footprints-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .capsule-marker--unlocked .capsule-pin {
     animation: none;

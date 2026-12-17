@@ -1,6 +1,9 @@
 // core/api.js — JSON client for /api/v1 (see docs/API.md).
-//   api.get(path, params?) / api.post(path, body?) / api.patch(path, body) / api.del(path)
+//   api.get(path, params?, opts?) / api.post(path, body?, opts?) / api.patch(path, body, opts?)
+//   api.del(path, opts?)
 // Adds the /api/v1 prefix and the Bearer token from the store.
+// opts.token (optional) sends that token instead of the stored one; session uses it
+// to load a new account's profile before switching the store over to it.
 // Non-2xx responses throw ApiError {status, detail}; network failures use status 0.
 
 import { store } from './store.js';
@@ -52,7 +55,7 @@ function queryString(params) {
 async function request(method, path, opts) {
   const options = opts || {};
   const headers = { Accept: 'application/json' };
-  const token = store.get().token;
+  const token = options.token !== undefined ? options.token : store.get().token;
   if (token) headers.Authorization = 'Bearer ' + token;
   const init = { method: method, headers: headers };
   if (options.body !== undefined) {
@@ -82,20 +85,25 @@ async function request(method, path, opts) {
   return data;
 }
 
-function get(path, params) {
-  return request('GET', path, { params: params });
+function withToken(opts, init) {
+  if (opts && opts.token !== undefined) init.token = opts.token;
+  return init;
 }
 
-function post(path, body) {
-  return request('POST', path, { body: body === undefined ? {} : body });
+function get(path, params, opts) {
+  return request('GET', path, withToken(opts, { params: params }));
 }
 
-function patch(path, body) {
-  return request('PATCH', path, { body: body });
+function post(path, body, opts) {
+  return request('POST', path, withToken(opts, { body: body === undefined ? {} : body }));
 }
 
-function del(path) {
-  return request('DELETE', path);
+function patch(path, body, opts) {
+  return request('PATCH', path, withToken(opts, { body: body }));
+}
+
+function del(path, opts) {
+  return request('DELETE', path, withToken(opts, {}));
 }
 
 /** ws(s)://host/api/v1{path}?token=… for WebSocket endpoints. */

@@ -2,20 +2,21 @@
 
 Places are returned as API-shaped dicts (docs/API.md "Place"); the review
 summary (overall / local / traveler counts and averages) is aggregated in SQL.
+
+Services never commit: the router wraps every write in `with transaction(conn):`.
 """
 import json
 import sqlite3
 from typing import Any, Dict, List, Mapping, Optional
 
 from ...core.areas import area_label_for
-from ...core.geo import bbox_around, haversine_m
+from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso
 from ...core.schemas import user_columns, user_public
 from ..users import role_service
 
 CATEGORIES = ("food", "cafe", "nature", "culture", "shop", "nightlife", "stay", "other")
 DEFAULT_RADIUS_M = 8000
-LOCAL_REVIEW_MAX_M = 10_000  # a 'local' review must be written within this distance of the place
 
 # Per-place review aggregates; averages rounded to 2 decimals (e.g. 4.67).
 _REVIEW_STATS_SQL = """
@@ -124,9 +125,9 @@ def list_places(
         params.append(1 if hidden_gem else 0)
     near = lat is not None and lng is not None
     if near:
-        min_lat, min_lng, max_lat, max_lng = bbox_around(lat, lng, radius_m)
-        where.append("p.lat BETWEEN ? AND ? AND p.lng BETWEEN ? AND ?")
-        params.extend([min_lat, max_lat, min_lng, max_lng])
+        box_sql, box_params = bbox_sql(lat, lng, radius_m, "p.lat", "p.lng")
+        where.append(box_sql)
+        params.extend(box_params)
 
     sql = _PLACE_SELECT
     if where:
@@ -170,7 +171,6 @@ def create_place(conn: sqlite3.Connection, merchant_id: str, data: Mapping[str, 
             now_iso(),
         ),
     )
-    conn.commit()
     return get_place(conn, place_id)
 
 
@@ -195,7 +195,6 @@ def update_place(conn: sqlite3.Connection, place_id: str, updates: Mapping[str, 
         conn.execute(
             f"UPDATE places SET {assignments} WHERE id = ?", (*values.values(), place_id)
         )
-        conn.commit()
     return get_place(conn, place_id)
 
 
@@ -204,7 +203,6 @@ def delete_place(conn: sqlite3.Connection, place_id: str) -> None:
     # behaviour obvious and independent of PRAGMA foreign_keys.
     conn.execute("DELETE FROM reviews WHERE place_id = ?", (place_id,))
     conn.execute("DELETE FROM places WHERE id = ?", (place_id,))
-    conn.commit()
 
 
 # ---- merchants ---------------------------------------------------------------
@@ -246,20 +244,19 @@ def get_review(conn: sqlite3.Connection, review_id: str) -> Optional[Dict[str, A
     return review_from_row(row) if row else None
 
 
-def review_role(
-    conn: sqlite3.Connection, place_id: str, user: Mapping[str, Any], lat: float, lng: float
-) -> str:
-    """Role at the reviewer's (lat, lng), but 'local' only counts near the place:
-    a local writing from more than LOCAL_REVIEW_MAX_M away (e.g. a Tokyo resident
-    at home reviewing a Kyoto spot) is not a local *of that place* -> 'traveler'.
-    Keeps the local/traveler review stats about the place's own area."""
-    role = role_service.role_for(conn, user, lat, lng)
-    if role != "local":
-        return role
+def review_role(conn: sqlite3.Connection, place_id: str, user: Mapping[str, Any]) -> Optional[str]:
+    """The role `user` reviews this place with, or None if the place does not exist.
+
+    The role is relative to the PLACE's location, not to where the reviewer stands:
+    'local' if the place is within HOME_RADIUS_M of their home or in an area they
+    frequent (role_service rules), else 'traveler'; merchants are 'merchant'.
+    So a Kyoto local can review Kyoto spots from anywhere, and a Tokyo resident
+    reviewing a Kyoto spot from home is a traveler there.
+    """
     place = conn.execute("SELECT lat, lng FROM places WHERE id = ?", (place_id,)).fetchone()
-    if place is not None and haversine_m(lat, lng, place["lat"], place["lng"]) > LOCAL_REVIEW_MAX_M:
-        return "traveler"
-    return role
+    if place is None:
+        return None
+    return role_service.role_for(conn, user, place["lat"], place["lng"])
 
 
 def create_review(
@@ -268,18 +265,17 @@ def create_review(
     user: Mapping[str, Any],
     rating: int,
     body: str,
-    lat: float,
-    lng: float,
 ) -> Dict[str, Any]:
-    """Insert a review; author_role is snapshotted from the user's role at (lat, lng)."""
-    author_role = review_role(conn, place_id, user, lat, lng)
+    """Insert a review; author_role is snapshotted from review_role() (place-relative)."""
+    author_role = review_role(conn, place_id, user)
+    if author_role is None:
+        raise ValueError(f"unknown place {place_id}")
     review_id = new_id("rev")
     conn.execute(
         "INSERT INTO reviews (id, place_id, user_id, rating, body, author_role, created_at)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)",
         (review_id, place_id, user["id"], rating, body, author_role, now_iso()),
     )
-    conn.commit()
     return get_review(conn, review_id)
 
 

@@ -1,13 +1,14 @@
 """chat feature: SQL + business logic for nearby group chat (docs/API.md "chat").
 
 All functions take an open sqlite3 connection; none of them know about HTTP or
-WebSockets. Messages are returned as API-shaped dicts (ChatMessage).
+WebSockets, and none of them commit (callers wrap writes in core.db.transaction).
+Messages are returned as API-shaped dicts (ChatMessage).
 """
 import sqlite3
 from typing import Any, Dict, List, Mapping, Optional
 
 from ...core.areas import area_label_for
-from ...core.geo import bbox_around, haversine_m
+from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso
 from ...core.schemas import user_columns, user_public
 from ..users import role_service
@@ -56,12 +57,10 @@ def list_nearby(
     limit: int = DEFAULT_LIMIT,
 ) -> List[Dict[str, Any]]:
     """The newest `limit` messages within radius_m of (lat, lng), returned oldest -> newest."""
-    min_lat, min_lng, max_lat, max_lng = bbox_around(lat, lng, radius_m)
+    box_sql, box_params = bbox_sql(lat, lng, radius_m, "m.lat", "m.lng")
     rows = conn.execute(
-        _SELECT_MESSAGES
-        + " WHERE m.lat BETWEEN ? AND ? AND m.lng BETWEEN ? AND ?"
-        " ORDER BY m.created_at DESC, m.rowid DESC",
-        (min_lat, max_lat, min_lng, max_lng),
+        _SELECT_MESSAGES + " WHERE " + box_sql + " ORDER BY m.created_at DESC, m.rowid DESC",
+        box_params,
     )
     newest_first: List[Dict[str, Any]] = []
     for row in rows:  # bbox is a prefilter; the circle test is exact
@@ -86,7 +85,8 @@ def create_message(
 ) -> Dict[str, Any]:
     """Insert a message; author_role is snapshotted from the author's role at (lat, lng).
 
-    The returned distance_m is relative to the author (i.e. 0).
+    The returned distance_m is relative to the author (i.e. 0). Does NOT commit:
+    the caller owns the transaction (`with transaction(conn): ...`).
     """
     message_id = new_id("msg")
     role = role_service.role_for(conn, user, lat, lng)
@@ -95,7 +95,6 @@ def create_message(
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (message_id, user["id"], body, lat, lng, area_label_for(lat, lng), role, now_iso()),
     )
-    conn.commit()
     return get_message(conn, message_id, lat, lng)
 
 

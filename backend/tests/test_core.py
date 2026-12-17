@@ -1,0 +1,307 @@
+"""core: geo prefilters, session expiry, request body limit, seed order."""
+import math
+import random
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+
+from backend.app.core import config
+from backend.app.core.db import migrate
+from backend.app.core.geo import EARTH_RADIUS_M, bbox_around, bbox_sql, haversine_m
+from backend.app.core.ids import to_iso
+from backend.app.core.middleware import BodySizeLimitMiddleware
+from backend.app.features.discover import seed as discover_seed
+from backend.app.features.footprints import seed as footprints_seed
+from backend.app.features.users import role_service
+from backend.app.seed import SEEDS, run_seed
+
+API = "/api/v1"
+KICHIJOJI = (35.7030, 139.5795)  # An is local here only via the 'frequent' rule
+
+
+# ---- geo: bbox_around / bbox_sql ------------------------------------------------
+def destination(lat, lng, bearing_deg, dist_m):
+    """Point reached from (lat, lng) after dist_m along bearing_deg (same sphere as haversine_m)."""
+    d = dist_m / EARTH_RADIUS_M
+    p1, l1, b = math.radians(lat), math.radians(lng), math.radians(bearing_deg)
+    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b))
+    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1),
+                         math.cos(d) - math.sin(p1) * math.sin(p2))
+    lng2 = (math.degrees(l2) + 540.0) % 360.0 - 180.0  # normalise to [-180, 180)
+    return math.degrees(p2), lng2
+
+
+def prefilter_hits(points, lat, lng, radius_m):
+    """Indexes of `points` that pass the bbox_sql prefilter, evaluated by sqlite."""
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.execute("CREATE TABLE pts (i INTEGER, lat REAL, lng REAL)")
+        conn.executemany("INSERT INTO pts VALUES (?, ?, ?)",
+                         [(i, p[0], p[1]) for i, p in enumerate(points)])
+        sql, params = bbox_sql(lat, lng, radius_m)
+        return {r[0] for r in conn.execute("SELECT i FROM pts WHERE " + sql, params)}
+    finally:
+        conn.close()
+
+
+def near_boundary_points(rng, lat, lng, radius_m, n):
+    """n points inside the circle, most of them within 0.1% of its edge."""
+    points = []
+    for k in range(n):
+        bearing = rng.uniform(0.0, 360.0) if k % 4 else k * 90.0 / 4  # incl. N/E/S/W-ish
+        frac = 1.0 - rng.random() * 0.001 if k % 5 else rng.random()
+        points.append(destination(lat, lng, bearing, radius_m * frac))
+    return points
+
+
+LATITUDES = [0.0, 12.5, -33.9, 35.0, 45.0, -55.0, 60.0, 63.4, 66.6, 70.0, -72.5, 75.0,
+             78.2, 80.0, 82.5, 85.0, -86.0, 87.5, 88.0, 89.0, -89.0, 89.5, 89.9]
+RADII = [25.0, 1500.0, 5000.0, 50_000.0, 400_000.0]
+
+
+@pytest.mark.parametrize("lat", LATITUDES)
+def test_bbox_sql_never_drops_points_inside_circle(lat):
+    rng = random.Random(f"bbox-{lat}")
+    for radius in RADII:
+        for lng in (0.0, 135.77, -122.4, rng.uniform(-180, 180), 179.9, -179.9):
+            points = [p for p in near_boundary_points(rng, lat, lng, radius, 120)
+                      if haversine_m(lat, lng, p[0], p[1]) <= radius]
+            assert len(points) > 60, "test generator produced too few inside points"
+            hits = prefilter_hits(points, lat, lng, radius)
+            missing = [points[i] for i in range(len(points)) if i not in hits]
+            assert not missing, (
+                f"bbox_sql dropped {len(missing)} in-circle points for center "
+                f"({lat}, {lng}) r={radius}: first {missing[0]}"
+            )
+
+
+def test_bbox_around_contains_circle_and_stays_tight_at_mid_latitudes():
+    min_lat, min_lng, max_lat, max_lng = bbox_around(35.0, 135.0, 5000)
+    assert min_lat < 35.0 < max_lat and min_lng < 135.0 < max_lng
+    # Conservative, but not absurdly so: about 2 * 5 km tall.
+    assert haversine_m(min_lat, 135.0, max_lat, 135.0) < 10_100
+    # A point 2 r away is excluded by the prefilter itself.
+    far = destination(35.0, 135.0, 90.0, 10_000)
+    assert prefilter_hits([far], 35.0, 135.0, 5000) == set()
+
+
+@pytest.mark.parametrize("lng", [179.9, -179.9])
+def test_bbox_sql_wraps_the_antimeridian(lng):
+    lat, radius = 51.0, 30_000.0
+    sql, params = bbox_sql(lat, lng, radius)
+    assert " OR " in sql, "a box crossing +/-180 must be split in two longitude ranges"
+    assert all(-180.0 <= p <= 180.0 for p in params[2:])
+    east = destination(lat, lng, 90.0, radius * 0.9)
+    west = destination(lat, lng, 270.0, radius * 0.9)
+    assert (east[1] < 0) != (west[1] < 0), "test points should sit on both sides of 180"
+    opposite = (lat, lng - 180.0 if lng > 0 else lng + 180.0)  # other side of the world
+    hits = prefilter_hits([east, west, (lat, lng), opposite], lat, lng, radius)
+    assert hits == {0, 1, 2}
+
+
+@pytest.mark.parametrize("lat", [90.0, 89.99, -89.99, -90.0])
+def test_bbox_sql_near_a_pole_allows_every_longitude(lat):
+    radius = 5000.0
+    sql, params = bbox_sql(lat, 10.0, radius)
+    min_lat, _, max_lat, _ = bbox_around(lat, 10.0, radius)
+    assert -90.0 <= min_lat <= max_lat <= 90.0
+    across = destination(lat, 10.0, 0.0 if lat > 0 else 180.0, 2000.0)  # over the pole
+    assert haversine_m(lat, 10.0, across[0], across[1]) <= radius
+    assert prefilter_hits([across, (lat, -170.0)], lat, 10.0, radius) == {0, 1}
+
+
+# ---- session expiry --------------------------------------------------------------
+def _fresh_token(client, user_id="u_leo"):
+    res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
+    assert res.status_code == 200, res.text
+    return res.json()["token"]
+
+
+def _days_ago_iso(days):
+    return to_iso(datetime.now(timezone.utc) - timedelta(days=days))
+
+
+def test_expired_session_token_is_rejected(client, db):
+    token = _fresh_token(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.get(f"{API}/me", headers=headers).status_code == 200
+
+    db.execute("UPDATE sessions SET created_at = ? WHERE token = ?",
+               (_days_ago_iso(config.SESSION_TTL_DAYS + 1), token))
+    db.commit()
+    res = client.get(f"{API}/me", headers=headers)
+    assert res.status_code == 401, "a token older than SESSION_TTL_DAYS must not authenticate"
+
+
+def test_recent_session_token_still_works(client, db):
+    token = _fresh_token(client)
+    db.execute("UPDATE sessions SET created_at = ? WHERE token = ?",
+               (_days_ago_iso(config.SESSION_TTL_DAYS - 1), token))
+    db.commit()
+    assert client.get(f"{API}/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+
+
+def test_login_prunes_expired_sessions(client, db):
+    db.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
+               ("expired-token-for-pruning", "u_leo", _days_ago_iso(config.SESSION_TTL_DAYS + 5)))
+    db.commit()
+    token = _fresh_token(client, "u_jay")
+
+    def exists(tok):
+        return db.execute("SELECT 1 FROM sessions WHERE token = ?", (tok,)).fetchone() is not None
+
+    assert not exists("expired-token-for-pruning"), "login should delete expired session rows"
+    assert exists(token), "the new session must be committed by the router"
+
+
+# ---- request body size limit -------------------------------------------------------
+class _Payload(BaseModel):
+    text: str
+
+
+def _limited_app(max_bytes=1024):
+    app = FastAPI()
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=max_bytes)
+
+    @app.post("/json")
+    def echo_json(body: _Payload):
+        return {"length": len(body.text)}
+
+    return app
+
+
+def test_body_limit_rejects_large_content_length():
+    with TestClient(_limited_app()) as c:
+        res = c.post("/json", json={"text": "x" * 4096})
+        assert res.status_code == 413
+        assert "too large" in res.json()["detail"]
+
+
+def test_body_limit_rejects_oversized_chunked_body():
+    def chunks():
+        yield b'{"text": "'
+        for _ in range(8):
+            yield b"x" * 512
+        yield b'"}'
+
+    with TestClient(_limited_app()) as c:
+        res = c.post("/json", content=chunks(), headers={"Content-Type": "application/json"})
+        assert res.status_code == 413, res.text
+        assert "too large" in res.json()["detail"]
+
+
+def test_body_limit_lets_small_bodies_through():
+    def chunks():
+        yield b'{"text": '
+        yield b'"hello"}'
+
+    with TestClient(_limited_app()) as c:
+        assert c.post("/json", json={"text": "hi"}).json() == {"length": 2}
+        res = c.post("/json", content=chunks(), headers={"Content-Type": "application/json"})
+        assert res.status_code == 200 and res.json() == {"length": 5}
+
+
+def test_app_installs_body_limit(client):
+    entries = [m for m in client.app.user_middleware if m.cls is BodySizeLimitMiddleware]
+    assert len(entries) == 1
+    assert entries[0].kwargs["max_bytes"] == config.MAX_REQUEST_BODY_BYTES
+
+
+# ---- seed order ---------------------------------------------------------------------
+def _memory_db():
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    migrate(conn)
+    return conn
+
+
+def test_seed_order_footprints_before_discover():
+    order = [m.__name__ for m in SEEDS]
+    assert SEEDS.index(footprints_seed) < SEEDS.index(discover_seed), order
+
+
+def test_discover_seed_sees_footprints(monkeypatch):
+    """When discover seeds reviews, the 'frequent place' rule must already have data."""
+    seen = {}
+    original = discover_seed.seed
+
+    def spy(conn):
+        seen["points"] = conn.execute("SELECT COUNT(*) FROM footprint_points").fetchone()[0]
+        an = dict(conn.execute("SELECT * FROM users WHERE id = 'u_an'").fetchone())
+        seen["an_kichijoji"] = role_service.compute_context(conn, an, *KICHIJOJI)
+        original(conn)
+
+    monkeypatch.setattr(discover_seed, "seed", spy)
+    conn = _memory_db()
+    try:
+        run_seed(conn)
+    finally:
+        conn.close()
+    assert seen["points"] > 0, "footprints must be seeded before discover"
+    assert seen["an_kichijoji"]["role"] == "local"
+    assert seen["an_kichijoji"]["reason"] == "frequent"
+
+
+def test_seeded_review_roles_match_role_rules_at_the_place():
+    conn = _memory_db()
+    try:
+        run_seed(conn)
+        rows = conn.execute(
+            "SELECT r.id, r.user_id, r.author_role, p.lat, p.lng FROM reviews r"
+            " JOIN places p ON p.id = r.place_id"
+        ).fetchall()
+        assert rows, "the demo seed should contain reviews"
+        for r in rows:
+            user = dict(conn.execute("SELECT * FROM users WHERE id = ?", (r["user_id"],)).fetchone())
+            expected = role_service.role_for(conn, user, r["lat"], r["lng"])
+            assert r["author_role"] == expected, f"{r['id']}: {r['author_role']} != {expected}"
+    finally:
+        conn.close()
+
+
+def test_run_seed_is_idempotent():
+    conn = _memory_db()
+    try:
+        run_seed(conn)
+        counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                  for t in ("users", "footprint_points", "places", "reviews")}
+        run_seed(conn)
+        again = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in counts}
+        assert again == counts
+    finally:
+        conn.close()
+
+
+def test_run_seed_marks_a_fresh_database_as_current(caplog):
+    conn = _memory_db()
+    try:
+        with caplog.at_level("WARNING", logger="stratum.seed"):
+            assert run_seed(conn) is True
+            assert run_seed(conn) is True  # second start on the same DB: still current
+        assert not caplog.records, "a freshly seeded DB must not ask for a reset"
+    finally:
+        conn.close()
+
+
+def test_run_seed_warns_when_the_database_has_old_seed_content(caplog):
+    """A DB seeded before SEED_CONTENT_VERSION existed keeps its old demo rows
+    (seeds skip non-empty tables), so start-up must say a reset is needed."""
+    from backend.app.seed import SEED_CONTENT_VERSION
+
+    conn = _memory_db()
+    try:
+        run_seed(conn)
+        conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
+        conn.commit()
+        with caplog.at_level("WARNING", logger="stratum.seed"):
+            assert run_seed(conn) is False
+        assert any("STRATUM_RESET_DB=1" in r.getMessage() for r in caplog.records)
+        # Warning only: existing rows are never touched.
+        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
+    finally:
+        conn.close()

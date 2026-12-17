@@ -1,5 +1,6 @@
 """footprints feature: parsers (pure) + every endpoint in docs/API.md "footprints"."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ FUSHIMI = (34.9671, 135.7727)
 DEMACHI = (35.0300, 135.7720)
 ONOMICHI = (34.4090, 133.2050)
 IMPORT_KEYS = {"id", "user", "title", "source", "started_at", "ended_at", "point_count",
-               "visit_count", "visibility", "created_at"}
+               "visit_count", "visibility", "created_at", "utc_offset_hours"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
 POINT_KEYS = {"lat", "lng", "t", "kind", "place_name"}
 MEMORY_KEYS = {"user", "import_id", "import_title", "place_name", "lat", "lng", "recorded_at", "distance_m"}
@@ -106,10 +107,11 @@ def test_samples_detect_and_parse(name, fmt):
 def test_canonical_kyoto_sample_story():
     points = parsers.parse(sample("jay_kyoto_2023_semantic.json"))["points"]
     names = [p["place_name"] for p in points if p["kind"] == "visit"]
-    for expected in ("京都車站", "伏見稻荷大社", "千本鳥居", "東福寺（通天橋）", "清水寺", "花見小路",
-                     "八坂神社", "下鴨神社（糺之森）", "錦市場", "嵐山竹林小徑", "渡月橋"):
+    for expected in ("Kyoto Station", "Fushimi Inari Taisha", "Senbon Torii", "Tofuku-ji (Tsutenkyo Bridge)",
+                     "Kiyomizu-dera", "Hanamikoji Street", "Yasaka Shrine", "Shimogamo Shrine (Tadasu no Mori)",
+                     "Nishiki Market", "Arashiyama Bamboo Grove", "Togetsukyo Bridge"):
         assert expected in names
-    inari = next(p for p in points if p["place_name"] == "伏見稻荷大社")
+    inari = next(p for p in points if p["place_name"] == "Fushimi Inari Taisha")
     assert inari["t"].startswith("2023-11-19")  # 14:25 JST
     assert points[0]["t"].startswith("2023-11-18") and points[-1]["t"].startswith("2023-11-20")
     # walking segments are dense enough to draw: no jump > 2.5 km between consecutive points
@@ -120,10 +122,10 @@ def test_canonical_kyoto_sample_story():
 @pytest.mark.parametrize("data", [
     {"foo": 1}, [], [1, 2, 3], "hello world", "<html><body/></html>", {"timelineObjects": "nope"}, 42,
 ])
-def test_unknown_format_raises_zh_message(data):
+def test_unknown_format_raises_clear_english_message(data):
     with pytest.raises(ValueError) as exc:
         parsers.parse(data)
-    assert "無法辨識" in str(exc.value)
+    assert "Unrecognized file format" in str(exc.value)
 
 
 def test_json_text_is_accepted():
@@ -195,7 +197,7 @@ def test_records_sorted_and_consecutive_duplicates_removed():
 
 def test_semantic_visits_waypoints_and_raw_path():
     data = {"timelineObjects": [
-        {"placeVisit": {"location": {"latitudeE7": 349671000, "longitudeE7": 1357727000, "name": "伏見稻荷大社"},
+        {"placeVisit": {"location": {"latitudeE7": 349671000, "longitudeE7": 1357727000, "name": "Fushimi Inari Taisha"},
                         "duration": {"startTimestamp": "2023-11-19T05:25:00Z", "endTimestamp": "2023-11-19T05:50:00Z"}}},
         {"activitySegment": {
             "startLocation": {"latitudeE7": 349671000, "longitudeE7": 1357727000},
@@ -211,7 +213,7 @@ def test_semantic_visits_waypoints_and_raw_path():
             "simplifiedRawPath": {"points": [{"latE7": 349685000, "lngE7": 1357827000,
                                               "timestamp": "2023-11-19T06:05:00Z"}]},
         }},
-        {"placeVisit": {"centerLatE7": 349700000, "centerLngE7": 1357827000, "location": {"address": "某地址"},
+        {"placeVisit": {"centerLatE7": 349700000, "centerLngE7": 1357827000, "location": {"address": "1-2-3 Somewhere Street"},
                         "duration": {"startTimestamp": "2023-11-19T06:10:00Z"}}},
         {"placeVisit": {"location": {"latitudeE7": 349700000, "longitudeE7": 1357827000}}},  # no time
         {"somethingElse": {}},
@@ -220,7 +222,7 @@ def test_semantic_visits_waypoints_and_raw_path():
     pts = result["points"]
     assert result["stats"]["skipped"] == 3  # bad waypoint, visit without time, unknown object
     visits = [p for p in pts if p["kind"] == "visit"]
-    assert [v["place_name"] for v in visits] == ["伏見稻荷大社", "某地址"]  # name, else address
+    assert [v["place_name"] for v in visits] == ["Fushimi Inari Taisha", "1-2-3 Somewhere Street"]  # name, else address
     assert visits[1]["lat"] == pytest.approx(34.97)  # center fallback
     # waypoint halfway along the segment gets the interpolated time 05:55
     mid = next(p for p in pts if p["lng"] == pytest.approx(135.7777))
@@ -250,9 +252,25 @@ def test_device_format_degree_strings_and_offsets():
     assert result["stats"]["skipped"] == 1
     visits = [p for p in result["points"] if p["kind"] == "visit"]
     assert visits[0] == {"lat": 35.03, "lng": 135.772, "t": "2024-10-12T01:00:00.000Z",
-                         "kind": "visit", "place_name": "家"}
+                         "kind": "visit", "place_name": "Home"}
     assert visits[1]["place_name"] is None
     assert result["points"][-1]["t"] == "2024-10-12T02:00:00.000Z"  # raw signal
+
+
+def test_device_activity_and_timeline_path_in_one_segment_are_both_used():
+    # Newer Android exports put the activity summary AND its timelinePath in one segment.
+    data = {"semanticSegments": [
+        {"startTime": "2024-10-12T10:30:00.000+09:00", "endTime": "2024-10-12T10:50:00.000+09:00",
+         "activity": {"start": {"latLng": "35.0300°, 135.7720°"}, "end": {"latLng": "35.0313°, 135.7351°"}},
+         "timelinePath": [{"point": "35.0300°, 135.7720°", "time": "2024-10-12T10:30:00.000+09:00"},  # = activity start
+                          {"point": "35.0305°, 135.7600°", "time": "2024-10-12T10:40:00.000+09:00"},
+                          {"point": "35.0313°, 135.7351°", "time": "2024-10-12T10:50:00.000+09:00"}]},  # = activity end
+    ]}
+    result = parsers.parse(data)
+    pts = result["points"]
+    assert [(p["lat"], p["lng"], p["t"][11:16]) for p in pts] == [
+        (35.03, 135.772, "01:30"), (35.0305, 135.76, "01:40"), (35.0313, 135.7351, "01:50")]  # deduped
+    assert result["stats"] == {"detected_format": "google_device", "points": 3, "visits": 0, "paths": 3, "skipped": 0}
 
 
 def test_device_raw_signals_only_is_detected():
@@ -279,6 +297,34 @@ def test_ios_geo_strings_and_minute_offsets():
     assert path["t"] == "2024-04-03T01:45:00.000Z"
 
 
+def test_ios_activity_and_timeline_path_in_one_entry_are_both_used():
+    data = [
+        {"startTime": "2024-04-03T10:40:00.000+09:00", "endTime": "2024-04-03T10:55:00.000+09:00",
+         "activity": {"start": "geo:35.011000,135.794300", "end": "geo:35.009600,135.790000"},
+         "timelinePath": [{"point": "geo:35.011000,135.794300", "durationMinutesOffsetFromStartTime": "0"},
+                          {"point": "geo:35.010500,135.792000", "durationMinutesOffsetFromStartTime": "5"},
+                          {"point": "geo:35.010000,135.791000", "durationMinutesOffsetFromStartTime": "10"}]},
+    ]
+    result = parsers.parse(data)
+    assert result["format"] == "google_ios"
+    pts = result["points"]
+    assert [(p["lat"], p["lng"], p["t"][11:16]) for p in pts] == [
+        (35.011, 135.7943, "01:40"),   # activity start == first path sample: kept once
+        (35.0105, 135.792, "01:45"),
+        (35.01, 135.791, "01:50"),
+        (35.0096, 135.79, "01:55"),    # activity end
+    ]
+    assert result["stats"]["skipped"] == 0 and result["stats"]["paths"] == 4
+
+
+def test_ios_visit_semantic_type_names_are_english():
+    data = [{"startTime": "2024-04-03T09:40:00.000+09:00",
+             "visit": {"topCandidate": {"semanticType": "Inferred Work", "placeLocation": "geo:35.0,135.7"}}},
+            {"startTime": "2024-04-03T19:40:00.000+09:00",
+             "visit": {"topCandidate": {"semanticType": "HOME", "placeLocation": "geo:35.1,135.7"}}}]
+    assert [p["place_name"] for p in parsers.parse(data)["points"]] == [None, "Home"]
+
+
 @pytest.mark.parametrize("bad_offset", ["nan", "inf", "1e12", None])
 def test_ios_unusable_minute_offsets_are_skipped(bad_offset):
     data = [{"startTime": "2024-04-03T10:40:00.000+09:00", "endTime": "2024-04-03T10:55:00.000+09:00",
@@ -298,28 +344,61 @@ def test_records_out_of_range_timestamp_is_skipped():
 
 def test_gpx_waypoints_tracks_and_missing_time():
     doc = gpx(
-        wpts=[(34.4099, 133.2014, "2025-08-12T07:25:00Z", "千光寺")],
+        wpts=[(34.4099, 133.2014, "2025-08-12T07:25:00Z", "Senkoji")],
         trkpts=[(34.4046, 133.1953, "2025-08-12T06:00:00Z"), (34.4050, 133.1960, None),
                 (34.4060, 133.1975, "2025-08-12T15:10:00+09:00")],
     )
     result = parsers.parse(doc)
     assert result["stats"] == {"detected_format": "gpx", "points": 3, "visits": 1, "paths": 2, "skipped": 1}
     assert result["points"][-1] == {"lat": 34.4099, "lng": 133.2014, "t": "2025-08-12T07:25:00.000Z",
-                                    "kind": "visit", "place_name": "千光寺"}
+                                    "kind": "visit", "place_name": "Senkoji"}
 
 
 def test_gpx_rejects_doctype_and_malformed_xml():
     evil = '<?xml version="1.0"?><!DOCTYPE gpx [<!ENTITY a "aaaa">]><gpx><wpt lat="1" lon="1"/></gpx>'
     with pytest.raises(ValueError, match="DOCTYPE"):
         parsers.parse(evil)
-    with pytest.raises(ValueError, match="GPX"):
+    with pytest.raises(ValueError, match="GPX file is malformed"):
         parsers.parse('<gpx version="1.1"><trk><trkseg><trkpt lat="1"></gpx>')
 
 
+@pytest.mark.parametrize("padding", [
+    " " * 5000,                                         # > 4 KB of whitespace
+    "\n".join(["<!-- " + "x" * 70 + " -->"] * 80),     # > 4 KB of comments
+])
+@pytest.mark.parametrize("dtd", [
+    '<!DOCTYPE gpx [<!ENTITY a "aaaa">]>',
+    '<!doctype gpx>',                                   # case-insensitive
+    '<!-- --><!ENTITY a "x">',
+])
+def test_gpx_rejects_dtd_hidden_after_long_prolog(padding, dtd):
+    doc = gpx(trkpts=[(35.0, 135.7, "2024-01-01T00:00:00Z")])
+    head, rest = doc.split("\n", 1)  # keep the XML declaration first
+    evil = head + "\n" + padding + "\n" + dtd + "\n" + rest
+    assert len(evil.split("<gpx", 1)[0]) > 4096
+    assert parsers.detect_format(evil) == "gpx"  # the root is found past the first 4 KB
+    with pytest.raises(ValueError, match="DOCTYPE or ENTITY"):
+        parsers.parse(evil)
+
+
+def test_gpx_entity_anywhere_in_document_is_rejected():
+    doc = gpx(trkpts=[(35.0, 135.7, "2024-01-01T00:00:00Z")])
+    evil = doc.replace("</gpx>", "<!-- " + "y" * 6000 + " --><!ENTITY late 'x'></gpx>")
+    with pytest.raises(ValueError, match="DOCTYPE or ENTITY"):
+        parsers.parse(evil)
+
+
+def test_gpx_after_long_comment_prolog_still_parses():
+    doc = gpx(trkpts=[(35.0, 135.7, "2024-01-01T00:00:00Z")])
+    head, rest = doc.split("\n", 1)
+    padded = head + "\n" + "<!-- " + "z" * 6000 + " -->\n" + rest
+    assert parsers.parse(padded)["stats"]["points"] == 1
+
+
 def test_empty_result_raises():
-    with pytest.raises(ValueError, match="沒有可用的位置"):
+    with pytest.raises(ValueError, match="no usable location records"):
         parsers.parse(records())
-    with pytest.raises(ValueError, match="沒有可用的位置"):
+    with pytest.raises(ValueError, match="no usable location records"):
         parsers.parse(records({"latitudeE7": 1, "longitudeE7": 2}))
 
 
@@ -327,21 +406,51 @@ def test_too_many_points_raises(monkeypatch):
     monkeypatch.setattr(parsers, "MAX_POINTS", 3)
     locs = [{"latitudeE7": 350000000 + i * 1000, "longitudeE7": 1357000000,
              "timestamp": f"2024-01-01T00:0{i}:00Z"} for i in range(5)]
-    with pytest.raises(ValueError, match="最多"):
+    with pytest.raises(ValueError, match="at most 3 points"):
         parsers.parse(records(*locs))
 
 
 @pytest.mark.parametrize("points,expected", [
     ([{"t": "2023-11-18T04:20:00Z", "lng": 135.76}, {"t": "2023-11-20T08:35:00Z", "lng": 135.76}],
-     "2023/11/18 – 11/20 的足跡"),
+     "Footprints · Nov 18–20, 2023"),
     ([{"t": "2023-11-18T16:00:00Z", "lng": 135.76}, {"t": "2023-11-19T10:00:00Z", "lng": 135.76}],
-     "2023/11/19 的足跡"),  # 01:00 JST and 19:00 JST: same local day
+     "Footprints · Nov 19, 2023"),  # 01:00 JST and 19:00 JST: same local day
+    ([{"t": "2023-11-28T03:00:00Z", "lng": 135.76}, {"t": "2023-12-02T03:00:00Z", "lng": 135.76}],
+     "Footprints · Nov 28 – Dec 2, 2023"),
     ([{"t": "2023-12-30T03:00:00Z", "lng": 139.7}, {"t": "2024-01-02T03:00:00Z", "lng": 139.7}],
-     "2023/12/30 – 2024/01/02 的足跡"),
-    ([], "我的足跡"),
+     "Footprints · Dec 30, 2023 – Jan 2, 2024"),
+    ([{"t": "2024-03-01T06:00:00Z", "lng": -122.4}, {"t": "2024-03-01T07:00:00Z", "lng": -122.4}],
+     "Footprints · Feb 29, 2024"),  # 22:00 / 23:00 the evening before in San Francisco
+    ([], "My footprints"),
 ])
 def test_default_title(points, expected):
     assert service.default_title(points) == expected
+
+
+def test_default_title_uses_one_offset_for_the_whole_trip():
+    # Mean longitude 127.5 -> +9 (halves round up, like JS Math.round); the per-point
+    # offsets (+8 at 120 E, +9 at 135 E) are NOT mixed, so title and list range agree.
+    points = [{"t": "2024-05-01T15:30:00Z", "lng": 120.0}, {"t": "2024-05-02T15:30:00Z", "lng": 135.0}]
+    assert service.default_title(points) == "Footprints · May 2–3, 2024"
+    assert service.default_title(points, utc_offset=0) == "Footprints · May 1–2, 2024"
+
+
+@pytest.mark.parametrize("lng,expected", [
+    (135.76, 9), (139.7, 9), (-122.4, -8), (0.0, 0), (7.5, 1), (-7.5, 0), (127.5, 9), (180.0, 12), (-180.0, -12),
+])
+def test_utc_offset_hours_matches_js_math_round(lng, expected):
+    assert parsers.utc_offset_hours(lng) == expected
+
+
+@pytest.mark.parametrize("lngs,expected", [
+    ([135.0, 136.0], 135.5),
+    ([179.0, -179.0], 180.0),       # across the antimeridian: not 0
+    ([178.0, 179.0, -177.0], 180.0),
+    ([], None),
+])
+def test_mean_longitude(lngs, expected):
+    result = parsers.mean_longitude(lngs)
+    assert result == (pytest.approx(expected) if expected is not None else None)
 
 
 # =============================================================================
@@ -364,7 +473,7 @@ def test_seed_imports(client, db):
     rows = {r["id"]: dict(r) for r in db.execute("SELECT * FROM footprint_imports")}
     jay = rows[fp_seed.JAY_KYOTO]
     assert (jay["user_id"], jay["title"], jay["source"], jay["visibility"]) == \
-        ("u_jay", "2023 京都秋天", "google_semantic", "friends")
+        ("u_jay", "Kyoto in autumn, 2023", "google_semantic", "friends")
     assert jay["started_at"].startswith("2023-11-18") and jay["ended_at"].startswith("2023-11-20")
     assert jay["point_count"] == db.execute(
         "SELECT COUNT(*) FROM footprint_points WHERE import_id = ?", (fp_seed.JAY_KYOTO,)).fetchone()[0]
@@ -373,6 +482,14 @@ def test_seed_imports(client, db):
     tokyo_days = {r[0][:10] for r in db.execute(
         "SELECT recorded_at FROM footprint_points WHERE import_id = ?", (fp_seed.AN_TOKYO,))}
     assert len(tokyo_days) >= 20 and all(d.startswith("2026") for d in tokyo_days)
+
+
+def test_seed_content_is_english(client, db):
+    titles = [r[0] for r in db.execute("SELECT title FROM footprint_imports WHERE id LIKE 'imp_%'")]
+    names = [r[0] for r in db.execute("SELECT DISTINCT place_name FROM footprint_points WHERE place_name IS NOT NULL")]
+    cjk = re.compile("[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
+    assert titles and names and not [text for text in titles + names if cjk.search(text)]
+    assert "Fushimi Inari Taisha" in names and "Onomichi Slope Books" in names
 
 
 def test_seed_is_idempotent(client, db):
@@ -466,6 +583,37 @@ def test_my_imports_only_mine(client, auth):
     assert client.get(f"{API}/imports", headers=auth("u_m_kamo")).json() == {"imports": []}
 
 
+def test_imports_carry_the_trip_utc_offset(client, auth):
+    imports = client.get(f"{API}/imports", headers=auth("u_an")).json()["imports"]
+    assert {i["id"]: i["utc_offset_hours"] for i in imports} == {fp_seed.AN_TOKYO: 9, fp_seed.AN_ONOMICHI: 9}
+    for trail in trails(client, auth("u_an")):
+        assert trail["utc_offset_hours"] == 9  # every seed trip is in Japan
+
+
+def test_utc_offset_from_mean_longitude_and_across_antimeridian(client, auth, make_import):
+    sf = gpx(trkpts=[(37.77, -122.42, "2024-03-01T06:00:00Z"), (37.78, -122.41, "2024-03-01T07:00:00Z")])
+    imp = make_import("u_leo", sf, visibility="private")["import"]
+    assert imp["utc_offset_hours"] == -8 and imp["title"] == "Footprints · Feb 29, 2024"
+    fiji = gpx(trkpts=[(-17.0, 179.5, "2024-06-01T00:00:00Z"), (-17.0, -179.5, "2024-06-01T01:00:00Z")])
+    imp = make_import("u_leo", fiji, visibility="private")["import"]
+    assert imp["utc_offset_hours"] == 12  # mean longitude 180, not 0
+    listed = {i["id"]: i for i in client.get(f"{API}/imports", headers=auth("u_leo")).json()["imports"]}
+    assert listed[imp["id"]]["utc_offset_hours"] == 12
+
+
+def test_service_never_commits(client, db):
+    doc = gpx(trkpts=[(35.0, 135.7, "2024-01-01T00:00:00Z")])
+    points = parsers.parse(doc)["points"]
+    imp_id = service.create_import(db, "u_leo", points, source="gpx", visibility="private")
+    service.update_import(db, imp_id, {"title": "Renamed"})
+    db.rollback()
+    assert service.get_import(db, imp_id) is None
+    seeded = fp_seed.LEO_PRIVATE
+    service.delete_import(db, seeded)
+    db.rollback()
+    assert service.get_import(db, seeded) is not None
+
+
 # ---- POST /footprints/import --------------------------------------------------------
 def test_import_semantic_sample_with_default_title(client, auth, make_import, db):
     body = make_import("u_mika", sample("jay_kyoto_2023_semantic.json"), filename="2023_NOVEMBER.json")
@@ -473,7 +621,8 @@ def test_import_semantic_sample_with_default_title(client, auth, make_import, db
     assert set(body) == {"import", "stats"}
     assert set(imp) == IMPORT_KEYS and imp["user"]["id"] == "u_mika"
     assert imp["id"].startswith("imp_")
-    assert imp["title"] == "2023/11/18 – 11/20 的足跡"
+    assert imp["title"] == "Footprints · Nov 18–20, 2023"
+    assert imp["utc_offset_hours"] == 9  # Kyoto
     assert imp["source"] == "google_semantic" and imp["visibility"] == "friends"
     assert stats == {"detected_format": "google_semantic", "points": imp["point_count"],
                      "visits": imp["visit_count"], "paths": imp["point_count"] - imp["visit_count"], "skipped": 0}
@@ -495,16 +644,16 @@ def test_import_semantic_sample_with_default_title(client, auth, make_import, db
     ("sample_route.gpx", "gpx"),
 ])
 def test_import_every_format(make_import, name, fmt):
-    body = make_import("u_leo", sample(name), title="  測試   匯入 ", visibility="private")
+    body = make_import("u_leo", sample(name), title="  Test   import ", visibility="private")
     assert body["stats"]["detected_format"] == fmt and body["import"]["source"] == fmt
-    assert body["import"]["title"] == "測試 匯入"  # whitespace normalised
+    assert body["import"]["title"] == "Test import"  # whitespace normalised
     assert body["import"]["visibility"] == "private"
     assert body["import"]["point_count"] == body["stats"]["points"] > 0
 
 
 def test_import_blank_title_uses_default(make_import):
     doc = gpx(trkpts=[(35.0, 135.7, "2024-03-01T01:00:00Z"), (35.001, 135.7, "2024-03-01T02:00:00Z")])
-    assert make_import("u_leo", doc, title="   ")["import"]["title"] == "2024/03/01 的足跡"
+    assert make_import("u_leo", doc, title="   ")["import"]["title"] == "Footprints · Mar 1, 2024"
 
 
 def test_import_json_string_payload(make_import):
@@ -512,10 +661,23 @@ def test_import_json_string_payload(make_import):
     assert make_import("u_leo", data)["stats"]["detected_format"] == "google_records"
 
 
+@pytest.mark.parametrize("name,fmt", [
+    ("jay_kyoto_2023_semantic.json", "google_semantic"),
+    ("sample_device_timeline.json", "google_device"),
+    ("sample_ios_timeline.json", "google_ios"),
+])
+def test_import_raw_file_text_like_the_web_client(make_import, name, fmt):
+    """The web client sends the file's raw text (with a BOM if the file has one) as `data`."""
+    text = "\ufeff" + (SAMPLES / name).read_text(encoding="utf-8")
+    body = make_import("u_leo", text, filename=name, visibility="private")
+    assert body["stats"]["detected_format"] == fmt
+    assert body["stats"] == parsers.parse(sample(name))["stats"]  # same result as parsed JSON
+
+
 @pytest.mark.parametrize("data,needle", [
-    ({"hello": "world"}, "無法辨識"),
-    ("just some text", "無法辨識"),
-    ({"locations": []}, "沒有可用的位置"),
+    ({"hello": "world"}, "Unrecognized file format"),
+    ("just some text", "Unrecognized file format"),
+    ({"locations": []}, "no usable location records"),
     ('<!DOCTYPE x><gpx/>', "DOCTYPE"),
 ])
 def test_import_bad_data_400(make_import, data, needle):
@@ -561,7 +723,7 @@ def test_import_date_range_cap_applies_after_filter(make_import, monkeypatch):
 
 def test_import_date_range_errors(make_import, client, auth):
     doc = gpx(trkpts=[(35.0, 135.7, "2024-01-01T03:00:00Z")])
-    assert "日期範圍" in make_import("u_leo", doc, expect=400, date_from="2025-01-01")["detail"]
+    assert "selected date range" in make_import("u_leo", doc, expect=400, date_from="2025-01-01")["detail"]
     for bad in ({"date_from": "2024-02-01", "date_to": "2024-01-01"}, {"date_from": "not a date"}):
         res = client.post(f"{API}/import", json={"data": doc, **bad}, headers=auth("u_leo"))
         assert res.status_code == 422
@@ -570,7 +732,7 @@ def test_import_date_range_errors(make_import, client, auth):
 def test_import_too_many_points_400(make_import, monkeypatch):
     monkeypatch.setattr(parsers, "MAX_POINTS", 2)
     doc = gpx(trkpts=[(35.0, 135.7 + i / 1000, f"2024-01-01T00:0{i}:00Z") for i in range(3)])
-    assert "最多" in make_import("u_leo", doc, expect=400)["detail"]
+    assert "at most 2 points" in make_import("u_leo", doc, expect=400)["detail"]
 
 
 @pytest.mark.parametrize("body", [
@@ -589,7 +751,7 @@ def test_import_makes_owner_a_frequent_local(client, auth, make_import):
     nagasaki = (32.7448, 129.8737)
     ctx = client.get("/api/v1/me/context", params=dict(zip(("lat", "lng"), nagasaki)), headers=auth("u_leo")).json()
     assert ctx["role"] == "traveler"
-    wpts = [(nagasaki[0], nagasaki[1], f"2024-02-0{d}T03:00:00Z", "眼鏡橋") for d in (1, 2, 3, 4)]
+    wpts = [(nagasaki[0], nagasaki[1], f"2024-02-0{d}T03:00:00Z", "Megane Bridge") for d in (1, 2, 3, 4)]
     make_import("u_leo", gpx(wpts=wpts), visibility="private")
     ctx = client.get("/api/v1/me/context", params=dict(zip(("lat", "lng"), nagasaki)), headers=auth("u_leo")).json()
     assert ctx["role"] == "local" and ctx["reason"] == "frequent"
@@ -598,22 +760,22 @@ def test_import_makes_owner_a_frequent_local(client, auth, make_import):
 # ---- PATCH / DELETE /footprints/imports/{id} ---------------------------------------------
 @pytest.fixture
 def jay_trip(make_import):
-    doc = gpx(wpts=[(35.0, 135.7, "2024-05-05T03:00:00Z", "測試地點")],
+    doc = gpx(wpts=[(35.0, 135.7, "2024-05-05T03:00:00Z", "Test spot")],
               trkpts=[(35.001, 135.7, "2024-05-05T03:10:00Z")])
-    return make_import("u_jay", doc, title="原本的標題")["import"]
+    return make_import("u_jay", doc, title="Original title")["import"]
 
 
 def test_patch_rename_and_visibility(client, auth, jay_trip):
     url = f"{API}/imports/{jay_trip['id']}"
-    res = client.patch(url, json={"title": "  新標題  "}, headers=auth("u_jay"))
+    res = client.patch(url, json={"title": "  New title  "}, headers=auth("u_jay"))
     assert res.status_code == 200
     imp = res.json()["import"]
     assert set(res.json()) == {"import"} and set(imp) == IMPORT_KEYS
-    assert imp["title"] == "新標題" and imp["visibility"] == "friends"
+    assert imp["title"] == "New title" and imp["visibility"] == "friends"
     assert imp["id"] in {t["id"] for t in trails(client, auth("u_an"))}
 
     res = client.patch(url, json={"visibility": "private"}, headers=auth("u_jay"))
-    assert res.json()["import"]["visibility"] == "private" and res.json()["import"]["title"] == "新標題"
+    assert res.json()["import"]["visibility"] == "private" and res.json()["import"]["title"] == "New title"
     assert imp["id"] not in {t["id"] for t in trails(client, auth("u_an"))}
 
     res = client.patch(url, json={}, headers=auth("u_jay"))  # nothing to change
@@ -627,7 +789,7 @@ def test_patch_permissions_and_validation(client, auth, jay_trip):
     assert client.patch(f"{API}/imports/imp_missing", json={"title": "x"}, headers=auth("u_jay")).status_code == 404
     for body in ({"title": "   "}, {"title": "x" * 81}, {"visibility": "everyone"}, {"title": 5}):
         assert client.patch(url, json=body, headers=auth("u_jay")).status_code == 422
-    assert client.get(f"{API}/imports", headers=auth("u_jay")).json()["imports"][0]["title"] == "原本的標題"
+    assert client.get(f"{API}/imports", headers=auth("u_jay")).json()["imports"][0]["title"] == "Original title"
 
 
 def test_delete_import(client, auth, db, jay_trip):
@@ -645,8 +807,8 @@ def test_memories_at_fushimi(client, auth):
     assert result, "expected Jay's 2023 Fushimi memories"
     first = result[0]
     assert set(first) == MEMORY_KEYS and set(first["user"]) == USER_KEYS
-    assert first["user"]["id"] == "u_jay" and first["place_name"] == "伏見稻荷大社"
-    assert first["import_id"] == fp_seed.JAY_KYOTO and first["import_title"] == "2023 京都秋天"
+    assert first["user"]["id"] == "u_jay" and first["place_name"] == "Fushimi Inari Taisha"
+    assert first["import_id"] == fp_seed.JAY_KYOTO and first["import_title"] == "Kyoto in autumn, 2023"
     assert first["recorded_at"] == "2023-11-19T05:25:00.000Z" and first["distance_m"] == 0
     distances = [m["distance_m"] for m in result]
     assert distances == sorted(distances) and all(isinstance(d, int) and d <= 1500 for d in distances)
@@ -654,7 +816,7 @@ def test_memories_at_fushimi(client, auth):
 
 def test_memories_dedupe_keeps_latest_visit(client, auth):
     result = memories(client, auth("u_an"), 34.9646, 135.7822, radius_m=300)
-    yotsu = [m for m in result if m["place_name"] == "四ツ辻（稻荷山觀景台）"]
+    yotsu = [m for m in result if m["place_name"] == "Yotsutsuji (Mt. Inari viewpoint)"]
     assert len(yotsu) == 1  # Jay stood there twice that afternoon
     assert yotsu[0]["recorded_at"] == "2023-11-19T07:50:00.000Z"  # the later (sunset) one
     keys = [(m["user"]["id"], m["place_name"]) for m in memories(client, auth("u_an"), *DEMACHI)]
@@ -674,7 +836,7 @@ def test_memories_friends_only_never_self(client, auth):
 
 def test_memories_exclude_private_strangers_and_paths(client, auth, make_import):
     spot = (43.0618, 141.3545)  # Sapporo: nobody's seed data is here
-    wpt = [(spot[0], spot[1], "2024-07-01T03:00:00Z", "大通公園")]
+    wpt = [(spot[0], spot[1], "2024-07-01T03:00:00Z", "Odori Park")]
     make_import("u_jay", gpx(wpts=wpt), visibility="private")           # friend, but private
     make_import("u_leo", gpx(wpts=wpt), visibility="friends")           # not An's friend
     make_import("u_mika", gpx(trkpts=[(spot[0], spot[1], "2024-07-01T03:00:00Z"),
@@ -682,23 +844,23 @@ def test_memories_exclude_private_strangers_and_paths(client, auth, make_import)
     assert memories(client, auth("u_an"), *spot) == []
     make_import("u_mika", gpx(wpts=wpt))
     result = memories(client, auth("u_an"), *spot)
-    assert [(m["user"]["id"], m["place_name"]) for m in result] == [("u_mika", "大通公園")]
+    assert [(m["user"]["id"], m["place_name"]) for m in result] == [("u_mika", "Odori Park")]
 
 
 def test_memories_radius_and_limit(client, auth, make_import):
     base = (26.2124, 127.6792)  # Naha
-    wpts = [(base[0] + i * 0.0002, base[1], f"2024-08-01T{i // 6:02d}:{(i % 6) * 10:02d}:00Z", f"地點 {i:02d}")
+    wpts = [(base[0] + i * 0.0002, base[1], f"2024-08-01T{i // 6:02d}:{(i % 6) * 10:02d}:00Z", f"Spot {i:02d}")
             for i in range(30)]
-    wpts.append((base[0], base[1] + 0.05, "2024-08-02T00:00:00Z", "遠方"))  # ~5 km east
+    wpts.append((base[0], base[1] + 0.05, "2024-08-02T00:00:00Z", "Far away"))  # ~5 km east
     make_import("u_mika", gpx(wpts=wpts))
     result = memories(client, auth("u_an"), *base)
     assert len(result) == 20
-    assert [m["place_name"] for m in result[:3]] == ["地點 00", "地點 01", "地點 02"]
-    assert "遠方" not in {m["place_name"] for m in result}
+    assert [m["place_name"] for m in result[:3]] == ["Spot 00", "Spot 01", "Spot 02"]
+    assert "Far away" not in {m["place_name"] for m in result}
     wide = memories(client, auth("u_an"), *base, radius_m=6000)
     assert len(wide) == 20  # still capped
     narrow = memories(client, auth("u_an"), *base, radius_m=10)
-    assert [m["place_name"] for m in narrow] == ["地點 00"]
+    assert [m["place_name"] for m in narrow] == ["Spot 00"]
 
 
 def test_memories_unnamed_visits_are_kept_per_place(client, auth, make_import):

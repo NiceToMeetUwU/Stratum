@@ -3,7 +3,8 @@
 Idempotent: skipped when chat_messages already has rows. created_at is relative
 to *now* (minutes to hours ago) so the chat looks live right after a fresh seed
 (STRATUM_RESET_DB=1). author_role is snapshotted with role_service, exactly
-like a real post (u_mika in 出町柳 -> local, u_an in 下北沢 -> local, ...).
+like a real post (u_mika in Demachiyanagi -> local, u_an in Shimokitazawa ->
+local, u_leo in Kyoto -> traveler, ...).
 """
 import math
 import sqlite3
@@ -21,49 +22,101 @@ ONOMICHI = preset_by_id("onomichi")
 
 # (center, author, metres north, metres east, minutes ago, body)
 MESSAGES = [
-    # ---- 京都・出町柳 ----
-    (DEMACHI, "u_leo", 120, -80, 185, "Hi! 第一次來出町柳，鴨川的烏龜石在哪邊呀？"),
-    (DEMACHI, "u_mika", 40, 30, 181, "就在出町柳站出來的三角洲那邊～ 往河堤走下去就看到了，小心別滑倒 😆"),
-    (DEMACHI, "u_leo", 110, -70, 176, "找到了！真的超可愛，謝謝 🙏"),
-    (DEMACHI, "u_m_kamo", -50, -80, 140, "鴨川手沖咖啡今日限定：京都宇治抹茶拿鐵，前 20 杯送手工餅乾 ☕"),
-    (DEMACHI, "u_an", 300, 150, 95, "請問這附近有推薦的早餐嗎？最好八點前就開的"),
-    (DEMACHI, "u_mika", 30, 20, 91, "商店街裡的出町ふたば七點半就開始排隊了，豆大福一定要吃！早餐的話對面麵包店 7 點開"),
-    (DEMACHI, "u_jay", -400, 600, 64, "下鴨神社現在人多嗎？想去糺之森走走"),
-    (DEMACHI, "u_mika", 20, 10, 60, "這個時間還好，平日早上幾乎都是在地人在散步，糺之森很涼很舒服"),
-    (DEMACHI, "u_m_nishijin", -300, -1900, 33, "西陣町家茶房今天有新做的栗子羊羹，逛完下鴨神社可以搭公車過來喝杯茶 🍵"),
-    (DEMACHI, "u_leo", 150, -60, 12, "鴨川邊現在好多人在野餐，有在地人推薦的外帶便當嗎？"),
-    (DEMACHI, "u_m_kamo", -40, -70, 8, "店裡有賣三明治可以外帶喔，加一杯冰咖啡剛好坐河邊吃 😊"),
-    # ---- 京都・伏見稻荷 ----
-    (FUSHIMI, "u_an", 50, -120, 230, "千本鳥居現在人超多…有沒有人少一點的路線？"),
-    (FUSHIMI, "u_jay", 200, 80, 226, "三年前我來的時候是繼續往上爬到四ツ辻，過了那邊人就少一半了"),
+    # ---- Kyoto · Demachiyanagi ----
+    (DEMACHI, "u_leo", 120, -80, 185,
+     "Hi! First time in Demachiyanagi. Where are the turtle stepping stones on the Kamo River?"),
+    (DEMACHI, "u_mika", 40, 30, 181,
+     "Right at the Kamo River delta, just out of Demachiyanagi Station. Walk down the "
+     "riverbank and you'll see them. Careful, they get slippery 😆"),
+    (DEMACHI, "u_leo", 110, -70, 176, "Found them! So cute, thank you 🙏 arigatou!"),
+    (DEMACHI, "u_m_kamo", -50, -80, 140,
+     "Today only at Kamo Pour-Over Coffee: Uji matcha latte, and the first 20 cups come "
+     "with a homemade cookie ☕"),
+    (DEMACHI, "u_an", 300, 150, 95,
+     "Any breakfast recommendations around here? Ideally somewhere open before 8"),
+    (DEMACHI, "u_mika", 30, 20, 91,
+     "The line at Demachi Futaba in the shopping arcade starts around 7:30, and you have "
+     "to try their mame daifuku! For breakfast, the bakery across the street opens at 7"),
+    (DEMACHI, "u_jay", -400, 600, 64,
+     "Is Shimogamo Shrine busy right now? I'd love a walk through Tadasu no Mori"),
+    (DEMACHI, "u_mika", 20, 10, 60,
+     "It's pretty calm at this hour. On weekday mornings it's mostly locals out for a "
+     "walk, and the forest is cool and lovely"),
+    (DEMACHI, "u_m_nishijin", -300, -1900, 33,
+     "Fresh chestnut yokan at Nishijin Machiya Tea House today. After Shimogamo Shrine, "
+     "hop on the bus and come over for a cup of tea 🍵"),
+    (DEMACHI, "u_leo", 150, -60, 12,
+     "Loads of people picnicking by the Kamo River right now. Any local tips for a "
+     "takeout bento?"),
+    (DEMACHI, "u_m_kamo", -40, -70, 8,
+     "We do sandwiches to go! Add an iced coffee and you're all set for lunch by the river 😊"),
+    # ---- Kyoto · Fushimi Inari ----
+    (FUSHIMI, "u_an", 50, -120, 230,
+     "The Senbon Torii are packed right now… is there a quieter route?"),
+    (FUSHIMI, "u_jay", 200, 80, 226,
+     "When I was here three years ago I kept climbing up to Yotsutsuji. Past that point "
+     "the crowds drop by half"),
     (FUSHIMI, "u_leo", -60, -200, 205, "Anyone know if the summit is worth it? It's getting hot"),
-    (FUSHIMI, "u_jay", 210, 90, 200, "四ツ辻的景色已經很值得了，山頂其實看不到什麼，帶水就好"),
-    (FUSHIMI, "u_an", 30, -150, 120, "稻荷壽司好吃的店有人知道嗎？"),
-    (FUSHIMI, "u_jay", -150, -300, 116, "參道上那間老店的稻荷壽司是甜口的，三年前吃過一次念念不忘～ 外帶比較快"),
-    (FUSHIMI, "u_leo", -80, -250, 70, "狐狸造型的繪馬好可愛，大家都寫什麼？"),
-    (FUSHIMI, "u_an", 40, -140, 66, "我畫了狐狸的臉哈哈，旁邊還有人畫成皮卡丘"),
-    (FUSHIMI, "u_jay", 180, 60, 25, "剛下山，JR 稻荷站月台現在很擠，建議走到京阪伏見稻荷站搭車"),
-    # ---- 東京・下北沢 ----
-    (SHIMOKITA, "u_leo", 150, 200, 300, "週末來下北沢逛古著，有推薦的店嗎？"),
-    (SHIMOKITA, "u_an", 60, -40, 296, "一番街那邊小店比較便宜，南口的大型連鎖選擇多，看你喜歡哪種風格～"),
-    (SHIMOKITA, "u_m_shimokita", -60, 50, 240, "下北沢古著與唱片今天黑膠全面 8 折！80 年代日本 City Pop 剛進一批 💿"),
-    (SHIMOKITA, "u_mika", 250, 100, 180, "第一次來東京這邊，這裡的咖哩名店要排很久嗎？"),
-    (SHIMOKITA, "u_an", 20, -30, 175, "平日中午大概排 20 分鐘，下午兩點後去幾乎不用等"),
-    (SHIMOKITA, "u_jay", -200, 300, 110, "下北線路街那邊現在有市集嗎？"),
-    (SHIMOKITA, "u_an", 30, -20, 104, "有喔！週末都有，今天好像是手作和古書，在 reload 旁邊"),
-    (SHIMOKITA, "u_mika", 240, 110, 47, "現在下雨了，有可以躲雨順便逛的地方嗎？"),
-    (SHIMOKITA, "u_m_shimokita", -70, 40, 43, "可以來我們店裡聽聽黑膠躲雨，地下室很安靜 ☔"),
-    (SHIMOKITA, "u_an", 10, -10, 6, "晚上本多劇場附近的小酒館有爵士現場，有興趣的旅人可以去看看 🎷"),
-    # ---- 尾道 ----
-    (ONOMICHI, "u_jay", -120, 80, 260, "尾道的貓之細道要從哪裡開始走？"),
-    (ONOMICHI, "u_m_onomichi", 30, -40, 255, "從千光寺纜車山頂站往下走最輕鬆，沿路會經過我們書房，貓咪今天在門口曬太陽 🐈"),
+    (FUSHIMI, "u_jay", 210, 90, 200,
+     "The view at Yotsutsuji is already worth the climb. There isn't much to see from "
+     "the summit, honestly. Just bring water"),
+    (FUSHIMI, "u_an", 30, -150, 120, "Does anyone know a good place for inari sushi?"),
+    (FUSHIMI, "u_jay", -150, -300, 116,
+     "The old shop on the approach does a sweet-style inari sushi. I had it once three "
+     "years ago and still think about it. Takeout is quicker"),
+    (FUSHIMI, "u_leo", -80, -250, 70,
+     "The fox-shaped ema plaques are adorable. What is everyone writing on theirs?"),
+    (FUSHIMI, "u_an", 40, -140, 66,
+     "I drew a fox face, haha. Someone next to me turned theirs into Pikachu"),
+    (FUSHIMI, "u_jay", 180, 60, 25,
+     "Just came down the mountain. The JR Inari platform is jammed right now, so walk "
+     "over to Keihan Fushimi-Inari Station instead"),
+    # ---- Tokyo · Shimokitazawa ----
+    (SHIMOKITA, "u_leo", 150, 200, 300,
+     "Spending the weekend vintage shopping in Shimokitazawa. Any shops you'd recommend?"),
+    (SHIMOKITA, "u_an", 60, -40, 296,
+     "The little shops along Ichibangai are cheaper, and the big chains by the South "
+     "Exit have more choice. Depends on your style!"),
+    (SHIMOKITA, "u_m_shimokita", -60, 50, 240,
+     "20% off all vinyl at Shimokita Vintage & Vinyl today! A fresh batch of 80s Japanese "
+     "city pop just came in 💿"),
+    (SHIMOKITA, "u_mika", 250, 100, 180,
+     "First time on this side of Tokyo. Is the wait long at the famous curry places?"),
+    (SHIMOKITA, "u_an", 20, -30, 175,
+     "On weekdays at lunch it's about 20 minutes. After 2 pm you barely have to wait"),
+    (SHIMOKITA, "u_jay", -200, 300, 110, "Is there a market on at Shimokita Senrogai right now?"),
+    (SHIMOKITA, "u_an", 30, -20, 104,
+     "Yes! There's one every weekend. Today it's handmade crafts and old books, right "
+     "next to reload"),
+    (SHIMOKITA, "u_mika", 240, 110, 47,
+     "It just started raining. Anywhere I can shelter and browse at the same time?"),
+    (SHIMOKITA, "u_m_shimokita", -70, 40, 43,
+     "Come wait out the rain at our shop and listen to some records. The basement is "
+     "nice and quiet ☔"),
+    (SHIMOKITA, "u_an", 10, -10, 6,
+     "Tonight the little bars around Honda Theater have live jazz. Worth a look if "
+     "you're visiting 🎷"),
+    # ---- Onomichi ----
+    (ONOMICHI, "u_jay", -120, 80, 260, "Where should I start walking Cat Alley in Onomichi?"),
+    (ONOMICHI, "u_m_onomichi", 30, -40, 255,
+     "Easiest is to take the ropeway up to Senkoji and walk down. You'll pass our "
+     "bookshop on the way, and the cat is sunbathing by the door today 🐈"),
     (ONOMICHI, "u_leo", -300, -150, 190, "Rented a bike for Shimanami Kaido tomorrow, any tips?"),
-    (ONOMICHI, "u_m_onomichi", 40, -30, 184, "早上出發比較涼，向島的渡輪 100 円就能載腳踏車，記得帶零錢！"),
-    (ONOMICHI, "u_mika", -250, 200, 130, "尾道拉麵有推薦的店嗎？不想排太久"),
-    (ONOMICHI, "u_jay", -110, 90, 126, "我昨天吃車站旁邊那間，背脂很香，平日 11 點前去不用排"),
-    (ONOMICHI, "u_an", 100, 50, 75, "千光寺的夕陽幾點最好看？"),
-    (ONOMICHI, "u_m_onomichi", 30, -35, 70, "這個季節大約五點左右，展望台人多的話往旁邊的文學小道走，角度一樣漂亮"),
-    (ONOMICHI, "u_m_onomichi", 35, -40, 20, "尾道坂道書房今天有舊書市集，絕版的文庫本一本 100 円 📚"),
+    (ONOMICHI, "u_m_onomichi", 40, -30, 184,
+     "Set off early while it's cool. The ferry to Mukaishima takes your bike for about "
+     "100 yen, so bring some coins!"),
+    (ONOMICHI, "u_mika", -250, 200, 130,
+     "Any Onomichi ramen places you'd recommend? I'd rather not queue too long"),
+    (ONOMICHI, "u_jay", -110, 90, 126,
+     "I went to the one next to the station yesterday. Lovely rich pork-fat broth, and "
+     "no line on a weekday before 11"),
+    (ONOMICHI, "u_an", 100, 50, 75, "What time is the sunset best from Senkoji?"),
+    (ONOMICHI, "u_m_onomichi", 30, -35, 70,
+     "This time of year, around 5. If the observation deck is crowded, wander along the "
+     "Path of Literature next to it. The view is just as beautiful"),
+    (ONOMICHI, "u_m_onomichi", 35, -40, 20,
+     "Used book market at Onomichi Slope Books today: out-of-print paperbacks, 100 yen "
+     "each 📚"),
 ]
 
 

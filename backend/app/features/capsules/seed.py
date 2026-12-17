@@ -1,10 +1,14 @@
 """capsules feature: demo seed data (ARCHITECTURE §6 story). Idempotent: skips if any capsule exists.
 
 Demo beats:
-- 阿哲 (u_jay) left a capsule on the 伏見稻荷 side path in 2023-11 -> 小安 unlocks it at preset kyoto_fushimi.
-- 阿哲 + 美香 left capsules by the 鴨川 near 出町柳 -> unlock at preset kyoto_demachi.
-- 小安's private "給一年後的自己" at home opens 2027-03-01 (JST) -> demonstrates lock_reason "not_yet".
-- Leo (not 小安's friend) has a 'friends' capsule in 出町柳 -> must stay invisible to 小安.
+- Jay (u_jay) left a capsule on a side path at Fushimi Inari Taisha in 2023-11 -> An unlocks it at preset kyoto_fushimi.
+- Jay + Mika left capsules by the Kamo River near Demachiyanagi -> they unlock at preset kyoto_demachi.
+- An's private "To me, one year from now" near home opens 2027-03-14 (one year after she wrote it)
+  -> demonstrates lock_reason "not_yet" at preset home_shimokita.
+- Leo (not An's friend) has a 'friends' capsule in Demachiyanagi -> must stay invisible to An.
+
+Seed rows bypass the API, so they may carry any open_at (the API only accepts future ones).
+Never call conn.commit() here: run_seed() commits once for all seeds.
 """
 import sqlite3
 
@@ -14,64 +18,64 @@ from .schemas import HEART
 CAPSULE_COLUMNS = ("id", "user_id", "title", "body", "lat", "lng", "place_label",
                    "unlock_radius_m", "visibility", "open_at", "created_at")
 
-FUSHIMI_BODY = """嗨，不管你是誰，如果你讀得到這段話，代表你也走到這條小路了。
+FUSHIMI_BODY = """Hi, whoever you are. If you can read this, it means you found this little path too.
 
-大部分人在千本鳥居拍完照就回頭了，但請繼續往上爬。在「四ツ辻」的觀景台停一下——傍晚的時候，整個京都會一盞一盞慢慢亮起來，那是我這趟旅行最安靜的十分鐘。
+Most people take their photos in the Senbon Torii tunnel and turn back. Please keep climbing. Stop at the lookout at Yotsutsuji: around dusk the whole of Kyoto lights up below you, one window at a time. It was the quietest ten minutes of my whole trip.
 
-幾個小提醒：
-・帶一瓶水，山上的自動販賣機比山下貴一點
-・四ツ辻旁邊的茶屋有冰涼的冷やしあめ，喝起來很像小時候的麥芽糖水
-・下山時天黑得很快，記得留一點手機電量開手電筒
+A few tips from me to you:
+- Bring water. The vending machines on the mountain cost a little more than the ones at the bottom.
+- The teahouse next to the Yotsutsuji lookout sells ice-cold hiyashi-ame. It tastes like the malt candy drinks I had as a kid.
+- It gets dark fast on the way down, so save some phone battery for the flashlight.
 
-我那天一個人走，腿很痠，但心裡很滿。希望你也是。
-—— 阿哲，2023 年秋天"""
+I walked it alone that day. My legs ached, but my heart was full. I hope yours is too.
+— Jay, autumn 2023"""
 
-DEMACHI_BODY = """出町柳這裡的「跳烏龜」，烏龜跟千鳥形狀的石頭要一顆一顆跳過去。我差點掉下去，旁邊的小學生笑得比我還大聲 😂
+DEMACHI_BODY = """These are the famous turtle stepping stones at Demachiyanagi. You hop across the river one turtle (and one plover-shaped stone) at a time. I almost fell in, and the schoolkids next to me laughed even harder than I did 😂
 
-過河之後往北走一點有家手沖咖啡，買一杯坐在鴨川邊喝最剛好。如果是美香帶你來的，記得叫她請客。"""
+Once you're across, walk a little north and you'll find a pour-over coffee stand. Grab a cup and drink it on the riverbank, it's perfect. And if Mika brought you here, make her pay."""
 
-MIKA_BODY = """四月的鴨川三角洲，櫻花一整排開在河堤上，風一吹，花瓣就落在水面上慢慢漂走。
+MIKA_BODY = """In April the Kamo River delta turns pink: a whole row of cherry trees blooms along the embankment, and every gust of wind sends petals drifting down the water.
 
-我從小在這裡長大，每年看還是看不膩。第一次來的話：買一份出町ふたば的豆餅，找一塊石頭坐下來，什麼都不做也很好。
+I grew up right here, and I still never get tired of it. If it's your first time: buy a mame-mochi from Demachi Futaba, find a flat stone to sit on, and do absolutely nothing for a while. It's the best thing you can do here.
 
-給我的朋友們：明年一起來野餐吧 🌸"""
+To my friends: let's have a picnic here next spring 🌸"""
 
-AN_FUTURE_BODY = """一年後的我：
+AN_FUTURE_BODY = """Dear me, one year from now:
 
-現在的你還住在下北沢嗎？還是每天加班到很晚？
-希望你已經去過京都，照著阿哲的膠囊爬上了伏見稻荷。
+Are you still living in Shimokitazawa? Still working late every night?
+I hope you finally made it to Kyoto, and that you followed Jay's capsule all the way up Fushimi Inari.
 
-不管怎麼樣，記得對自己好一點。
-—— 2026 年 3 月的小安"""
+Whatever happened this year, please be a little kinder to yourself.
+— An, March 2026"""
 
-AN_ONOMICHI_BODY = """尾道的坡道比想像中陡，但每轉一個彎就會遇到一隻貓。
-千光寺走下來的路上有一間二手書店，老闆說貓比客人多，是真的。
-夏天來記得帶扇子，海風要到傍晚才會吹上坡。"""
+AN_ONOMICHI_BODY = """The slopes in Onomichi are steeper than I expected, but around every corner there's another cat.
+On the way down from Senkoji there's a little secondhand bookshop. The owner told me it gets more cats than customers, and honestly, it's true.
+If you come in summer, bring a fan. The sea breeze doesn't make it up the hill until evening."""
 
-LEO_BODY = """From an Osaka guy: the best kissaten around here has no sign. Look for the green door.
-大阪人的私房：這附近最好的喫茶店沒有招牌，找那扇綠色的門。"""
+LEO_BODY = """From an Osaka guy: the best kissaten around here has no sign at all. Look for the green door, push it open, and order the thick-cut toast with your coffee. Trust me."""
 
 CAPSULES = [
-    ("cap_jay_fushimi", "u_jay", "給下次來伏見的你", FUSHIMI_BODY, 34.9676, 135.7733,
-     "伏見稻荷・千本鳥居旁的小路", 150, "friends", None, "2023-11-19T07:52:00Z"),
-    ("cap_jay_demachi", "u_jay", "鴨川跳烏龜，小心別掉下去", DEMACHI_BODY, 35.0294, 135.7712,
-     "鴨川・出町柳的跳烏龜石", 200, "friends", None, "2023-11-20T02:15:00Z"),
-    ("cap_mika_delta", "u_mika", "三角洲的櫻花季", MIKA_BODY, 35.0303, 135.7724,
-     "鴨川三角洲", 150, "friends", None, "2025-04-05T01:30:00Z"),
-    ("cap_an_future", "u_an", "給一年後的自己", AN_FUTURE_BODY, 35.6620, 139.6672,
-     "下北沢・家附近", 300, "private", "2027-02-28T15:00:00Z", "2026-03-14T11:00:00Z"),
-    ("cap_an_onomichi", "u_an", "坂道上的貓", AN_ONOMICHI_BODY, 34.4095, 133.2045,
-     "尾道・千光寺坂道", 150, "friends", None, "2025-08-12T08:30:00Z"),
-    ("cap_leo_demachi", "u_leo", "沒有招牌的綠色門", LEO_BODY, 35.0308, 135.7712,
-     "京都・出町柳", 200, "friends", None, "2025-10-03T05:00:00Z"),
+    ("cap_jay_fushimi", "u_jay", "For whoever comes to Fushimi next", FUSHIMI_BODY, 34.9676, 135.7733,
+     "Fushimi Inari · side path by the Senbon Torii", 150, "friends", None, "2023-11-19T07:52:00Z"),
+    ("cap_jay_demachi", "u_jay", "Turtle stones on the Kamo: don't fall in", DEMACHI_BODY, 35.0294, 135.7712,
+     "Kamo River · turtle stepping stones at Demachiyanagi", 200, "friends", None, "2023-11-20T02:15:00Z"),
+    ("cap_mika_delta", "u_mika", "Cherry blossom season on the delta", MIKA_BODY, 35.0303, 135.7724,
+     "Kamo River delta", 150, "friends", None, "2025-04-05T01:30:00Z"),
+    ("cap_an_future", "u_an", "To me, one year from now", AN_FUTURE_BODY, 35.6620, 139.6672,
+     "Shimokitazawa · near home", 300, "private", "2027-03-14T11:00:00Z", "2026-03-14T11:00:00Z"),
+    ("cap_an_onomichi", "u_an", "Cats on the slopes", AN_ONOMICHI_BODY, 34.4095, 133.2045,
+     "Onomichi · Senkoji slope", 150, "friends", None, "2025-08-12T08:30:00Z"),
+    ("cap_leo_demachi", "u_leo", "The green door with no sign", LEO_BODY, 35.0308, 135.7712,
+     "Kyoto · Demachiyanagi", 200, "friends", None, "2025-10-03T05:00:00Z"),
 ]
 
 COMMENTS = [
     ("cmt_seed_fushimi_1", "cap_jay_fushimi", "u_mika",
-     "照著你說的爬到四ツ辻，剛好遇到夕陽，整個城市亮起來的時候差點哭出來。冷やしあめ也喝到了！",
+     "I followed your directions up to Yotsutsuji and got there right at sunset. When the whole "
+     "city lit up I almost cried. Got my hiyashi-ame too!",
      "2024-04-06T09:12:00Z"),
     ("cmt_seed_fushimi_2", "cap_jay_fushimi", "u_jay",
-     "哈哈太好了！下次換你帶我去吃稻荷壽司。",
+     "Haha, so glad you made it! Next time you're taking me out for inari sushi.",
      "2024-04-07T13:40:00Z"),
 ]
 

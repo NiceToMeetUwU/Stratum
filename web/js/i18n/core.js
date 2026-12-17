@@ -1,54 +1,12 @@
 // i18n/core.js — strings used by core modules and the app shell.
 // Keys are prefixed with "core.". Features register their own in features/<x>/i18n.js.
+// English ('en') is the default language; keep 'zh-TW' complete (same keys).
+// "<key>_one" variants are optional singular forms (used when vars.n === 1).
 
 export const coreMessages = {
-  'zh-TW': {
-    'core.brand': 'Stratum',
-    'core.mode.switchLabel': '切換地圖模式',
-
-    'core.role.local': '在地人',
-    'core.role.traveler': '旅人',
-    'core.role.merchant': '商家',
-
-    'core.close': '關閉',
-    'core.cancel': '取消',
-    'core.ok': '確定',
-    'core.save': '儲存',
-    'core.delete': '刪除',
-    'core.retry': '重試',
-    'core.loading': '載入中…',
-    'core.empty': '目前沒有資料',
-    'core.confirm.title': '確認',
-
-    'core.pick.default': '點地圖選擇位置',
-
-    'core.error.network': '無法連線到伺服器，請稍後再試',
-    'core.error.generic': '發生錯誤：{msg}',
-    'core.boot.sessionFailed': '登入失敗，部分功能暫時無法使用',
-    'core.boot.featureFailed': '「{name}」功能載入失敗',
-
-    'core.time.justNow': '剛剛',
-    'core.time.soon': '即將',
-    'core.time.minutesAgo': '{n} 分鐘前',
-    'core.time.hoursAgo': '{n} 小時前',
-    'core.time.daysAgo': '{n} 天前',
-    'core.time.monthsAgo': '{n} 個月前',
-    'core.time.yearsAgo': '{n} 年前',
-    'core.time.minutesLater': '{n} 分鐘後',
-    'core.time.hoursLater': '{n} 小時後',
-    'core.time.daysLater': '{n} 天後',
-    'core.time.monthsLater': '{n} 個月後',
-    'core.time.yearsLater': '{n} 年後',
-
-    'core.unit.m': '{n} 公尺',
-    'core.unit.km': '{n} 公里',
-
-    'core.stars.label': '{n} / 5 顆星',
-    'core.stars.n': '{n} 顆星',
-    'core.stars.input': '評分',
-  },
   en: {
     'core.brand': 'Stratum',
+    'core.map.label': 'Map',
     'core.mode.switchLabel': 'Switch map mode',
 
     'core.role.local': 'Local',
@@ -102,6 +60,52 @@ export const coreMessages = {
     'core.stars.n': '{n} stars',
     'core.stars.n_one': '1 star',
     'core.stars.input': 'Rating',
+  },
+  'zh-TW': {
+    'core.brand': 'Stratum',
+    'core.map.label': '地圖',
+    'core.mode.switchLabel': '切換地圖模式',
+
+    'core.role.local': '在地人',
+    'core.role.traveler': '旅人',
+    'core.role.merchant': '商家',
+
+    'core.close': '關閉',
+    'core.cancel': '取消',
+    'core.ok': '確定',
+    'core.save': '儲存',
+    'core.delete': '刪除',
+    'core.retry': '重試',
+    'core.loading': '載入中…',
+    'core.empty': '目前沒有資料',
+    'core.confirm.title': '確認',
+
+    'core.pick.default': '點地圖選擇位置',
+
+    'core.error.network': '無法連線到伺服器，請稍後再試',
+    'core.error.generic': '發生錯誤：{msg}',
+    'core.boot.sessionFailed': '登入失敗，部分功能暫時無法使用',
+    'core.boot.featureFailed': '「{name}」功能載入失敗',
+
+    'core.time.justNow': '剛剛',
+    'core.time.soon': '即將',
+    'core.time.minutesAgo': '{n} 分鐘前',
+    'core.time.hoursAgo': '{n} 小時前',
+    'core.time.daysAgo': '{n} 天前',
+    'core.time.monthsAgo': '{n} 個月前',
+    'core.time.yearsAgo': '{n} 年前',
+    'core.time.minutesLater': '{n} 分鐘後',
+    'core.time.hoursLater': '{n} 小時後',
+    'core.time.daysLater': '{n} 天後',
+    'core.time.monthsLater': '{n} 個月後',
+    'core.time.yearsLater': '{n} 年後',
+
+    'core.unit.m': '{n} 公尺',
+    'core.unit.km': '{n} 公里',
+
+    'core.stars.label': '{n} / 5 顆星',
+    'core.stars.n': '{n} 顆星',
+    'core.stars.input': '評分',
   },
 };
 

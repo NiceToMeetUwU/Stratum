@@ -1,190 +1,202 @@
-# Stratum API 合約（v1）
+# Stratum API contract (v1)
 
-- Base：`/api/v1`。啟動後可看自動產生的 OpenAPI：`http://127.0.0.1:8000/docs`。
-- 需登入的端點標 🔒：`Authorization: Bearer <token>`，未登入回 401。
-- 時間：UTC ISO8601，結尾 `Z`。距離單位公尺，整數（`round`）。
-- 錯誤：`{"detail": "<message>"}`；400 參數錯誤、401 未登入、403 無權限／被鎖、404 不存在、422 驗證失敗（FastAPI 預設）。
+- Base: `/api/v1`. While the server runs, the generated OpenAPI docs are at `http://127.0.0.1:8000/docs`.
+- Endpoints marked 🔒 require `Authorization: Bearer <token>`; without a valid token they return 401. Tokens expire after 30 days (`SESSION_TTL_DAYS`); an expired token also gets 401.
+- Times: UTC ISO 8601 ending in `Z`. Distances are in metres, integers (`round`).
+- Errors: `{"detail": "<message>"}` with an English message. 400 bad parameters, 401 not signed in, 403 forbidden / locked, 404 not found, 413 request body too large, 422 validation failed. On 422, `detail` is usually FastAPI's default list of `{loc, msg, type}`, but three semantic checks return a plain English string instead: `POST /capsules` with an `open_at` that is not in the future, `GET /places` with an unknown `category`, and `PATCH /merchant/places/{id}` with a field explicitly set to `null`. Clients should accept both forms.
+- Request body limit: any request body larger than 100 MB (`MAX_REQUEST_BODY_BYTES`) gets 413 `{"detail": "Request body is too large (limit 100 MB)."}`, whether it is sent with `Content-Length` or chunked.
 
-## 共用物件
+## Shared objects
 
 ```jsonc
 // UserPublic
-{ "id": "u_jay", "display_name": "阿哲 Jay", "avatar": "🧢", "color": "#ea580c", "account_type": "member" }
+{ "id": "u_jay", "display_name": "Jay", "avatar": "🧢", "color": "#ea580c", "account_type": "member" }
 
 // UserMe = UserPublic +
-{ "home_label": "東京・下北沢", "home_lat": 35.6618, "home_lng": 139.6675, "bio": "..." }
+{ "home_label": "Tokyo · Shimokitazawa", "home_lat": 35.6618, "home_lng": 139.6675, "bio": "..." }
 
-// Context（角色判斷結果）
+// Context (result of the role rules, docs/ARCHITECTURE.md §1)
 { "role": "local" | "traveler" | "merchant",
   "reason": "home" | "frequent" | "away" | "merchant",
-  "area_label": "京都・出町柳",
-  "distance_from_home_m": 371234,       // merchant 或無 home 時為 null
-  "home_label": "東京・下北沢" }
+  "area_label": "Kyoto · Demachiyanagi",
+  "distance_from_home_m": 371234,       // null for merchants or users without a home
+  "home_label": "Tokyo · Shimokitazawa" }
 ```
 
 ---
 
-## users（`features/users`）
+## users (`features/users`)
 
-| Method | Path | 說明 |
+| Method | Path | Description |
 |---|---|---|
 | GET | `/health` | `{"status":"ok","version":"0.2.0"}` |
-| GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}`（示範用帳號切換清單，member 在前） |
-| POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"token": "...", "user": UserMe}`；不存在 404 |
+| GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}` (demo account switcher list, members first) |
+| POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"token": "...", "user": UserMe}`; unknown user 404. Also deletes expired sessions. |
 | GET 🔒 | `/me` | `UserMe` |
 | GET 🔒 | `/me/context?lat=&lng=` | `Context` |
 | GET 🔒 | `/me/friends` | `{"friends": UserPublic[]}` |
 | GET | `/presets` | `{"presets":[{"id","label","lat","lng"}]}` |
 | GET | `/areas/label?lat=&lng=` | `{"area_label": "..."}` |
 
-## discover（`features/discover`）— 在地推薦
+## discover (`features/discover`): local recommendations
 
 ```jsonc
 // Place
-{ "id": "plc_…", "name": "鴨川三角洲的跳烏龜石", "category": "nature",
+{ "id": "plc_…", "name": "Turtle stepping stones on the Kamo River delta", "category": "nature",
   // category ∈ food | cafe | nature | culture | shop | nightlife | stay | other
-  "description": "在地人的私房說明…", "lat": 35.03, "lng": 135.772,
-  "area_label": "京都・出町柳", "hidden_gem": true, "tags": ["清晨","免費"],
+  "description": "A local's insider notes…", "lat": 35.03, "lng": 135.772,
+  "area_label": "Kyoto · Demachiyanagi", "hidden_gem": true, "tags": ["early morning", "free"],
   "photo_url": null,
-  "merchant": { "id": "m_kamo", "name": "鴨川手沖咖啡", "category": "cafe" },
-  "distance_m": 120,                        // 有傳 lat/lng 才有，否則 null
+  "merchant": { "id": "m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe" },
+  "distance_m": 120,                        // only when lat/lng were sent, otherwise null
   "review_summary": { "count": 5, "avg_rating": 4.6,
                       "local_count": 2, "local_avg": 4.5,
                       "traveler_count": 3, "traveler_avg": 4.67 },
   "created_at": "…Z" }
 
 // Merchant
-{ "id": "m_kamo", "owner_user_id": "u_m_kamo", "name": "鴨川手沖咖啡", "category": "cafe",
-  "description": "…", "lat": 35.0295, "lng": 135.7712, "address": "…", "area_label": "京都・出町柳",
+{ "id": "m_kamo", "owner_user_id": "u_m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe",
+  "description": "…", "lat": 35.0295, "lng": 135.7712, "address": "…", "area_label": "Kyoto · Demachiyanagi",
   "place_count": 3 }
 
 // Review
 { "id": "rev_…", "place_id": "plc_…", "user": UserPublic, "rating": 5, "body": "…",
-  "author_role": "local" | "traveler", "created_at": "…Z" }
+  "author_role": "local" | "traveler" | "merchant",   // same type as the DB column; merchants cannot
+  "created_at": "…Z" }                                // review, so stored reviews are local or traveler
 ```
 
-| Method | Path | 說明 |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/places?lat=&lng=&radius_m=8000&category=&hidden_gem=` | `{"places": Place[]}`。有 lat/lng 時只回 radius 內並依距離排序；沒有則全部。`category` 可省略。 |
-| GET | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant}` |
-| GET | `/places/{id}/reviews?role=all\|local\|traveler` | `{"reviews": Review[]}`（新到舊） |
-| POST 🔒 | `/places/{id}/reviews` | body `{"rating":1-5,"body":"…(1-1000字)","lat","lng"}`；伺服器以 role_service 依 lat/lng 判定 `author_role`（快照）。商家帳號 403。→ `{"review": Review}` 201 |
+| GET | `/places?lat=&lng=&radius_m=8000&category=&hidden_gem=` | `{"places": Place[]}`. With lat/lng, only places within the radius, nearest first; without them, all places. `category` is optional. |
+| GET (🔒 optional) | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant, "viewer_role": "local" \| "traveler" \| "merchant" \| null}`. Accepts an optional Bearer token. `viewer_role` is the role a review by the authenticated viewer would be recorded with (see below); `null` when anonymous or the token is invalid. The optional lat/lng only affect `place.distance_m`. |
+| GET | `/places/{id}/reviews?role=all\|local\|traveler` | `{"reviews": Review[]}` (newest first) |
+| POST 🔒 | `/places/{id}/reviews` | body `{"rating": 1-5, "body": "…(1-1000 chars)", "lat"?, "lng"?}`. The server snapshots `author_role` relative to the place (see below). Merchant accounts 403. → 201 `{"review": Review}` |
 | GET | `/merchants/{id}` | `{"merchant": Merchant, "places": Place[]}` |
-| GET 🔒 | `/merchant/me` | 商家後台：`{"merchant": Merchant, "places": Place[]}`；非商家 403 |
-| POST 🔒 | `/merchant/places` | body `{"name","category","description","lat","lng","hidden_gem":bool,"tags":[]}` → `{"place": Place}` 201；非商家 403 |
-| PATCH 🔒 | `/merchant/places/{id}` | 部分更新同上欄位；非擁有者 403 → `{"place": Place}` |
-| DELETE 🔒 | `/merchant/places/{id}` | `{"ok": true}`（同時刪除該地點的評論） |
+| GET 🔒 | `/merchant/me` | Merchant console: `{"merchant": Merchant, "places": Place[]}`; non-merchants 403 |
+| POST 🔒 | `/merchant/places` | body `{"name","category","description","lat","lng","hidden_gem":bool,"tags":[]}` → 201 `{"place": Place}`; non-merchants 403 |
+| PATCH 🔒 | `/merchant/places/{id}` | Partial update of the same fields; not the owner 403 → `{"place": Place}` |
+| DELETE 🔒 | `/merchant/places/{id}` | `{"ok": true}` (also deletes the place's reviews) |
 
-實作細節（discover）：
-- `GET /places`：lat/lng 只給一個 → 400；未知 `category` → 422（空字串 = 不篩選）；`0 < radius_m ≤ 50000`；`hidden_gem=false` 只回非私房；沒有 lat/lng 時依 `created_at` 新→舊。
-- `review_summary` 的平均值四捨五入到小數 2 位；該組沒有評論時為 `null`。
-- `POST /places/{id}/reviews` 檢查順序：401（未登入）→ 403（商家）→ 404（地點不存在）。
-- `author_role`：先依 body 的 lat/lng 用 role_service 判定；若結果是 `local` 但 lat/lng 距離該地點超過 10 km（`discover.service.LOCAL_REVIEW_MAX_M`），改記為 `traveler`（不是「這個地方」的在地人，避免在家幫遠方地點灌在地評分）。
-- `GET /merchant/me`：商家帳號但沒有 merchants 資料列 → 404。
-- `PATCH /merchant/places/{id}`：欄位明確給 `null` → 422；空 body → 200 不變；改 lat/lng 時會重算 `area_label`。
+Implementation details (discover):
+- `GET /places`: only one of lat/lng → 400; unknown `category` → 422 (empty string = no filter); `0 < radius_m ≤ 50000`; `hidden_gem=false` returns only non-hidden-gem places; without lat/lng, sorted by `created_at`, newest first.
+- `review_summary` averages are rounded to 2 decimals; a group with no reviews has `null`.
+- `POST /places/{id}/reviews` check order: 401 (not signed in) → 403 (merchant) → 404 (unknown place).
+- **`author_role` is relative to the reviewed place, not to where the reviewer stands**: `role_service.role_for(user, place.lat, place.lng)`. That is `local` if the place is within `HOME_RADIUS_M` (5 km) of the reviewer's home or in an area they visit often (the "frequent" rule, ARCHITECTURE §1), otherwise `traveler`. So a Kyoto local can review Kyoto places from anywhere, and a Tokyo resident reviewing a Kyoto place from home is a traveler. The body's `lat`/`lng` are optional and **ignored**; they are still accepted (and range-checked when present, 422 if out of range) for backward compatibility. For members, `viewer_role` from `GET /places/{id}` equals the `author_role` a review posted at that moment would get (`local` or `traveler`). `viewer_role = "merchant"` means the viewer cannot review at all (`POST /places/{id}/reviews` returns 403), so stored reviews are only ever `local` or `traveler`.
+- `GET /merchant/me`: a merchant account without a `merchants` row → 404.
+- `PATCH /merchant/places/{id}`: a field explicitly set to `null` → 422; an empty body → 200, unchanged; changing lat/lng recomputes `area_label`.
 
-## chat（`features/chat`）— 附近群聊
+## chat (`features/chat`): nearby group chat
 
-「附近」= 以使用者目前位置為中心、`radius_m`（預設 3000）內發送的訊息。
+"Nearby" = messages sent within `radius_m` (default 3000) of the user's current position.
 
 ```jsonc
 // ChatMessage
 { "id": "msg_…", "user": UserPublic, "body": "…", "author_role": "local"|"traveler"|"merchant",
-  "area_label": "京都・出町柳", "lat": 35.03, "lng": 135.77,
-  "distance_m": 230,            // 相對於「查詢者／接收者」的位置
+  "area_label": "Kyoto · Demachiyanagi", "lat": 35.03, "lng": 135.77,
+  "distance_m": 230,            // relative to the position of the requester / recipient
   "created_at": "…Z" }
 ```
 
-| Method | Path | 說明 |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/chat/nearby?lat=&lng=&radius_m=3000&limit=50` | `{"area_label","radius_m","online_count","messages": ChatMessage[]}`（舊→新，最多 limit 筆，取最新的 limit 筆） |
-| POST 🔒 | `/chat/messages` | body `{"body":"1-500字","lat","lng"}`；伺服器判定 `author_role` 快照。→ `{"message": ChatMessage}` 201，並透過 WS 廣播給範圍內的連線 |
-| WS | `/chat/ws?token=…` | 見下 |
+| GET | `/chat/nearby?lat=&lng=&radius_m=3000&limit=50` | `{"area_label","radius_m","online_count","messages": ChatMessage[]}` (oldest to newest; the latest `limit` messages) |
+| POST 🔒 | `/chat/messages` | body `{"body":"1-500 chars","lat","lng"}`; the server snapshots `author_role` for the sender's position. → 201 `{"message": ChatMessage}`. The message is committed **before** it is broadcast over the WebSocket to connections in range, so a client that refetches `/chat/nearby` after a WS `message` frame always finds it. |
+| WS | `/chat/ws?token=…` | See below |
 
-WebSocket 協定：
-- client → server：`{"type":"position","lat":..,"lng":..,"radius_m":3000}`（連線後立即送，位置變更時再送）、`{"type":"ping"}`
-- server → client：`{"type":"message","message": ChatMessage}`（只送給訊息位置落在該連線 radius 內者；distance_m 相對接收者）、`{"type":"presence","online_count": n}`（該連線範圍內的線上人數，位置更新或有人進出時送）、`{"type":"pong"}`
-- token 無效：close code 4401（伺服器先 accept 再 close，瀏覽器才看得到 code 而不是 1006）。
+WebSocket protocol:
+- client → server: `{"type":"position","lat":..,"lng":..,"radius_m":3000}` (send right after connecting and again whenever the position changes), `{"type":"ping"}`
+- server → client: `{"type":"message","message": ChatMessage}` (only to connections whose radius contains the message position; `distance_m` is relative to the recipient), `{"type":"presence","online_count": n}` (online users within that connection's radius; sent on position updates and when people join or leave), `{"type":"pong"}`
+- Invalid or expired token: close code 4401 (the server accepts first and then closes, so browsers see the code instead of 1006).
 
-實作細節（chat）：
-- `GET /chat/nearby`：lat/lng 必填；`50 ≤ radius_m ≤ 50000`、`1 ≤ limit ≤ 200`，超出 422。
-- `POST /chat/messages`：body 會 trim，全空白 → 422；商家可發言（`author_role="merchant"`）。
-- WS：格式錯誤／未知的 client frame 直接忽略；`position.radius_m` 可省略（預設 3000，夾在 50..50000）。
-- `online_count`＝已透過 WS 送過位置、且在 radius 內的不重複使用者數。
-- ConnectionManager 在記憶體中，只支援單一 process（擴充見 ROADMAP）。
-- `STRATUM_DEMO_AUTOREPLY=1`（預設開，測試關）：member 發問（含 `?`／`？`）約 2.5 秒後，由 3 km 內的 seed 在地人或商家自動回覆。prototype 專用（`demo_autoreply.py`）。
+Implementation details (chat):
+- `GET /chat/nearby`: lat/lng are required; `50 ≤ radius_m ≤ 50000`, `1 ≤ limit ≤ 200`, otherwise 422.
+- `POST /chat/messages`: the body is trimmed, all whitespace → 422; merchants can post (`author_role="merchant"`).
+- WS: malformed or unknown client frames are ignored; `position.radius_m` is optional (default 3000, clamped to 50..50000).
+- `online_count` = distinct users who have sent a position over WS and are within the radius.
+- The ConnectionManager lives in memory and supports a single process only (see ROADMAP for scaling).
+- `STRATUM_DEMO_AUTOREPLY=1` (default on, off in tests): about 2.5 s after a member asks a question (contains `?` or the full-width question mark U+FF1F), a seeded local member or merchant within 3 km posts a canned reply. Replies are English; questions are matched by topic in English, Chinese or Japanese. Merchant replies end with an invitation to drop in at their shop. Prototype only (`demo_autoreply.py`).
+- Frontend (web client): cached messages and the unread badge belong to the position they were loaded around. A move of more than 10 km (`CHAT_RESET_DISTANCE_M`) from that anchor clears them (panel open or closed) and reloads the list (immediately if the panel is open, otherwise on next open). Live WS messages more than 6 km away (2× the radius) are ignored.
 
-## footprints（`features/footprints`）— 足跡
+## footprints (`features/footprints`)
 
 ```jsonc
-// FootprintImport（匯入批次 = 一段旅程）
-{ "id": "imp_…", "user": UserPublic, "title": "2023 京都秋天", "source": "google_semantic",
+// FootprintImport (one import = one trip)
+{ "id": "imp_…", "user": UserPublic, "title": "Kyoto in autumn, 2023", "source": "google_semantic",
   // source ∈ google_semantic | google_records | google_device | google_ios | gpx | seed | manual
   "started_at": "…Z", "ended_at": "…Z", "point_count": 312, "visit_count": 14,
-  "visibility": "friends" | "private", "created_at": "…Z" }
+  "visibility": "friends" | "private", "created_at": "…Z",
+  "utc_offset_hours": 9 }   // approximate UTC offset of the trip, see below
 
-// Trail（地圖上的一條足跡）
+// Trail (one trail on the map)
 FootprintImport + { "points": [ { "lat": 34.96, "lng": 135.77, "t": "…Z",
-                                  "kind": "visit" | "path", "place_name": "伏見稻荷大社" | null } ] }
+                                  "kind": "visit" | "path", "place_name": "Fushimi Inari Taisha" | null } ] }
 ```
 
-| Method | Path | 說明 |
+| Method | Path | Description |
 |---|---|---|
-| GET 🔒 | `/footprints?user_ids=u_an,u_jay&bbox=minLat,minLng,maxLat,maxLng&max_points=1500` | `{"trails": Trail[]}`。`user_ids` 預設 = 自己 + 所有好友；只能看自己的全部 + 好友 `visibility=friends` 的匯入；非好友的 id 直接忽略。bbox 過濾點，無點的 trail 不回。每條 trail 以 `max_points` 均勻抽樣（保留所有 visit 點）。 |
-| GET 🔒 | `/footprints/imports` | 我的匯入：`{"imports": FootprintImport[]}` |
-| POST 🔒 | `/footprints/import` | body `{"data": <Google 匯出的 JSON 或 GPX 字串>, "filename": "x.json", "title"?: "…", "visibility": "friends", "date_from"?: "2023-11-18", "date_to"?: "2023-11-20"}` → 201 `{"import": FootprintImport, "stats": {"detected_format","points","visits","paths","skipped"}}`；無法辨識格式 400 |
-| PATCH 🔒 | `/footprints/imports/{id}` | `{"title"?,"visibility"?}` → `{"import": FootprintImport}`；非本人 403 |
+| GET 🔒 | `/footprints?user_ids=u_an,u_jay&bbox=minLat,minLng,maxLat,maxLng&max_points=1500` | `{"trails": Trail[]}`. `user_ids` defaults to me + all friends; you see all of your own imports plus friends' `visibility=friends` imports; ids of non-friends are ignored. `bbox` filters points (a box with `minLng > maxLng` crosses the antimeridian); trails with no points left are omitted. Each trail is evenly downsampled to `max_points` (all visit points are kept). |
+| GET 🔒 | `/footprints/imports` | My imports: `{"imports": FootprintImport[]}` |
+| POST 🔒 | `/footprints/import` | body `{"data": "<raw file text>", "filename": "x.json", "title"?: "…", "visibility": "friends", "date_from"?: "2023-11-18", "date_to"?: "2023-11-20"}` → 201 `{"import": FootprintImport, "stats": {"detected_format","points","visits","paths","skipped"}}`; unrecognized format or no usable points 400; body over 100 MB 413 |
+| PATCH 🔒 | `/footprints/imports/{id}` | `{"title"?,"visibility"?}` → `{"import": FootprintImport}`; not the owner 403 |
 | DELETE 🔒 | `/footprints/imports/{id}` | `{"ok": true}` |
-| GET 🔒 | `/footprints/nearby-memories?lat=&lng=&radius_m=1500` | 好友（不含自己）曾在附近留下的 visit：`{"memories":[{"user":UserPublic,"import_id","import_title","place_name","lat","lng","recorded_at","distance_m"}]}`（每位好友每個 place_name 只回最近一筆，依距離排序，最多 20） |
+| GET 🔒 | `/footprints/nearby-memories?lat=&lng=&radius_m=1500` | Visits that friends (not you) made nearby: `{"memories":[{"user":UserPublic,"import_id","import_title","place_name","lat","lng","recorded_at","distance_m"}]}` (latest one per friend per place_name, nearest first, at most 20) |
 
-支援的匯入格式（`parsers.py`，自動偵測）：
-1. `google_semantic`：Takeout「Semantic Location History」月檔 `{"timelineObjects":[{placeVisit|activitySegment}]}`（E7 座標）
-2. `google_records`：Takeout `Records.json` `{"locations":[{latitudeE7, longitudeE7, timestamp|timestampMs}]}`
-3. `google_device`：Android 手機端匯出 `Timeline.json` `{"semanticSegments":[…], "rawSignals":[…]}`（`"35.0116°, 135.7681°"` 字串座標）
-4. `google_ios`：iOS 匯出，頂層陣列 `[{startTime,endTime,visit:{topCandidate:{placeLocation:"geo:35.0,135.7"}}} | {activity:{start:"geo:…",end:"geo:…"}} | {timelinePath:[{point:"geo:…",durationMinutesOffsetFromStartTime}]}]`
-5. `gpx`：GPX XML 字串（`<trkpt lat lon><time>`、`<wpt>` 視為 visit）
+Supported import formats (`parsers.py`, detected automatically from the content):
+1. `google_semantic`: Takeout "Semantic Location History" monthly files `{"timelineObjects":[{placeVisit|activitySegment}]}` (E7 coordinates)
+2. `google_records`: Takeout `Records.json` `{"locations":[{latitudeE7, longitudeE7, timestamp|timestampMs}]}`
+3. `google_device`: Android on-device export `Timeline.json` `{"semanticSegments":[…], "rawSignals":[…]}` (coordinates as strings like `"35.0116°, 135.7681°"`)
+4. `google_ios`: iOS export, a top-level array `[{startTime,endTime,visit:{topCandidate:{placeLocation:"geo:35.0,135.7"}}} | {activity:{start:"geo:…",end:"geo:…"}} | {timelinePath:[{point:"geo:…",durationMinutesOffsetFromStartTime}]}]`
+5. `gpx`: GPX XML text (`<trkpt lat lon><time>` points form the path, `<wpt>` points are visits). Detected by a `<gpx>` root anywhere in the text.
 
-實作細節（footprints）：
-- `POST /footprints/import`：`filename` 可省略、僅供參考（格式一律由內容偵測）；`title` 空白時用日期產生預設標題；解析後 0 個可用點或超過 200,000 點 → 400。
-- `date_from`／`date_to`（可省略、含當天，`YYYY-MM-DD`）：只匯入這段日期內的點（以各點經度推算的當地日期判斷），用來從多年的完整時間軸裡挑出一趟旅程，而不是把整份歷史（含住家）分享出去。200,000 點上限在篩選**之後**才檢查；範圍內沒有點 → 400；`date_from > date_to` 或格式錯誤 → 422。範圍外的點不算進 `skipped`。
-- 前端用法：`GET /footprints` 一律帶目前視野（外擴）的 `bbox`，地圖移出已載入範圍或縮放差 ≥ 2 級時重抓，所以 `max_points` 的抽樣預算只花在畫面附近；「全部旅程」／「在地圖上顯示」這類需要整條範圍的動作才不帶 bbox 抓一次（`max_points=10`）算邊界。
-- `PATCH /footprints/imports/{id}`：空 body → 200 不變；空白 title → 422。
-- `GET /footprints`：`10 ≤ max_points ≤ 20000`，否則 422；bbox 格式錯誤或超出範圍 → 400。
-- `GET /footprints/nearby-memories`：`0 < radius_m ≤ 50000`，否則 422；沒有 place_name 的 visit 以約 10 m 取整的座標分組。
-- 時間含毫秒，例如 `2023-11-19T05:25:00.000Z`。
-- 匯入／刪除足跡可能改變「常去地點」角色判斷，前端收到 `data:changed {kind:'footprints'}` 時會重抓 `/me/context`。
+Implementation details (footprints):
+- `POST /footprints/import` payload: the preferred `data` is the **raw file text** (JSON or GPX) as one string; that is what the web client sends (it reads the file as text and never re-parses it). Already-parsed JSON (an object or a top-level array) is still accepted. The web client refuses files over 60 MB; the server rejects request bodies over 100 MB with 413.
+- `filename` is optional and informational only (the format is always detected from the content). A blank `title` gets an English date-based default in the trip's local dates (using `utc_offset_hours`): `Footprints · Nov 19, 2023`, `Footprints · Nov 18–20, 2023`, `Footprints · Nov 28 – Dec 2, 2023`, `Footprints · Dec 30, 2023 – Jan 2, 2024`.
+- 400 `detail` messages (English): `Unrecognized file format. …`, `The file has no usable location records …`, `There are no usable location records in the selected date range. …`, `The file is too large: at most 200,000 points can be imported (this file has N). …`, `GPX files must not contain DOCTYPE or ENTITY declarations.`, `The GPX file is malformed and could not be read (…).`
+- GPX: `DOCTYPE` / `ENTITY` declarations are rejected anywhere in the document (case-insensitive).
+- Android (`google_device`) segments and iOS (`google_ios`) entries: `visit`, `activity` and `timelinePath` are each imported when present, even together in one entry. Exact duplicate points (same time, coordinates, kind and name) and consecutive duplicates are removed. Unnamed HOME / WORK visits are named `Home` / `Work`.
+- `date_from` / `date_to` (optional, inclusive, `YYYY-MM-DD`): import only points in this date range (judged by each point's own place-local date), so you can pick one trip out of a multi-year timeline instead of sharing your whole history (including home). The 200,000-point cap is checked **after** filtering; no points in the range → 400; `date_from > date_to` or a bad format → 422. Points outside the range do not count as `skipped`.
+- **Place-local dates**: UTC + round(lng / 15) hours, halves rounded up (`floor(lng / 15 + 0.5)`, like JavaScript's `Math.round`). `utc_offset_hours` applies this rule to the mean longitude of all the import's points (the mean is taken on 0..360 when points span more than 180°); clients format `started_at` / `ended_at` with it to show the trip's local dates. It is returned by `GET /footprints`, `GET /footprints/imports`, `POST /footprints/import` and `PATCH /footprints/imports/{id}`.
+- Web client: `GET /footprints` is always called with the visible map area (padded) as `bbox`, and refetched when the map leaves the loaded area or the zoom changes by 2 or more levels, so the `max_points` budget is spent near what is on screen. Actions that need the full extent ("All trips" / "Show on map") fetch once without a bbox and with `max_points=10` to compute bounds.
+- `PATCH /footprints/imports/{id}`: empty body → 200, unchanged; blank title → 422.
+- `GET /footprints`: `10 ≤ max_points ≤ 20000`, otherwise 422; a malformed or out-of-range bbox → 400.
+- `GET /footprints/nearby-memories`: `0 < radius_m ≤ 50000`, otherwise 422; visits without a place_name are grouped by coordinates rounded to about 10 m.
+- Times include milliseconds, for example `2023-11-19T05:25:00.000Z`.
+- Importing or deleting footprints can change the "frequent place" role rule; the frontend refetches `/me/context` on `data:changed {kind:'footprints'}`.
 
-## capsules（`features/capsules`）— 時空膠囊
+## capsules (`features/capsules`): time capsules
 
-解鎖規則：使用者目前位置與膠囊距離 ≤ `unlock_radius_m`，且（若有 `open_at`）現在時間 ≥ `open_at`。**作者本人也一樣要回到現場才看得到內容**（這是膠囊的意義）。可見範圍：自己的全部 + 好友 `visibility=friends` 的。
+Unlock rule: the user's current position is within `unlock_radius_m` of the capsule, and (if `open_at` is set) the current time is ≥ `open_at`. **The author too has to be back on the spot to see the content** (that is the point of a capsule). Visibility: all of your own capsules plus friends' `visibility=friends` capsules.
 
 ```jsonc
 // CapsuleSummary
-{ "id": "cap_…", "user": UserPublic, "title": "給下次來伏見的你", "place_label": "千本鳥居旁的小路",
+{ "id": "cap_…", "user": UserPublic, "title": "For whoever comes to Fushimi next",
+  "place_label": "Fushimi Inari · side path by the Senbon Torii",
   "lat": 34.967, "lng": 135.7727, "unlock_radius_m": 150, "visibility": "friends",
   "open_at": null, "created_at": "2023-11-19T…Z",
   "distance_m": 80, "is_unlocked": true, "lock_reason": null | "too_far" | "not_yet",
   "is_mine": false, "comment_count": 2, "reaction_counts": {"❤️": 2, "🥹": 1},
-  "body": "…" | null }        // 未解鎖時為 null
+  "body": "…" | null }        // null while locked
 
 // CapsuleDetail = CapsuleSummary + { "comments": Comment[] | [], "my_reactions": ["❤️"] }
 // Comment
 { "id": "cmt_…", "user": UserPublic, "body": "…", "created_at": "…Z" }
 ```
 
-| Method | Path | 說明 |
+| Method | Path | Description |
 |---|---|---|
-| GET 🔒 | `/capsules?lat=&lng=` | `{"capsules": CapsuleSummary[]}`（依距離排序） |
-| GET 🔒 | `/capsules/{id}?lat=&lng=` | `{"capsule": CapsuleDetail}`；未解鎖時 body=null、comments=[]；看不到（非好友/私密）404 |
-| POST 🔒 | `/capsules` | body `{"title":"1-80","body":"1-2000","lat","lng","place_label"?,"unlock_radius_m":50-1000(預設150),"visibility":"friends"\|"private","open_at"?:ISO}` → 201 `{"capsule": CapsuleDetail}`（以建立時的位置計算解鎖狀態） |
-| DELETE 🔒 | `/capsules/{id}` | 只有作者；`{"ok": true}` |
-| POST 🔒 | `/capsules/{id}/comments` | body `{"body":"1-500","lat","lng"}`；需已解鎖，否則 403 → 201 `{"comment": Comment}` |
-| POST 🔒 | `/capsules/{id}/reactions` | body `{"emoji":"❤️","lat","lng"}`（emoji ∈ ❤️ 🥹 😂 🙌 🌸）切換開關；需已解鎖 → `{"reaction_counts":{…},"my_reactions":[…]}` |
+| GET 🔒 | `/capsules?lat=&lng=` | `{"capsules": CapsuleSummary[]}` (nearest first) |
+| GET 🔒 | `/capsules/{id}?lat=&lng=` | `{"capsule": CapsuleDetail}`; while locked body=null and comments=[]; not visible to you (not a friend / private) 404 |
+| POST 🔒 | `/capsules` | body `{"title":"1-80","body":"1-2000","lat","lng","place_label"?,"unlock_radius_m":50-1000 (default 150),"visibility":"friends"\|"private","open_at"?: ISO}` → 201 `{"capsule": CapsuleDetail}` (lock state computed for the creation position). `open_at` in the past or now → 422. |
+| DELETE 🔒 | `/capsules/{id}` | Author only; `{"ok": true}` |
+| POST 🔒 | `/capsules/{id}/comments` | body `{"body":"1-500","lat","lng"}`; must be unlocked, otherwise 403 → 201 `{"comment": Comment}` |
+| POST 🔒 | `/capsules/{id}/reactions` | body `{"emoji":"❤️","lat","lng"}` (emoji ∈ ❤️ 🥹 😂 🙌 🌸) toggles the reaction; must be unlocked → `{"reaction_counts":{…},"my_reactions":[…]}` |
 
-實作細節（capsules）：
-- `GET /capsules`、`GET /capsules/{id}`：lat/lng 必填（缺少或超出範圍 422）。
-- 看不到的膠囊一律 404（不洩漏存在）；看得到但不是作者時 `DELETE` → 403。
-- 同時「太遠」且「未到 open_at」時 `lock_reason="too_far"`。
-- 未解鎖時仍回 `comment_count`、`reaction_counts`、`my_reactions`；只隱藏 `body` 與 `comments`。
-- 建立時 `open_at` 可為過去時間；只有日期（`2099-01-01`）也接受，存成 UTC ISO（毫秒 + Z）。`place_label` 可省略（≤80），預設為 `area_label_for(lat,lng)`。商家帳號也可建立膠囊。
-- 膠囊與留言沒有 `author_role`（角色差異只出現在評論與群聊）。
+Implementation details (capsules):
+- `GET /capsules`, `GET /capsules/{id}`: lat/lng are required (missing or out of range → 422).
+- A capsule you cannot see is always 404 (its existence is not revealed): `"Capsule not found"`. Visible but not yours, `DELETE` → 403 `"Only the author can delete this capsule"`.
+- Locked actions → 403: too far `"This capsule is still locked: go back to the spot (within {radius} m) to open it"`; before `open_at` `"This capsule hasn't reached its opening time yet. Come back once it opens"`.
+- When a capsule is both too far and not yet open, `lock_reason="too_far"`.
+- While locked, `comment_count`, `reaction_counts` and `my_reactions` are still returned; only `body` and `comments` are hidden.
+- **`open_at`**: optional; omit it, or send `null` or `""`, for no time lock (the capsule opens as soon as someone is on site). When given it must be **strictly in the future at creation time**, otherwise 422 with `"open_at must be in the future. Leave it empty if the capsule should open as soon as someone is on site"`. Any ISO 8601 date or datetime is accepted and stored as UTC ISO (milliseconds + `Z`); a date-only value (`2099-01-01`) means UTC midnight, so today's date is rejected. The web client sends a full ISO UTC datetime (`Date.toISOString()`, e.g. `2027-03-14T11:00:00.000Z`) chosen from presets or a `datetime-local` input, and refreshes the list by itself when the earliest loaded `not_yet` capsule reaches its `open_at`. Seed rows bypass the future-only rule.
+- `place_label` is optional (≤ 80); it defaults to `area_label_for(lat, lng)`. Merchant accounts can create capsules too.
+- Capsules and comments have no `author_role` (roles only appear on reviews and chat).

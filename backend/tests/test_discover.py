@@ -1,7 +1,9 @@
 """discover feature: places, reviews, merchants, merchant dashboard (docs/API.md)."""
 import pytest
 
+from backend.app.core import config
 from backend.app.core.areas import preset_by_id
+from backend.app.core.db import transaction
 from backend.app.core.geo import haversine_m
 from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover import seed as discover_seed
@@ -32,8 +34,8 @@ def get_places(client, **params):
 
 def place_body(**overrides):
     body = {
-        "name": "測試小店", "category": "food", "description": "測試用的在地推薦",
-        "lat": DEMACHI["lat"] + 0.001, "lng": DEMACHI["lng"], "hidden_gem": True, "tags": ["測試"],
+        "name": "Test corner shop", "category": "food", "description": "A local pick used by the tests",
+        "lat": DEMACHI["lat"] + 0.001, "lng": DEMACHI["lng"], "hidden_gem": True, "tags": ["test"],
     }
     body.update(overrides)
     return body
@@ -51,8 +53,9 @@ def make_place(client, auth, db):
         return res.json()["place"]
 
     yield _make
-    for place_id in created:
-        service.delete_place(db, place_id)
+    with transaction(db):  # services never commit
+        for place_id in created:
+            service.delete_place(db, place_id)
 
 
 @pytest.fixture
@@ -60,15 +63,24 @@ def cleanup_reviews(db):
     """Collects review ids created through the API and deletes them afterwards."""
     ids = []
     yield ids
-    db.executemany("DELETE FROM reviews WHERE id = ?", [(i,) for i in ids])
-    db.commit()
+    with transaction(db):
+        db.executemany("DELETE FROM reviews WHERE id = ?", [(i,) for i in ids])
 
 
-def post_review(client, headers, place_id, rating=5, body="很棒的地方", lat=None, lng=None):
-    payload = {"rating": rating, "body": body,
-               "lat": DEMACHI["lat"] if lat is None else lat,
-               "lng": DEMACHI["lng"] if lng is None else lng}
+def post_review(client, headers, place_id, rating=5, body="Lovely spot", lat=None, lng=None):
+    """POST a review. lat/lng are optional (and ignored by the server); sent only if given."""
+    payload = {"rating": rating, "body": body}
+    if lat is not None:
+        payload["lat"] = lat
+    if lng is not None:
+        payload["lng"] = lng
     return client.post(f"{API}/places/{place_id}/reviews", json=payload, headers=headers)
+
+
+def viewer_role(client, place_id, headers=None, **params):
+    res = client.get(f"{API}/places/{place_id}", params=params, headers=headers or {})
+    assert res.status_code == 200, res.text
+    return res.json()["viewer_role"]
 
 
 # ---- GET /places ---------------------------------------------------------------------
@@ -83,10 +95,10 @@ def test_place_shape(client):
     place = next(p for p in get_places(client) if p["id"] == "plc_kamo_turtles")
     assert set(place) == PLACE_KEYS
     assert set(place["review_summary"]) == SUMMARY_KEYS
-    assert place["merchant"] == {"id": "m_kamo", "name": "鴨川手沖咖啡", "category": "cafe"}
+    assert place["merchant"] == {"id": "m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe"}
     assert place["hidden_gem"] is True
-    assert isinstance(place["tags"], list) and "清晨" in place["tags"]
-    assert place["area_label"] == "京都・出町柳"
+    assert isinstance(place["tags"], list) and "early morning" in place["tags"]
+    assert place["area_label"] == "Kyoto · Demachiyanagi"
     assert place["photo_url"] is None
     assert place["created_at"].endswith("Z")
 
@@ -99,13 +111,13 @@ def test_seed_covers_every_merchant_with_enough_places_and_reviews(client):
             assert 2 <= p["review_summary"]["count"] <= 5, p["id"]
     assert set(per_merchant) == {"m_kamo", "m_nishijin", "m_onomichi", "m_shimokita"}
     near_fushimi = get_places(client, lat=FUSHIMI["lat"], lng=FUSHIMI["lng"], radius_m=1500)
-    assert 2 <= len([p for p in near_fushimi if p["area_label"] == "京都・伏見稻荷"]) <= 4
+    assert 2 <= len([p for p in near_fushimi if p["area_label"] == "Kyoto · Fushimi Inari"]) <= 4
 
 
 def test_seed_is_idempotent(db):
     before = db.execute("SELECT COUNT(*) FROM places").fetchone()[0]
-    discover_seed.seed(db)
-    db.commit()
+    with transaction(db):
+        discover_seed.seed(db)
     assert db.execute("SELECT COUNT(*) FROM places").fetchone()[0] == before
 
 
@@ -117,7 +129,7 @@ def test_radius_filter_sorted_by_distance(client):
     assert all(isinstance(d, int) and d <= 8000 for d in distances)
     assert places[0]["id"] == "plc_kamo_turtles"
     areas = {p["area_label"] for p in places}
-    assert "尾道" not in areas and "東京・下北沢" not in areas
+    assert "Onomichi" not in areas and "Tokyo · Shimokitazawa" not in areas
     for p in places:  # distance is the haversine distance, rounded
         assert p["distance_m"] == round(haversine_m(DEMACHI["lat"], DEMACHI["lng"], p["lat"], p["lng"]))
 
@@ -224,12 +236,13 @@ def test_place_detail(client):
     res = client.get(f"{API}/places/plc_nishi_senbon", params={"lat": DEMACHI["lat"], "lng": DEMACHI["lng"]})
     assert res.status_code == 200
     body = res.json()
-    assert set(body) == {"place", "merchant"}
+    assert set(body) == {"place", "merchant", "viewer_role"}
+    assert body["viewer_role"] is None  # anonymous
     assert set(body["place"]) == PLACE_KEYS
     assert set(body["merchant"]) == MERCHANT_KEYS
     assert body["merchant"]["id"] == "m_nishijin"
     assert body["merchant"]["owner_user_id"] == "u_m_nishijin"
-    assert body["merchant"]["area_label"] == "京都・西陣"
+    assert body["merchant"]["area_label"] == "Kyoto · Nishijin"
     assert 2000 < body["place"]["distance_m"] < 3500
 
 
@@ -268,7 +281,7 @@ def test_reviews_errors(client):
 
 
 def test_seeded_author_roles_follow_role_rules(client):
-    """Mika is local in Kyoto (home 出町柳), An is local only in 下北沢; Jay/Leo always travel."""
+    """Mika is local in Kyoto (home Demachiyanagi), An only in Shimokitazawa; Jay/Leo always travel."""
     def roles_of(place_id):
         reviews = client.get(f"{API}/places/{place_id}/reviews").json()["reviews"]
         return {r["user"]["id"]: r["author_role"] for r in reviews}
@@ -317,9 +330,9 @@ def test_post_review_unknown_place(client, auth):
     {"rating": 4.5, "body": "ok", "lat": 35, "lng": 135},
     {"rating": 5, "body": "", "lat": 35, "lng": 135},
     {"rating": 5, "body": "   \n ", "lat": 35, "lng": 135},
-    {"rating": 5, "body": "字" * 1001, "lat": 35, "lng": 135},
-    {"rating": 5, "body": "ok", "lng": 135},
+    {"rating": 5, "body": "x" * 1001, "lat": 35, "lng": 135},
     {"rating": 5, "body": "ok", "lat": 91, "lng": 135},
+    {"rating": 5, "body": "ok", "lng": 181},
     {"body": "ok", "lat": 35, "lng": 135},
 ])
 def test_post_review_validation(client, auth, payload):
@@ -328,14 +341,15 @@ def test_post_review_validation(client, auth, payload):
 
 
 def test_post_review_local_snapshot(client, auth, cleanup_reviews):
-    res = post_review(client, auth("u_mika"), "plc_kamo_koharu", rating=4, body="  今天的烤魚是鰆魚  ")
+    res = post_review(client, auth("u_mika"), "plc_kamo_koharu", rating=4,
+                      body="  Today's grilled fish was Spanish mackerel  ")
     assert res.status_code == 201, res.text
     review = res.json()["review"]
     cleanup_reviews.append(review["id"])
     assert set(review) == REVIEW_KEYS
     assert review["id"].startswith("rev_")
     assert review["author_role"] == "local"
-    assert review["body"] == "今天的烤魚是鰆魚"  # trimmed
+    assert review["body"] == "Today's grilled fish was Spanish mackerel"  # trimmed
     assert review["rating"] == 4
     assert review["user"]["id"] == "u_mika" and set(review["user"]) == USER_KEYS
     assert review["created_at"].endswith("Z")
@@ -351,23 +365,97 @@ def test_post_review_traveler_snapshot(client, auth, cleanup_reviews):
     assert res.json()["review"]["author_role"] == "traveler"
 
 
-def test_post_review_role_uses_body_location(client, auth, cleanup_reviews):
-    # An at home in 下北沢 -> local; the role comes from the lat/lng in the body.
-    res = post_review(client, auth("u_an"), "plc_shimo_bside", lat=HOME["lat"], lng=HOME["lng"])
+def test_post_review_without_location_is_accepted(client, auth, cleanup_reviews):
+    # lat/lng are optional: the role never depends on where the reviewer stands.
+    res = client.post(f"{API}/places/plc_shimo_bside/reviews", json={"rating": 4, "body": "Great records"},
+                      headers=auth("u_an"))
+    assert res.status_code == 201, res.text
+    cleanup_reviews.append(res.json()["review"]["id"])
+    assert res.json()["review"]["author_role"] == "local"
+
+
+def test_post_review_body_location_is_ignored(client, auth, cleanup_reviews):
+    # An is a Shimokitazawa local: reviewing a Shimokitazawa bar while standing in Kyoto
+    # is still a local review (the body's lat/lng is accepted but ignored).
+    res = post_review(client, auth("u_an"), "plc_shimo_bside", lat=DEMACHI["lat"], lng=DEMACHI["lng"])
     assert res.status_code == 201
     cleanup_reviews.append(res.json()["review"]["id"])
     assert res.json()["review"]["author_role"] == "local"
 
 
-def test_post_review_local_far_from_place_counts_as_traveler(client, auth, cleanup_reviews):
-    # An is local at home in 下北沢, but a Kyoto place reviewed from Tokyo must not
-    # count towards Kyoto's local stats.
-    place = client.get(f"{API}/places/plc_kamo_turtles").json()["place"]
-    assert haversine_m(HOME["lat"], HOME["lng"], place["lat"], place["lng"]) > service.LOCAL_REVIEW_MAX_M
+def test_kyoto_local_reviewing_kyoto_place_from_tokyo_is_local(client, auth, cleanup_reviews):
+    # Mika lives in Demachiyanagi. Standing in Tokyo she is a traveler *there*, but her
+    # review of a Kyoto place is a local review: the role is relative to the place.
+    res = post_review(client, auth("u_mika"), "plc_kamo_turtles", lat=HOME["lat"], lng=HOME["lng"])
+    assert res.status_code == 201, res.text
+    cleanup_reviews.append(res.json()["review"]["id"])
+    assert res.json()["review"]["author_role"] == "local"
+
+
+def test_tokyo_local_reviewing_kyoto_place_from_home_is_traveler(client, auth, cleanup_reviews):
+    # An is local at home in Shimokitazawa, but that does not make her a Kyoto local.
     res = post_review(client, auth("u_an"), "plc_kamo_turtles", lat=HOME["lat"], lng=HOME["lng"])
     assert res.status_code == 201
     cleanup_reviews.append(res.json()["review"]["id"])
     assert res.json()["review"]["author_role"] == "traveler"
+
+
+def test_place_8km_from_home_same_role_wherever_reviewer_stands(client, auth, make_place, cleanup_reviews):
+    # A place 8 km north of Mika's home: outside HOME_RADIUS_M, so she is a traveler
+    # there, whether she writes the review at the place or from her sofa at home.
+    lat = DEMACHI["lat"] + 8000 / 111320
+    place = make_place(lat=lat, lng=DEMACHI["lng"])
+    distance = haversine_m(DEMACHI["lat"], DEMACHI["lng"], place["lat"], place["lng"])
+    assert config.HOME_RADIUS_M < distance < 8100
+    roles = set()
+    for pos in ({"lat": place["lat"], "lng": place["lng"]}, {"lat": DEMACHI["lat"], "lng": DEMACHI["lng"]}):
+        res = post_review(client, auth("u_mika"), place["id"], lat=pos["lat"], lng=pos["lng"])
+        assert res.status_code == 201, res.text
+        cleanup_reviews.append(res.json()["review"]["id"])
+        roles.add(res.json()["review"]["author_role"])
+    assert roles == {"traveler"}
+    assert viewer_role(client, place["id"], auth("u_mika")) == "traveler"
+
+
+def test_local_review_distance_rule_is_gone():
+    assert not hasattr(service, "LOCAL_REVIEW_MAX_M")
+
+
+# ---- viewer_role on GET /places/{id} ------------------------------------------------------
+def test_viewer_role_anonymous_is_null(client):
+    assert viewer_role(client, "plc_kamo_turtles") is None
+
+
+@pytest.mark.parametrize("user_id,place_id,expected", [
+    ("u_mika", "plc_kamo_turtles", "local"),      # Kyoto local, Kyoto place
+    ("u_mika", "plc_shimo_kozo", "traveler"),     # Kyoto local, Tokyo place
+    ("u_an", "plc_kamo_turtles", "traveler"),     # Tokyo local, Kyoto place
+    ("u_an", "plc_shimo_bside", "local"),         # Tokyo local, Tokyo place
+    ("u_jay", "plc_ono_senkoji", "traveler"),
+    ("u_m_kamo", "plc_kamo_turtles", "merchant"),
+    ("u_m_kamo", "plc_shimo_bside", "merchant"),
+])
+def test_viewer_role_for_members_and_merchants(client, auth, user_id, place_id, expected):
+    assert viewer_role(client, place_id, auth(user_id)) == expected
+
+
+def test_viewer_role_ignores_viewer_position(client, auth):
+    far = viewer_role(client, "plc_kamo_turtles", auth("u_mika"), lat=HOME["lat"], lng=HOME["lng"])
+    near = viewer_role(client, "plc_kamo_turtles", auth("u_mika"), lat=DEMACHI["lat"], lng=DEMACHI["lng"])
+    assert far == near == "local"
+
+
+def test_viewer_role_matches_posted_author_role(client, auth, cleanup_reviews):
+    for user_id in ("u_mika", "u_an", "u_leo"):
+        expected = viewer_role(client, "plc_nishi_itoya", auth(user_id))
+        res = post_review(client, auth(user_id), "plc_nishi_itoya")
+        assert res.status_code == 201
+        cleanup_reviews.append(res.json()["review"]["id"])
+        assert res.json()["review"]["author_role"] == expected, user_id
+
+
+def test_viewer_role_with_invalid_token_is_null(client):
+    assert viewer_role(client, "plc_kamo_turtles", {"Authorization": "Bearer nope"}) is None
 
 
 def test_post_review_frequent_place_is_local(client, auth, db, cleanup_reviews):
@@ -385,11 +473,14 @@ def test_post_review_frequent_place_is_local(client, auth, db, cleanup_reviews):
     )
     db.commit()
     try:
-        res = post_review(client, auth("u_leo"), "plc_ono_nami", lat=ONOMICHI["lat"], lng=ONOMICHI["lng"])
+        assert viewer_role(client, "plc_ono_nami", auth("u_leo")) == "local"
+        # Posted from his Osaka home: still local, the place is in an area he frequents.
+        res = post_review(client, auth("u_leo"), "plc_ono_nami", lat=34.6937, lng=135.5023)
         assert res.status_code == 201
         cleanup_reviews.append(res.json()["review"]["id"])
         assert res.json()["review"]["author_role"] == "local"
     finally:
+        db.execute("DELETE FROM footprint_points WHERE import_id = ?", (imp_id,))
         db.execute("DELETE FROM footprint_imports WHERE id = ?", (imp_id,))
         db.commit()
 
@@ -427,17 +518,17 @@ def test_public_merchant(client):
     assert set(body) == {"merchant", "places"}
     merchant = body["merchant"]
     assert set(merchant) == MERCHANT_KEYS
-    assert merchant["name"] == "尾道坂道書房" and merchant["category"] == "shop"
+    assert merchant["name"] == "Onomichi Slope Books" and merchant["category"] == "shop"
     assert merchant["owner_user_id"] == "u_m_onomichi"
-    assert merchant["area_label"] == "尾道"
+    assert merchant["area_label"] == "Onomichi"
     assert merchant["place_count"] == len(body["places"]) >= 4
     assert all(p["merchant"]["id"] == "m_onomichi" for p in body["places"])
     assert all(set(p) == PLACE_KEYS and p["distance_m"] is None for p in body["places"])
 
 
 def test_all_seeded_merchants_exist(client):
-    expected = {"m_kamo": "鴨川手沖咖啡", "m_nishijin": "西陣町家茶房",
-                "m_onomichi": "尾道坂道書房", "m_shimokita": "下北沢古著與唱片"}
+    expected = {"m_kamo": "Kamo Pour-Over Coffee", "m_nishijin": "Nishijin Machiya Tea House",
+                "m_onomichi": "Onomichi Slope Books", "m_shimokita": "Shimokita Vintage & Vinyl"}
     for merchant_id, name in expected.items():
         body = client.get(f"{API}/merchants/{merchant_id}").json()
         assert body["merchant"]["name"] == name
@@ -466,15 +557,15 @@ def test_merchant_me_auth_and_permissions(client, auth):
 # ---- POST /merchant/places --------------------------------------------------------------------
 def test_create_place(client, auth, make_place):
     before = client.get(f"{API}/merchant/me", headers=auth("u_m_kamo")).json()["merchant"]["place_count"]
-    place = make_place(name="  河邊的新咖啡攤  ", category="cafe", tags=[" 早餐 ", "早餐", "", "外帶"],
-                       hidden_gem=False)
+    place = make_place(name="  Riverside coffee cart  ", category="cafe",
+                       tags=[" breakfast ", "breakfast", "", "takeaway"], hidden_gem=False)
     assert set(place) == PLACE_KEYS
     assert place["id"].startswith("plc_")
-    assert place["name"] == "河邊的新咖啡攤"
+    assert place["name"] == "Riverside coffee cart"
     assert place["category"] == "cafe"
-    assert place["tags"] == ["早餐", "外帶"]
+    assert place["tags"] == ["breakfast", "takeaway"]
     assert place["hidden_gem"] is False
-    assert place["area_label"] == "京都・出町柳"
+    assert place["area_label"] == "Kyoto · Demachiyanagi"
     assert place["merchant"]["id"] == "m_kamo"
     assert place["distance_m"] is None
     assert place["created_at"].endswith("Z")
@@ -486,7 +577,8 @@ def test_create_place(client, auth, make_place):
 
 
 def test_create_place_defaults(client, auth, db):
-    body = {"name": "最少欄位", "category": "other", "description": "只有必要欄位", "lat": 34.0, "lng": 133.0}
+    body = {"name": "Bare minimum", "category": "other", "description": "Only the required fields",
+            "lat": 34.0, "lng": 133.0}
     res = client.post(f"{API}/merchant/places", json=body, headers=auth("u_m_onomichi"))
     assert res.status_code == 201
     place = res.json()["place"]
@@ -494,7 +586,8 @@ def test_create_place_defaults(client, auth, db):
         assert place["hidden_gem"] is False and place["tags"] == []
         assert place["area_label"] == "34.000, 133.000"  # fallback label outside known areas
     finally:
-        service.delete_place(db, place["id"])
+        with transaction(db):
+            service.delete_place(db, place["id"])
 
 
 def test_create_place_auth_and_permissions(client, auth):
@@ -506,13 +599,13 @@ def test_create_place_auth_and_permissions(client, auth):
     {"category": "museum"},
     {"name": ""},
     {"name": "   "},
-    {"name": "名" * 81},
+    {"name": "n" * 81},
     {"description": ""},
-    {"description": "字" * 2001},
+    {"description": "d" * 2001},
     {"lat": 100},
     {"lng": -181},
     {"tags": ["t%d" % i for i in range(11)]},
-    {"tags": ["很長" * 13]},
+    {"tags": ["toolong" * 4]},
     {"tags": "a,b"},
     {"hidden_gem": "sometimes"},
 ])
@@ -532,26 +625,26 @@ def test_create_place_missing_fields(client, auth):
 # ---- PATCH /merchant/places/{id} ---------------------------------------------------------------
 def test_patch_place_partial(client, auth, make_place):
     place = make_place()
-    res = client.patch(f"{API}/merchant/places/{place['id']}", json={"name": "改過的名字"}, headers=auth("u_m_kamo"))
+    res = client.patch(f"{API}/merchant/places/{place['id']}", json={"name": "A better name"}, headers=auth("u_m_kamo"))
     assert res.status_code == 200, res.text
     updated = res.json()["place"]
     assert set(res.json()) == {"place"}
-    assert updated["name"] == "改過的名字"
+    assert updated["name"] == "A better name"
     for key in ("category", "description", "lat", "lng", "tags", "hidden_gem", "area_label", "created_at"):
         assert updated[key] == place[key], key
 
 
 def test_patch_place_all_fields_and_relocation(client, auth, make_place):
     place = make_place()
-    changes = {"category": "nightlife", "description": "新的說明", "hidden_gem": False,
-               "tags": ["夜晚", "夜晚", " 酒 "], "lat": ONOMICHI["lat"], "lng": ONOMICHI["lng"]}
+    changes = {"category": "nightlife", "description": "A new insider tip", "hidden_gem": False,
+               "tags": ["evening", "evening", " sake "], "lat": ONOMICHI["lat"], "lng": ONOMICHI["lng"]}
     res = client.patch(f"{API}/merchant/places/{place['id']}", json=changes, headers=auth("u_m_kamo"))
     updated = res.json()["place"]
     assert updated["category"] == "nightlife"
-    assert updated["description"] == "新的說明"
+    assert updated["description"] == "A new insider tip"
     assert updated["hidden_gem"] is False
-    assert updated["tags"] == ["夜晚", "酒"]
-    assert updated["area_label"] == "尾道"  # recomputed from the new location
+    assert updated["tags"] == ["evening", "sake"]
+    assert updated["area_label"] == "Onomichi"  # recomputed from the new location
 
 
 def test_patch_only_lat_recomputes_area_label(client, auth, make_place):

@@ -3,6 +3,7 @@
 Unlock rule (docs/API.md): distance <= unlock_radius_m AND (open_at is null or
 now >= open_at). The author is no exception — capsules only open on site.
 Visibility: your own capsules + friends' capsules with visibility='friends'.
+Writes never commit: the router wraps them in `with transaction(conn):`.
 """
 import sqlite3
 from datetime import datetime, timezone
@@ -199,14 +200,12 @@ def create_capsule(conn: sqlite3.Connection, user_id: str, data: Mapping[str, An
         (capsule_id, user_id, data["title"], data["body"], data["lat"], data["lng"],
          place_label, data["unlock_radius_m"], data["visibility"], data.get("open_at"), now_iso()),
     )
-    conn.commit()
     return capsule_id
 
 
 def delete_capsule(conn: sqlite3.Connection, capsule_id: str) -> None:
     """Delete a capsule; comments and reactions cascade."""
     conn.execute("DELETE FROM capsules WHERE id = ?", (capsule_id,))
-    conn.commit()
 
 
 def add_comment(conn: sqlite3.Connection, capsule_id: str, user: Mapping[str, Any], body: str) -> Dict[str, Any]:
@@ -215,23 +214,27 @@ def add_comment(conn: sqlite3.Connection, capsule_id: str, user: Mapping[str, An
         "INSERT INTO capsule_comments (id, capsule_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)",
         (comment["id"], capsule_id, user["id"], body, comment["created_at"]),
     )
-    conn.commit()
     comment["user"] = user_public(user)
     return {k: comment[k] for k in ("id", "user", "body", "created_at")}
 
 
-def toggle_reaction(conn: sqlite3.Connection, capsule_id: str, user_id: str, emoji: str) -> Dict[str, Any]:
-    """Add the reaction if absent, remove it if present. Returns counts + my reactions."""
+def toggle_reaction(conn: sqlite3.Connection, capsule_id: str, user_id: str, emoji: str) -> bool:
+    """Add the reaction if absent, remove it if present. Returns True if it is now on."""
     cur = conn.execute(
         "DELETE FROM capsule_reactions WHERE capsule_id = ? AND user_id = ? AND emoji = ?",
         (capsule_id, user_id, emoji),
     )
-    if cur.rowcount == 0:
-        conn.execute(
-            "INSERT INTO capsule_reactions (capsule_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
-            (capsule_id, user_id, emoji, now_iso()),
-        )
-    conn.commit()
+    if cur.rowcount:
+        return False
+    conn.execute(
+        "INSERT INTO capsule_reactions (capsule_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
+        (capsule_id, user_id, emoji, now_iso()),
+    )
+    return True
+
+
+def reaction_state(conn: sqlite3.Connection, capsule_id: str, user_id: str) -> Dict[str, Any]:
+    """ReactionsOut dict: counts for the capsule + the viewer's own reactions."""
     return {
         "reaction_counts": reaction_counts(conn, [capsule_id]).get(capsule_id, {}),
         "my_reactions": my_reactions(conn, capsule_id, user_id),

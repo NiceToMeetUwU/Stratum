@@ -18,10 +18,11 @@ export function distanceM(a, b) {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
-/** "120 公尺" / "3.4 公里" (en: "120 m" / "3.4 km"). ≥100 km drops decimals. */
+/** "120 m" / "3.4 km" (localized via core.unit.*). ≥100 km drops decimals. */
 export function formatDistance(m) {
   if (m === null || m === undefined || isNaN(m)) return '';
-  if (m < 1000) return t('core.unit.m', { n: Math.round(m) });
+  // Round first so 999.6 m becomes "1 km", not "1000 m".
+  if (Math.round(m) < 1000) return t('core.unit.m', { n: Math.round(m) });
   const km = m / 1000;
   const n = km >= 100 ? Math.round(km).toLocaleString() : (Math.round(km * 10) / 10).toString();
   return t('core.unit.km', { n: n });

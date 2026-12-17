@@ -1,4 +1,7 @@
-"""users feature: HTTP layer. Paths are at the API root (no prefix), see docs/API.md."""
+"""users feature: HTTP layer. Paths are at the API root (no prefix), see docs/API.md.
+
+Every write is wrapped in `with transaction(conn):` here; services never commit.
+"""
 import sqlite3
 from typing import Annotated, Any, Dict, List
 
@@ -7,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from ...core import config
 from ...core.areas import PRESETS, area_label_for
-from ...core.db import conn_dep
+from ...core.db import conn_dep, transaction
 from ...core.schemas import Context, UserMe, UserPublic, user_me, user_public
 from ...core.security import get_current_user
 from . import role_service, service
@@ -51,7 +54,9 @@ def demo_login(body: DemoLoginIn, conn: sqlite3.Connection = Depends(conn_dep)) 
     user = service.get_user(conn, body.user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    return {"token": service.create_session(conn, user["id"]), "user": user_me(user)}
+    with transaction(conn):
+        token = service.create_session(conn, user["id"])
+    return {"token": token, "user": user_me(user)}
 
 
 @router.get("/me", response_model=UserMe)

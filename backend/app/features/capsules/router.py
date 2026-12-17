@@ -3,13 +3,16 @@
 Every endpoint needs auth. Capsules the viewer cannot see answer 404 (never 403),
 so their existence is not leaked. Comment / reaction need the capsule unlocked
 at the position sent in the body (403 otherwise).
+
+Every write runs inside `with transaction(conn):`; the service never commits.
 """
 import sqlite3
 from typing import Any, Dict, Mapping
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from ...core.db import conn_dep
+from ...core.db import conn_dep, transaction
+from ...core.ids import parse_iso
 from ...core.security import get_current_user
 from . import service
 from .schemas import (
@@ -18,10 +21,14 @@ from .schemas import (
 
 router = APIRouter(prefix="/capsules", tags=["capsules"])
 
-NOT_FOUND = "找不到這個膠囊"
-ONLY_AUTHOR = "只有作者可以刪除這個膠囊"
-LOCKED_TOO_FAR = "膠囊還沒解鎖：要回到現場（{radius} 公尺內）才能互動"
-LOCKED_NOT_YET = "膠囊還沒到開啟的時間，到時候再回來看看吧"
+NOT_FOUND = "Capsule not found"
+ONLY_AUTHOR = "Only the author can delete this capsule"
+LOCKED_TOO_FAR = "This capsule is still locked: go back to the spot (within {radius} m) to open it"
+LOCKED_NOT_YET = "This capsule hasn't reached its opening time yet. Come back once it opens"
+OPEN_AT_NOT_FUTURE = (
+    "open_at must be in the future. Leave it empty if the capsule should open "
+    "as soon as someone is on site"
+)
 
 QLat = Query(..., ge=-90, le=90)
 QLng = Query(..., ge=-180, le=180)
@@ -61,10 +68,15 @@ def create_capsule(
     user: Dict[str, Any] = Depends(get_current_user),
     conn: sqlite3.Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    capsule_id = service.create_capsule(conn, user["id"], body.model_dump())
+    now = service.utcnow()
+    # A time lock only makes sense in the future (seed data bypasses the API).
+    if body.open_at is not None and parse_iso(body.open_at) <= now:
+        raise HTTPException(status_code=422, detail=OPEN_AT_NOT_FUTURE)
+    with transaction(conn):
+        capsule_id = service.create_capsule(conn, user["id"], body.model_dump())
     row = _load_visible(conn, user, capsule_id)
     # Lock state is evaluated at the capsule's own (creation) position.
-    return {"capsule": service.detail_for(conn, row, user["id"], body.lat, body.lng, service.utcnow())}
+    return {"capsule": service.detail_for(conn, row, user["id"], body.lat, body.lng, now)}
 
 
 @router.get("/{capsule_id}", response_model=CapsuleOut)
@@ -88,7 +100,8 @@ def delete_capsule(
     row = _load_visible(conn, user, capsule_id)
     if row["user_id"] != user["id"]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ONLY_AUTHOR)
-    service.delete_capsule(conn, capsule_id)
+    with transaction(conn):
+        service.delete_capsule(conn, capsule_id)
     return {"ok": True}
 
 
@@ -101,7 +114,9 @@ def add_comment(
 ) -> Dict[str, Any]:
     row = _load_visible(conn, user, capsule_id)
     _require_unlocked(row, body.lat, body.lng)
-    return {"comment": service.add_comment(conn, capsule_id, user, body.body)}
+    with transaction(conn):
+        comment = service.add_comment(conn, capsule_id, user, body.body)
+    return {"comment": comment}
 
 
 @router.post("/{capsule_id}/reactions", response_model=ReactionsOut)
@@ -113,4 +128,6 @@ def toggle_reaction(
 ) -> Dict[str, Any]:
     row = _load_visible(conn, user, capsule_id)
     _require_unlocked(row, body.lat, body.lng)
-    return service.toggle_reaction(conn, capsule_id, user["id"], body.emoji)
+    with transaction(conn):
+        service.toggle_reaction(conn, capsule_id, user["id"], body.emoji)
+    return service.reaction_state(conn, capsule_id, user["id"])

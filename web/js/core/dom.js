@@ -48,7 +48,11 @@ function append(el, child) {
 export function h(tag, attrs) {
   const el = document.createElement(tag);
   if (attrs) {
-    Object.keys(attrs).forEach(function (name) {
+    // Apply `value`/`checked` last: an <input type="range"> clamps `value` to the
+    // current min/max, so setting it before `max` would silently truncate it.
+    const names = Object.keys(attrs);
+    const late = names.filter(function (n) { return n === 'value' || n === 'checked'; });
+    names.filter(function (n) { return late.indexOf(n) === -1; }).concat(late).forEach(function (name) {
       setAttr(el, name, attrs[name]);
     });
   }

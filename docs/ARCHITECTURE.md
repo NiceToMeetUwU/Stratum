@@ -62,64 +62,47 @@ Rules:
 - **Backend**: Python 3.10+, FastAPI, PostgreSQL on Supabase via `psycopg` 3 (connection pool), no ORM. Schema as code in `supabase/migrations/` (Supabase CLI). Only the backend talks to the database; the browser never gets database credentials or Supabase keys.
 - **Frontend**: native ES modules (`<script type="module">`), no Node or bundler; Leaflet 1.9 (CDN). The basemap is **Esri Light Gray Canvas** (base + reference-label tile sets, no API key): a deliberately quiet map with English/romanized labels and no POI icons, so the app's own pins stand out. Labels sit in their own Leaflet pane above route lines and below markers (`web/js/core/map.js`). Fine for prototype use; get an ArcGIS key or move to a keyed provider (MapTiler, Mapbox, ...) or self-hosted tiles before production (see `docs/ROADMAP.md`). On touch devices the +/- zoom buttons are hidden (pinch to zoom).
 - **Tests**: pytest + FastAPI TestClient. Dev scripts `scripts/check_js.py` and `scripts/check_i18n.py` use `esprima` (in `requirements-dev.txt`).
-- **UI language**: English (`en`) is the default; Traditional Chinese (`zh-TW`) is maintained as a complete secondary language (§5).
+- **UI language**: English (`en`) is the default; Traditional Chinese (`zh-TW`) and Japanese (`ja`) are maintained as complete secondary languages (§5).
 - Native app later: the backend is API-first, and the frontend is already mobile-first with a PWA manifest. We can wrap the web app with Capacitor, or rewrite the UI in React Native / Flutter against the same `/api/v1`. See `docs/ROADMAP.md`.
 
 ## 3. Directory layout (split by feature, so work divides cleanly)
 
 ```
 stratum/
-├─ run.py                         # start: python run.py → http://127.0.0.1:8000
-├─ requirements.txt / requirements-dev.txt
-├─ docs/  ARCHITECTURE.md  API.md  ROADMAP.md
-├─ CONTRIBUTING.md
-├─ scripts/  check_js.py  check_i18n.py   # frontend syntax (ES2018) and i18n key checks
-├─ samples/google-timeline/      # sample files for trying the import
+├─ README.md  CONTRIBUTING.md  CLAUDE.md   # start here; CLAUDE.md guides AI coding sessions
+├─ run.py                          # dev server: python run.py → http://127.0.0.1:8000
+├─ requirements.txt  requirements-dev.txt
+├─ .env.example                    # every setting the app reads (copy to .env)
+├─ render.yaml                     # the public demo on Render (docs/DEPLOY.md)
+├─ .github/workflows/ci.yml        # checks + tests on every PR; deploy hook on main
+├─ docs/                           # ARCHITECTURE (this file), API, ROADMAP, DEMO (demo script),
+│                                  #   DEPLOY (Render), design/ (feature designs)
+├─ supabase/                       # Supabase CLI: migrations/ (the schema), config.jsonc (the local stack)
+├─ scripts/                        # check_js.py, check_i18n.py (run in CI); gen_sample_*.py write the sample years
+├─ samples/google-timeline/        # timeline files; the seed and the tests load some of them by name
 ├─ backend/
 │  ├─ app/
-│  │  ├─ main.py                 # create_app(): routers, body-size middleware, static files, read-only schema check on startup
-│  │  ├─ core/                   # shared by all features (core owner only; announce changes)
-│  │  │  ├─ config.py            # paths, constants (radii, thresholds, SESSION_TTL_DAYS, MAX_REQUEST_BODY_BYTES)
-│  │  │  ├─ db.py                # get_conn(), conn_dep, transaction(), schema check, row → dict
-│  │  │  ├─ ids.py               # new_id(prefix), now_iso(), parse_iso(), to_iso()
-│  │  │  ├─ geo.py               # haversine_m(), bbox_around(), bbox_sql(), downsample()
-│  │  │  ├─ areas.py             # known areas + area_label_for(lat, lng) + PRESETS
-│  │  │  ├─ middleware.py        # BodySizeLimitMiddleware (413 for oversized bodies)
-│  │  │  ├─ access.py            # shared access rules: friends SQL, require_found / require_owner
-│  │  │  ├─ unlocks.py           # unlock on site (gems + capsules): approx_centre, in_approx_circle, *_unlocks rows
-│  │  │  ├─ security.py          # sessions: cookie / Bearer, hashed tokens, CSRF header, WS origin check, TTL
-│  │  │  └─ schemas.py           # shared pydantic models (UserPublic, UserMe, Context) + user_public(row)
-│  │  ├─ seed/
-│  │  │  ├─ __init__.py          # run_seed(conn): calls each feature's seed in order, commits once
-│  │  │  ├─ users.py             # users, friendships, merchant owner accounts (fixed IDs, see §6)
-│  │  │  └─ kanto/               # second cast (Ookayama, Jiyugaoka, Funabashi): additive pack, see §6
-│  │  └─ features/
-│  │     ├─ users/   router.py role_service.py service.py   # auth, me, context, friends, presets
-│  │     ├─ discover/router.py schemas.py service.py seed.py   # recommended places, reviews, merchant console
-│  │     ├─ chat/    router.py service.py ws.py seed.py    # nearby chat + WebSocket
-│  │     │           demo_autoreply.py                     #   prototype only: canned local replies (STRATUM_DEMO_AUTOREPLY)
-│  │     ├─ footprints/router.py schemas.py service.py parsers.py seed.py
-│  │     │           routes.py                             #   import/query trails, nearby memories; routes.py = route generator for the seed
-│  │     └─ capsules/router.py schemas.py service.py seed.py   # time capsules, comments, reactions
-│  └─ tests/  conftest.py  test_core.py  test_users.py  test_discover.py  test_chat.py  test_footprints.py  test_capsules.py
-└─ web/                          # served by FastAPI as static files (/)
-   ├─ index.html  manifest.webmanifest
-   ├─ css/  tokens.css  base.css  shell.css  features/<feature>.css
-   └─ js/
-      ├─ main.js                 # boot sequence, initializes each feature in order
-      ├─ core/  api.js store.js events.js map.js i18n.js geo.js dom.js ui.js
-      ├─ i18n/  core.js           # strings for core / the app shell ("core." keys, shared)
-      └─ features/
-         ├─ session/   index.js i18n.js position.js simulator.js role.js account.js
-         │                                 # account switching, location simulator, role badge
-         ├─ discover/  index.js i18n.js shared.js toolbar.js markers.js detail.js merchant.js nearby.js console.js
-         │                                 # Discover layer, place cards, reviews, merchant page and console
-         ├─ chat/      index.js i18n.js view.js socket.js messages.js
-         │                                 # nearby chat panel + WebSocket connection
-         ├─ footprints/index.js i18n.js filterbar.js trails.js memories.js mine.js importer.js format.js viewport.js
-         │                                 # Footprints layer, friend filter, nearby memories, my imports, import
-         └─ capsules/  index.js i18n.js markers.js list.js detail.js form.js util.js
-                                           # capsule layer, list, detail, create form, comments / reactions
+│  │  ├─ main.py                   # create_app(): routers, body-size middleware, static files, schema check on startup
+│  │  ├─ core/                     # shared by all features: config (constants), db, ids, geo, areas, access, unlocks,
+│  │  │                            #   security (sessions), schemas, middleware, supabase_auth, storage
+│  │  ├─ seed/                     # python -m backend.app.seed: run_seed() runs each feature's seed in order (§6);
+│  │  │                            #   users.py (people and merchants), kanto/ (the second cast)
+│  │  └─ features/<feature>/       # users, discover, chat, footprints, capsules: router.py → service.py, plus
+│  │                               #   schemas.py, seed.py and feature modules, e.g. users/role_service.py (role
+│  │                               #   rules), chat/ws.py and demo_autoreply.py (prototype only), footprints/parsers.py
+│  │                               #   (import formats) and routes.py (seed routes), capsules/photos.py
+│  └─ tests/                       # conftest.py (fixtures and helpers), test_<area>.py; test_access.py classifies every route
+└─ web/                            # served by FastAPI as static files (/)
+   ├─ index.html  manifest.webmanifest  icons/
+   ├─ css/                         # tokens.css, base.css, shell.css + features/<feature>.css
+   ├─ js/
+   │  ├─ main.js                   # boot sequence, initializes each feature in order
+   │  ├─ core/                     # api, store, events, map, i18n, geo, dom, ui: the ctx interfaces (§5)
+   │  ├─ i18n/core.js              # strings for core / the app shell ("core." keys, shared)
+   │  └─ features/<feature>/       # session, discover, chat, footprints, capsules: index.js (init(ctx)), i18n.js and
+   │                               #   the feature's modules; each index.js starts with a list of its files
+   ├─ assets/places/               # one SVG illustration per seeded place (style guide in its README)
+   └─ dev/                         # /dev/trips.html, the trip finder's developer page: not linked from the app, but public
 ```
 
 > Besides the required `index.js` (exports `init(ctx)`) and `i18n.js`, each feature owner splits their files as they see fit. Features use core only through `ctx` and never import another feature directly. The one exception: a feature's `i18n.js` (and session, which switches languages) may `import { registerMessages, getLang, setLang } from '../../core/i18n.js'` directly (the same functions are on `ctx.i18n`).
@@ -170,7 +153,7 @@ stratum/
 
 ### Boot order
 
-`main.js` registers the core strings, restores persisted state, creates the map and UI shell, then `await session.init(ctx)` (sign in → the first `session:changed`), and only then calls each feature's `init(ctx)` in order. So inside `init()` a feature **reads `store.get().me` / `token` directly** to load user-specific data; `session:changed` is only for later account switches. After every feature has initialized, `main.js` sets the initial mode and emits one `position:changed {source:'init'}`.
+`main.js` registers the core strings, restores persisted state, creates the map and UI shell, then `await session.init(ctx)` (sign in → the first `session:changed`), and only then calls each feature's `init(ctx)` in order. So inside `init()` a feature **reads `store.get().me` directly** to load user-specific data; `session:changed` is only for later account switches. After every feature has initialized, `main.js` sets the initial mode and emits one `position:changed {source:'init'}`.
 
 ### Core interfaces (the only things features may depend on)
 
@@ -188,7 +171,7 @@ stratum/
   - `data:changed` `{kind}`: for example `{kind:'capsules'}`, so related layers refetch. `{kind:'footprints'}` and `{kind:'profile'}` (a new home area) also make session refetch `/me/context` (the role may change). `{kind:'friends'}` (a friend added or removed) makes capsules and footprints reload what friends share.
 - `map`: `map.leaflet` (the `L.Map`), `map.registerMode({id, label, icon, accent, onEnter(), onExit()})`, `map.setMode(id)`, `map.layer(name)` (get or create a named `L.layerGroup`; features add/remove their layers on mode change), `map.flyTo(lat, lng, zoom?)`, `map.startPick(promptText)` → Promise<{lat,lng}|null>.
 - `ui`: `ui.toast(msg, {type})`, `ui.openPanel({id, title, content, onClose, wide})` (bottom sheet on phones, right-hand panel on desktop; only one open at a time), `ui.closePanel(id?)`, `ui.openModal({title, content, onClose})`, `ui.closeModal()`, `ui.confirm(msg)` → Promise<bool>, `ui.addFab({id, icon, label, onClick, modes:['discover']})` (shown per mode automatically), `ui.roleBadge(role)` → HTMLElement, `ui.roleIcon(role)` → emoji, `ui.avatar(user, size)` → HTMLElement, `ui.timeAgo(iso)` → string, `ui.stars(rating)` → HTMLElement.
-- `t(key, vars?)`: i18n lookup. Each feature calls `registerMessages({ en: {...}, 'zh-TW': {...} })` in its `i18n.js`. Keys use the feature prefix, for example `discover.writeReview`. English (`en`) is the default language; `zh-TW` is the secondary one and must have **the same keys** (`scripts/check_i18n.py` enforces this). Lookup order: current language → `en` → the key itself. Plurals: when `vars.n === 1` and `<key>_one` exists, it is used (`_one` keys are optional).
+- `t(key, vars?)`: i18n lookup. Each feature calls `registerMessages({ en: {...}, 'zh-TW': {...}, ja: {...} })` in its `i18n.js`. Keys use the feature prefix, for example `discover.review.write`. English (`en`) is the default language; `zh-TW` and `ja` must have **the same keys** (`scripts/check_i18n.py` enforces this). Lookup order: current language → `en` → the key itself. Plurals: when `vars.n === 1` and `<key>_one` exists, it is used (`_one` keys are optional).
 - `dom.h(tag, attrs, ...children)` builds elements (attrs support `class`, `style`, `on:click`, ...); `dom.clear(el)` removes all children; `dom.qs(selector, root?)` / `dom.qsa(selector, root?)` query. **Always insert user content with textContent or h(), never with unescaped innerHTML.**
 - `geo.distanceM(a, b)`, `geo.formatDistance(m)`.
 - Also available (backward-compatible extras): `map.getMode/hasMode/listModes/cancelPick`; `ui.toastError(err)`, `ui.currentPanel()`, `ui.formatDate(iso)`, `ui.starInput(n)`; `openPanel` returns `{el, body, close, setTitle}`, `openModal` accepts `actions: Node[]`; `ui.addFab` returns `{el, setBadge, setActive, remove}`; `events.once`; `geo.offsetM`; `i18n.getLang/setLang` (switching language reloads the page).
@@ -200,7 +183,7 @@ Every fetch that can be superseded is guarded by a sequence number. Bump it **im
 
 ### Feature behaviour notes
 
-- **Discover**: `/places` reloads on a move of more than 1 km, a session switch, a filter change or `data:changed {kind:'places'}`; `context:changed` never refetches it. The review form shows the server's `viewer_role` (§1).
+- **Discover**: `/places` reloads on a move of more than 1 km (200 m while a locked hidden gem's centre is within 1.5 km, and at once when the position enters a locked gem's circle), a session switch, a filter change or `data:changed {kind:'places'}`; `context:changed` never refetches it. The review form shows the server's `viewer_role` (§1).
 - **Chat**: cached nearby messages and the unread badge belong to an *anchor*, the position they were loaded around. Moves of up to `CHAT_RESET_DISTANCE_M` (10 km) keep them; a larger move clears the messages, the unread badge and the online count whether or not the panel is open, then reloads immediately if the panel is open, otherwise on next open. Live WebSocket messages more than 2× the chat radius (6 km) from the current position are ignored.
 - **Footprints**: `GET /footprints` is always called with the visible map area (padded) as `bbox`, and refetched when the view leaves the loaded area or the zoom changes by 2 or more levels. Actions that need the full extent ("All trips", "Show on map") fetch once without a bbox and with `max_points=10`. Dates use the place-local rule (§1); import date ranges use the import's `utc_offset_hours`. **Import**: the dialog reads the file in a Web Worker on the device, finds its trips (`docs/design/trip-import.md`) and uploads each picked trip with the API's points mode; "Import a date range instead" uploads the raw file text (files over 60 MB are refused before upload).
 - **Capsules**: the open-time picker offers presets (Anytime on site, In 1 hour, Tomorrow morning 9:00, In 1 week, In 1 month, In 1 year, On a date & time…) plus a `datetime-local` input (min = now), and sends `open_at` as ISO UTC. When the earliest loaded `not_yet` capsule reaches its `open_at`, the list refreshes on its own (timer clamped to 2^31-1 ms, re-armed after each load, cleared on mode exit and session change) and a "Time's up!" toast appears if it unlocked. A picked photo is downscaled to at most 1600 px (JPEG) before upload, which also drops its EXIF metadata (GPS position).

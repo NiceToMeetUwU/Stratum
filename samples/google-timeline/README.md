@@ -4,6 +4,8 @@ Every timeline file in this folder can be used to try "👣 Footprints → ⬆ I
 
 The backend parsers live in `backend/app/features/footprints/parsers.py` and **detect the format automatically**, so you never have to pick a file type.
 
+**Keep the file names.** The seed loads `jay_kyoto_2023_semantic.json` and `sample_route.gpx` (and silently skips those trips if they are missing), and `backend/tests/test_footprints.py` loads those two plus the device, iOS and Records samples.
+
 ## Files
 
 | File | Format (`detected_format`) | Contents |

@@ -13,10 +13,15 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ...core import config
+from ...core.access import require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
 from ...core.security import get_current_user, get_optional_user
+from ..users import role_service
 from . import service
 from .schemas import (
+    LocalSpotIn,
+    LocalSpotPatch,
+    LocalSpotOut,
     MerchantPlacesOut,
     PlaceDetailOut,
     PlaceIn,
@@ -105,10 +110,8 @@ def require_merchant(
 
 
 def _require_own_place(conn: Connection, place_id: str, merchant: Dict[str, Any]) -> None:
-    owner = service.place_merchant_id(conn, place_id)
-    if owner is None:
-        raise HTTPException(status_code=404, detail="Place not found")
-    if owner != merchant["id"]:
+    owner = require_found(service.place_merchant_id(conn, place_id), "Place not found")
+    if owner != merchant["id"]:  # owner is the merchant, not the user (require_owner compares user ids)
         raise HTTPException(status_code=403, detail="You can only change your own places")
 
 
@@ -150,7 +153,9 @@ def get_place(
     return {
         "place": place,
         # A locked hidden gem does not reveal who runs it.
-        "merchant": None if place["locked"] else service.get_merchant(conn, place["merchant"]["id"]),
+        # A local spot (added_by set) has no merchant.
+        "merchant": None if place["locked"] or place["merchant"] is None
+        else service.get_merchant(conn, place["merchant"]["id"]),
         # What a review by this viewer would be recorded as (null when anonymous).
         "viewer_role": service.review_role(conn, place_id, user) if user else None,
     }
@@ -191,6 +196,71 @@ def create_review(
     with transaction(conn):
         review = service.create_review(conn, place_id, user, body.rating, body.body)
     return {"review": review}
+
+
+NOT_LOCAL_DETAIL = ("You can only add spots where you are a local. Set your home area in your account,"
+                    " or add places you visit often.")
+DUPLICATE_DETAIL = "This place is already on the map: recommend it there instead"
+
+
+@router.post("/places", status_code=201, response_model=LocalSpotOut)
+def add_local_spot(
+    body: LocalSpotIn,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    """A local adds a spot with their first recommendation (docs/API.md, ARCHITECTURE §1)."""
+    if user["account_type"] == "merchant":
+        raise HTTPException(status_code=403, detail="Merchant accounts add places in the merchant console")
+    if role_service.role_for(conn, user, body.lat, body.lng) != "local":
+        raise HTTPException(status_code=403, detail=NOT_LOCAL_DETAIL)
+    existing = service.find_duplicate_place(conn, body.name, body.lat, body.lng)
+    if existing is not None:
+        raise HTTPException(status_code=409, detail=DUPLICATE_DETAIL, headers={"X-Existing-Place": existing})
+    with transaction(conn):
+        place_id = service.create_local_spot(conn, user, body.model_dump())
+        review = service.create_review(conn, place_id, user, body.rating, body.review)
+    place = service.get_place(conn, place_id, body.lat, body.lng)
+    return {"place": place, "review": review}
+
+
+def _require_own_spot(conn: Connection, place_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
+    source = require_found(service.place_source(conn, place_id), "Place not found")
+    require_owner(source["added_by_user_id"], user, "You can only change local spots you added")
+    return source
+
+
+@router.patch("/places/{place_id}", response_model=PlaceOut)
+def update_local_spot(
+    place_id: str,
+    body: LocalSpotPatch,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    source = _require_own_spot(conn, place_id, user)
+    updates = body.model_dump(exclude_unset=True)
+    nulls = sorted(k for k, v in updates.items() if v is None)
+    if nulls:
+        raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
+    if "lat" in updates or "lng" in updates:
+        lat, lng = updates.get("lat", source["lat"]), updates.get("lng", source["lng"])
+        if role_service.role_for(conn, user, lat, lng) != "local":
+            raise HTTPException(status_code=403, detail=NOT_LOCAL_DETAIL)
+    with transaction(conn):
+        service.update_place(conn, place_id, updates)
+    return {"place": service.get_place(conn, place_id)}
+
+
+@router.delete("/places/{place_id}")
+def delete_local_spot(
+    place_id: str,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, bool]:
+    _require_own_spot(conn, place_id, user)
+    with transaction(conn):
+        service.delete_place(conn, place_id)
+    return {"ok": True}
 
 
 @router.get("/merchants/{merchant_id}", response_model=MerchantPlacesOut)

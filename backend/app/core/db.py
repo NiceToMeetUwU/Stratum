@@ -26,10 +26,10 @@ from . import config
 
 # Tables owned by the app, children before parents (used by reset_database()).
 APP_TABLES = (
-    "capsule_reactions", "capsule_comments", "capsules",
+    "capsule_unlocks", "capsule_reactions", "capsule_comments", "capsules",
     "footprint_points", "footprint_imports",
     "chat_messages", "reviews", "place_unlocks", "places", "merchants",
-    "friendships", "sessions", "users", "schema_migrations",
+    "friend_requests", "friendships", "sessions", "users", "schema_migrations",
 )
 
 

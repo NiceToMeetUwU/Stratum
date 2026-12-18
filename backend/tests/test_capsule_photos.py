@@ -181,9 +181,9 @@ def test_photo_hidden_while_locked_but_flagged(fake_storage, post_capsule, clien
     locked = far.json()["capsule"]
     assert locked["is_unlocked"] is False
     assert locked["has_photo"] is True and locked["photo_url"] is None and locked["body"] is None
-    # The author is no exception: away from the spot the photo stays locked too.
+    # The author created it on the spot, so it stays open for them (permanent unlock).
     mine = client.get(f"{API}/capsules/{c['id']}", params=at(HOME), headers=auth("u_an")).json()["capsule"]
-    assert mine["photo_url"] is None
+    assert mine["photo_url"] is not None
     near = client.get(f"{API}/capsules/{c['id']}", params=at(FUSHIMI), headers=auth("u_mika")).json()["capsule"]
     assert near["is_unlocked"] is True and near["photo_url"].startswith("https://storage.test/")
 

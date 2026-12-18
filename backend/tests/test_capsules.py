@@ -1,10 +1,11 @@
 """capsules feature: unlock rules, visibility, endpoints (docs/API.md "capsules")."""
+import math
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from backend.app.core.areas import preset_by_id
-from backend.app.core.config import APPROX_RADIUS_M, CAPSULE_REVEAL_RADIUS_M
+from backend.app.core.config import APPROX_RADIUS_M
 from backend.app.core.geo import haversine_m, offset_point
 from backend.app.features.capsules import seed as capsules_seed
 from backend.app.features.capsules import service
@@ -43,6 +44,28 @@ def by_id(capsules):
     return {c["id"]: c for c in capsules}
 
 
+@pytest.fixture(autouse=True)
+def _forget_unlocks(request):
+    """Permanent unlocks are stored per account; clear them after every test that used
+    the app database, so one test's walk never opens a capsule in another test.
+    DB-free unit tests (no `client`) are left alone."""
+    yield
+    if "client" in request.fixturenames:
+        conn = request.getfixturevalue("db")
+        conn.execute("DELETE FROM capsule_unlocks")
+        conn.commit()
+
+
+def away_from_circle(capsule, dist_m):
+    """A point dist_m from the capsule's real spot, on the side away from its approximate
+    centre. The circle reaches at most 400 - 100 = 300 m on that side, so 350 m or more
+    is always outside it (whatever the location secret)."""
+    a_lat, a_lng = service.approx_centre(capsule)
+    north = a_lat - capsule["lat"]
+    east = (a_lng - capsule["lng"]) * math.cos(math.radians(capsule["lat"]))
+    return offset_point(capsule["lat"], capsule["lng"], dist_m, math.atan2(east, north) + math.pi)
+
+
 @pytest.fixture
 def make_capsule(client, auth, db):
     """POST a capsule as `user_id` (default: at FUSHIMI); deleted again after the test."""
@@ -68,7 +91,7 @@ NOW = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
 
 
 def cap(open_at=None, radius=150, lat=35.0, lng=135.0):
-    return {"lat": lat, "lng": lng, "unlock_radius_m": radius, "open_at": open_at}
+    return {"id": "cap_unit", "lat": lat, "lng": lng, "unlock_radius_m": radius, "open_at": open_at}
 
 
 def test_evaluate_lock_inside_radius_unlocks():
@@ -84,10 +107,30 @@ def test_evaluate_lock_too_far():
 
 
 def test_evaluate_lock_radius_boundary_is_inclusive():
-    viewer = (35.001, 135.0)
+    viewer = away_from_circle(cap(), 350)  # outside the approximate circle
     exact = haversine_m(viewer[0], viewer[1], 35.0, 135.0)
     assert service.evaluate_lock(cap(radius=exact), *viewer, NOW)["is_unlocked"] is True
     assert service.evaluate_lock(cap(radius=exact - 0.5), *viewer, NOW)["lock_reason"] == "too_far"
+
+
+def test_evaluate_lock_inside_approximate_circle_opens():
+    # Walking into the big circle opens the capsule, even with a small unlock radius.
+    centre = service.approx_centre(cap(radius=50))
+    edge = offset_point(centre[0], centre[1], APPROX_RADIUS_M - 1, 0.7)
+    for viewer in (centre, edge):
+        lock = service.evaluate_lock(cap(radius=50), *viewer, NOW)
+        assert lock["is_unlocked"] is True and lock["lock_reason"] is None
+    outside = offset_point(centre[0], centre[1], APPROX_RADIUS_M + 5, 0.7)
+    if haversine_m(*outside, 35.0, 135.0) > 50:
+        assert service.evaluate_lock(cap(radius=50), *outside, NOW)["lock_reason"] == "too_far"
+    # ...but not before open_at
+    assert service.evaluate_lock(cap(radius=50, open_at="2099-01-01T00:00:00Z"), *centre, NOW)["lock_reason"] == "not_yet"
+
+
+def test_evaluate_lock_remembered_capsule_opens_anywhere():
+    far = service.evaluate_lock(cap(), 36.0, 135.0, NOW, unlocked={"cap_unit"})
+    assert far["is_unlocked"] is True and far["lock_reason"] is None and far["distance_m"] > 100_000
+    assert service.evaluate_lock(cap(), 36.0, 135.0, NOW, unlocked={"cap_other"})["lock_reason"] == "too_far"
 
 
 def test_evaluate_lock_open_at():
@@ -188,12 +231,15 @@ def test_merchant_without_friends_sees_no_seeded_capsules(client, auth):
     assert list_capsules(client, auth("u_m_kamo"), DEMACHI) == []
 
 
-def test_author_must_be_on_site_too(client, auth):
+def test_author_opens_on_site_then_keeps_it(client, auth):
     c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_an_onomichi"]
     assert c["is_mine"] is True
     assert c["is_unlocked"] is False and c["lock_reason"] == "too_far" and c["body"] is None
     c = by_id(list_capsules(client, auth("u_an"), ONOMICHI))["cap_an_onomichi"]
     assert c["is_unlocked"] is True and c["body"]
+    # opened once on site: stays open from anywhere
+    c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_an_onomichi"]
+    assert c["is_unlocked"] is True and c["lock_reason"] is None and c["body"]
 
 
 def test_seeded_future_capsule_respects_open_at(client, auth):
@@ -207,16 +253,18 @@ def test_seeded_future_capsule_respects_open_at(client, auth):
         assert c["is_unlocked"] is True
 
 
-def test_time_travel_opens_future_capsule(client, auth, monkeypatch):
-    monkeypatch.setattr(service, "utcnow", lambda: datetime(2027, 3, 15, tzinfo=timezone.utc))
-    c = get_capsule(client, auth("u_an"), "cap_an_future", HOME).json()["capsule"]
-    assert c["is_unlocked"] is True and "one year from now" in c["body"]
+def test_time_travel_opens_future_capsule(client, auth, monkeypatch, db):
     monkeypatch.setattr(service, "utcnow", lambda: datetime(2027, 3, 1, tzinfo=timezone.utc))
     c = get_capsule(client, auth("u_an"), "cap_an_future", HOME).json()["capsule"]
     assert c["lock_reason"] == "not_yet" and c["body"] is None
+    # a time-locked capsule is not remembered as opened
+    assert db.execute("SELECT COUNT(*) AS n FROM capsule_unlocks WHERE capsule_id = 'cap_an_future'").fetchone()["n"] == 0
+    monkeypatch.setattr(service, "utcnow", lambda: datetime(2027, 3, 15, tzinfo=timezone.utc))
+    c = get_capsule(client, auth("u_an"), "cap_an_future", HOME).json()["capsule"]
+    assert c["is_unlocked"] is True and "one year from now" in c["body"]
 
 
-# ---- unlock on site: approximate spot beyond CAPSULE_REVEAL_RADIUS_M ---------------------
+# ---- unlock on site: approximate circle until on site ------------------------------------
 SEED_SPOTS = {c[0]: (c[4], c[5]) for c in capsules_seed.CAPSULES}
 
 
@@ -230,15 +278,17 @@ def assert_approximate(c, real, viewer):
     assert c["distance_m"] == round(haversine_m(viewer["lat"], viewer["lng"], *shown))
 
 
-def test_visible_spot_boundary_is_inclusive():
-    row = {"id": "cap_x", "user_id": "u_jay", "lat": 35.0, "lng": 135.0}
-    inside = offset_point(35.0, 135.0, CAPSULE_REVEAL_RADIUS_M - 0.5, 1.0)
-    spot = service.visible_spot(row, "u_an", *inside)
-    assert spot == {"lat": 35.0, "lng": 135.0, "approx_radius_m": None, "distance_m": None}
-    outside = offset_point(35.0, 135.0, CAPSULE_REVEAL_RADIUS_M + 0.5, 1.0)
-    assert service.visible_spot(row, "u_an", *outside)["approx_radius_m"] == APPROX_RADIUS_M
-    # the author always sees the exact spot
-    assert service.visible_spot(row, "u_jay", *outside)["approx_radius_m"] is None
+def test_visible_spot_shows_the_circle_until_on_site():
+    row = {"id": "cap_x", "user_id": "u_jay", "lat": 35.0, "lng": 135.0, "unlock_radius_m": 150}
+    exact = {"lat": 35.0, "lng": 135.0, "approx_radius_m": None, "distance_m": None}
+    near_but_outside = away_from_circle(row, 350)  # 350 m away, outside circle and radius
+    assert service.visible_spot(row, "u_an", *near_but_outside)["approx_radius_m"] == APPROX_RADIUS_M
+    # inside the circle, or within unlock_radius_m: exact spot
+    assert service.visible_spot(row, "u_an", *service.approx_centre(row)) == exact
+    assert service.visible_spot(row, "u_an", *away_from_circle(row, 149)) == exact
+    # opened before, or the author: exact spot from anywhere
+    assert service.visible_spot(row, "u_an", 36.0, 135.0, unlocked={"cap_x"}) == exact
+    assert service.visible_spot(row, "u_jay", *near_but_outside) == exact
 
 
 def test_friends_far_capsule_shows_stable_approximate_spot(client, auth):
@@ -269,16 +319,28 @@ def test_detail_is_gated_like_the_list(client, auth):
     assert (c["lat"], c["lng"]) == SEED_SPOTS["cap_jay_fushimi"] and c["approx_radius_m"] is None
 
 
-def test_within_reveal_radius_shows_exact_spot_but_stays_locked(client, auth, make_capsule):
-    spot = offset_point(FUSHIMI["lat"], FUSHIMI["lng"], 600, 0.0)  # 600 m north
-    created = make_capsule("u_jay", lat=spot[0], lng=spot[1], unlock_radius_m=150)
-    c = by_id(list_capsules(client, auth("u_an"), FUSHIMI))[created["id"]]
-    assert c["approx_radius_m"] is None
-    assert (c["lat"], c["lng"]) == (created["lat"], created["lng"])
-    assert 590 <= c["distance_m"] <= 610
-    assert c["is_unlocked"] is False and c["lock_reason"] == "too_far" and c["body"] is None
-    detail = get_capsule(client, auth("u_an"), created["id"], FUSHIMI).json()["capsule"]
-    assert detail["approx_radius_m"] is None and (detail["lat"], detail["lng"]) == (c["lat"], c["lng"])
+def test_walking_into_the_circle_opens_and_keeps_the_capsule(client, auth, make_capsule):
+    created = make_capsule("u_jay", unlock_radius_m=50)
+    row = {"id": created["id"], "lat": created["lat"], "lng": created["lng"]}
+    # Nearby but outside the circle: still only the circle, no second smaller one.
+    near = dict(zip(("lat", "lng"), away_from_circle(row, 350)))
+    c = by_id(list_capsules(client, auth("u_an"), near))[created["id"]]
+    assert c["approx_radius_m"] == APPROX_RADIUS_M and c["is_unlocked"] is False and c["body"] is None
+    centre = {"lat": c["lat"], "lng": c["lng"]}
+    assert (c["lat"], c["lng"]) == service.approx_centre(row)
+    # Anywhere inside the big circle: exact spot and content at once.
+    edge = dict(zip(("lat", "lng"), offset_point(centre["lat"], centre["lng"], APPROX_RADIUS_M - 5, 2.0)))
+    c = get_capsule(client, auth("u_an"), created["id"], edge).json()["capsule"]
+    assert c["approx_radius_m"] is None and c["is_unlocked"] is True and c["body"] == "Test message"
+    # Remembered: open from far away, comments too.
+    far = get_capsule(client, auth("u_an"), created["id"], HOME).json()["capsule"]
+    assert far["is_unlocked"] is True and far["approx_radius_m"] is None and far["distance_m"] > 300_000
+    res = client.post(f"{API}/capsules/{created['id']}/comments",
+                      json={"body": "Read it on the train home", **at(HOME)}, headers=auth("u_an"))
+    assert res.status_code == 201
+    # Only for that account: Mika has never been there.
+    mika = get_capsule(client, auth("u_mika"), created["id"], HOME).json()["capsule"]
+    assert mika["is_unlocked"] is False and mika["approx_radius_m"] == APPROX_RADIUS_M
 
 
 def test_own_far_capsule_shows_exact_spot(client, auth):
@@ -308,12 +370,12 @@ def test_jays_ramen_capsule_is_approximate_from_home_and_opens_on_the_spot(clien
     c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_jay_uehara"]
     assert_approximate(c, real, HOME)
     assert c["is_unlocked"] is False and c["lock_reason"] == "too_far" and c["body"] is None
-    halfway = {"lat": (HOME["lat"] + real[0]) / 2, "lng": (HOME["lng"] + real[1]) / 2}  # ~700 m away
-    c = by_id(list_capsules(client, auth("u_an"), halfway))["cap_jay_uehara"]
-    assert c["approx_radius_m"] is None and (c["lat"], c["lng"]) == real and c["is_unlocked"] is False
     spot = {"lat": real[0], "lng": real[1]}
     c = by_id(list_capsules(client, auth("u_an"), spot))["cap_jay_uehara"]
     assert c["is_unlocked"] is True and "ramen" in c["body"]
+    # back home it stays open, with the exact spot
+    c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_jay_uehara"]
+    assert c["is_unlocked"] is True and c["approx_radius_m"] is None and (c["lat"], c["lng"]) == real
 
 
 @pytest.mark.parametrize("capsule_id,preset", [
@@ -702,8 +764,14 @@ def test_include_public_adds_nearby_strangers_only(client, auth):
 def test_strangers_public_capsules_follow_unlock_on_site(client, auth):
     caps = {c["id"]: c for c in list_with_public(client, auth("u_an"), HOME)}
     daita, hanegi = caps["cap_sora_daita"], caps["cap_sora_hanegi"]
-    assert daita["approx_radius_m"] is None and daita["is_unlocked"] is False and daita["body"] is None
-    assert hanegi["approx_radius_m"] == APPROX_RADIUS_M  # beyond 1 km: approximate circle
+    # Daita is ~680 m from home: whether home lies inside its circle depends on the secret.
+    real = SEED_SPOTS["cap_sora_daita"]
+    row = {"id": "cap_sora_daita", "lat": real[0], "lng": real[1], "unlock_radius_m": 120}
+    if service.is_on_site(row, HOME["lat"], HOME["lng"]):
+        assert daita["approx_radius_m"] is None and daita["is_unlocked"] is True and daita["body"]
+    else:
+        assert daita["approx_radius_m"] == APPROX_RADIUS_M and daita["is_unlocked"] is False and daita["body"] is None
+    assert hanegi["approx_radius_m"] == APPROX_RADIUS_M  # ~1.1 km: beyond any circle
     fushimi = {c["id"]: c for c in list_with_public(client, auth("u_an"), FUSHIMI)}
     assert fushimi["cap_noor_fushimi"]["is_unlocked"] is True and fushimi["cap_noor_fushimi"]["body"]
     assert fushimi["cap_elena_yotsutsuji"]["approx_radius_m"] == APPROX_RADIUS_M

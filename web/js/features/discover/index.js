@@ -10,6 +10,7 @@
 //         merchant.js public merchant panel (+ profileCard)
 //         nearby.js   "Nearby picks" list panel
 //         console.js  merchant dashboard (create / edit / delete places)
+//         spot.js     "Add local spot" form for members (POST /places)
 //
 // The modules share one `app` object (ctx, state and cross-module actions) so
 // they never import each other's internals.
@@ -34,6 +35,7 @@ import { createPlaceDetail } from './detail.js';
 import { createMerchantPanel } from './merchant.js';
 import { createNearbyPanel } from './nearby.js';
 import { createConsole } from './console.js';
+import { createSpotForm } from './spot.js';
 
 const MODE_ID = 'discover';
 const KEY_CATEGORY = 'discover.category';
@@ -81,6 +83,8 @@ export function init(ctx) {
   const merchantPanel = createMerchantPanel(app);
   const nearby = createNearbyPanel(app);
   const merchantConsole = createConsole(app);
+  const spotForm = createSpotForm(app);
+  app.editSpot = function (place) { spotForm.open({ place: place }); };
 
   app.reload = loadPlaces;
   /** The cached copy of a loaded place, or null. */
@@ -145,6 +149,22 @@ export function init(ctx) {
     } else if (!merchant && consoleFab) {
       consoleFab.remove();
       consoleFab = null;
+    }
+  }
+
+  let spotFab = null;
+  app.setSpotActive = function (active) { if (spotFab) spotFab.setActive(active); };
+
+  /** "Add local spot" for signed-in members (merchants use their console). */
+  function syncSpotFab() {
+    const me = store.get().me;
+    const member = !!me && me.account_type !== 'merchant';
+    if (member && !spotFab) {
+      spotFab = ctx.ui.addFab({ id: 'discover-spot', icon: '➕', label: t('discover.spot.fab'), modes: [MODE_ID], onClick: spotForm.toggle });
+    } else if (!member && spotFab) {
+      spotFab.remove();
+      spotFab = null;
+      spotForm.close();
     }
   }
 
@@ -274,6 +294,8 @@ export function init(ctx) {
     requestLoad(); // bump loadSeq before anything else so a stale response is dropped
     state.lockBaseline = false; // a merchant seeing their own gems has not "found" them
     syncConsoleFab();
+    syncSpotFab();
+    spotForm.close(); // the role check was for the previous account
     merchantConsole.onSessionChanged();
     detail.refresh(); // the review form and viewer_role depend on the account
   });
@@ -294,4 +316,5 @@ export function init(ctx) {
 
   // session:changed already fired before features were initialised.
   syncConsoleFab();
+  syncSpotFab();
 }

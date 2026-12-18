@@ -40,12 +40,13 @@ _REVIEW_STATS_SQL = """
 """
 
 _PLACE_SELECT = f"""
-    SELECT p.*, m.name AS m_name, m.category AS m_category,
+    SELECT p.*, m.name AS m_name, m.category AS m_category, {user_columns("a", "a_")},
            COALESCE(rs.rs_count, 0)          AS rs_count,          rs.rs_avg,
            COALESCE(rs.rs_local_count, 0)    AS rs_local_count,    rs.rs_local_avg,
            COALESCE(rs.rs_traveler_count, 0) AS rs_traveler_count, rs.rs_traveler_avg
       FROM places p
-      JOIN merchants m ON m.id = p.merchant_id
+      LEFT JOIN merchants m ON m.id = p.merchant_id
+      LEFT JOIN users a ON a.id = p.added_by_user_id
       LEFT JOIN ({_REVIEW_STATS_SQL}) rs ON rs.place_id = p.id
 """
 
@@ -156,9 +157,10 @@ def place_from_row(
         "hidden_gem": bool(row["hidden_gem"]),
         "tags": [] if locked else json.loads(row["tags"] or "[]"),
         "photo_url": None if locked else row["photo_url"],
-        "merchant": None if locked else {
+        "merchant": None if locked or row["merchant_id"] is None else {
             "id": row["merchant_id"], "name": row["m_name"], "category": row["m_category"],
         },
+        "added_by": None if locked or row["added_by_user_id"] is None else user_public(row, "a_"),
         "distance_m": distance,
         "locked": locked,
         "approx_radius_m": config.APPROX_RADIUS_M if locked else None,
@@ -392,6 +394,45 @@ def create_review(
         (review_id, place_id, user["id"], rating, body, author_role, now_iso()),
     )
     return get_review(conn, review_id)
+
+
+# ---- local spots ------------------------------------------------------------------
+DUPLICATE_RADIUS_M = 50
+
+
+def find_duplicate_place(conn: Connection, name: str, lat: float, lng: float) -> Optional[str]:
+    """Id of a place with the same name (case-insensitive) within DUPLICATE_RADIUS_M, or None."""
+    clause, params = bbox_sql(lat, lng, DUPLICATE_RADIUS_M)
+    rows = conn.execute(
+        f"SELECT id, lat, lng FROM places WHERE lower(name) = lower(?) AND {clause}",
+        [name] + list(params),
+    )
+    for r in rows:
+        if haversine_m(lat, lng, r["lat"], r["lng"]) <= DUPLICATE_RADIUS_M:
+            return r["id"]
+    return None
+
+
+def create_local_spot(conn: Connection, user: Mapping[str, Any], data: Mapping[str, Any]) -> str:
+    """Insert a place added by a local (no merchant, never a hidden gem); returns its id.
+    The caller adds the first review and checks the local rule."""
+    place_id = new_id("plc")
+    conn.execute(
+        "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"
+        " area_label, hidden_gem, tags, photo_url, created_at)"
+        " VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, 0, '[]', NULL, ?)",
+        (place_id, user["id"], data["name"], data["category"], data["description"],
+         data["lat"], data["lng"], area_label_for(data["lat"], data["lng"]), now_iso()),
+    )
+    return place_id
+
+
+def place_source(conn: Connection, place_id: str) -> Optional[Dict[str, Any]]:
+    """{"merchant_id", "added_by_user_id", "lat", "lng"} of a place, or None if it does not exist."""
+    row = conn.execute(
+        "SELECT merchant_id, added_by_user_id, lat, lng FROM places WHERE id = ?", (place_id,)
+    ).fetchone()
+    return dict(row) if row else None
 
 
 def place_exists(conn: Connection, place_id: str) -> bool:

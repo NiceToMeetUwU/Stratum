@@ -50,6 +50,7 @@ class Place(BaseModel):
     tags: List[str]
     photo_url: Optional[str] = None
     merchant: Optional[MerchantRef] = None
+    added_by: Optional[UserPublic] = None  # local spot: who added it (merchant is then null)
     distance_m: Optional[int] = None
     locked: bool
     approx_radius_m: Optional[int] = None
@@ -104,6 +105,11 @@ class ReviewOut(BaseModel):
     review: Review
 
 
+class LocalSpotOut(BaseModel):
+    place: Place
+    review: Review
+
+
 class MerchantPlacesOut(BaseModel):
     merchant: Merchant
     places: List[Place]
@@ -147,6 +153,38 @@ class ReviewIn(BaseModel):
     @classmethod
     def _strip_body(cls, value: str) -> str:
         return _strip_required(value)
+
+
+class LocalSpotIn(BaseModel):
+    """POST /places: a local adds a spot together with their first recommendation."""
+
+    name: str = Field(..., min_length=1, max_length=80)
+    category: Category
+    description: str = Field(..., min_length=1, max_length=2000)
+    lat: float = LatField
+    lng: float = LngField
+    rating: int = Field(..., ge=1, le=5)
+    review: str = Field(..., min_length=1, max_length=1000)
+
+    @field_validator("name", "description", "review")
+    @classmethod
+    def _strip_text(cls, value: str) -> str:
+        return _strip_required(value)
+
+
+class LocalSpotPatch(BaseModel):
+    """PATCH /places/{id}: partial edit of your own local spot (explicit nulls rejected in the router)."""
+
+    name: Optional[str] = Field(None, min_length=1, max_length=80)
+    category: Optional[Category] = None
+    description: Optional[str] = Field(None, min_length=1, max_length=2000)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lng: Optional[float] = Field(None, ge=-180, le=180)
+
+    @field_validator("name", "description")
+    @classmethod
+    def _strip_text(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else _strip_required(value)
 
 
 class PlaceIn(BaseModel):

@@ -25,6 +25,10 @@ Stratum opens straight onto a map. The map has two modes, and you can switch bet
   - **Chat messages**: the position the message was sent from.
   - **Reviews**: the **reviewed place's** location, not the reviewer's current position: `role_service.role_for(conn, user, place.lat, place.lng)`. A Kyoto local can review Kyoto spots from anywhere; a Tokyo resident reviewing a Kyoto spot is a traveler there, even if they post from home. `GET /places/{id}` returns this as `viewer_role`, and the Discover review form previews `viewer_role`, never `store.context.role`.
 
+### Local spots
+
+Places come from partner merchants **or from locals**. A member can add a *local spot* (`POST /places`) only where they are a `local` for the spot's location (rule 2 or 3 below); it is stored with `merchant_id = NULL` and `added_by_user_id`, is never a hidden gem, and its first review (role `local`) is the adder's recommendation. Discover shows it as "Local pick by <name>". Other users review it like any place.
+
 ### Role rules (`backend/app/features/users/role_service.py`)
 
 1. `account_type == 'merchant'` → `merchant`, reason=`merchant`
@@ -43,15 +47,15 @@ The map is always free to pan and zoom, so travelers can plan and merchants get 
 | Regular places | Everything | — | — |
 | **Hidden gems** (`hidden_gem = true`) | Category, area, rating summary, and an approximate circle (`approx_radius_m`) | `HIDDEN_GEM_REVEAL_RADIUS_M` (500 m) of the place, or anywhere inside its approximate circle; then **permanently** for that account | Name, description, tags, photo, merchant, exact spot, reviews |
 | **Friends' footprints** | Trip title and a coarse hint (`hint`, rounded to `HINT_GRID_DEG`, ~11 km) | `FRIEND_TRAIL_REVEAL_RADIUS_M` (5 km) of each point | The trail points near you |
-| **Friends' capsules**, strangers' public capsules | Title, place label, an approximate circle | `CAPSULE_REVEAL_RADIUS_M` (1 km) of the capsule | Exact spot (the content still needs `unlock_radius_m`, as before) |
+| **Friends' capsules**, strangers' public capsules | Title, place label, an approximate circle | Anywhere inside the approximate circle, or `unlock_radius_m` of the capsule | Exact spot and (once `open_at` has passed) the content; then **permanently** for that account |
 | Your own footprints and capsules, a merchant's own places | Everything | — | — |
 
 Rules:
 - **Gating is server-side.** Locked details are never sent to the client; hiding them in the UI is not enough.
 - An approximate circle comes from `core.geo.approximate_point(id, lat, lng, APPROX_RADIUS_M, config.location_secret())`: a centre 25–75 % of the radius away from the real spot, stable per id and keyed by a server secret (`STRATUM_LOCATION_SECRET`), so repeated requests cannot be averaged or reversed. Radius filters, sorting and `distance_m` for locked items use that centre, never the real spot.
-- **Permanent unlocks (hidden gems only):** the first time a signed-in viewer's position reveals a hidden gem, the discover read endpoints store a `place_unlocks (user_id, place_id, unlocked_at)` row, and `is_revealed` treats that gem as revealed for the account from anywhere. Anonymous viewers are not remembered, and other accounts are not affected. Capsules and friends' footprints still depend on the current position.
+- **Permanent unlocks (hidden gems and capsules):** the first time a signed-in viewer's position reveals a hidden gem, the discover read endpoints store a `place_unlocks (user_id, place_id, unlocked_at)` row, and `is_revealed` treats that gem as revealed for the account from anywhere. Likewise the first time a capsule is shown unlocked to a viewer (on site and past `open_at`), the capsule endpoints store a `capsule_unlocks (user_id, capsule_id, unlocked_at)` row, and `capsules.service.evaluate_lock` treats it as open for that account from anywhere (the author included). Anonymous viewers are not remembered, and other accounts are not affected. Friends' footprints still depend on the current position.
 - Positions are reported by the client and trusted (prototype). Spoofing protection is out of scope (see ROADMAP).
-- Walking into an approximate circle always reveals the item. For capsules that follows from the radii (the centre is at most 300 m from the spot, so every point of the 400 m circle is within the 1 km reveal radius). For hidden gems it does not (a point of the circle can be up to 700 m from the spot), so `discover.service.is_revealed` also reveals a gem to a viewer inside its circle. This tells the viewer nothing new: the circle is already public. The web client reloads `/places` as soon as the position enters a locked gem's circle.
+- Walking into an approximate circle always reveals the item, and for capsules also opens it (if `open_at` has passed), so the viewer never has to look for a second, smaller circle. Both are checked by `capsules.service.is_on_site` (used by `visible_spot` and `evaluate_lock`). For hidden gems the radii do not cover it (a point of the circle can be up to 700 m from the spot), so `discover.service.is_revealed` also reveals a gem to a viewer inside its circle. This tells the viewer nothing new: the circle is already public. The web client reloads `/places` as soon as the position enters a locked gem's circle.
 
 ## 2. Tech stack (deliberately zero-build)
 
@@ -82,7 +86,8 @@ stratum/
 │  │  │  ├─ geo.py               # haversine_m(), bbox_around(), bbox_sql(), downsample()
 │  │  │  ├─ areas.py             # known areas + area_label_for(lat, lng) + PRESETS
 │  │  │  ├─ middleware.py        # BodySizeLimitMiddleware (413 for oversized bodies)
-│  │  │  ├─ security.py          # get_current_user / get_optional_user (Bearer token), session TTL
+│  │  │  ├─ access.py            # shared access rules: friends SQL, require_found / require_owner
+│  │  │  ├─ security.py          # sessions: cookie / Bearer, hashed tokens, CSRF header, WS origin check, TTL
 │  │  │  └─ schemas.py           # shared pydantic models (UserPublic, UserMe, Context) + user_public(row)
 │  │  ├─ seed/
 │  │  │  ├─ __init__.py          # run_seed(conn): calls each feature's seed in order, commits once
@@ -138,14 +143,25 @@ stratum/
 - **Geo prefilters**: for "within radius" queries, prefilter in SQL with `core.geo.bbox_sql(lat, lng, radius_m, lat_col, lng_col)` → `(sql_fragment, params)`, then re-check each candidate with `haversine_m`. `bbox_sql` handles the antimeridian (splits the longitude test into `lng >= a OR lng <= b`) and drops the longitude test when the circle touches a pole. The underlying `bbox_around()` is conservative (it always contains the full circle) and may return longitudes outside [-180, 180], so do not use its raw output as a SQL filter.
 - **Request body limit**: `core.middleware.BodySizeLimitMiddleware` (installed in `main.py`, `max_bytes = config.MAX_REQUEST_BODY_BYTES` = 100 MiB) answers 413 `{"detail": "Request body is too large (limit 100 MB)."}`. It checks `Content-Length` up front and also counts chunked / streamed bodies (raising `BodyTooLarge`, an `HTTPException(413)` subclass), so oversized uploads are cut off before they are parsed.
 - Locations are sent by the client during the prototype (location simulator). Production needs server-side verification / anti-spoofing; see ROADMAP.
-- Environment variables (shell or `.env`, see `.env.example`): `DATABASE_URL` (secret for hosted projects; default is the local `supabase start` stack), `STRATUM_DB_POOL_SIZE` (default 10), `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (Supabase Storage for capsule photos; the key is secret and stays on the server, the browser only gets signed links; without them photo uploads answer 503), `STRATUM_DEMO_AUTOREPLY` (default on; `0` turns off the chat auto-reply). Tests create scratch databases on `STRATUM_TEST_DATABASE_URL` (default: local stack).
+- Environment variables (shell or `.env`, see `.env.example`): `DATABASE_URL` (secret for hosted projects; default is the local `supabase start` stack), `STRATUM_DB_POOL_SIZE` (default 10), `STRATUM_DEMO_LOGIN` (default on; **off in production**), `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (Supabase Auth for real accounts and Supabase Storage for capsule photos; the key is secret and stays on the server, the browser only gets signed links; without them photo uploads answer 503), `STRATUM_DEMO_AUTOREPLY` (default on; `0` turns off the chat auto-reply). Tests create scratch databases on `STRATUM_TEST_DATABASE_URL` (default: local stack).
 
-### Authentication (prototype)
+### Authentication
 
-- `POST /api/v1/auth/demo-login {user_id}` returns a token (stored in the `sessions` table); then send `Authorization: Bearer <token>`. WebSockets pass it as the `?token=` query parameter.
-- Sessions expire after `config.SESSION_TTL_DAYS` (30) days (`core.security.session_cutoff_iso()`). An expired token gets 401 on HTTP, and `user_from_token()` returns `None` for WebSockets (close code 4401). Expired rows are deleted at each demo-login.
+- **Real accounts** use Supabase Auth (email + password), always through our backend: `/auth/signup`, `/auth/login`, `/auth/callback` call Supabase Auth's REST API (`core/supabase_auth.py`, secret key from `SUPABASE_SERVICE_ROLE_KEY`). The browser never talks to Supabase directly and never holds a Supabase token beyond handing the confirmation-link token to `/auth/callback`. Passwords are only seen by Supabase.
+- A Supabase account is linked to its profile by `users.auth_user_id` (uuid of `auth.users`); the profile (member, display name from signup) is created at the first successful login. Seed users have `auth_user_id = null`.
+- After Supabase has checked the credentials, the backend issues **its own** opaque session token, exactly like demo login. It travels **only in an HttpOnly cookie** (`stratum_session`, SameSite=Lax, Secure on https), so page scripts (and an XSS bug) cannot read it; the `sessions` table stores only `sha256(token)`. Scripts and tests may send `Authorization: Bearer <token>` instead. Cookie-authenticated writes must carry `X-Requested-With: stratum` (another site cannot add that header without a CORS preflight). The chat WebSocket reads the cookie and refuses handshakes from a foreign `Origin`. Logout deletes the session row and clears the cookie.
+- **Demo login** (`/auth/demo-login`, `/auth/demo-accounts`) only works for seed users (never for real accounts) and only while `STRATUM_DEMO_LOGIN` is on (default on for development). **Production must set `STRATUM_DEMO_LOGIN=0`**; both endpoints then answer 404.
+- Sessions expire after `config.SESSION_TTL_DAYS` (30) days (`core.security.session_cutoff_iso()`). An expired token gets 401 on HTTP, and `user_from_token()` returns `None` for WebSockets (close code 4401). Expired rows are deleted whenever a session is created.
 - `core.security.get_current_user` returns the user dict (DB row), or 401 when not signed in; `get_optional_user` returns `None` instead.
-- Production will switch to real sign-up / OAuth; the API shapes stay the same.
+- Supabase project settings this relies on: Auth → URL Configuration must list the app's URL (e.g. `http://127.0.0.1:8000`) as a redirect URL, for the confirmation link. The built-in mailer only sends a few mails per hour: use custom SMTP, or turn off "Confirm email" for a development project.
+- Planned: OAuth providers.
+
+
+### Access (`core/access.py`, checked by `backend/tests/test_access.py`)
+
+- **Who sees what** (the product rules, §1): your own things always; a friend's `friends` / `public` items; a stranger's `public` capsules only nearby and only with the Strangers switch; footprints never beyond friends. "Friend" means a row in `friendships` (both directions, created only by accepting a friend request); build SQL with `access.friend_ids_sql()` instead of writing the subquery again.
+- **Not visible → 404, visible but not yours → 403.** Private things never confirm that they exist. Use `access.require_found(obj, detail)` and `access.require_owner(owner_id, user, detail)`.
+- **Every route is classified** in `test_access.py`: public, optional sign-in, or signed-in only. Adding a route without classifying it fails the tests, and every signed-in-only route must answer 401 when signed out.
 
 ## 5. Frontend conventions
 
@@ -157,18 +173,18 @@ stratum/
 
 ### Core interfaces (the only things features may depend on)
 
-- `api.get(path, params?, opts?)`, `api.post(path, body?, opts?)`, `api.patch(path, body, opts?)`, `api.del(path, opts?)`: add the `/api/v1` prefix and the stored Bearer token; `opts.token` (optional) sends that token instead (session uses it to load a new account before switching the store over). Non-2xx responses throw `ApiError {status, detail}` (network failures use status 0; FastAPI 422 detail arrays are flattened to one string). `api.wsUrl(path)` builds a ws URL with the token.
+- `api.get(path, params?, opts?)`, `api.post(path, body?, opts?)`, `api.patch(path, body, opts?)`, `api.del(path, opts?)`: add the `/api/v1` prefix and the `X-Requested-With: stratum` header; the browser sends the session cookie itself (scripts never see the token). `opts` is reserved. Non-2xx responses throw `ApiError {status, detail}` (network failures use status 0; FastAPI 422 detail arrays are flattened to one string). `api.wsUrl(path)` builds a ws URL (the cookie authenticates it).
 - `store`: `store.get()` returns the whole state, `store.set(partial)`, `store.subscribe(fn(state, changedKeys))` returns an unsubscribe function.
   - Persistence: keys in `store.persistKeys` (a Set) are mirrored to localStorage. A feature that wants to persist its own key does, in `init()`: `store.persistKeys.add('discover.category'); store.restore(['discover.category']);`. Store per-account preferences keyed by `me.id` (for example `footprints.hiddenUserIds = {[meId]: [...]}`).
-  - Shared state keys: `token`, `me` (UserMe|null), `friends` (UserPublic[]), `position` (`{lat,lng}`), `context` (the `/me/context` response), `mode` (`'discover'|'footprints'`), `lang` (`'en'|'zh-TW'`, default `'en'`), `pickingLocation` (bool), `showStrangerCapsules` (bool, default false, persisted on the device: set by the Footprints filter bar's "Strangers" chip, read by capsules to pass `include_public`).
+  - Shared state keys: `me` (UserMe|null; signed in ⇔ non-null), `friends` (UserPublic[]), `position` (`{lat,lng}`), `context` (the `/me/context` response), `mode` (`'discover'|'footprints'`), `lang` (`'en'|'zh-TW'|'ja'`, default `'en'`; `'ja'` when the browser's first language is Japanese and no language was picked yet), `pickingLocation` (bool), `showStrangerCapsules` (bool, default false, persisted on the device: set by the Footprints filter bar's "Strangers" chip, read by capsules to pass `include_public`).
   - A feature's own state keys use its prefix, for example `discover.category`, `footprints.visibleUserIds`.
 - `events`: `events.on(name, fn)` returns an off function; `events.emit(name, payload)`. Standard events:
-  - `session:changed` `{me}`: after sign-in / an account switch. The first one fires before any feature initializes (see "Boot order"). A switch is atomic: the new account's `token`, `me`, `friends` and `context: null` are set in a single `store.set` before the event is emitted, and a switch overtaken by a newer one emits nothing.
+  - `session:changed` `{me}`: after sign-in / an account switch. The first one fires before any feature initializes (see "Boot order"). A switch is atomic: once the server has set the new cookie, the account's `me` (from `GET /me`, so it always matches the cookie), `friends` and `context: null` are set in a single `store.set` before the event is emitted, and a switch overtaken by a newer one emits nothing.
   - `position:changed` `{lat, lng, source}`: the position changed (simulator, real GPS, tap on the map).
   - `context:changed` `{context}`: after the role / area was recomputed. `session/role.js` drops `/me/context` responses for a previous account or position, so `store.context` always matches the current account and position.
   - `mode:changed` `{mode, prev}`
   - `map:pick` `{lat, lng}`: a map tap while in `pickingLocation` mode (used to create capsules and merchant places).
-  - `data:changed` `{kind}`: for example `{kind:'capsules'}`, so related layers refetch. `{kind:'footprints'}` also makes session refetch `/me/context` (the "frequent place" rule may change).
+  - `data:changed` `{kind}`: for example `{kind:'capsules'}`, so related layers refetch. `{kind:'footprints'}` and `{kind:'profile'}` (a new home area) also make session refetch `/me/context` (the role may change). `{kind:'friends'}` (a friend added or removed) makes capsules and footprints reload what friends share.
 - `map`: `map.leaflet` (the `L.Map`), `map.registerMode({id, label, icon, accent, onEnter(), onExit()})`, `map.setMode(id)`, `map.layer(name)` (get or create a named `L.layerGroup`; features add/remove their layers on mode change), `map.flyTo(lat, lng, zoom?)`, `map.startPick(promptText)` → Promise<{lat,lng}|null>.
 - `ui`: `ui.toast(msg, {type})`, `ui.openPanel({id, title, content, onClose, wide})` (bottom sheet on phones, right-hand panel on desktop; only one open at a time), `ui.closePanel(id?)`, `ui.openModal({title, content, onClose})`, `ui.closeModal()`, `ui.confirm(msg)` → Promise<bool>, `ui.addFab({id, icon, label, onClick, modes:['discover']})` (shown per mode automatically), `ui.roleBadge(role)` → HTMLElement, `ui.avatar(user, size)` → HTMLElement, `ui.timeAgo(iso)` → string, `ui.stars(rating)` → HTMLElement.
 - `t(key, vars?)`: i18n lookup. Each feature calls `registerMessages({ en: {...}, 'zh-TW': {...} })` in its `i18n.js`. Keys use the feature prefix, for example `discover.writeReview`. English (`en`) is the default language; `zh-TW` is the secondary one and must have **the same keys** (`scripts/check_i18n.py` enforces this). Lookup order: current language → `en` → the key itself. Plurals: when `vars.n === 1` and `<key>_one` exists, it is used (`_one` keys are optional).

@@ -20,7 +20,7 @@ from ...core.db import Connection, rows_to_dicts
 from ...core.geo import bbox_sql, downsample, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
-from .parsers import local_date, mean_longitude, utc_offset_hours
+from .parsers import local_date, mean_longitude, utc_offset_hours, wrap_mean
 
 MAX_MEMORIES = 20
 Bbox = Tuple[float, float, float, float]  # (min_lat, min_lng, max_lat, max_lng)
@@ -46,8 +46,8 @@ def import_to_api(row: Any, utc_offset: int = 0) -> Dict[str, Any]:
 def import_offsets(conn: Connection, import_ids: Sequence[str]) -> Dict[str, int]:
     """{import_id: utc_offset_hours of the mean longitude of its points} (0 if no points).
 
-    Same result as parsers.mean_longitude, computed in SQL (index on import_id):
-    if the points span more than 180 degrees of longitude, average them on 0..360.
+    Same result as parsers.mean_longitude: the sums come from SQL (index on import_id),
+    the antimeridian step is parsers.wrap_mean.
     """
     if not import_ids:
         return {}
@@ -58,12 +58,8 @@ def import_offsets(conn: Connection, import_ids: Sequence[str]) -> Dict[str, int
         " GROUP BY import_id",
         tuple(import_ids),
     )
-    offsets = {}
-    for r in rows:
-        mean = r["mean"]
-        if r["hi"] - r["lo"] > 180:
-            mean = r["mean360"] - 360 if r["mean360"] > 180 else r["mean360"]
-        offsets[r["import_id"]] = utc_offset_hours(mean)
+    offsets = {r["import_id"]: utc_offset_hours(wrap_mean(r["mean"], r["mean360"], r["lo"], r["hi"]))
+               for r in rows}
     return {imp_id: offsets.get(imp_id, 0) for imp_id in import_ids}
 
 

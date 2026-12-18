@@ -1,8 +1,9 @@
 # Stratum API contract (v1)
 
 - Base: `/api/v1`. While the server runs, the generated OpenAPI docs are at `http://127.0.0.1:8000/docs`.
-- Endpoints marked 🔒 require `Authorization: Bearer <token>`; without a valid token they return 401. Tokens expire after 30 days (`SESSION_TTL_DAYS`); an expired token also gets 401.
-- Tokens come from `/auth/login`, `/auth/signup`, `/auth/callback` (real accounts, checked by Supabase Auth; passwords never touch our database) or, in development, `/auth/demo-login`. Either way the token is our own opaque session token; Supabase tokens never reach the client after `/auth/callback`.
+- Endpoints marked 🔒 require a session: the **`stratum_session` cookie** (HttpOnly, SameSite=Lax, Secure on https; set by the login endpoints below) or, for scripts and tests, `Authorization: Bearer <token>`. Without a valid session they return 401. Sessions expire after 30 days (`SESSION_TTL_DAYS`); an expired one also gets 401.
+- **Cross-site protection**: a POST / PUT / PATCH / DELETE authenticated by the cookie must send the header `X-Requested-With: stratum`, otherwise 403 `"Missing X-Requested-With header"`. The web client always sends it. Bearer requests do not need it.
+- Sessions come from `/auth/login`, `/auth/signup`, `/auth/callback` (real accounts, checked by Supabase Auth; passwords never touch our database) or, in demo mode, `/auth/demo-login`. Either way it is our own opaque session token, **only ever sent in the `Set-Cookie` header** (never in a response body); the server stores only its sha256. Supabase tokens never reach the client after `/auth/callback`.
 - Times: UTC ISO 8601 ending in `Z`. Distances are in metres, integers (`round`).
 - Errors: `{"detail": "<message>"}` with an English message. 400 bad parameters, 401 not signed in, 403 forbidden / locked, 404 not found, 413 request body too large, 422 validation failed. On 422, `detail` is usually FastAPI's default list of `{loc, msg, type}`, but three semantic checks return a plain English string instead: `POST /capsules` with an `open_at` that is not in the future, `GET /places` with an unknown `category`, and `PATCH /merchant/places/{id}` with a field explicitly set to `null`. Clients should accept both forms.
 - Request body limit: any request body larger than 100 MB (`MAX_REQUEST_BODY_BYTES`) gets 413 `{"detail": "Request body is too large (limit 100 MB)."}`, whether it is sent with `Content-Length` or chunked.
@@ -39,12 +40,12 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 |---|---|---|
 | GET | `/health` | `{"status":"ok","version":"0.2.0"}` |
 | GET | `/auth/config` | `{"demo_login": true, "accounts": true}`: which sign-in options this server offers. `accounts` is false when Supabase Auth is not configured (`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`). |
-| POST | `/auth/signup` | body `{"email","password":"8-72 chars","display_name":"1-40"}` → 201 `{"token","user": UserMe}` when the account is ready, or 202 `{"status":"confirm_email"}` when Supabase sends a confirmation mail first (the link comes back to the app, see `/auth/callback`). Email already registered → 409 only when Supabase says so ("Confirm email" off); with confirmation on, an already registered email gets the same 202, so the API never reveals which emails have accounts; weak password / bad email → 422; too many attempts → 429; accounts not configured → 503. |
-| POST | `/auth/login` | body `{"email","password"}` → `{"token","user": UserMe}`. Wrong email or password → 401 (one message for both); email not confirmed yet → 403; too many attempts → 429; not configured → 503. The first login of a new account creates its profile (member, display name from signup). |
-| POST | `/auth/callback` | body `{"access_token"}` (from the `#access_token=…` fragment Supabase redirects to after the confirmation link) → `{"token","user": UserMe}`; invalid or expired → 401. |
-| POST 🔒 | `/auth/logout` | Ends this session (the token stops working) → `{"ok": true}` |
+| POST | `/auth/signup` | body `{"email","password":"8-72 chars","display_name":"1-40"}` → 201 `{"user": UserMe}` + session cookie when the account is ready, or 202 `{"status":"confirm_email"}` when Supabase sends a confirmation mail first (the link comes back to the app, see `/auth/callback`). Email already registered → 409 only when Supabase says so ("Confirm email" off); with confirmation on, an already registered email gets the same 202, so the API never reveals which emails have accounts; weak password / bad email → 422; too many attempts → 429; accounts not configured → 503. |
+| POST | `/auth/login` | body `{"email","password"}` → `{"user": UserMe}` + session cookie. Wrong email or password → 401 (one message for both); email not confirmed yet → 403; too many attempts → 429; not configured → 503. The first login of a new account creates its profile (member, display name from signup). |
+| POST | `/auth/callback` | body `{"access_token"}` (from the `#access_token=…` fragment Supabase redirects to after the confirmation link) → `{"user": UserMe}` + session cookie; invalid or expired → 401. |
+| POST | `/auth/logout` | Ends this session if there is one (the token stops working) and clears the cookie → `{"ok": true}`; also without a valid session, so signing out always works |
 | GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}`: the seeded demo users only (never real accounts), members first. **404 when demo login is off** (`STRATUM_DEMO_LOGIN=0`, required in production). |
-| POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"token": "...", "user": UserMe}`; unknown user, or a real (Supabase) account → 404; demo login off → 404. Also deletes expired sessions. |
+| POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"user": UserMe}` + session cookie; unknown user, or a real (Supabase) account → 404; demo login off → 404. Also deletes expired sessions. |
 | GET 🔒 | `/me` | `UserMe` |
 | GET 🔒 | `/me/context?lat=&lng=` | `Context` |
 | GET 🔒 | `/me/friends` | `{"friends": UserPublic[]}` |
@@ -97,7 +98,7 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 | Method | Path | Description |
 |---|---|---|
 | GET (🔒 optional) | `/places?lat=&lng=&radius_m=8000&category=&hidden_gem=` | `{"places": Place[]}`. With lat/lng, only places within the radius, nearest first; without them, all places. `category` is optional. Hidden gems farther than 500 m from lat/lng (or with no lat/lng) come back locked. |
-| GET (🔒 optional) | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant \| null, "viewer_role": "local" \| "traveler" \| "merchant" \| null}`. Accepts an optional Bearer token. `viewer_role` is the role a review by the authenticated viewer would be recorded with (see below); `null` when anonymous or the token is invalid. lat/lng set `place.distance_m` and decide whether a hidden gem is revealed; a locked place has `merchant: null`. |
+| GET (🔒 optional) | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant \| null, "viewer_role": "local" \| "traveler" \| "merchant" \| null}`. Accepts an optional session. `viewer_role` is the role a review by the authenticated viewer would be recorded with (see below); `null` when anonymous or the token is invalid. lat/lng set `place.distance_m` and decide whether a hidden gem is revealed; a locked place has `merchant: null`. |
 | GET (🔒 optional) | `/places/{id}/reviews?role=all\|local\|traveler&lat=&lng=` | `{"reviews": Review[]}` (newest first). A locked hidden gem → 403. |
 | POST 🔒 | `/places/{id}/reviews` | body `{"rating": 1-5, "body": "…(1-1000 chars)", "lat"?, "lng"?}`. The server snapshots `author_role` relative to the place (see below). Merchant accounts 403. → 201 `{"review": Review}` |
 | POST 🔒 | `/places` | **Add a local spot**: body `{"name":"1-80","category","description":"1-2000 (what makes it special)","lat","lng","rating":1-5,"review":"1-1000"}` → 201 `{"place": Place, "review": Review}`. The place has `merchant = null`, `added_by` = you, is never a hidden gem, and gets your review (role `local`) as its first recommendation. Only where you are a **local** (home area or a frequent area, ARCHITECTURE §1, relative to the spot's lat/lng): otherwise 403 `"You can only add spots where you are a local. Set your home area in your account, or add places you visit often."`. Merchant accounts 403. A place with the same name (case-insensitive) within 50 m already exists → 409 `{"detail": "This place is already on the map: recommend it there instead", …}` with the header `X-Existing-Place: <id>`. |
@@ -132,12 +133,12 @@ Implementation details (discover):
 |---|---|---|
 | GET | `/chat/nearby?lat=&lng=&radius_m=3000&limit=50` | `{"area_label","radius_m","online_count","messages": ChatMessage[]}` (oldest to newest; the latest `limit` messages) |
 | POST 🔒 | `/chat/messages` | body `{"body":"1-500 chars","lat","lng"}`; the server snapshots `author_role` for the sender's position. → 201 `{"message": ChatMessage}`. The message is committed **before** it is broadcast over the WebSocket to connections in range, so a client that refetches `/chat/nearby` after a WS `message` frame always finds it. |
-| WS | `/chat/ws?token=…` | See below |
+| WS | `/chat/ws` | Authenticated by the session cookie (browsers send it on the handshake); a handshake whose `Origin` is not this site is refused. See below |
 
 WebSocket protocol:
 - client → server: `{"type":"position","lat":..,"lng":..,"radius_m":3000}` (send right after connecting and again whenever the position changes), `{"type":"ping"}`
 - server → client: `{"type":"message","message": ChatMessage}` (only to connections whose radius contains the message position; `distance_m` is relative to the recipient), `{"type":"presence","online_count": n}` (online users within that connection's radius; sent on position updates and when people join or leave), `{"type":"pong"}`
-- Invalid or expired token: close code 4401 (the server accepts first and then closes, so browsers see the code instead of 1006).
+- No session, an invalid or expired one, or a foreign `Origin`: close code 4401 (the server accepts first and then closes, so browsers see the code instead of 1006).
 
 Implementation details (chat):
 - `GET /chat/nearby`: lat/lng are required; `50 ≤ radius_m ≤ 50000`, `1 ≤ limit ≤ 200`, otherwise 422.

@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Mapping, Optional
 from ...core.db import Connection, row_to_dict, rows_to_dicts
 from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
-from ...core.security import session_cutoff_iso
+from ...core.security import hash_token, session_cutoff_iso
 
 
 def get_user(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
@@ -55,7 +55,7 @@ def get_or_create_account_user(conn: Connection, auth_user_id: str, display_name
 
 
 def delete_session(conn: Connection, token: str) -> None:
-    conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+    conn.execute("DELETE FROM sessions WHERE token = ?", (hash_token(token),))
 
 
 # ---- profile -------------------------------------------------------------------
@@ -153,13 +153,14 @@ def remove_friend(conn: Connection, a: str, b: str) -> int:
 
 
 def create_session(conn: Connection, user_id: str) -> str:
-    """Insert a new opaque session token for user_id and return it (no commit)."""
+    """Create a session for user_id and return its token (no commit). Only the token's
+    hash is stored (core.security.hash_token)."""
     token = secrets.token_urlsafe(32)
     # Housekeeping: drop expired tokens so the table doesn't grow forever.
     conn.execute("DELETE FROM sessions WHERE created_at < ?", (session_cutoff_iso(),))
     conn.execute(
         "INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
-        (token, user_id, now_iso()),
+        (hash_token(token), user_id, now_iso()),
     )
     return token
 

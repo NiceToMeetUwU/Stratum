@@ -90,7 +90,7 @@ export function init(ctx) {
 
   async function refresh() {
     const s = ctx.store.get();
-    if (!state.active || !s.token || !s.me || !s.position) return;
+    if (!state.active || !s.me || !s.position) return;
     window.clearTimeout(state.timer); // this load supersedes a pending debounced one
     const seq = ++state.seq;
     const userId = s.me.id;

@@ -52,9 +52,13 @@ def post(client, headers, body, point, north_m=0.0):
     return client.post(f"{API}/chat/messages", json={"body": body, "lat": lat, "lng": point["lng"]}, headers=headers)
 
 
-def ws_url(client, auth, user_id):
+def ws_connect(client, auth, user_id, origin=None):
+    """Open the chat socket as user_id: browsers authenticate it with the session cookie."""
     token = auth(user_id)["Authorization"].split(" ", 1)[1]
-    return f"{API}/chat/ws?token={token}"
+    headers = {"cookie": f"stratum_session={token}"}
+    if origin:
+        headers["origin"] = origin
+    return client.websocket_connect(f"{API}/chat/ws", headers=headers)
 
 
 def send_position(ws, point, radius_m=3000):
@@ -238,22 +242,41 @@ def test_post_is_committed_before_broadcast(client, auth):
 
 
 # ---- WebSocket ----------------------------------------------------------------
-@pytest.mark.parametrize("query", ["", "?token=", "?token=bogus"])
-def test_ws_rejects_bad_token(client, query):
-    with client.websocket_connect(f"{API}/chat/ws{query}") as ws:
+@pytest.mark.parametrize("headers", [{}, {"cookie": "stratum_session="}, {"cookie": "stratum_session=bogus"}])
+def test_ws_rejects_missing_or_bad_session(client, headers):
+    with client.websocket_connect(f"{API}/chat/ws", headers=headers) as ws:
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()
     assert exc.value.code == 4401
 
 
+def test_ws_ignores_token_in_url(client, auth):
+    """Tokens must not travel in URLs (logs, history): ?token= no longer authenticates."""
+    token = auth("u_an")["Authorization"].split(" ", 1)[1]
+    with client.websocket_connect(f"{API}/chat/ws?token={token}") as ws:
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+    assert exc.value.code == 4401
+
+
+def test_ws_refuses_foreign_origin_but_allows_own(client, auth):
+    with ws_connect(client, auth, "u_an", origin="https://evil.example") as ws:
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+    assert exc.value.code == 4401
+    with ws_connect(client, auth, "u_an", origin="http://testserver") as ws:
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json() == {"type": "pong"}
+
+
 def test_ws_ping_pong(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as ws:
+    with ws_connect(client, auth, "u_an") as ws:
         ws.send_json({"type": "ping"})
         assert ws.receive_json() == {"type": "pong"}
 
 
 def test_ws_ignores_malformed_frames(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as ws:
+    with ws_connect(client, auth, "u_an") as ws:
         ws.send_text("not json")
         ws.send_json(["a", "list"])
         ws.send_json({"type": "unknown"})
@@ -266,9 +289,9 @@ def test_ws_ignores_malformed_frames(client, auth):
 def test_ws_presence_and_radius_broadcast(client, auth):
     """mika + leo in Demachiyanagi, an in Shimokitazawa. Presence counts per circle;
     a message from leo reaches the two Kyoto sockets (distance per recipient) but not an."""
-    with client.websocket_connect(ws_url(client, auth, "u_mika")) as mika, \
-            client.websocket_connect(ws_url(client, auth, "u_leo")) as leo, \
-            client.websocket_connect(ws_url(client, auth, "u_an")) as an:
+    with ws_connect(client, auth, "u_mika") as mika, \
+            ws_connect(client, auth, "u_leo") as leo, \
+            ws_connect(client, auth, "u_an") as an:
         send_position(mika, DEMACHI)
         assert mika.receive_json() == {"type": "presence", "online_count": 1}
 
@@ -308,11 +331,11 @@ def test_ws_presence_and_radius_broadcast(client, auth):
 
 
 def test_ws_presence_counts_distinct_users_and_leave(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_mika")) as mika:
+    with ws_connect(client, auth, "u_mika") as mika:
         send_position(mika, DEMACHI)
         assert mika.receive_json()["online_count"] == 1
-        with client.websocket_connect(ws_url(client, auth, "u_jay")) as jay, \
-                client.websocket_connect(ws_url(client, auth, "u_jay")) as jay2:  # 2 tabs, 1 user
+        with ws_connect(client, auth, "u_jay") as jay, \
+                ws_connect(client, auth, "u_jay") as jay2:  # 2 tabs, 1 user
             send_position(jay, DEMACHI)
             assert jay.receive_json()["online_count"] == 2
             assert mika.receive_json()["online_count"] == 2
@@ -324,7 +347,7 @@ def test_ws_presence_counts_distinct_users_and_leave(client, auth):
 
 
 def test_ws_position_update_moves_the_circle(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as an:
+    with ws_connect(client, auth, "u_an") as an:
         send_position(an, SHIMOKITA)
         assert an.receive_json()["online_count"] == 1
         send_position(an, DEMACHI, radius_m=1000)  # always re-sent after a move
@@ -339,7 +362,7 @@ def test_ws_position_update_moves_the_circle(client, auth):
 
 
 def test_ws_unpositioned_connection_gets_no_messages(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as an:
+    with ws_connect(client, auth, "u_an") as an:
         post(client, auth("u_mika"), "anyone?", DEMACHI)
         an.send_json({"type": "ping"})
         assert an.receive_json() == {"type": "pong"}
@@ -486,7 +509,7 @@ def test_autoreply_posts_local_answer(client, auth, db, monkeypatch, question):
     monkeypatch.setattr(demo_autoreply, "REPLY_DELAY_S", 0.0)
     # Several locals could answer in Shimokitazawa; pick the nearest (the shop) deterministically.
     monkeypatch.setattr(demo_autoreply.random, "choice", lambda seq: seq[0])
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as an:
+    with ws_connect(client, auth, "u_an") as an:
         send_position(an, SHIMOKITA)
         an.receive_json()  # presence
         asked = post(client, auth("u_an"), question, SHIMOKITA).json()["message"]

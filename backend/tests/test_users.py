@@ -6,6 +6,7 @@ from backend.app.core.areas import PRESETS, preset_by_id
 from backend.app.core.geo import downsample, haversine_m
 from backend.app.core.ids import new_id, now_iso, parse_iso
 from backend.app.features.users.role_service import decide_role
+from conftest import session_token
 
 API = "/api/v1"
 HOME = preset_by_id("home_shimokita")
@@ -35,11 +36,11 @@ def test_demo_accounts_members_first(client):
     assert accounts[0]["color"] == "#2563eb"
 
 
-def test_demo_login_returns_token_and_user_me(client):
+def test_demo_login_sets_cookie_and_returns_user_me(client):
     res = client.post(f"{API}/auth/demo-login", json={"user_id": "u_an"})
     assert res.status_code == 200
     body = res.json()
-    assert body["token"]
+    assert "token" not in body and session_token(client, res)
     assert body["user"]["id"] == "u_an"
     assert body["user"]["home_label"] == "Tokyo · Shimokitazawa"
     assert body["user"]["home_lat"] == pytest.approx(35.6618)

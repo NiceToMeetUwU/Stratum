@@ -1,16 +1,20 @@
 // features/discover — owned by the discover feature.
-// Local recommendations from partner merchants: map pins, category filters,
-// place details with local-vs-traveler reviews, nearby list, merchant console.
+// Local recommendations (merchants' places and locals' own spots): map pins, category
+// filters, place details with local-vs-traveler reviews, nearby list, merchant console,
+// shop sign-up.
 //
 // Files:  index.js    wiring: mode, data loading, standard events, FABs
-//         shared.js   constants + small view helpers (cards, states)
+//         shared.js   constants + small view helpers (cards, states, form fields)
 //         toolbar.js  category chip bar + status pill in #mode-toolbar
 //         markers.js  place pins on map.layer('discover.places')
 //         detail.js   place detail panel (summary, reviews, review form)
 //         merchant.js public merchant panel (+ profileCard)
 //         nearby.js   "Nearby picks" list panel
 //         console.js  merchant dashboard (create / edit / delete places)
+//         join.js     shop sign-up for everyone who is not a merchant (POST /merchant/join)
 //         spot.js     "Add local spot" form for members (POST /places)
+//         location.js the forms' location field (map pick, own position, preview pin)
+//         i18n.js     en / zh-TW / ja messages
 //
 // The modules share one `app` object (ctx, state and cross-module actions) so
 // they never import each other's internals.
@@ -28,7 +32,7 @@
 // session, a "You found a hidden gem" toast is shown.
 
 import { registerDiscoverMessages } from './i18n.js';
-import { CHIP_CATEGORIES, LOCKED_RELOAD_M, LOCKED_WATCH_M, RADIUS_M, RELOAD_DISTANCE_M, isLocked } from './shared.js';
+import { CATEGORIES, LOCKED_RELOAD_M, LOCKED_WATCH_M, RADIUS_M, RELOAD_DISTANCE_M, isLocked } from './shared.js';
 import { createToolbar } from './toolbar.js';
 import { createMarkers } from './markers.js';
 import { createPlaceDetail } from './detail.js';
@@ -45,7 +49,7 @@ const PANEL_PREFIX = 'discover-';
 const MAX_FOUND_TOASTS = 3;
 
 function validCategory(id) {
-  const known = CHIP_CATEGORIES.some(function (c) { return c.id === id; });
+  const known = CATEGORIES.some(function (c) { return c.id === id; });
   return known ? id : 'all';
 }
 
@@ -146,21 +150,18 @@ export function init(ctx) {
   app.setJoinActive = function (active) { if (joinFab) joinFab.setActive(active); };
   app.openConsole = function () { merchantConsole.open(); };
 
+  /** Add or remove a discover FAB so that it exists exactly when `wanted`; returns it (or null). */
+  function syncFab(fab, wanted, def) {
+    if (wanted && !fab) return ctx.ui.addFab(Object.assign({ modes: [MODE_ID] }, def));
+    if (!wanted && fab) fab.remove();
+    return wanted ? fab : null;
+  }
+
   /** Merchant accounts get the console FAB; everyone else (signed out too) gets "For shop owners" (shop sign-up). */
   function syncConsoleFab() {
     const merchant = merchantConsole.isMerchant();
-    if (merchant && !consoleFab) {
-      consoleFab = ctx.ui.addFab({ id: 'discover-console', icon: '🏪', label: t('discover.console.fab'), modes: [MODE_ID], onClick: merchantConsole.toggle });
-    } else if (!merchant && consoleFab) {
-      consoleFab.remove();
-      consoleFab = null;
-    }
-    if (!merchant && !joinFab) {
-      joinFab = ctx.ui.addFab({ id: 'discover-join', icon: '🏪', label: t('discover.join.fab'), modes: [MODE_ID], onClick: shopJoin.toggle });
-    } else if (merchant && joinFab) {
-      joinFab.remove();
-      joinFab = null;
-    }
+    consoleFab = syncFab(consoleFab, merchant, { id: 'discover-console', icon: '🏪', label: t('discover.console.fab'), onClick: merchantConsole.toggle });
+    joinFab = syncFab(joinFab, !merchant, { id: 'discover-join', icon: '🏪', label: t('discover.join.fab'), onClick: shopJoin.toggle });
   }
 
   let spotFab = null;
@@ -170,13 +171,9 @@ export function init(ctx) {
   function syncSpotFab() {
     const me = store.get().me;
     const member = !!me && me.account_type !== 'merchant';
-    if (member && !spotFab) {
-      spotFab = ctx.ui.addFab({ id: 'discover-spot', icon: '➕', label: t('discover.spot.fab'), modes: [MODE_ID], onClick: spotForm.toggle });
-    } else if (!member && spotFab) {
-      spotFab.remove();
-      spotFab = null;
-      spotForm.close();
-    }
+    const hadFab = !!spotFab;
+    spotFab = syncFab(spotFab, member, { id: 'discover-spot', icon: '➕', label: t('discover.spot.fab'), onClick: spotForm.toggle });
+    if (hadFab && !spotFab) spotForm.close();
   }
 
   // ---- data loading -------------------------------------------------------------

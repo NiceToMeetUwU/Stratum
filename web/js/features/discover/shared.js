@@ -22,7 +22,6 @@ export const CATEGORIES = [
   { id: 'stay', emoji: '🛏️' },
   { id: 'other', emoji: '📍' },
 ];
-export const CHIP_CATEGORIES = CATEGORIES;
 
 export function categoryEmoji(id) {
   for (let i = 0; i < CATEGORIES.length; i++) {
@@ -88,21 +87,16 @@ export function parseTags(text) {
     });
 }
 
-/** Emoji in a category-coloured circle (used by cards and headers). */
-export function categoryIcon(ctx, category, size) {
+/** Emoji in a category-coloured circle (cards and headers); "?" for a locked hidden gem. */
+export function categoryIcon(ctx, category, size, locked) {
   return ctx.dom.h(
     'span',
-    { class: 'discover-cat-icon discover-cat--' + category + (size ? ' discover-cat-icon--' + size : ''), 'aria-hidden': 'true' },
-    categoryEmoji(category)
-  );
-}
-
-/** "?" in a category-coloured circle: the icon of a locked hidden gem. */
-export function lockedIcon(ctx, category, size) {
-  return ctx.dom.h(
-    'span',
-    { class: 'discover-cat-icon discover-cat-icon--locked discover-cat--' + category + (size ? ' discover-cat-icon--' + size : ''), 'aria-hidden': 'true' },
-    '?'
+    {
+      class: 'discover-cat-icon' + (locked ? ' discover-cat-icon--locked' : '') + ' discover-cat--' + category +
+        (size ? ' discover-cat-icon--' + size : ''),
+      'aria-hidden': 'true',
+    },
+    locked ? '?' : categoryEmoji(category)
   );
 }
 
@@ -140,7 +134,7 @@ export function placeHero(ctx, place) {
  * keep the locked icon.
  */
 function cardMedia(ctx, place) {
-  if (isLocked(place)) return lockedIcon(ctx, place.category);
+  if (isLocked(place)) return categoryIcon(ctx, place.category, null, true);
   let wrap = null;
   const img = placeImg(ctx, place, function () {
     if (wrap && wrap.parentNode) wrap.parentNode.replaceChild(categoryIcon(ctx, place.category), wrap);
@@ -163,6 +157,30 @@ export function backLink(ctx, back) {
     { type: 'button', class: 'discover-back', 'on:click': back.fn },
     ctx.t('discover.back', { label: back.label })
   );
+}
+
+/** Replace a panel's body; toTop also scrolls it back to the top (a new view). */
+export function setPanelBody(ctx, panel, node, toTop) {
+  ctx.dom.clear(panel.body);
+  panel.body.appendChild(node);
+  if (toTop) panel.body.scrollTop = 0;
+}
+
+/** A labelled form field (label `for` = the control's id), with an optional hint below. */
+export function field(ctx, id, label, control, hint) {
+  const h = ctx.dom.h;
+  return h('label', { class: 'field', for: id },
+    h('span', { class: 'field-label' }, label),
+    control,
+    hint ? h('span', { class: 'field-hint muted' }, hint) : null);
+}
+
+/** The category <select> of the place forms. */
+export function categorySelect(ctx, id, selected) {
+  const h = ctx.dom.h;
+  return h('select', { class: 'select', id: id }, CATEGORIES.map(function (c) {
+    return h('option', { value: c.id, selected: c.id === selected }, c.emoji + ' ' + categoryLabel(ctx.t, c.id));
+  }));
 }
 
 export function loadingState(ctx) {

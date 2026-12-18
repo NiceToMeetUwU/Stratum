@@ -882,6 +882,12 @@
 }
 
 /* ---- local spots (spot.js) -------------------------------------------------- */
+.discover-spot-intro {
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
 .discover-spot-role {
   margin: var(--space-1) 0;
   font-size: var(--fs-sm);

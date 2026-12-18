@@ -1,7 +1,7 @@
 // features/discover/toolbar.js — category chip bar + hidden-gem toggle in
 // #mode-toolbar, plus a small status pill (loading / count / empty / error).
 
-import { CHIP_CATEGORIES, categoryEmoji } from './shared.js';
+import { CATEGORIES, RADIUS_M } from './shared.js';
 
 const READY_VISIBLE_MS = 3500;
 
@@ -14,7 +14,7 @@ export function createToolbar(ctx, opts) {
   const t = ctx.t;
   const host = ctx.dom.qs('#mode-toolbar');
 
-  const chips = [{ id: 'all', emoji: '' }].concat(CHIP_CATEGORIES).map(function (cat) {
+  const chips = [{ id: 'all', emoji: '' }].concat(CATEGORIES).map(function (cat) {
     return h(
       'button',
       {
@@ -23,7 +23,7 @@ export function createToolbar(ctx, opts) {
         dataset: { category: cat.id },
         'on:click': function () { opts.onChange({ category: cat.id }); },
       },
-      cat.emoji ? h('span', { 'aria-hidden': 'true' }, categoryEmoji(cat.id)) : null,
+      cat.emoji ? h('span', { 'aria-hidden': 'true' }, cat.emoji) : null,
       t('discover.cat.' + cat.id)
     );
   });
@@ -80,7 +80,7 @@ export function createToolbar(ctx, opts) {
     } else if (kind === 'ready') {
       status.appendChild(h('span', null, t('discover.status.count', { n: n })));
     } else if (kind === 'empty') {
-      status.appendChild(h('span', null, t(filtered ? 'discover.status.emptyFiltered' : 'discover.status.empty')));
+      status.appendChild(h('span', null, filtered ? t('discover.status.emptyFiltered') : t('discover.status.empty', { km: RADIUS_M / 1000 })));
     } else if (kind === 'error') {
       status.appendChild(h('button', { type: 'button', class: 'discover-status-retry', 'on:click': opts.onRetry }, '⚠️ ' + t('discover.status.error')));
     } else {

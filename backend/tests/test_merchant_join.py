@@ -64,7 +64,7 @@ def test_shop_codes_from_env(monkeypatch):
     assert config.shop_codes() == frozenset()
 
 
-def test_join_turns_a_member_into_a_shop(client, db, shop_codes, real_account):
+def test_join_turns_a_member_into_a_shop(client, shop_codes, real_account):
     user, headers = real_account()
     res = client.post(f"{API}/merchant/join", json=join_body(code="stratum-ｔｅｓｔ－ｓｈｏｐ"), headers=headers)
     assert res.status_code == 201, res.text

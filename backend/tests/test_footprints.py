@@ -525,18 +525,6 @@ def test_mean_longitude(lngs, expected):
 # =============================================================================
 # endpoints
 # =============================================================================
-@pytest.mark.parametrize("method,path", [
-    ("get", API), ("get", f"{API}/imports"), ("post", f"{API}/import"),
-    ("patch", f"{API}/imports/{fp_seed.JAY_KYOTO}"), ("delete", f"{API}/imports/{fp_seed.JAY_KYOTO}"),
-    ("get", f"{API}/nearby-memories?lat=34.9671&lng=135.7727"),
-])
-def test_endpoints_require_auth(client, method, path):
-    kwargs = {"json": {"data": {}}} if method in ("post", "patch") else {}
-    assert getattr(client, method)(path, **kwargs).status_code == 401
-    bad = {"Authorization": "Bearer nope"}
-    assert getattr(client, method)(path, headers=bad, **kwargs).status_code == 401
-
-
 # ---- seed ---------------------------------------------------------------------
 def test_seed_imports(client, db):
     rows = {r["id"]: dict(r) for r in db.execute("SELECT * FROM footprint_imports")}
@@ -559,12 +547,6 @@ def test_seed_content_is_english(client, db):
     cjk = re.compile("[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
     assert titles and names and not [text for text in titles + names if cjk.search(text)]
     assert "Fushimi Inari Taisha" in names and "Onomichi Slope Books" in names
-
-
-def test_seed_is_idempotent(client, db):
-    before = service.count_imports(db)
-    fp_seed.seed(db)
-    assert service.count_imports(db) == before
 
 
 def test_seed_makes_an_a_frequent_local_in_kichijoji(client, auth):

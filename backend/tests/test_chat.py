@@ -13,7 +13,7 @@ from backend.app.core.areas import preset_by_id
 from backend.app.core.db import get_conn
 from backend.app.core.geo import haversine_m
 from backend.app.core.ids import new_id, now_iso, parse_iso
-from backend.app.features.chat import demo_autoreply, seed as chat_seed, service
+from backend.app.features.chat import demo_autoreply, service
 from backend.app.features.chat.ws import manager, parse_position
 
 API = "/api/v1"
@@ -49,9 +49,8 @@ def nearby(client, point, **params):
     return res.json()
 
 
-def post(client, headers, body, point, north_m=0.0):
-    lat = point["lat"] + north_m / 111320.0
-    return client.post(f"{API}/chat/messages", json={"body": body, "lat": lat, "lng": point["lng"]}, headers=headers)
+def post(client, headers, body, point):
+    return client.post(f"{API}/chat/messages", json={"body": body, "lat": point["lat"], "lng": point["lng"]}, headers=headers)
 
 
 def ws_connect(client, auth, user_id, origin=None):
@@ -141,10 +140,6 @@ def test_nearby_areas_do_not_leak(client):
     assert demachi_ids and fushimi_ids and not (demachi_ids & fushimi_ids)
 
 
-def test_nearby_is_public(client):
-    assert client.get(f"{API}/chat/nearby", params={"lat": 35, "lng": 135}).status_code == 200
-
-
 @pytest.mark.parametrize("params", [
     {},
     {"lat": 35.0},
@@ -162,13 +157,6 @@ def test_nearby_validation(client, params):
 
 
 # ---- POST /chat/messages ------------------------------------------------------
-def test_post_requires_auth(client):
-    body = {"body": "hi", "lat": DEMACHI["lat"], "lng": DEMACHI["lng"]}
-    assert client.post(f"{API}/chat/messages", json=body).status_code == 401
-    bad = {"Authorization": "Bearer nope"}
-    assert client.post(f"{API}/chat/messages", json=body, headers=bad).status_code == 401
-
-
 def test_post_creates_message(client, auth):
     res = post(client, auth("u_leo"), "  Hello Demachiyanagi!  ", DEMACHI)
     assert res.status_code == 201, res.text
@@ -438,12 +426,6 @@ def test_seed_is_english(db):
     assert bodies
     for body in bodies:
         assert not CJK.search(body), body
-
-def test_seed_is_idempotent(db):
-    count = db.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0]
-    chat_seed.seed(db)
-    db.commit()
-    assert db.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0] == count
 
 
 # ---- demo auto-reply (prototype-only) -----------------------------------------

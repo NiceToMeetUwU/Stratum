@@ -188,7 +188,7 @@ def test_photo_hidden_while_locked_but_flagged(fake_storage, post_capsule, clien
     assert near["is_unlocked"] is True and near["photo_url"].startswith("https://storage.test/")
 
 
-def test_photo_hidden_before_open_at(fake_storage, post_capsule, client, auth):
+def test_photo_hidden_before_open_at(fake_storage, post_capsule):
     open_at = (service.utcnow() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
     c = post_capsule(photo={"data": b64(JPEG)}, open_at=open_at).json()["capsule"]
     assert c["lock_reason"] == "not_yet" and c["photo_url"] is None and c["has_photo"] is True

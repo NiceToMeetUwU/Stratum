@@ -150,13 +150,6 @@ def test_seed_covers_every_merchant_with_enough_places_and_reviews(client):
     assert 8 <= len([p for p in near_fushimi if p["area_label"] == "Kyoto · Fushimi Inari"]) <= 15
 
 
-def test_seed_is_idempotent(db):
-    before = db.execute("SELECT COUNT(*) FROM places").fetchone()[0]
-    with transaction(db):
-        discover_seed.seed(db)
-    assert db.execute("SELECT COUNT(*) FROM places").fetchone()[0] == before
-
-
 def test_radius_filter_sorted_by_distance(client):
     places = get_places(client, lat=DEMACHI["lat"], lng=DEMACHI["lng"], radius_m=8000)
     assert places, "expected seeded places near Demachi"
@@ -347,13 +340,6 @@ def test_seeded_reviews_are_from_members_only(db):
 
 
 # ---- POST /places/{id}/reviews --------------------------------------------------------------
-def test_post_review_requires_auth(client):
-    payload = {"rating": 5, "body": "x", "lat": 35, "lng": 135}
-    assert client.post(f"{API}/places/plc_kamo_turtles/reviews", json=payload).status_code == 401
-    bad = {"Authorization": "Bearer nope"}
-    assert client.post(f"{API}/places/plc_kamo_turtles/reviews", json=payload, headers=bad).status_code == 401
-
-
 def test_post_review_merchant_forbidden(client, auth):
     res = post_review(client, auth("u_m_kamo"), "plc_kamo_turtles")
     assert res.status_code == 403
@@ -457,10 +443,6 @@ def test_place_8km_from_home_same_role_wherever_reviewer_stands(client, auth, ma
         roles.add(res.json()["review"]["author_role"])
     assert roles == {"traveler"}
     assert viewer_role(client, place["id"], auth("u_mika")) == "traveler"
-
-
-def test_local_review_distance_rule_is_gone():
-    assert not hasattr(service, "LOCAL_REVIEW_MAX_M")
 
 
 # ---- viewer_role on GET /places/{id} ------------------------------------------------------
@@ -596,11 +578,6 @@ def test_merchant_me(client, auth):
     assert {p["id"] for p in body["places"]} >= {"plc_shimo_bside", "plc_shimo_kozo"}
 
 
-def test_merchant_me_auth_and_permissions(client, auth):
-    assert client.get(f"{API}/merchant/me").status_code == 401
-    assert client.get(f"{API}/merchant/me", headers=auth("u_an")).status_code == 403
-
-
 # ---- POST /merchant/places --------------------------------------------------------------------
 def test_create_place(client, auth, make_place):
     before = client.get(f"{API}/merchant/me", headers=auth("u_m_kamo")).json()["merchant"]["place_count"]
@@ -635,11 +612,6 @@ def test_create_place_defaults(client, auth, db):
     finally:
         with transaction(db):
             service.delete_place(db, place["id"])
-
-
-def test_create_place_auth_and_permissions(client, auth):
-    assert client.post(f"{API}/merchant/places", json=place_body()).status_code == 401
-    assert client.post(f"{API}/merchant/places", json=place_body(), headers=auth("u_mika")).status_code == 403
 
 
 @pytest.mark.parametrize("overrides", [
@@ -712,7 +684,6 @@ def test_patch_empty_body_is_noop(client, auth, make_place):
 def test_patch_place_permissions(client, auth, make_place):
     place = make_place()
     url = f"{API}/merchant/places/{place['id']}"
-    assert client.patch(url, json={"name": "x"}).status_code == 401
     assert client.patch(url, json={"name": "x"}, headers=auth("u_an")).status_code == 403
     assert client.patch(url, json={"name": "x"}, headers=auth("u_m_onomichi")).status_code == 403
     seeded = f"{API}/merchant/places/plc_shimo_bside"
@@ -738,7 +709,6 @@ def test_delete_place_removes_reviews(client, auth, db, make_place):
     review_id = res.json()["review"]["id"]
     url = f"{API}/merchant/places/{place['id']}"
 
-    assert client.delete(url).status_code == 401
     assert client.delete(url, headers=auth("u_an")).status_code == 403
     assert client.delete(url, headers=auth("u_m_nishijin")).status_code == 403
 

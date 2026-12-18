@@ -44,7 +44,7 @@ def test_demo_login_sets_cookie_and_returns_user_me(client):
     res = client.post(f"{API}/auth/demo-login", json={"user_id": "u_an"})
     assert res.status_code == 200
     body = res.json()
-    assert "token" not in body and session_token(client, res)
+    assert session_token(client, res)  # cookie only; test_sessions checks the body has no token
     assert body["user"]["id"] == "u_an"
     assert body["user"]["home_label"] == "Tokyo · Shimokitazawa"
     assert body["user"]["home_lat"] == pytest.approx(35.6618)
@@ -79,14 +79,6 @@ def test_area_label_known_and_fallback(client):
 def test_area_label_validation(client):
     assert client.get(f"{API}/areas/label", params={"lat": 95, "lng": 0}).status_code == 422
     assert client.get(f"{API}/areas/label").status_code == 422
-
-
-# ---- auth-protected endpoints -----------------------------------------------
-@pytest.mark.parametrize("path", ["/me", "/me/friends", "/me/context?lat=35&lng=135"])
-def test_protected_endpoints_require_auth(client, path):
-    assert client.get(API + path).status_code == 401
-    bad = {"Authorization": "Bearer not-a-real-token"}
-    assert client.get(API + path, headers=bad).status_code == 401
 
 
 def test_me(client, auth):

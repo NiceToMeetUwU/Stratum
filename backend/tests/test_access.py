@@ -139,7 +139,7 @@ def test_only_the_owning_merchant_changes_a_place(client, auth, viewer):
 
 
 @pytest.mark.parametrize("viewer", ["u_jay", "u_m_kamo"])
-def test_only_the_adder_changes_a_local_spot(client, auth, db, viewer):
+def test_only_the_adder_changes_a_local_spot(client, auth, viewer):
     body = {"name": "Access test spot", "category": "food", "description": "d", "rating": 4, "review": "r",
             "lat": 35.6630, "lng": 139.6660}  # near An's home
     spot = client.post(f"{API}/places", json=body, headers=auth("u_an")).json()["place"]

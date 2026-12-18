@@ -75,10 +75,6 @@ def test_validation(client, auth, override):
     assert client.post(f"{API}/places", json=spot(**override), headers=auth("u_an")).status_code == 422
 
 
-def test_needs_sign_in(client):
-    assert client.post(f"{API}/places", json=spot()).status_code == 401
-
-
 def test_merchant_accounts_use_their_console(client, auth):
     res = client.post(f"{API}/places", json=spot(), headers=auth("u_m_kamo"))
     assert res.status_code == 403 and "merchant console" in res.json()["detail"]

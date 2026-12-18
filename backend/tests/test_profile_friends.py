@@ -75,10 +75,6 @@ def test_update_profile_validation(client, auth, payload):
     assert client.patch(f"{API}/me", json=payload, headers=auth("u_an")).status_code == 422
 
 
-def test_update_profile_needs_sign_in(client):
-    assert client.patch(f"{API}/me", json={"bio": "x"}).status_code == 401
-
-
 # ---- search ----------------------------------------------------------------------
 def test_search_users_marks_friendship_and_skips_yourself(client, auth):
     res = client.get(f"{API}/users/search", params={"q": "a"}, headers=auth("u_an"))

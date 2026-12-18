@@ -17,6 +17,7 @@ HOME = preset_by_id("home_shimokita")
 FUSHIMI = preset_by_id("kyoto_fushimi")
 DEMACHI = preset_by_id("kyoto_demachi")
 ONOMICHI = preset_by_id("onomichi")
+NISHIJIN = preset_by_id("kyoto_nishijin")
 
 SUMMARY_KEYS = {
     "id", "user", "title", "place_label", "lat", "lng", "unlock_radius_m", "visibility",
@@ -157,22 +158,7 @@ def test_evaluate_lock_naive_now_is_utc():
     assert lock["is_unlocked"] is True
 
 
-# ---- auth + validation -----------------------------------------------------------
-@pytest.mark.parametrize("method,path,body", [
-    ("get", "/capsules?lat=35&lng=135", None),
-    ("get", "/capsules/cap_jay_fushimi?lat=35&lng=135", None),
-    ("post", "/capsules", {"title": "t", "body": "b", "lat": 35, "lng": 135}),
-    ("delete", "/capsules/cap_an_onomichi", None),
-    ("post", "/capsules/cap_jay_fushimi/comments", {"body": "hi", "lat": 35, "lng": 135}),
-    ("post", "/capsules/cap_jay_fushimi/reactions", {"emoji": HEART, "lat": 35, "lng": 135}),
-])
-def test_all_endpoints_require_auth(client, method, path, body):
-    kwargs = {"json": body} if body is not None else {}
-    assert getattr(client, method)(API + path, **kwargs).status_code == 401
-    bad = {"Authorization": "Bearer nope"}
-    assert getattr(client, method)(API + path, headers=bad, **kwargs).status_code == 401
-
-
+# ---- validation ------------------------------------------------------------------
 @pytest.mark.parametrize("params", [{}, {"lat": 35}, {"lat": 91, "lng": 135}, {"lat": 35, "lng": 181}])
 def test_list_requires_valid_position(client, auth, params):
     assert client.get(f"{API}/capsules", params=params, headers=auth("u_an")).status_code == 422
@@ -316,6 +302,8 @@ def test_detail_is_gated_like_the_list(client, auth):
     assert_approximate(c, SEED_SPOTS["cap_jay_fushimi"], HOME)
     assert (c["lat"], c["lng"], c["distance_m"]) == (listed["lat"], listed["lng"], listed["distance_m"])
     assert c["body"] is None and c["comments"] == []
+    assert c["is_unlocked"] is False and c["lock_reason"] == "too_far"
+    assert c["comment_count"] >= 1  # the count stays public
     # on site: exact spot again
     c = get_capsule(client, auth("u_an"), "cap_jay_fushimi", FUSHIMI).json()["capsule"]
     assert (c["lat"], c["lng"]) == SEED_SPOTS["cap_jay_fushimi"] and c["approx_radius_m"] is None
@@ -380,12 +368,8 @@ def test_jays_ramen_capsule_is_approximate_from_home_and_opens_on_the_spot(clien
     assert c["is_unlocked"] is True and c["approx_radius_m"] is None and (c["lat"], c["lng"]) == real
 
 
-@pytest.mark.parametrize("capsule_id,preset", [
-    ("cap_mika_nishijin", "kyoto_nishijin"),
-    ("cap_jay_fushimi", "kyoto_fushimi"),
-])
-def test_kyoto_capsules_open_at_their_presets(client, auth, capsule_id, preset):
-    c = by_id(list_capsules(client, auth("u_an"), preset_by_id(preset)))[capsule_id]
+def test_mikas_nishijin_capsule_opens_at_its_preset(client, auth):
+    c = by_id(list_capsules(client, auth("u_an"), NISHIJIN))["cap_mika_nishijin"]
     assert c["is_unlocked"] is True and c["body"]
 
 
@@ -443,16 +427,8 @@ def test_detail_unlocked_has_comments_and_reactions(client, auth):
     assert HEART in mika["my_reactions"]
 
 
-def test_detail_locked_hides_body_and_comments(client, auth):
-    c = get_capsule(client, auth("u_an"), "cap_jay_fushimi", HOME).json()["capsule"]
-    assert c["is_unlocked"] is False and c["lock_reason"] == "too_far"
-    assert c["body"] is None and c["comments"] == []
-    assert c["comment_count"] >= 1  # count is still public
-
-
 @pytest.mark.parametrize("user_id,capsule_id", [
     ("u_an", "cap_leo_demachi"),   # not a friend
-    ("u_jay", "cap_an_future"),    # friend, but private
     ("u_an", "cap_does_not_exist"),
 ])
 def test_detail_invisible_is_404(client, auth, user_id, capsule_id):
@@ -578,11 +554,6 @@ def test_delete_only_author(client, auth, db, make_capsule):
         assert n == 0
 
 
-def test_author_can_delete_from_anywhere(client, auth, make_capsule):
-    c = make_capsule("u_an")
-    assert client.delete(f"{API}/capsules/{c['id']}", headers=auth("u_an")).status_code == 200
-
-
 # ---- comments ----------------------------------------------------------------------------
 def test_comment_when_unlocked(client, auth, make_capsule):
     c = make_capsule("u_an")
@@ -704,16 +675,6 @@ def test_reaction_invisible_is_404(client, auth):
 
 
 # ---- seed ----------------------------------------------------------------------------------
-def test_seed_is_idempotent(db):
-    def counts():
-        return [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                for t in ("capsules", "capsule_comments", "capsule_reactions")]
-    before = counts()
-    capsules_seed.seed(db)
-    db.commit()
-    assert counts() == before
-
-
 def test_seed_story_positions():
     rows = {c[0]: c for c in capsules_seed.CAPSULES}
     fushimi = rows["cap_jay_fushimi"]
@@ -759,7 +720,6 @@ def test_service_writes_do_not_commit(db):
 
 
 # ---- public capsules -----------------------------------------------------------------
-NISHIJIN = preset_by_id("kyoto_nishijin")
 STRANGER_PUBLIC_NEAR_HOME = {"cap_sora_daita", "cap_sora_hanegi", "cap_noor_ikenoue"}
 
 

@@ -45,6 +45,9 @@ from backend.app.core.db import close_pool, connect, get_conn  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
 from backend.app.seed import run_seed  # noqa: E402
 
+# The documented prefix (docs/API.md). Tests pin it rather than read main.API_PREFIX,
+# so a changed prefix fails here as it would in the web client.
+API = "/api/v1"
 ADMIN_URL = os.environ.get("STRATUM_TEST_DATABASE_URL", config.DEFAULT_DATABASE_URL)
 _PREFIX = f"stratum_test_{uuid.uuid4().hex[:8]}"
 _created = []
@@ -102,6 +105,18 @@ def client(_template_db):
         yield c
 
 
+def at(place) -> dict:
+    """The lat/lng query fields of a preset or any {"lat", "lng"} dict."""
+    return {"lat": place["lat"], "lng": place["lng"]}
+
+
+def context(client, headers, lat, lng) -> dict:
+    """GET /me/context at (lat, lng): the caller's role there."""
+    res = client.get(f"{API}/me/context", params={"lat": lat, "lng": lng}, headers=headers)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
 def session_token(client, res) -> str:
     """The session token a login response set as cookie. Clears the client's cookie jar,
     so tests stay explicit about who they are (they send Bearer headers)."""
@@ -128,7 +143,7 @@ def auth(client):
 
     def _auth(user_id: str) -> dict:
         if user_id not in tokens:
-            res = client.post("/api/v1/auth/demo-login", json={"user_id": user_id})
+            res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
             assert res.status_code == 200, res.text
             tokens[user_id] = session_token(client, res)
         return {"Authorization": f"Bearer {tokens[user_id]}"}

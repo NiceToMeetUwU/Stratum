@@ -6,17 +6,10 @@ from backend.app.core.areas import PRESETS, preset_by_id
 from backend.app.core.geo import downsample, haversine_m
 from backend.app.core.ids import new_id, now_iso, parse_iso
 from backend.app.features.users.role_service import decide_role
-from conftest import session_token
+from conftest import API, context, session_token
 
-API = "/api/v1"
 HOME = preset_by_id("home_shimokita")
 DEMACHI = preset_by_id("kyoto_demachi")
-
-
-def context(client, headers, lat, lng):
-    res = client.get(f"{API}/me/context", params={"lat": lat, "lng": lng}, headers=headers)
-    assert res.status_code == 200, res.text
-    return res.json()
 
 
 # ---- public endpoints ------------------------------------------------------

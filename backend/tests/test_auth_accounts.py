@@ -9,9 +9,7 @@ import pytest
 
 from backend.app.core import supabase_auth
 from backend.app.core.supabase_auth import AuthError, AuthResult, AuthUser
-from conftest import session_token
-
-API = "/api/v1"
+from conftest import API, session_token
 
 
 # ---- supabase_auth (no network) ----------------------------------------------

@@ -11,8 +11,8 @@ from backend.app.core.geo import haversine_m, offset_point
 from backend.app.features.capsules import seed as capsules_seed
 from backend.app.features.capsules import service
 from backend.app.features.capsules.schemas import ALLOWED_EMOJI, HEART
+from conftest import API, at
 
-API = "/api/v1"
 HOME = preset_by_id("home_shimokita")
 FUSHIMI = preset_by_id("kyoto_fushimi")
 DEMACHI = preset_by_id("kyoto_demachi")
@@ -26,10 +26,6 @@ SUMMARY_KEYS = {
 }
 DETAIL_KEYS = SUMMARY_KEYS | {"comments", "my_reactions", "photo_url"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
-
-
-def at(place):
-    return {"lat": place["lat"], "lng": place["lng"]}
 
 
 def list_capsules(client, headers, place):

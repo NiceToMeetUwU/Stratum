@@ -2,8 +2,8 @@
 import pytest
 
 from backend.app.core.areas import preset_by_id
+from conftest import API, context
 
-API = "/api/v1"
 FUSHIMI = preset_by_id("kyoto_fushimi")
 PROFILE_COLUMNS = "display_name, avatar, color, bio, home_label, home_lat, home_lng"
 
@@ -59,7 +59,7 @@ def test_set_home_makes_you_local_there_and_clear_removes_it(client, auth):
     me = client.patch(f"{API}/me", json={"home": {"lat": FUSHIMI["lat"], "lng": FUSHIMI["lng"]}}, headers=h).json()
     assert (me["home_lat"], me["home_lng"]) == (FUSHIMI["lat"], FUSHIMI["lng"])
     assert me["home_label"]  # defaults to the area label
-    ctx = client.get(f"{API}/me/context", params={"lat": FUSHIMI["lat"], "lng": FUSHIMI["lng"]}, headers=h).json()
+    ctx = context(client, h, FUSHIMI["lat"], FUSHIMI["lng"])
     assert ctx["role"] == "local" and ctx["distance_from_home_m"] == 0
     me = client.patch(f"{API}/me", json={"home": {"lat": 35.0, "lng": 135.7, "label": " My flat "}}, headers=h).json()
     assert me["home_label"] == "My flat"

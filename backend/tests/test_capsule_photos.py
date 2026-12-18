@@ -15,8 +15,8 @@ from backend.app.core import config, storage
 from backend.app.core.areas import preset_by_id
 from backend.app.core.config import CAPSULE_PHOTO_BUCKET, CAPSULE_PHOTO_MAX_BYTES
 from backend.app.features.capsules import photos, service
+from conftest import API, at
 
-API = "/api/v1"
 FUSHIMI = preset_by_id("kyoto_fushimi")
 HOME = preset_by_id("home_shimokita")
 
@@ -33,10 +33,6 @@ def _png() -> bytes:
 
 def b64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
-
-
-def at(place):
-    return {"lat": place["lat"], "lng": place["lng"]}
 
 
 # ---- photos.decode (pure) -----------------------------------------------------

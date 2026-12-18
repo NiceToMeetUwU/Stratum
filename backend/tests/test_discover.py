@@ -10,8 +10,8 @@ from backend.app.core.geo import approximate_point, haversine_m, offset_point
 from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.discover import service
+from conftest import API
 
-API = "/api/v1"
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
 HOME = preset_by_id("home_shimokita")

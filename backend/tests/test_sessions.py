@@ -1,9 +1,7 @@
 """core.security: cookie sessions, hashed tokens and cross-site protection (docs/API.md intro)."""
-from conftest import session_token
-
 from backend.app.core.security import hash_token
+from conftest import API, session_token
 
-API = "/api/v1"
 CSRF = {"X-Requested-With": "stratum"}
 
 

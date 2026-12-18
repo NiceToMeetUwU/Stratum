@@ -14,15 +14,14 @@ from backend.app.core.db import APP_TABLES, Connection, connect, translate_sql
 from backend.app.core.geo import EARTH_RADIUS_M, approximate_point, bbox_around, bbox_sql, haversine_m
 from backend.app.core.ids import to_iso
 from backend.app.core.middleware import BodySizeLimitMiddleware
+from backend.app.core.security import hash_token
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.footprints import seed as footprints_seed
 from backend.app.features.users import role_service
 from backend.app.seed import SEED_CONTENT_VERSION, SEEDS, run_seed, seed_status
 from backend.app.seed.cli import main as seed_main
-from conftest import session_token
-from backend.app.core.security import hash_token
+from conftest import API, session_token
 
-API = "/api/v1"
 KICHIJOJI = (35.7030, 139.5795)  # An is local here only via the 'frequent' rule
 
 

@@ -15,8 +15,8 @@ from backend.app.core.geo import haversine_m
 from backend.app.core.ids import new_id, now_iso, parse_iso
 from backend.app.features.chat import demo_autoreply, service
 from backend.app.features.chat.ws import manager, parse_position
+from conftest import API
 
-API = "/api/v1"
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
 SHIMOKITA = preset_by_id("home_shimokita")

@@ -10,8 +10,8 @@ import pytest
 from backend.app.core import config
 from backend.app.core.areas import preset_by_id
 from backend.app.features.users import service as users_service
+from conftest import API
 
-API = "/api/v1"
 DEMACHI = preset_by_id("kyoto_demachi")
 CODE = "STRATUM-TEST-SHOP"
 

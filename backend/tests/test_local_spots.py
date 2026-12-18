@@ -2,8 +2,8 @@
 import pytest
 
 from backend.app.core.areas import preset_by_id
+from conftest import API
 
-API = "/api/v1"
 # An lives in Shimokitazawa (35.6618, 139.6675); Fushimi is a Kyoto spot where An is a traveler.
 NEAR_AN_HOME = {"lat": 35.6630, "lng": 139.6660}
 FUSHIMI = preset_by_id("kyoto_fushimi")

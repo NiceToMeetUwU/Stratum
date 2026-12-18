@@ -1,5 +1,5 @@
 // features/session/role.js — keeps store.context fresh and renders the role chip.
-// On position:changed / session:changed / data:changed{kind:'footprints'}
+// On position:changed / session:changed / data:changed{kind:'footprints'|'profile'}
 // (debounced 250 ms) → GET /me/context
 // → store.context + context:changed. Toasts when local ⇄ traveler flips.
 //

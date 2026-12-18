@@ -10,7 +10,6 @@ const messages = {
 
     'session.account.title': 'Account',
     'session.account.open': 'Open account menu',
-    'session.account.current': 'Current account',
     'session.account.notSignedIn': 'Not signed in',
     'session.auth.title': 'Your account',
     'session.auth.signIn': 'Sign in',
@@ -31,7 +30,6 @@ const messages = {
     'session.auth.linkFailed': 'This sign-in link is invalid or has expired',
     'session.auth.signedOut': 'Signed out',
     'session.account.type.member': 'Member',
-    'session.account.type.merchant': 'Merchant',
     'session.account.switchTitle': 'Switch demo account',
     'session.account.demoNote': 'Demo build: tap to switch identity, no password needed.',
     'session.account.members': 'Members',
@@ -120,7 +118,6 @@ const messages = {
 
     'session.account.title': '帳號',
     'session.account.open': '開啟帳號選單',
-    'session.account.current': '目前帳號',
     'session.account.notSignedIn': '尚未登入',
     'session.auth.title': '你的帳號',
     'session.auth.signIn': '登入',
@@ -141,7 +138,6 @@ const messages = {
     'session.auth.linkFailed': '這個登入連結無效或已過期',
     'session.auth.signedOut': '已登出',
     'session.account.type.member': '一般使用者',
-    'session.account.type.merchant': '商家',
     'session.account.switchTitle': '切換示範帳號',
     'session.account.demoNote': '示範版：點一下即可切換身分，不需要密碼。',
     'session.account.members': '一般使用者',
@@ -230,7 +226,6 @@ const messages = {
 
     'session.account.title': 'アカウント',
     'session.account.open': 'アカウントメニューを開く',
-    'session.account.current': '現在のアカウント',
     'session.account.notSignedIn': 'ログインしていません',
     'session.auth.title': 'あなたのアカウント',
     'session.auth.signIn': 'ログイン',
@@ -251,7 +246,6 @@ const messages = {
     'session.auth.linkFailed': 'このログインリンクは無効か、期限が切れています',
     'session.auth.signedOut': 'ログアウトしました',
     'session.account.type.member': 'メンバー',
-    'session.account.type.merchant': 'お店',
     'session.account.switchTitle': 'デモアカウントを切り替え',
     'session.account.demoNote': 'デモ版：タップでアカウントを切り替えられます。パスワードは不要です。',
     'session.account.members': 'メンバー',

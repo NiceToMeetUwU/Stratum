@@ -1,6 +1,6 @@
 # Google Maps Timeline sample files
 
-Every file in this folder can be used to try "👣 Footprints → ⬆ Import footprints" right away. All coordinates and times are made-up demo data (the routes roughly follow real streets); the shops and the inn are fictional.
+Every timeline file in this folder can be used to try "👣 Footprints → ⬆ Import footprints" right away. The import dialog reads the file on your device, lists the trips it finds and uploads only the ones you pick; "Import a date range instead" uploads the file, or a date range of it, as one trip. All coordinates and times are made-up demo data (the routes roughly follow real streets); the shops and the inn are fictional.
 
 The backend parsers live in `backend/app/features/footprints/parsers.py` and **detect the format automatically**, so you never have to pick a file type.
 
@@ -52,8 +52,8 @@ Any `.gpx` exported by a fitness or hiking app (Strava, Garmin, YAMAP, ...) work
 
 ## Limits
 
-- The web app sends the file's raw text; files up to **60 MB** can be chosen in the browser, and the server rejects request bodies over **100 MB** (413).
-- At most **200,000** points per import. For a huge `Records.json`, pick a date range in the import dialog (or trim the export) to import a single trip.
+- Files up to **60 MB** can be chosen in the browser. Picked trips are uploaded as points; "Import a date range instead" sends the file's raw text, and the server rejects request bodies over **100 MB** (413).
+- At most **200,000** points per import (each picked trip is its own import). For a huge `Records.json`, pick its trips (or a date range) instead of importing the whole file.
 - GPX files must not contain `DOCTYPE` / `ENTITY` declarations (anywhere in the file).
 - Points without coordinates or a time, or with out-of-range coordinates, are skipped and counted in the returned `stats.skipped`.
 - Duplicate points are removed: consecutive repeats, and exact duplicates (same time, coordinates, kind and name) anywhere in the file.

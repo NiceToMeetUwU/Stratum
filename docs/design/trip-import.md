@@ -4,7 +4,7 @@ Status: **trip picking is built** (import dialog + the API's points mode). The r
 
 ## Problem
 
-Google Maps Timeline records everything: years of commutes, the supermarket, home every night. Today the import dialog uploads the whole file and keeps one date range the user types in (`date_from` / `date_to`, API.md "footprints"). Users must already know their trip dates, and the full history (including home) is sent to the server.
+Google Maps Timeline records everything: years of commutes, the supermarket, home every night. Before trip picking, the import dialog uploaded the whole file and kept one date range the user typed in (`date_from` / `date_to`, API.md "footprints"; still offered as "Import a date range instead"). Users had to know their trip dates, and the full history (including home) was sent to the server.
 
 Goal: the user drops in their whole Timeline export, and Stratum **finds the trips**, filters out commutes and everyday noise, and lets them pick which trips to import. One trip becomes one import, as today.
 
@@ -13,7 +13,7 @@ Goal: the user drops in their whole Timeline export, and Stratum **finds the tri
 | Question | Decision |
 |---|---|
 | Where is the history analysed? | **In the browser.** Parsing and trip detection run on the user's device. Only the trips they confirm (plus an optional coarse routine summary, below) are uploaded. Home, commutes and everyday places never leave the device. |
-| What is a trip? | **Away from routine, day trips included.** Outside the everyday area (home, work and places visited most weeks) **and** at least `TRIP_MIN_DISTANCE_KM` (30 km) from home, for at least `TRIP_MIN_HOURS` (4 h) **or** overnight. |
+| What is a trip? | **Away from routine, day trips included.** Outside the everyday area (home, work and places visited most weeks) **and** at least 30 km from home (`TRIP_RULES.awayM`), for at least 4 h (`TRIP_RULES.minHours`) **or** overnight. |
 | What happens to routine data? | **Kept as private areas.** The routes are not stored, but a coarse summary (cells of about 1.5 km with a count of distinct days) is uploaded and used **only** by the "frequent place" role rule. It is never drawn on the map, never shown to friends and never returned to anyone else. |
 | Recurring destinations (e.g. a weekly business trip) | **Shown, unchecked.** Flagged "recurring" in the list and left unticked. The user can still import them. |
 | Road trips (if rides are drawn as arcs) | **Arcs only.** A car is a ride like a train or a bus: drawn as a dotted arc between stops, also on a road trip. The drive route itself is not drawn. |
@@ -27,7 +27,7 @@ Goal: the user drops in their whole Timeline export, and Stratum **finds the tri
    - Destination hint: visit names when the export has them; otherwise a known area label or "about 450 km from home".
    - It also shows the number of stops and a small static preview.
    - Badges: `overnight`, `day trip`, `recurring` (unticked), `already imported` (unticked). A trip counts as already imported when one of my imports covers at least half of the shorter of the two time spans and is at most 2 days longer than the trip; a long "everyday" import spanning months does not count.
-   - Per-card title (prefilled) and visibility (default `friends`, as today).
+   - Per-card name (optional; left empty, the import gets the date-based default title) and visibility (default `friends`).
    - A switch, **on by default with clear text**: "Use my everyday places to decide where I'm a local (kept private, never shown)". It uploads the routine summary. *(Not built yet, see Status.)*
    - A link, "Import a date range instead", opens the current manual mode as a fallback. It is also offered when no trip is found ("Import the whole file") and when the browser cannot run a module worker.
    - Not built yet: the destination label from a known area and the small static preview. The card shows visit names when the export has them, otherwise "About N km from home".
@@ -96,19 +96,19 @@ The browser parsers must produce the same points as `parsers.py`. Python stays t
 
 - Checked by hand for the prototype: every file in `samples/google-timeline/` gives the same points in both (same count and the same SHA-256 over `lat|lng|t|kind|place_name` with 6 decimals).
 - Known difference: the JS GPX reader is a tag scanner (a Web Worker has no `DOMParser`), so malformed XML that Python rejects may still be read.
-- To do: `scripts/gen_parser_fixtures.py` writing the Python output, and a page that diffs it automatically. There is no Node.js on Windows dev machines and no CI yet, so a page is the zero-build way to test.
+- To do: `scripts/gen_parser_fixtures.py` writing the Python output, and a page that diffs it automatically. There is no Node.js on Windows dev machines and CI runs only Python, so a page is the zero-build way to test.
 
-## Prototype
+## Files
 
 | File | What |
 |---|---|
 | `web/js/features/footprints/timeline-parse.js` | JS port of `parsers.py`. Also returns what the finder needs and the server never gets: visit end times, `semanticType`, activity types, Android `frequentPlaces` labels. |
 | `web/js/features/footprints/trip-finder.js` | The pipeline above. All thresholds are in `TRIP_RULES`. |
 | `web/js/features/footprints/trip-worker.js` | Module Web Worker: reads the File, parses, finds trips. |
-| `web/dev/trips.html` | Developer page at `/dev/trips.html` (English only, not linked from the app). Pick a file and see the trips on a map. Add `sample_year_expected_trips.json` to compare with the known answer. "Details" lists each trip day by day in local time (stops, how long, distance from home, gaps in the data); "Copy as table" copies all trips as tab-separated text. "Show every point" draws each point of the selected trip (hover: local time, distance and speed from the previous point); "Also points left out" adds what the finder removed (near home, GPS spikes, in flight, jitter). "Route" switches between option C (on foot and by bike as routes, rides and flights as dotted arcs; hover an arc for mode, times and changes) and every point joined as recorded. "Explain a day" (a date, or a click on a date in "Expected", a dropped outing or a trip's day) shows every point of that date as plain dots on the map, coloured by time of day (or by verdict), with points per hour, and a timeline of every point from morning to night (time, stop or GPS point, Google's mode, distance and speed from the previous point, distance from home, and rows for gaps in the data); a Raw data tab that lists the file's own records that touch that date exactly as written (JSON, or XML for GPX) with Copy raw; a HOME pin for the home in use plus a dot for every source home could have come from (profile, the export's HOME label, nights, the cell with the most nights) and their distances apart; what the finder made of each point is folded away (in a trip, trimmed, dropped as too short, near an everyday place, within 30 km, removed as noise) and a one-line reason why the day is or is not part of a trip, to look for missed trips; "Copy as table" copies it. Runs entirely in the browser. |
+| `web/dev/trips.html` | Developer page at `/dev/trips.html` (English only and not linked from the app, but public like the rest of `web/`). Pick a file and see the trips on a map. Add `sample_year_expected_trips.json` to compare with the known answer. "Details" lists each trip day by day in local time (stops, how long, distance from home, gaps in the data); "Copy as table" copies all trips as tab-separated text. "Show every point" draws each point of the selected trip (hover: local time, distance and speed from the previous point); "Also points left out" adds what the finder removed (near home, GPS spikes, in flight, jitter). "Route" switches between option C (on foot and by bike as routes, rides and flights as dotted arcs; hover an arc for mode, times and changes) and every point joined as recorded. "Explain a day" (a date, or a click on a date in "Expected", a dropped outing or a trip's day) shows every point of that date as plain dots on the map, coloured by time of day (or by verdict), with points per hour, and a timeline of every point from morning to night (time, stop or GPS point, Google's mode, distance and speed from the previous point, distance from home, and rows for gaps in the data); a Raw data tab that lists the file's own records that touch that date exactly as written (JSON, or XML for GPX) with Copy raw; a HOME pin for the home in use plus a dot for every source home could have come from (profile, the export's HOME label, nights, the cell with the most nights) and their distances apart; what the finder made of each point is folded away (in a trip, trimmed, dropped as too short, near an everyday place, within 30 km, removed as noise) and a one-line reason why the day is or is not part of a trip, to look for missed trips; "Copy as table" copies it. Runs entirely in the browser. |
 | `scripts/gen_sample_year.py`, `scripts/gen_sample_2026.py` | Generate the sample years below. |
 
-### Prototype results (sample year, Chrome on a laptop)
+### Results on the sample year (Chrome on a laptop)
 
 - All 14 expected trips are found with the right local dates, kind (overnight / day trip) and recurring flag. The only short trip dropped is the 35-minute drive to Ebina.
 - That holds with the profile home, with the export's HOME label only, and with every HOME/WORK label removed (home then comes from where the nights are spent).
@@ -139,17 +139,12 @@ The generator also writes `sample_year_expected_trips.json`, so the detector can
 - Okinawa and Ishigaki: monorail, three flights, ferries, a bike loop on Taketomi, and a glass-bottom boat that returns to its pier (no arc).
 - Nikko, with travel modes Google gets wrong: the mountain bus recorded as walking, a short walk as a car, a station change as train, and a walk with no type.
 
-## Ownership and PR plan
+## What is left
 
-1. **Prototype** (this branch): this doc, the sample year and its generator, the JS parser, detector and worker, and the developer page. No API, schema or UI change. Next: try it on real exports.
-2. **API.md** changes above. Review by the backend team.
-3. **Backend**:
-   - `POST /footprints/import` points mode and the routine-areas endpoints (`footprints`);
-   - the migration (`supabase/`, shared);
-   - the role rule (`users`, shared via role_service).
-4. **Frontend**: the review step in the import dialog (`web/js/features/footprints/importer.js`, i18n), plus the automatic parity page.
-
-Done so far: 1, and the points mode of 2–4 (branch `feature/footprints-trip-import`). Left: the routine summary (switch, endpoints, migration, role rule) and the parity page.
+Built: the trip finder, the review step in the import dialog and the API's points mode. Left, each in its own PR:
+- the routine summary: the switch in the import dialog, the `routine-areas` endpoints (`footprints`), the migration (`supabase/`, shared) and the role rule (`users`, through `role_service`), with API.md updated first;
+- the automatic parser-parity page (see "Parser parity");
+- trying the finder on real exports (the thresholds are tuned on the sample data only).
 
 ## Open questions
 

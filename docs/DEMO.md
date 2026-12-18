@@ -50,6 +50,7 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 1. Preset **Kyoto · Fushimi Inari**. The role chip turns into **Traveler**.
 2. **Discover**: the gems near the station are revealed; more **?** circles wait up the mountain and to the south. Walk east towards the shrine and the mountain path: each gem you get within 500 m of pops a **"You found a hidden gem"** toast.
 3. **Nearby chat** (💬): ask a question ending in "?" (e.g. "Where should I eat after the climb?"). After a couple of seconds the local merchant, **Inari Lane Sake Kitchen**, answers with a Traveler/Local/Merchant badge on every message.
+   - The **Locals & shops** filter hides travelers (your own messages always show). Jump more than 10 km away and the chat starts fresh for the new area.
 4. **Footprints**: Jay's 2023 trail is drawn now (you are within 5 km), with the memory card "Jay was near here 3 years ago".
 5. Capsules: **"For whoever comes to Fushimi next"** (Jay, Nov 2023) opens here. Nobody from An's side has answered it yet: leave a comment as An.
 6. With **🌐 Strangers** on: Noor's **"Count the keys"** opens at the station, with a stranger-to-stranger thread (Leo found a fox holding a ball). Elena's **"Golden hour at Yotsutsuji"** is an approximate circle about 1 km up the mountain: climb east into the circle and it opens. Mika, An's friend, already left a comment there.
@@ -57,9 +58,11 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 ## 5. Optional extras
 
 - Preset **Kyoto · Nishijin**: Mika's **"Listen for the looms"** opens; Mika is the local, An the traveler.
+- **Reviews and roles**: preset **Kyoto · Demachiyanagi**, tap a place → **✍️ Write a review**. The form says An reviews it as a **traveler** (her home is in Tokyo). Switch to **Mika**, who lives here, and the same form says **local**, wherever she stands. The review tabs split the ratings into locals and travelers.
 - Back home: **"To me, one year from now"** is An's capsule to herself. It stays locked until 14 March 2027 even though she is standing on it (time lock).
-- Merchant side: avatar menu → switch to **Inari Lane Sake Kitchen (owner)** → open the merchant console. The owner sees all of their places, hidden gems included, from anywhere.
-- Language: avatar menu → 繁體中文.
+- Merchant side: avatar menu → switch to **Inari Lane Sake Kitchen (owner)** → open the merchant console. The owner sees all of their places, hidden gems included, from anywhere; **+ Add a recommendation** puts a new one on the map.
+- **Import footprints** (as An): 👣 Footprints → ⬆ Import footprints, then pick a file from `samples/google-timeline/` (the format is detected automatically). The file is read on the device: **Find trips** lists the trips in it (`sample_year_device_timeline.json` holds a whole year), and only the trips you pick are uploaded. **Import a date range instead** uploads the file, or a date range of it, as one trip. 🗂 My footprints renames imports, changes who can see them, or deletes them.
+- Language: avatar menu → 繁體中文 or 日本語.
 
 ## 6. Second cast: Ookayama, Jiyugaoka, Funabashi
 

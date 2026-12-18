@@ -55,19 +55,9 @@ Open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>).
 .\.venv\Scripts\python scripts\check_i18n.py        # en / zh-TW / ja keys match, every t('key') exists
 ```
 
-## 5-minute demo tour
+## Demo tour
 
-The avatar in the top-right corner opens the account panel (switch demo accounts, switch English / Chinese). The 📍 location simulator in the bottom-left jumps to presets, nudges you with the arrow keys, or turns on "Tap map to move" (in the prototype the client provides the position).
-
-1. **An at home = local**: you start signed in as "An" at 🏠 Shimokitazawa. The badge in the top-right says 🏠 Local (click it to see why).
-2. **Jump to Kyoto · Fushimi Inari = traveler**: pick "Kyoto · Fushimi Inari" in the simulator. The map flies there, the badge turns into 🧳 Traveler and a toast tells you.
-3. **Switch to 👣 Footprints**: the basemap takes on a nostalgic tint and you see the Kyoto route your friend Jay walked in **2023** ("Kyoto in autumn, 2023"). A "👣 Memories nearby" card appears (Jay was here three years ago). The avatar row at the top toggles each person's footprints.
-4. **Open Jay's time capsule**: the 💌 capsule beside Fushimi Inari ("For whoever comes to Fushimi next") is unlocked because you are within 150 m. Open it, read it, leave a comment, add a 🙌. Move somewhere else and it locks again.
-5. **Back to Shimokitazawa for your own capsule**: jump back to "Shimokitazawa". Your capsule "To me, one year from now" shows as ⏳ Not open yet (it opens on March 14, 2027). New capsules can use presets like "In 1 hour" or a custom date and time; if you stay on the spot, the capsule unlocks by itself when the time comes.
-6. **Back to 🧭 Discover**: jump to "Kyoto · Demachiyanagi" and tap a place on the map to compare local vs. traveler ratings and switch the review tabs. Write a review: the form tells you which role it will be recorded with. An's home is in Tokyo, so she reviews Kyoto places as a traveler. Switch to Mika (who lives here) and she reviews them as a local, even from Tokyo.
-7. **Nearby chat**: tap 💬 Nearby chat and filter by "Locals & shops" (your own messages always show). Ask "Is there a quiet café nearby?" and a few seconds later a nearby local or partner shop answers (demo auto-reply). Jump more than 10 km away and the chat starts fresh for the new area.
-8. **Merchants**: in the account panel, switch to "Kamo Pour-Over Coffee (owner)", open 🏪 Merchant console → "+ Add a recommendation" (you can pick the location on the map), then see it on the map.
-9. **Import footprints**: switch back to An → 👣 Footprints → ⬆ Import footprints, and pick any file in `samples/google-timeline/` (the format is detected automatically; see that folder's README). Phone timeline exports often cover years, so you can fill in "Only import these dates" to share just one trip. 🗂 My footprints lets you rename, change visibility or delete imports.
+[docs/DEMO.md](docs/DEMO.md) walks through the seeded story in 5 to 8 minutes: you start as An at home in Shimokitazawa, find your friends' trails and time capsules, walk to a friend's capsule, and visit Fushimi Inari as a traveler. The avatar in the top-right corner switches demo accounts and the language; the 📍 location simulator in the bottom-left moves you (in the prototype the client reports its own position).
 
 ## How the code is organized
 

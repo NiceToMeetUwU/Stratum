@@ -33,7 +33,7 @@ const messages = {
     'capsules.approx.away': 'about {distance} away',
     'capsules.approx.where': 'Somewhere around here · {away}',
     'capsules.approx.hint': '{name}\'s hint: {place}',
-    'capsules.approx.getCloser': 'Get within {distance} to see the exact spot',
+    'capsules.approx.getCloser': 'Walk into the circle on the map to open it',
     'capsules.approx.revealed': 'You\'re close! The exact spot of "{title}" is now on the map',
 
     // status
@@ -162,7 +162,7 @@ const messages = {
     'capsules.approx.away': '距離約 {distance}',
     'capsules.approx.where': '大概在這一帶 · {away}',
     'capsules.approx.hint': '{name} 的提示：{place}',
-    'capsules.approx.getCloser': '走到 {distance} 內就能看到確切位置',
+    'capsules.approx.getCloser': '走進地圖上的圓圈就能打開它',
     'capsules.approx.revealed': '你很接近了！「{title}」的確切位置已出現在地圖上',
 
     // status

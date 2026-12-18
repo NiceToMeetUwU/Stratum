@@ -1,8 +1,10 @@
 // features/capsules/markers.js — capsule pins + unlock-radius circles in map.layer('capsules.markers').
 //   unlocked → 💌 glowing pin · locked (too far) → 🔒 muted pin + dashed circle · not_yet → ⏳ + dashed circle
+//   approx (someone else's capsule > 1 km away) → ✉️? mystery pin at the centre of a dashed
+//   "somewhere around here" circle; the real spot is not known to the client.
 // Colors live in capsules.css (Leaflet paths get CSS classes via `className`).
 
-import { GLYPHS, capsuleStatus } from './util.js';
+import { GLYPHS, capsuleStatus, formatAway, isApprox } from './util.js';
 
 const LAYER_NAME = 'capsules.markers';
 const PIN_SIZE = [40, 46];
@@ -13,9 +15,10 @@ const icons = {};
 
 function iconFor(status) {
   if (!icons[status]) {
+    const badge = status === 'approx' ? '<span class="capsule-pin-badge">?</span>' : '';
     icons[status] = L.divIcon({
       className: 'capsule-marker capsule-marker--' + status,
-      html: '<span class="capsule-pin"><span class="capsule-pin-glyph">' + GLYPHS[status] + '</span></span>',
+      html: '<span class="capsule-pin"><span class="capsule-pin-glyph">' + GLYPHS[status] + '</span>' + badge + '</span>',
       iconSize: PIN_SIZE,
       iconAnchor: PIN_ANCHOR,
       tooltipAnchor: [0, -40],
@@ -30,6 +33,7 @@ export function createMarkers(feature) {
   const layer = ctx.map.layer(LAYER_NAME);
 
   function addCapsule(c) {
+    if (isApprox(c)) return addApprox(c);
     const status = capsuleStatus(c);
     if (status !== 'unlocked') {
       L.circle([c.lat, c.lng], {
@@ -54,6 +58,37 @@ export function createMarkers(feature) {
         h('span', { class: 'capsule-tooltip-sub' }, c.user.display_name + ' · ' + ctx.geo.formatDistance(c.distance_m))),
       { direction: 'top' }
     );
+    bindOpen(marker, c);
+  }
+
+  /** Approximate circle + mystery pin at its centre (no unlock-radius circle: its centre is unknown). */
+  function addApprox(c) {
+    L.circle([c.lat, c.lng], {
+      radius: c.approx_radius_m,
+      className: 'capsule-approx',
+      dashArray: '4 8',
+      weight: 2,
+      fillOpacity: 0.1,
+      interactive: false,
+    }).addTo(layer);
+    const marker = L.marker([c.lat, c.lng], {
+      icon: iconFor('approx'),
+      title: c.title,
+      alt: c.title,
+      riseOnHover: true,
+      zIndexOffset: 300,
+    });
+    marker.bindTooltip(
+      h('span', { class: 'capsule-tooltip' },
+        h('strong', null, c.title),
+        h('span', { class: 'capsule-tooltip-sub' }, c.user.display_name + ' · ' + ctx.t('capsules.approx.around')),
+        h('span', { class: 'capsule-tooltip-sub' }, formatAway(ctx, c))),
+      { direction: 'top' }
+    );
+    bindOpen(marker, c);
+  }
+
+  function bindOpen(marker, c) {
     marker.on('click', function () {
       if (ctx.store.get().pickingLocation) return; // a location pick is in progress
       feature.openCapsule(c.id);

@@ -1,4 +1,6 @@
 """Geometry helpers (pure functions)."""
+import hashlib
+import hmac
 import math
 from typing import Any, Callable, List, Sequence, Tuple
 
@@ -15,6 +17,31 @@ def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     dl = math.radians(lng2 - lng1)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * EARTH_RADIUS_M * math.asin(min(1.0, math.sqrt(a)))
+
+
+def offset_point(lat: float, lng: float, distance_m: float, bearing_rad: float) -> Tuple[float, float]:
+    """The point `distance_m` away from (lat, lng) at `bearing_rad` (0 = north), on the sphere."""
+    d = distance_m / EARTH_RADIUS_M
+    p1, l1 = math.radians(lat), math.radians(lng)
+    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(bearing_rad))
+    l2 = l1 + math.atan2(math.sin(bearing_rad) * math.sin(d) * math.cos(p1),
+                         math.cos(d) - math.sin(p1) * math.sin(p2))
+    lng2 = (math.degrees(l2) + 540.0) % 360.0 - 180.0
+    return math.degrees(p2), lng2
+
+
+def approximate_point(key: str, lat: float, lng: float, radius_m: float, secret: bytes) -> Tuple[float, float]:
+    """Centre of a circle of `radius_m` that contains (lat, lng), for showing a locked spot.
+
+    The offset (25-75 % of the radius, any direction) comes from an HMAC of `key`
+    (e.g. the row id) with a server secret: stable across requests, so averaging
+    many answers does not converge on the real spot, and not computable by clients.
+    Pass core.config.location_secret() as `secret`.
+    """
+    digest = hmac.new(secret, key.encode("utf-8"), hashlib.sha256).digest()
+    frac_dist = int.from_bytes(digest[:4], "big") / 0xFFFFFFFF
+    frac_angle = int.from_bytes(digest[4:8], "big") / 0xFFFFFFFF
+    return offset_point(lat, lng, radius_m * (0.25 + 0.5 * frac_dist), 2 * math.pi * frac_angle)
 
 
 def bbox_around(lat: float, lng: float, radius_m: float) -> Tuple[float, float, float, float]:

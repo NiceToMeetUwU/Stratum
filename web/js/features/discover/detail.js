@@ -5,8 +5,14 @@
 // The review form previews `viewer_role` from GET /places/{id}: the role the
 // signed-in user reviews THIS place with (relative to the place's location, not
 // to where they stand). It never uses store.context.role.
+//
+// A locked hidden gem (place.locked, see ARCHITECTURE §1 "Unlock on site") gets a
+// small locked card instead: category, area, rating summary, approximate distance
+// and how to reveal it. Its reviews are never requested (the server would 403).
 
 import {
+  GEM_REVEAL_M,
+  awayLabel,
   backLink,
   categoryIcon,
   categoryLabel,
@@ -14,7 +20,10 @@ import {
   distanceFromMe,
   errorState,
   formatAvg,
+  isLocked,
   loadingState,
+  lockedIcon,
+  placeName,
 } from './shared.js';
 
 export const PLACE_PANEL = 'discover-place';
@@ -53,20 +62,38 @@ export function createPlaceDetail(app) {
    * Fetch place + reviews; keepScroll=true when refreshing after a change.
    * v.loadSeq is bumped on every call (e.g. a session switch triggers refresh()
    * synchronously), so a response for the previous account is dropped.
+   *
+   * Both requests send the current position (it decides whether a hidden gem is
+   * revealed). Reviews are fetched alongside the place only when the cached copy
+   * says it is not locked; otherwise only after the place comes back revealed.
    */
   async function load(v, keepScroll) {
     const seq = ++v.loadSeq;
     const pos = ctx.store.get().position;
     const params = pos ? { lat: pos.lat, lng: pos.lng } : null;
     const path = '/places/' + encodeURIComponent(v.placeId);
+    const known = app.findPlace(v.placeId) || v.place;
+    // Errors are captured so an unused request never becomes an unhandled rejection.
+    const early = known && !isLocked(known)
+      ? ctx.api.get(path + '/reviews', params).then(function (res) { return { res: res }; }, function (err) { return { err: err }; })
+      : null;
     try {
-      const results = await Promise.all([ctx.api.get(path, params), ctx.api.get(path + '/reviews')]);
+      const detail = await ctx.api.get(path, params);
       if (view !== v || seq !== v.loadSeq) return; // closed, replaced or superseded meanwhile
-      v.place = results[0].place;
-      v.merchant = results[0].merchant;
-      v.viewerRole = results[0].viewer_role || null;
-      v.reviews = results[1].reviews || [];
-      app.updatePlace(v.place); // keeps the list's review summary fresh after a new review
+      let reviews = [];
+      if (!isLocked(detail.place)) {
+        let got = early ? await early : null;
+        // No early request, or it raced a lock change (403): ask again now that it is revealed.
+        if (!got || (got.err && got.err.status === 403)) got = { res: await ctx.api.get(path + '/reviews', params) };
+        if (got.err) throw got.err;
+        if (view !== v || seq !== v.loadSeq) return;
+        reviews = got.res.reviews || [];
+      }
+      v.place = detail.place;
+      v.merchant = detail.merchant;
+      v.viewerRole = detail.viewer_role || null;
+      v.reviews = reviews;
+      app.updatePlace(v.place); // keeps the list's review summary (and lock state) fresh
       const scroll = keepScroll ? v.panel.body.scrollTop : 0;
       render(v);
       v.panel.body.scrollTop = scroll;
@@ -94,6 +121,10 @@ export function createPlaceDetail(app) {
 
   function render(v) {
     v.roleSlot = null; // re-created by renderCompose for members
+    if (isLocked(v.place)) {
+      renderLocked(v);
+      return;
+    }
     v.panel.setTitle(v.place.name);
     setBody(v, h(
       'article',
@@ -110,15 +141,41 @@ export function createPlaceDetail(app) {
     ));
   }
 
+  /** Locked hidden gem: what can be known from afar, and how to reveal the rest. */
+  function renderLocked(v) {
+    const place = v.place;
+    v.panel.setTitle(placeName(t, place));
+    setBody(v, h(
+      'article',
+      { class: 'discover-detail discover-detail--locked' },
+      backLink(ctx, v.back),
+      renderHeader(place),
+      h(
+        'section',
+        { class: 'discover-locked-card' },
+        h('p', { class: 'discover-locked-icon', 'aria-hidden': 'true' }, '🔒'),
+        h('p', { class: 'discover-locked-hint' }, t('discover.locked.hint', { dist: ctx.geo.formatDistance(GEM_REVEAL_M) })),
+        h('p', { class: 'discover-locked-sub muted' }, t('discover.locked.hidden'))
+      ),
+      h(
+        'div',
+        { class: 'discover-actions' },
+        h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { app.focusPlace(place); } }, t('discover.locked.showArea'))
+      ),
+      renderSummary(place.review_summary)
+    ));
+  }
+
   // ---- place info -------------------------------------------------------------
   function renderHeader(place) {
+    const locked = isLocked(place);
     const d = distanceFromMe(ctx, place);
     const sub = [place.area_label];
-    if (d !== null && d !== undefined) sub.push(t('discover.place.away', { dist: ctx.geo.formatDistance(d) }));
+    if (d !== null && d !== undefined) sub.push(awayLabel(ctx, place, d));
     return h(
       'header',
       { class: 'discover-detail-head' },
-      categoryIcon(ctx, place.category, 'lg'),
+      locked ? lockedIcon(ctx, place.category, 'lg') : categoryIcon(ctx, place.category, 'lg'),
       h(
         'div',
         { class: 'discover-detail-meta' },
@@ -126,7 +183,8 @@ export function createPlaceDetail(app) {
           'div',
           { class: 'discover-detail-chips' },
           h('span', { class: 'chip discover-cat-chip discover-cat--' + place.category }, categoryLabel(t, place.category)),
-          place.hidden_gem ? h('span', { class: 'chip discover-gem-chip' }, '✨ ' + t('discover.gem.badge')) : null
+          place.hidden_gem ? h('span', { class: 'chip discover-gem-chip' }, '✨ ' + t('discover.gem.badge')) : null,
+          locked ? h('span', { class: 'chip discover-locked-chip' }, t('discover.locked.badge')) : null
         ),
         h('p', { class: 'discover-detail-sub' }, sub.filter(Boolean).join(' · '))
       )
@@ -385,5 +443,7 @@ export function createPlaceDetail(app) {
     open: open,
     /** Re-fetch the open panel (e.g. after a session switch or data change). */
     refresh: function () { if (view) load(view, true); },
+    /** Id of the place shown in the open panel, or null. */
+    currentId: function () { return view ? view.placeId : null; },
   };
 }

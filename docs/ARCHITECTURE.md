@@ -34,6 +34,24 @@ Stratum opens straight onto a map. The map has two modes, and you can switch bet
 
 The constants live in `backend/app/core/config.py`. "Local date" means UTC + round(lng / 15) hours, with halves rounded up (`floor(lng / 15 + 0.5)`, the same as JavaScript's `Math.round`); footprints uses the same rule everywhere.
 
+### Unlock on site (free map, gated details)
+
+The map is always free to pan and zoom, so travelers can plan and merchants get exposure. The sense of adventure comes from **details that only appear when you are there**, measured from the position the client sends (`lat`/`lng`):
+
+| Content | From afar | Revealed within | Revealed |
+|---|---|---|---|
+| Regular places | Everything | — | — |
+| **Hidden gems** (`hidden_gem = true`) | Category, area, rating summary, and an approximate circle (`approx_radius_m`) | `HIDDEN_GEM_REVEAL_RADIUS_M` (500 m) of the place | Name, description, tags, photo, merchant, exact spot, reviews |
+| **Friends' footprints** | Trip title and a coarse hint (`hint`, rounded to `HINT_GRID_DEG`, ~11 km) | `FRIEND_TRAIL_REVEAL_RADIUS_M` (5 km) of each point | The trail points near you |
+| **Friends' capsules** | Title, place label, an approximate circle | `CAPSULE_REVEAL_RADIUS_M` (1 km) of the capsule | Exact spot (the content still needs `unlock_radius_m`, as before) |
+| Your own footprints and capsules, a merchant's own places | Everything | — | — |
+
+Rules:
+- **Gating is server-side.** Locked details are never sent to the client; hiding them in the UI is not enough.
+- An approximate circle comes from `core.geo.approximate_point(id, lat, lng, APPROX_RADIUS_M, config.location_secret())`: a centre 25–75 % of the radius away from the real spot, stable per id and keyed by a server secret (`STRATUM_LOCATION_SECRET`), so repeated requests cannot be averaged or reversed. Radius filters, sorting and `distance_m` for locked items use that centre, never the real spot.
+- Positions are reported by the client and trusted (prototype). Spoofing protection is out of scope (see ROADMAP).
+- `APPROX_RADIUS_M` (400 m) is smaller than every reveal radius, so walking into the circle always reveals the item.
+
 ## 2. Tech stack (deliberately zero-build)
 
 - **Backend**: Python 3.10+, FastAPI, SQLite (standard library `sqlite3`), no ORM.

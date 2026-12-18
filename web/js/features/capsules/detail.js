@@ -1,11 +1,16 @@
 // features/capsules/detail.js — the capsule panel (GET /capsules/{id}).
 //   locked   → friendly lock message, "show on map", on-site explanation
+//   approx   → someone else's capsule > 1 km away: "somewhere around here", the author's
+//              place label as a hint, "get within 1 km to see the exact spot"
 //   unlocked → letter body, reactions bar, comments + composer
 //   author   → delete button
 // All user text goes through h()/textContent.
 // Loads are sequence-guarded: a response for an older position / capsule / panel is dropped.
 
-import { EMOJI, PANEL_IDS, capsuleStatus, formatOpenAt, reactionTotal, statusChip, visibilityChip } from './util.js';
+import {
+  EMOJI, PANEL_IDS, REVEAL_RADIUS_M, capsuleStatus, formatAway, formatOpenAt, isApprox, reactionTotal,
+  statusChip, visibilityChip,
+} from './util.js';
 
 const COMMENT_MAX = 500;
 
@@ -87,7 +92,8 @@ export function createDetail(feature) {
     const shown = current.capsule;
     const lockChanged = fresh.is_unlocked !== shown.is_unlocked || fresh.lock_reason !== shown.lock_reason;
     const distanceChanged = !fresh.is_unlocked && fresh.distance_m !== shown.distance_m;
-    if (lockChanged || distanceChanged) load(current.id);
+    const spotChanged = isApprox(fresh) !== isApprox(shown); // exact spot revealed (or hidden again)
+    if (lockChanged || distanceChanged || spotChanged) load(current.id);
   }
 
   // ---- views -------------------------------------------------------------
@@ -144,7 +150,16 @@ export function createDetail(feature) {
     const openDate = c.open_at ? formatOpenAt(ctx, c.open_at) : '';
     const opensLater = c.open_at && new Date(c.open_at).getTime() > Date.now();
     const lines = [];
-    if (notYet) {
+    if (isApprox(c)) {
+      lines.push(h('p', { class: 'capsule-locked-msg' }, t('capsules.approx.where', { away: formatAway(ctx, c) })));
+      if (c.place_label) {
+        lines.push(h('p', { class: 'capsule-approx-hint' },
+          t('capsules.approx.hint', { name: c.user.display_name, place: c.place_label })));
+      }
+      lines.push(h('p', { class: 'capsule-locked-sub' },
+        t('capsules.approx.getCloser', { distance: ctx.geo.formatDistance(REVEAL_RADIUS_M) })));
+      if (opensLater) lines.push(h('p', { class: 'capsule-locked-sub' }, t('capsules.locked.alsoNotYet', { date: openDate })));
+    } else if (notYet) {
       lines.push(h('p', { class: 'capsule-locked-msg' }, t('capsules.locked.notYet', { date: openDate })));
       lines.push(h('p', { class: 'capsule-locked-countdown' },
         h('time', { datetime: c.open_at }, t('capsules.locked.countdown', { relative: ui.timeAgo(c.open_at) }))));
@@ -162,7 +177,7 @@ export function createDetail(feature) {
       lines.push(h('p', { class: 'capsule-locked-waiting' }, t('capsules.locked.waiting', { comments: c.comment_count, reactions: reactions })));
     }
     return h('section', { class: 'capsule-locked' },
-      h('div', { class: 'capsule-locked-icon', 'aria-hidden': 'true' }, notYet ? '⏳' : '🔒'),
+      h('div', { class: 'capsule-locked-icon', 'aria-hidden': 'true' }, isApprox(c) ? '🧭' : (notYet ? '⏳' : '🔒')),
       lines,
       h('button', { type: 'button', class: 'btn btn--primary', 'on:click': function () { feature.showOnMap(c); } }, t('capsules.locked.showOnMap')),
       h('p', { class: 'capsule-locked-explain' }, t('capsules.locked.explain'))

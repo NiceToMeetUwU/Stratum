@@ -15,6 +15,8 @@ import sqlite3
 from datetime import date
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from ...core import config
+from ...core.areas import area_label_for
 from ...core.db import rows_to_dicts
 from ...core.geo import bbox_sql, downsample, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
@@ -24,6 +26,7 @@ from .parsers import local_date, mean_longitude, utc_offset_hours
 
 MAX_MEMORIES = 20
 Bbox = Tuple[float, float, float, float]  # (min_lat, min_lng, max_lat, max_lng)
+Position = Tuple[float, float]  # (lat, lng) of the viewer
 
 _IMPORT_SELECT = (
     "SELECT i.id, i.user_id, i.title, i.source, i.started_at, i.ended_at, i.point_count,"
@@ -193,6 +196,11 @@ def _bbox_sql(bbox: Optional[Bbox]) -> Tuple[str, List[float]]:
     return " AND lat BETWEEN ? AND ? AND (lng >= ? OR lng <= ?)", [min_lat, max_lat, min_lng, max_lng]
 
 
+def _point_to_api(r: Any) -> Dict[str, Any]:
+    return {"lat": r["lat"], "lng": r["lng"], "t": r["recorded_at"],
+            "kind": r["kind"], "place_name": r["place_name"]}
+
+
 def _points_by_import(conn: sqlite3.Connection, import_ids: List[str],
                       bbox: Optional[Bbox]) -> Dict[str, List[Dict[str, Any]]]:
     if not import_ids:
@@ -206,11 +214,103 @@ def _points_by_import(conn: sqlite3.Connection, import_ids: List[str],
     )
     grouped: Dict[str, List[Dict[str, Any]]] = {}
     for r in rows:
-        grouped.setdefault(r["import_id"], []).append({
-            "lat": r["lat"], "lng": r["lng"], "t": r["recorded_at"],
-            "kind": r["kind"], "place_name": r["place_name"],
-        })
+        grouped.setdefault(r["import_id"], []).append(_point_to_api(r))
     return grouped
+
+
+class _Withheld:
+    """Running count / sums of the withheld points of one trail, for hidden_point_count + hint."""
+
+    __slots__ = ("count", "sum_lat", "sum_lng", "sum_lng360", "lo", "hi")
+
+    def __init__(self) -> None:
+        self.count, self.sum_lat, self.sum_lng, self.sum_lng360 = 0, 0.0, 0.0, 0.0
+        self.lo, self.hi = 180.0, -180.0
+
+    def add_point(self, lat: float, lng: float) -> None:
+        self.add(1, lat, lng, lng + 360 if lng < 0 else lng, lng, lng)
+
+    def add(self, count: int, sum_lat: float, sum_lng: float, sum_lng360: float,
+            lo: float, hi: float) -> None:
+        self.count += count
+        self.sum_lat += sum_lat
+        self.sum_lng += sum_lng
+        self.sum_lng360 += sum_lng360
+        self.lo, self.hi = min(self.lo, lo), max(self.hi, hi)
+
+    def hint(self) -> Optional[Dict[str, Any]]:
+        """Mean of the withheld points rounded to HINT_GRID_DEG (never the exact spot)."""
+        if not self.count:
+            return None
+        lat = self.sum_lat / self.count
+        lng = self.sum_lng / self.count
+        if self.hi - self.lo > 180:  # spans the antimeridian: average on 0..360 (like import_offsets)
+            lng = self.sum_lng360 / self.count
+        lat, lng = _snap(lat), _snap(lng)
+        if lng > 180:
+            lng = round(lng - 360, 6)
+        return {"lat": lat, "lng": lng, "area_label": area_label_for(lat, lng)}
+
+
+def _snap(value: float) -> float:
+    grid = config.HINT_GRID_DEG
+    return round(round(value / grid) * grid, 6)
+
+
+def _in_bbox(bbox: Optional[Bbox], lat: float, lng: float) -> bool:
+    """Same containment as _bbox_sql (a box with min_lng > max_lng crosses the antimeridian)."""
+    if bbox is None:
+        return True
+    min_lat, min_lng, max_lat, max_lng = bbox
+    if not min_lat <= lat <= max_lat:
+        return False
+    if min_lng <= max_lng:
+        return min_lng <= lng <= max_lng
+    return lng >= min_lng or lng <= max_lng
+
+
+def _friend_points(conn: sqlite3.Connection, import_ids: List[str], bbox: Optional[Bbox],
+                   position: Optional[Position]) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, _Withheld]]:
+    """Friends' points split into returned (within the reveal radius AND in bbox) and withheld.
+
+    Withheld points are counted over the WHOLE trail, ignoring bbox: otherwise a client
+    could shrink the box until hidden_point_count / hint located them exactly.
+    Each point is read once: the reveal circle's bounding box selects the candidate
+    rows (re-checked with haversine), and the points outside it are only aggregated in SQL.
+    """
+    returned: Dict[str, List[Dict[str, Any]]] = {}
+    withheld: Dict[str, _Withheld] = {}
+    if not import_ids:
+        return returned, withheld
+    ids_sql = f"import_id IN ({_placeholders(len(import_ids))})"
+    outside_sql, outside_params = "", []
+    if position is not None:
+        lat, lng = position
+        radius = config.FRIEND_TRAIL_REVEAL_RADIUS_M
+        near_sql, near_params = bbox_sql(lat, lng, radius)
+        rows = conn.execute(
+            "SELECT import_id, lat, lng, recorded_at, kind, place_name FROM footprint_points"
+            f" WHERE {ids_sql} AND {near_sql}"
+            " ORDER BY import_id, recorded_at, id",
+            (*import_ids, *near_params),
+        )
+        for r in rows:
+            if haversine_m(lat, lng, r["lat"], r["lng"]) > radius:
+                withheld.setdefault(r["import_id"], _Withheld()).add_point(r["lat"], r["lng"])
+            elif _in_bbox(bbox, r["lat"], r["lng"]):
+                returned.setdefault(r["import_id"], []).append(_point_to_api(r))
+        outside_sql, outside_params = f" AND NOT ({near_sql})", near_params
+    rows = conn.execute(
+        "SELECT import_id, COUNT(*) AS n, SUM(lat) AS sum_lat, SUM(lng) AS sum_lng,"
+        " SUM(CASE WHEN lng < 0 THEN lng + 360 ELSE lng END) AS sum_lng360,"
+        " MIN(lng) AS lo, MAX(lng) AS hi FROM footprint_points"
+        f" WHERE {ids_sql}{outside_sql} GROUP BY import_id",
+        (*import_ids, *outside_params),
+    )
+    for r in rows:
+        withheld.setdefault(r["import_id"], _Withheld()).add(
+            r["n"], r["sum_lat"], r["sum_lng"], r["sum_lng360"], r["lo"], r["hi"])
+    return returned, withheld
 
 
 def list_trails(
@@ -219,8 +319,16 @@ def list_trails(
     user_ids: Optional[Iterable[str]] = None,
     bbox: Optional[Bbox] = None,
     max_points: int = 1500,
+    position: Optional[Position] = None,
 ) -> List[Dict[str, Any]]:
-    """Trails visible to viewer (see module docstring). Trails with no point in bbox are dropped."""
+    """Trails visible to viewer (see module docstring).
+
+    Unlock on site (ARCHITECTURE §1): friends' points are only returned within
+    FRIEND_TRAIL_REVEAL_RADIUS_M of `position` (none without it); the others, over the
+    whole trail (bbox ignored), are withheld and summarized as hidden_point_count + a
+    coarse hint. Own trails are never gated. A trail is dropped when it has no returned
+    point in bbox and no hint inside bbox.
+    """
     owners = visible_user_ids(conn, viewer_id, user_ids)
     if not owners:
         return []
@@ -231,11 +339,23 @@ def list_trails(
         " ORDER BY i.started_at DESC, i.created_at DESC",
         (*owners, viewer_id),
     ).fetchall()
-    points = _points_by_import(conn, [r["id"] for r in rows], bbox)
-    rows = [r for r in rows if points.get(r["id"])]
+    points = _points_by_import(conn, [r["id"] for r in rows if r["user_id"] == viewer_id], bbox)
+    friend_points, withheld = _friend_points(
+        conn, [r["id"] for r in rows if r["user_id"] != viewer_id], bbox, position)
+    points.update(friend_points)
+    hints = {imp_id: w.hint() for imp_id, w in withheld.items()}
+
+    def included(imp_id: str) -> bool:
+        hint = hints.get(imp_id)
+        return bool(points.get(imp_id)) or (hint is not None and _in_bbox(bbox, hint["lat"], hint["lng"]))
+
+    rows = [r for r in rows if included(r["id"])]
     trails = _rows_to_api(conn, rows)
     for trail in trails:
-        trail["points"] = downsample(points[trail["id"]], max_points)  # keeps every visit
+        trail["points"] = downsample(points.get(trail["id"], []), max_points)  # keeps every visit
+        hidden = withheld.get(trail["id"])
+        trail["hidden_point_count"] = hidden.count if hidden else 0
+        trail["hint"] = hints.get(trail["id"])
     return trails
 
 

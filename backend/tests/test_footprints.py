@@ -13,8 +13,12 @@ SAMPLES = Path(__file__).resolve().parents[2] / "samples" / "google-timeline"
 FUSHIMI = (34.9671, 135.7727)
 DEMACHI = (35.0300, 135.7720)
 ONOMICHI = (34.4090, 133.2050)
+GION = (35.0037, 135.7788)
+ARASHIYAMA = (35.0094, 135.6668)
+SHIMOKITA = (35.6618, 139.6675)
 IMPORT_KEYS = {"id", "user", "title", "source", "started_at", "ended_at", "point_count",
                "visit_count", "visibility", "created_at", "utc_offset_hours"}
+TRAIL_KEYS = IMPORT_KEYS | {"points", "hidden_point_count", "hint"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
 POINT_KEYS = {"lat", "lng", "t", "kind", "place_name"}
 MEMORY_KEYS = {"user", "import_id", "import_title", "place_name", "lat", "lng", "recorded_at", "distance_m"}
@@ -48,6 +52,15 @@ def trails(client, headers, **params):
     res = client.get(API, params=params, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()["trails"]
+
+
+def at(position):
+    """(lat, lng) -> query params for GET /footprints."""
+    return {"lat": position[0], "lng": position[1]}
+
+
+def trail_by_id(result, import_id):
+    return next((t for t in result if t["id"] == import_id), None)
 
 
 def memories(client, headers, lat, lng, **params):
@@ -505,16 +518,17 @@ def test_seed_makes_an_a_frequent_local_in_kichijoji(client, auth):
 
 # ---- GET /footprints ------------------------------------------------------------
 def test_trails_default_me_and_friends(client, auth):
-    result = trails(client, auth("u_an"))
+    result = trails(client, auth("u_an"), **at(GION))
     owners = {t["user"]["id"] for t in result}
     assert owners == {"u_an", "u_jay", "u_mika"}
-    trail = next(t for t in result if t["id"] == fp_seed.JAY_KYOTO)
-    assert set(trail) == IMPORT_KEYS | {"points"}
+    trail = trail_by_id(result, fp_seed.JAY_KYOTO)
+    assert set(trail) == TRAIL_KEYS
     assert set(trail["user"]) == USER_KEYS and trail["user"]["color"] == "#ea580c"
     assert set(trail["points"][0]) == POINT_KEYS
     times = [p["t"] for p in trail["points"]]
     assert times == sorted(times)
-    assert trail["point_count"] == len(trail["points"])  # under the default budget
+    # under the default budget: every point is either returned or withheld
+    assert trail["point_count"] == len(trail["points"]) + trail["hidden_point_count"]
 
 
 def test_trails_never_include_non_friends_or_private(client, auth):
@@ -544,7 +558,7 @@ def test_trails_hide_friends_private_imports(client, auth, make_import):
 
 def test_trails_bbox(client, auth):
     kyoto = "34.90,135.60,35.10,135.85"
-    result = trails(client, auth("u_an"), bbox=kyoto)
+    result = trails(client, auth("u_an"), bbox=kyoto, **at(GION))
     assert {t["user"]["id"] for t in result} == {"u_jay", "u_mika"}
     for t in result:
         assert all(34.90 <= p["lat"] <= 35.10 and 135.60 <= p["lng"] <= 135.85 for p in t["points"])
@@ -560,17 +574,151 @@ def test_trails_bad_bbox_400(client, auth, bbox):
 
 
 def test_trails_max_points_keeps_visits(client, auth):
-    full = next(t for t in trails(client, auth("u_an")) if t["id"] == fp_seed.JAY_KYOTO)
-    thin = next(t for t in trails(client, auth("u_an"), max_points=30) if t["id"] == fp_seed.JAY_KYOTO)
+    full = trail_by_id(trails(client, auth("u_an"), **at(GION)), fp_seed.JAY_KYOTO)
+    thin = trail_by_id(trails(client, auth("u_an"), max_points=30, **at(GION)), fp_seed.JAY_KYOTO)
     visits = [p for p in full["points"] if p["kind"] == "visit"]
     assert len(full["points"]) > 30 >= len(thin["points"]) >= len(visits)
     assert [p for p in thin["points"] if p["kind"] == "visit"] == visits
     assert thin["point_count"] == full["point_count"]  # stored total, not the sample size
+    # downsampling applies to the returned points only: the withheld count is unchanged
+    assert thin["hidden_point_count"] == full["hidden_point_count"] > 0
 
 
 @pytest.mark.parametrize("value", [0, 9, 20001, "many"])
 def test_trails_max_points_validation(client, auth, value):
     assert client.get(API, params={"max_points": value}, headers=auth("u_an")).status_code == 422
+
+
+# ---- GET /footprints: unlock on site (ARCHITECTURE §1) ----------------------------
+def _withheld_hint(points, position):
+    """Expected (count, hint lat, hint lng) for the points farther than 5 km from position."""
+    far = [p for p in points if haversine_m(position[0], position[1], p["lat"], p["lng"]) > 5000]
+    lat = sum(p["lat"] for p in far) / len(far)
+    lng = sum(p["lng"] for p in far) / len(far)
+    return len(far), round(round(lat / 0.1) * 0.1, 6), round(round(lng / 0.1) * 0.1, 6)
+
+
+def _on_grid(value):
+    return abs(value * 10 - round(value * 10)) < 1e-6
+
+
+def test_own_trails_are_never_gated(client, auth):
+    for params in ({}, at(GION), at(ONOMICHI)):
+        own = [t for t in trails(client, auth("u_an"), **params) if t["user"]["id"] == "u_an"]
+        assert {t["id"] for t in own} == {fp_seed.AN_TOKYO, fp_seed.AN_ONOMICHI}
+        for t in own:
+            assert t["hidden_point_count"] == 0 and t["hint"] is None
+            assert len(t["points"]) > 0
+    onomichi = trail_by_id(trails(client, auth("u_an"), **at(SHIMOKITA)), fp_seed.AN_ONOMICHI)
+    assert len(onomichi["points"]) == onomichi["point_count"]  # 600 km away, all returned
+
+
+def test_friend_trail_far_away_is_only_a_hint(client, auth):
+    for params in ({}, at(SHIMOKITA)):  # no position, or in Tokyo
+        jay = trail_by_id(trails(client, auth("u_an"), **params), fp_seed.JAY_KYOTO)
+        assert set(jay) == TRAIL_KEYS
+        assert jay["points"] == []
+        assert jay["hidden_point_count"] == jay["point_count"] > 0
+        assert jay["title"] == "Kyoto in autumn, 2023" and jay["user"]["id"] == "u_jay"
+        # mean of the trip (34.995, 135.755) rounded to 0.1 degree: not the exact spot
+        assert jay["hint"] == {"lat": 35.0, "lng": 135.8, "area_label": "Kyoto · Gion"}
+    for t in trails(client, auth("u_an")):  # every friend trail without a position
+        if t["user"]["id"] != "u_an":
+            assert t["points"] == [] and t["hint"] and _on_grid(t["hint"]["lat"]) and _on_grid(t["hint"]["lng"])
+
+
+def test_friend_trail_nearby_returns_points_within_5_km(client, auth, db):
+    stored = service.list_points(db, fp_seed.JAY_KYOTO)
+    jay = trail_by_id(trails(client, auth("u_an"), **at(GION)), fp_seed.JAY_KYOTO)
+    near = [(p["lat"], p["lng"], p["recorded_at"]) for p in stored
+            if haversine_m(GION[0], GION[1], p["lat"], p["lng"]) <= 5000]
+    assert [(p["lat"], p["lng"], p["t"]) for p in jay["points"]] == near
+    count, hint_lat, hint_lng = _withheld_hint(stored, GION)
+    assert jay["hidden_point_count"] == count == len(stored) - len(near) > 0  # Arashiyama is ~10 km away
+    assert (jay["hint"]["lat"], jay["hint"]["lng"]) == (hint_lat, hint_lng)
+    assert jay["hint"]["area_label"].startswith("Kyoto")
+
+
+@pytest.mark.parametrize("params,code", [
+    ({"lat": 35.0}, 400), ({"lng": 135.7}, 400),
+    ({"lat": 91, "lng": 0}, 422), ({"lat": 0, "lng": 181}, 422), ({"lat": "x", "lng": 0}, 422),
+])
+def test_trails_position_validation(client, auth, params, code):
+    assert client.get(API, params=params, headers=auth("u_an")).status_code == code
+
+
+def _box(lat, lng, half):
+    return f"{lat - half},{lng - half},{lat + half},{lng + half}"
+
+
+def test_trails_bbox_and_gating_combined(client, auth, db):
+    box = (34.99, 135.65, 35.03, 135.70)  # around Arashiyama
+    bbox = ",".join(str(x) for x in box)
+    stored = service.list_points(db, fp_seed.JAY_KYOTO)
+    in_box = [p for p in stored if box[0] <= p["lat"] <= box[2] and box[1] <= p["lng"] <= box[3]]
+    assert in_box
+    # standing in Arashiyama: everything in the box is returned (all within 5 km);
+    # the withheld count and hint still cover the whole trail, not just the box
+    jay = trail_by_id(trails(client, auth("u_an"), bbox=bbox, **at(ARASHIYAMA)), fp_seed.JAY_KYOTO)
+    assert len(jay["points"]) == len(in_box)
+    count, hint_lat, hint_lng = _withheld_hint(stored, ARASHIYAMA)
+    assert jay["hidden_point_count"] == count > 0
+    assert (jay["hint"]["lat"], jay["hint"]["lng"]) == (hint_lat, hint_lng)
+
+
+def test_withheld_summary_ignores_bbox(client, auth):
+    """Regression: shrinking the bbox must not reveal where withheld points are."""
+    for position in (None, GION, ARASHIYAMA, SHIMOKITA):
+        params = at(position) if position else {}
+        whole = trail_by_id(trails(client, auth("u_an"), **params), fp_seed.JAY_KYOTO)
+        assert whole["hint"] and whole["hidden_point_count"] > 0
+        hint = whole["hint"]
+        for bbox in (None, "34.90,135.60,35.10,135.85", "30,130,40,140",
+                     _box(hint["lat"], hint["lng"], 0.01), _box(hint["lat"], hint["lng"], 0.0001)):
+            extra = {"bbox": bbox} if bbox else {}
+            jay = trail_by_id(trails(client, auth("u_an"), **params, **extra), fp_seed.JAY_KYOTO)
+            assert jay is not None, (position, bbox)  # the hint is inside every one of these boxes
+            assert (jay["hidden_point_count"], jay["hint"]) == (whole["hidden_point_count"], hint), (position, bbox)
+
+
+def test_tiny_bbox_around_a_withheld_point_omits_the_trail(client, auth, db):
+    """Presence in the response cannot be used to probe for withheld points either."""
+    stored = service.list_points(db, fp_seed.JAY_KYOTO)
+    far = next(p for p in stored if p["place_name"] == "Arashiyama Bamboo Grove")
+    assert haversine_m(GION[0], GION[1], far["lat"], far["lng"]) > 5000
+    for params in ({}, at(GION)):
+        hint = trail_by_id(trails(client, auth("u_an"), **params), fp_seed.JAY_KYOTO)["hint"]
+        bbox = _box(far["lat"], far["lng"], 0.001)
+        assert not (abs(hint["lat"] - far["lat"]) < 0.001 and abs(hint["lng"] - far["lng"]) < 0.001)
+        assert trail_by_id(trails(client, auth("u_an"), bbox=bbox, **params), fp_seed.JAY_KYOTO) is None
+
+
+def test_trail_included_by_hint_across_the_antimeridian_bbox(client, auth, make_import):
+    fiji = gpx(trkpts=[(-17.0, 179.8, "2024-06-01T00:00:00Z"), (-17.0, -179.6, "2024-06-01T01:00:00Z")])
+    imp = make_import("u_jay", fiji)["import"]  # hint (-17.0, -179.9)
+    ids = {t["id"] for t in trails(client, auth("u_an"), user_ids="u_jay", bbox="-18,179,-16,-179")}
+    assert imp["id"] in ids  # box crossing the antimeridian contains the hint
+    ids = {t["id"] for t in trails(client, auth("u_an"), user_ids="u_jay", bbox="-18,179.7,-16,179.9")}
+    assert imp["id"] not in ids  # contains a withheld point (179.8), not the hint
+
+
+def test_trail_omitted_when_bbox_excludes_everything(client, auth):
+    tokyo = "35.60,139.50,35.75,139.80"
+    for params in ({}, at(SHIMOKITA), at(GION)):
+        ids = {t["id"] for t in trails(client, auth("u_an"), bbox=tokyo, **params)}
+        assert ids == {fp_seed.AN_TOKYO}  # friends have nothing in Tokyo: no trail, no hint
+
+
+def test_hint_across_the_antimeridian(client, auth, make_import):
+    fiji = gpx(trkpts=[(-17.0, 179.8, "2024-06-01T00:00:00Z"), (-17.0, -179.6, "2024-06-01T01:00:00Z")])
+    imp = make_import("u_jay", fiji)["import"]
+    trail = trail_by_id(trails(client, auth("u_an"), user_ids="u_jay"), imp["id"])
+    assert trail["points"] == [] and trail["hidden_point_count"] == 2
+    assert (trail["hint"]["lat"], trail["hint"]["lng"]) == (-17.0, -179.9)  # mean 180.1 on 0..360, not 0.1
+    assert trail["hint"]["area_label"] == "-17.000, -179.900"
+    near = trail_by_id(trails(client, auth("u_an"), user_ids="u_jay", lat=-17.0, lng=179.81), imp["id"])
+    assert [p["lng"] for p in near["points"]] == [179.8] and near["hidden_point_count"] == 1
+    assert (near["hint"]["lat"], near["hint"]["lng"]) == (-17.0, -179.6)
 
 
 # ---- GET /footprints/imports ------------------------------------------------------

@@ -4,6 +4,9 @@
 //   - polylines in the owner's color, split where the walk "jumps"
 //     (time gap > 6 h or distance gap > 5 km, e.g. flights / separate days)
 //   - small circle markers for visits, with a popup
+//   - for friends' points withheld by the server (farther than 5 km from you,
+//     ARCHITECTURE §1 "Unlock on site"): a soft circle + a bubble at trail.hint
+//     ("Jay was around here · Kyoto in autumn, 2023"); no route is drawn for them
 // Hovering a line highlights its trail; clicking selects it (others dim).
 
 import { formatPlaceDay } from './format.js';
@@ -11,6 +14,9 @@ import { formatPlaceDay } from './format.js';
 const BREAK_GAP_MS = 6 * 3600 * 1000;
 const BREAK_GAP_M = 5000;
 const FALLBACK_COLOR = '#d97706';
+export const REVEAL_RADIUS_M = 5000; // FRIEND_TRAIL_REVEAL_RADIUS_M (server), shown in the hint text
+const HINT_AREA_M = 6000; // soft circle around a hint (the hint is rounded to ~11 km cells)
+const HINT_ZOOM = 12;
 
 const LINE_BASE = { weight: 4, opacity: 0.72 };
 const LINE_HOT = { weight: 6, opacity: 1 };
@@ -58,15 +64,44 @@ export function visitPopupContent(ctx, user, title, point) {
   );
 }
 
+/** Popup body for a hint (friend's points withheld because they are far from you). */
+function hintPopupContent(ctx, trail, onZoom) {
+  const h = ctx.dom.h;
+  const t = ctx.t;
+  const u = trail.user || {};
+  const name = u.display_name || '';
+  return h(
+    'div',
+    { class: 'fp-popup fp-hint-popup' },
+    h('div', { class: 'fp-popup-place' }, t('footprints.hint.title', { name: name })),
+    h(
+      'div',
+      { class: 'fp-popup-meta' },
+      ctx.ui.avatar(u, 20),
+      h('span', null, t('footprints.hint.area', { area: trail.hint.area_label }))
+    ),
+    h('div', { class: 'fp-popup-trip' }, t('footprints.visit.trip', { title: trail.title })),
+    h('p', { class: 'fp-hint-explain' }, t('footprints.hint.explain', {
+      name: name,
+      radius: ctx.geo.formatDistance(REVEAL_RADIUS_M),
+    })),
+    h('button', { type: 'button', class: 'btn btn--ghost btn--sm fp-hint-zoom', 'on:click': onZoom }, t('footprints.hint.zoom'))
+  );
+}
+
 function visitKey(importId, t, lat, lng) {
   return importId + '|' + t + '|' + Number(lat).toFixed(6) + '|' + Number(lng).toFixed(6);
+}
+
+function hintKey(importId) {
+  return 'hint|' + importId;
 }
 
 export function createTrailLayer(ctx) {
   const h = ctx.dom.h;
   const layer = ctx.map.layer('footprints.trails');
-  let entries = []; // [{trail, group, lines, casings, visits}]
-  const markers = new Map(); // visitKey -> circleMarker
+  let entries = []; // [{trail, group, lines, casings, visits, hints, hintAreas}]
+  const markers = new Map(); // visitKey / hintKey -> marker (popup kept open across reloads)
   let hoverId = null;
   let selectedId = null;
 
@@ -116,9 +151,48 @@ export function createTrailLayer(ctx) {
     });
   }
 
+  function addHint(entry, color) {
+    const trail = entry.trail;
+    const hint = trail.hint;
+    if (!hint) return;
+    const u = trail.user || {};
+    const label = ctx.t('footprints.hint.label', { name: u.display_name || '', title: trail.title });
+    const area = L.circle([hint.lat, hint.lng], {
+      radius: HINT_AREA_M, color: color, weight: 1.5, opacity: 0.45, dashArray: '4 6',
+      fillColor: color, fillOpacity: 0.07, interactive: false, className: 'fp-hint-area',
+    });
+    const bubble = h(
+      'div',
+      { class: 'fp-hint', style: { '--fp-color': color } },
+      ctx.ui.avatar(u, 22),
+      h('span', { class: 'fp-hint-text' }, label)
+    );
+    const marker = L.marker([hint.lat, hint.lng], {
+      icon: L.divIcon({ className: 'fp-hint-wrap', html: bubble, iconSize: [0, 0], iconAnchor: [0, 0] }),
+      title: label,
+      alt: label,
+      keyboard: true,
+      riseOnHover: true,
+    });
+    marker.bindPopup(function () {
+      return hintPopupContent(ctx, trail, function () {
+        marker.closePopup();
+        ctx.map.flyTo(hint.lat, hint.lng, Math.max(HINT_ZOOM, ctx.map.leaflet ? ctx.map.leaflet.getZoom() : 0));
+      });
+    }, { className: 'fp-popup-wrap', maxWidth: 280, offset: [0, -34], autoPanPaddingTopLeft: [24, 180] });
+    marker.on('mouseover', function () { setHover(trail.id); });
+    marker.on('mouseout', function () { setHover(null); });
+    entry.hintAreas.push(area);
+    entry.hints.push(marker);
+    entry.group.addLayer(area);
+    entry.group.addLayer(marker);
+    markers.set(hintKey(trail.id), marker);
+  }
+
   function buildEntry(trail) {
     const color = (trail.user && trail.user.color) || FALLBACK_COLOR;
-    const entry = { trail: trail, group: L.featureGroup(), lines: [], casings: [], visits: [] };
+    const entry = { trail: trail, group: L.featureGroup(), lines: [], casings: [], visits: [], hints: [], hintAreas: [] };
+    addHint(entry, color); // first: returned points and their dots sit on top of the soft circle
     addSegments(entry, color);
     addVisits(entry, color); // after lines so dots sit on top
     return entry;
@@ -137,6 +211,14 @@ export function createTrailLayer(ctx) {
       entry.lines.forEach(function (l) { l.setStyle(lineStyle); });
       entry.casings.forEach(function (c) { c.setStyle({ opacity: dim ? 0.12 : 0.5 }); });
       entry.visits.forEach(function (v) { v.setStyle({ fillOpacity: dim ? 0.35 : 1, opacity: dim ? 0.4 : 1 }); });
+      entry.hintAreas.forEach(function (a) { a.setStyle({ opacity: dim ? 0.15 : 0.45, fillOpacity: dim ? 0.03 : 0.07 }); });
+      entry.hints.forEach(function (m) {
+        const el = m.getElement();
+        if (el) {
+          el.classList.toggle('is-dim', dim);
+          el.classList.toggle('is-hot', hot);
+        }
+      });
     });
   }
 

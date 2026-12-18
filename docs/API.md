@@ -49,10 +49,17 @@
   "photo_url": null,
   "merchant": { "id": "m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe" },
   "distance_m": 120,                        // only when lat/lng were sent, otherwise null
+  "locked": false,                          // true = a hidden gem the viewer is not near enough to see yet
+  "approx_radius_m": null,                  // when locked: lat/lng is the centre of a circle of this radius containing the place
   "review_summary": { "count": 5, "avg_rating": 4.6,
                       "local_count": 2, "local_avg": 4.5,
                       "traveler_count": 3, "traveler_avg": 4.67 },
   "created_at": "…Z" }
+
+// A locked Place (hidden gem, viewer farther than HIDDEN_GEM_REVEAL_RADIUS_M = 500 m, or no lat/lng sent):
+// same keys, but name = null, description = null, tags = [], photo_url = null, merchant = null,
+// lat/lng = approximate centre, approx_radius_m = 400, distance_m measured to that centre.
+// id, category, area_label, hidden_gem, review_summary and created_at are kept.
 
 // Merchant
 { "id": "m_kamo", "owner_user_id": "u_m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe",
@@ -67,17 +74,18 @@
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/places?lat=&lng=&radius_m=8000&category=&hidden_gem=` | `{"places": Place[]}`. With lat/lng, only places within the radius, nearest first; without them, all places. `category` is optional. |
-| GET (🔒 optional) | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant, "viewer_role": "local" \| "traveler" \| "merchant" \| null}`. Accepts an optional Bearer token. `viewer_role` is the role a review by the authenticated viewer would be recorded with (see below); `null` when anonymous or the token is invalid. The optional lat/lng only affect `place.distance_m`. |
-| GET | `/places/{id}/reviews?role=all\|local\|traveler` | `{"reviews": Review[]}` (newest first) |
+| GET (🔒 optional) | `/places?lat=&lng=&radius_m=8000&category=&hidden_gem=` | `{"places": Place[]}`. With lat/lng, only places within the radius, nearest first; without them, all places. `category` is optional. Hidden gems farther than 500 m from lat/lng (or with no lat/lng) come back locked. |
+| GET (🔒 optional) | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant \| null, "viewer_role": "local" \| "traveler" \| "merchant" \| null}`. Accepts an optional Bearer token. `viewer_role` is the role a review by the authenticated viewer would be recorded with (see below); `null` when anonymous or the token is invalid. lat/lng set `place.distance_m` and decide whether a hidden gem is revealed; a locked place has `merchant: null`. |
+| GET (🔒 optional) | `/places/{id}/reviews?role=all\|local\|traveler&lat=&lng=` | `{"reviews": Review[]}` (newest first). A locked hidden gem → 403. |
 | POST 🔒 | `/places/{id}/reviews` | body `{"rating": 1-5, "body": "…(1-1000 chars)", "lat"?, "lng"?}`. The server snapshots `author_role` relative to the place (see below). Merchant accounts 403. → 201 `{"review": Review}` |
-| GET | `/merchants/{id}` | `{"merchant": Merchant, "places": Place[]}` |
+| GET (🔒 optional) | `/merchants/{id}?lat=&lng=` | `{"merchant": Merchant, "places": Place[]}`; hidden gems are gated the same way as in `/places` |
 | GET 🔒 | `/merchant/me` | Merchant console: `{"merchant": Merchant, "places": Place[]}`; non-merchants 403 |
 | POST 🔒 | `/merchant/places` | body `{"name","category","description","lat","lng","hidden_gem":bool,"tags":[]}` → 201 `{"place": Place}`; non-merchants 403 |
 | PATCH 🔒 | `/merchant/places/{id}` | Partial update of the same fields; not the owner 403 → `{"place": Place}` |
 | DELETE 🔒 | `/merchant/places/{id}` | `{"ok": true}` (also deletes the place's reviews) |
 
 Implementation details (discover):
+- **Unlock on site** (ARCHITECTURE §1): a hidden gem is revealed when lat/lng were sent and the place is within `HIDDEN_GEM_REVEAL_RADIUS_M` (500 m), or when the authenticated viewer owns the place's merchant. Otherwise it is locked (shape above). For locked places, the `radius_m` filter, the nearest-first order and `distance_m` all use the approximate centre, so they never reveal the real spot. `GET /places/{id}/reviews` on a locked hidden gem → 403 `"This hidden gem is still locked: get within 500 m to reveal it"`. Posting a review is not gated (the role rule already ties it to the place). `/merchant/me` and the merchant endpoints are not gated (the owner always sees their own places).
 - `GET /places`: only one of lat/lng → 400; unknown `category` → 422 (empty string = no filter); `0 < radius_m ≤ 50000`; `hidden_gem=false` returns only non-hidden-gem places; without lat/lng, sorted by `created_at`, newest first.
 - `review_summary` averages are rounded to 2 decimals; a group with no reviews has `null`.
 - `POST /places/{id}/reviews` check order: 401 (not signed in) → 403 (merchant) → 404 (unknown place).
@@ -129,12 +137,15 @@ Implementation details (chat):
 
 // Trail (one trail on the map)
 FootprintImport + { "points": [ { "lat": 34.96, "lng": 135.77, "t": "…Z",
-                                  "kind": "visit" | "path", "place_name": "Fushimi Inari Taisha" | null } ] }
+                                  "kind": "visit" | "path", "place_name": "Fushimi Inari Taisha" | null } ],
+                    "hidden_point_count": 0,   // friends' points (whole trail, bbox ignored) withheld because > 5 km from you; 0 for your own
+                    "hint": null }             // when hidden_point_count > 0: {"lat","lng","area_label"}, the mean of the
+                                               // withheld points rounded to 0.1° (~11 km); never the exact spot
 ```
 
 | Method | Path | Description |
 |---|---|---|
-| GET 🔒 | `/footprints?user_ids=u_an,u_jay&bbox=minLat,minLng,maxLat,maxLng&max_points=1500` | `{"trails": Trail[]}`. `user_ids` defaults to me + all friends; you see all of your own imports plus friends' `visibility=friends` imports; ids of non-friends are ignored. `bbox` filters points (a box with `minLng > maxLng` crosses the antimeridian); trails with no points left are omitted. Each trail is evenly downsampled to `max_points` (all visit points are kept). |
+| GET 🔒 | `/footprints?user_ids=u_an,u_jay&bbox=minLat,minLng,maxLat,maxLng&max_points=1500&lat=&lng=` | `{"trails": Trail[]}`. `user_ids` defaults to me + all friends; you see all of your own imports plus friends' `visibility=friends` imports; ids of non-friends are ignored. `bbox` filters points (a box with `minLng > maxLng` crosses the antimeridian). **Friends' points are only returned within 5 km of lat/lng** (none without lat/lng); the rest are withheld and summarized by `hidden_point_count` and `hint`, which always cover the **whole** trail and ignore `bbox` (so shrinking the box cannot locate withheld points). A trail is omitted when it has no returned points in the bbox and its `hint` (if any) is outside the bbox. Each trail is evenly downsampled to `max_points` (all visit points are kept). |
 | GET 🔒 | `/footprints/imports` | My imports: `{"imports": FootprintImport[]}` |
 | POST 🔒 | `/footprints/import` | body `{"data": "<raw file text>", "filename": "x.json", "title"?: "…", "visibility": "friends", "date_from"?: "2023-11-18", "date_to"?: "2023-11-20"}` → 201 `{"import": FootprintImport, "stats": {"detected_format","points","visits","paths","skipped"}}`; unrecognized format or no usable points 400; body over 100 MB 413 |
 | PATCH 🔒 | `/footprints/imports/{id}` | `{"title"?,"visibility"?}` → `{"import": FootprintImport}`; not the owner 403 |
@@ -158,7 +169,8 @@ Implementation details (footprints):
 - **Place-local dates**: UTC + round(lng / 15) hours, halves rounded up (`floor(lng / 15 + 0.5)`, like JavaScript's `Math.round`). `utc_offset_hours` applies this rule to the mean longitude of all the import's points (the mean is taken on 0..360 when points span more than 180°); clients format `started_at` / `ended_at` with it to show the trip's local dates. It is returned by `GET /footprints`, `GET /footprints/imports`, `POST /footprints/import` and `PATCH /footprints/imports/{id}`.
 - Web client: `GET /footprints` is always called with the visible map area (padded) as `bbox`, and refetched when the map leaves the loaded area or the zoom changes by 2 or more levels, so the `max_points` budget is spent near what is on screen. Actions that need the full extent ("All trips" / "Show on map") fetch once without a bbox and with `max_points=10` to compute bounds.
 - `PATCH /footprints/imports/{id}`: empty body → 200, unchanged; blank title → 422.
-- `GET /footprints`: `10 ≤ max_points ≤ 20000`, otherwise 422; a malformed or out-of-range bbox → 400.
+- `GET /footprints`: `10 ≤ max_points ≤ 20000`, otherwise 422; a malformed or out-of-range bbox → 400; only one of lat/lng → 400, out of range → 422.
+- **Unlock on site** (ARCHITECTURE §1): a friend's point is returned only if it is within `FRIEND_TRAIL_REVEAL_RADIUS_M` (5000 m) of lat/lng. Your own trails are never gated (`hidden_point_count = 0`, `hint = null`). A friend's trip far away therefore comes back as `points: []` with a `hint`, which the client shows as "Jay was around here" without drawing the route. `max_points` downsampling applies to returned points only. The web client sends the current position with every `GET /footprints` and refetches when the position moves more than 1 km.
 - `GET /footprints/nearby-memories`: `0 < radius_m ≤ 50000`, otherwise 422; visits without a place_name are grouped by coordinates rounded to about 10 m.
 - Times include milliseconds, for example `2023-11-19T05:25:00.000Z`.
 - Importing or deleting footprints can change the "frequent place" role rule; the frontend refetches `/me/context` on `data:changed {kind:'footprints'}`.
@@ -172,6 +184,7 @@ Unlock rule: the user's current position is within `unlock_radius_m` of the caps
 { "id": "cap_…", "user": UserPublic, "title": "For whoever comes to Fushimi next",
   "place_label": "Fushimi Inari · side path by the Senbon Torii",
   "lat": 34.967, "lng": 135.7727, "unlock_radius_m": 150, "visibility": "friends",
+  "approx_radius_m": null,    // 400 when the spot is still hidden: lat/lng is then the centre of a circle containing it
   "open_at": null, "created_at": "2023-11-19T…Z",
   "distance_m": 80, "is_unlocked": true, "lock_reason": null | "too_far" | "not_yet",
   "is_mine": false, "comment_count": 2, "reaction_counts": {"❤️": 2, "🥹": 1},
@@ -196,6 +209,7 @@ Implementation details (capsules):
 - A capsule you cannot see is always 404 (its existence is not revealed): `"Capsule not found"`. Visible but not yours, `DELETE` → 403 `"Only the author can delete this capsule"`.
 - Locked actions → 403: too far `"This capsule is still locked: go back to the spot (within {radius} m) to open it"`; before `open_at` `"This capsule hasn't reached its opening time yet. Come back once it opens"`.
 - When a capsule is both too far and not yet open, `lock_reason="too_far"`.
+- **Unlock on site** (ARCHITECTURE §1): for someone else's capsule more than `CAPSULE_REVEAL_RADIUS_M` (1000 m) from lat/lng, `lat`/`lng` are an approximate centre, `approx_radius_m = 400`, and `distance_m` is measured to that centre (`is_unlocked` and `lock_reason` still use the real spot). Within 1000 m the exact spot is returned (`approx_radius_m = null`). Your own capsules always have the exact spot. Applies to `GET /capsules` and `GET /capsules/{id}`.
 - While locked, `comment_count`, `reaction_counts` and `my_reactions` are still returned; only `body` and `comments` are hidden.
 - **`open_at`**: optional; omit it, or send `null` or `""`, for no time lock (the capsule opens as soon as someone is on site). When given it must be **strictly in the future at creation time**, otherwise 422 with `"open_at must be in the future. Leave it empty if the capsule should open as soon as someone is on site"`. Any ISO 8601 date or datetime is accepted and stored as UTC ISO (milliseconds + `Z`); a date-only value (`2099-01-01`) means UTC midnight, so today's date is rejected. The web client sends a full ISO UTC datetime (`Date.toISOString()`, e.g. `2027-03-14T11:00:00.000Z`) chosen from presets or a `datetime-local` input, and refreshes the list by itself when the earliest loaded `not_yet` capsule reaches its `open_at`. Seed rows bypass the future-only rule.
 - `place_label` is optional (≤ 80); it defaults to `area_label_for(lat, lng)`. Merchant accounts can create capsules too.

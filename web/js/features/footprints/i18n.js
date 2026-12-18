@@ -24,6 +24,13 @@ const messages = {
     'footprints.visit.unnamed': 'Stop',
     'footprints.visit.meta': '{name} · {date} · {ago}',
     'footprints.visit.trip': 'Trip: {title}',
+
+    // unlock on site: friends' points farther than 5 km are withheld, only a hint is shown
+    'footprints.hint.label': '{name} was around here · {title}',
+    'footprints.hint.title': '{name} was around here',
+    'footprints.hint.area': 'Somewhere around {area}',
+    'footprints.hint.explain': 'Go there to see {name}\'s trail. Friends\' footprints appear when you are within {radius} of them.',
+    'footprints.hint.zoom': '🔍 Zoom in here',
     'footprints.loadFailed': 'Could not load footprints',
     'footprints.emptyHint': 'No footprints on the map yet. Tap "⬆ Import footprints" to bring in your Google timeline!',
 
@@ -129,6 +136,13 @@ const messages = {
     'footprints.visit.unnamed': '停留點',
     'footprints.visit.meta': '{name} · {date} · {ago}',
     'footprints.visit.trip': '旅程：{title}',
+
+    // unlock on site
+    'footprints.hint.label': '{name} 曾在這附近・{title}',
+    'footprints.hint.title': '{name} 曾在這附近',
+    'footprints.hint.area': '大約在 {area} 一帶',
+    'footprints.hint.explain': '親自走一趟，就能看到 {name} 的足跡。朋友的足跡只會在你身旁 {radius} 內顯示。',
+    'footprints.hint.zoom': '🔍 放大到這裡',
     'footprints.loadFailed': '無法載入足跡',
     'footprints.emptyHint': '地圖上還沒有足跡。點「⬆ 匯入足跡」把 Google 時間軸帶進來吧！',
 

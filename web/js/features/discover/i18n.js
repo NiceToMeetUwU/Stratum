@@ -48,6 +48,14 @@ const messages = {
     'discover.place.loadFailed': '無法載入地點資訊',
     'discover.place.notFound': '這個地點已經不存在了',
 
+    'discover.locked.name': '尚未解鎖的私房景點',
+    'discover.locked.badge': '🔒 未解鎖',
+    'discover.locked.away': '距離你約 {dist}',
+    'discover.locked.hint': '這附近藏著一個只有在地人知道的私房景點。走到 {dist} 內就能解鎖。',
+    'discover.locked.hidden': '名稱、確切位置與評論會在你抵達附近時出現。',
+    'discover.locked.showArea': '📍 在地圖上看範圍',
+    'discover.locked.found': '你發現了一個私房景點：{name}',
+
     'discover.summary.title': '在地人 vs 旅人',
     'discover.summary.overall': '共 {n} 則評論',
     'discover.summary.noRating': '尚無評分',
@@ -165,6 +173,14 @@ const messages = {
     'discover.place.away': '{dist} away',
     'discover.place.loadFailed': 'Could not load this place',
     'discover.place.notFound': 'This place no longer exists',
+
+    'discover.locked.name': 'Undiscovered hidden gem',
+    'discover.locked.badge': '🔒 Locked',
+    'discover.locked.away': 'about {dist} away',
+    'discover.locked.hint': 'A hidden gem only locals know is somewhere around here. Get within {dist} to reveal it.',
+    'discover.locked.hidden': 'Its name, exact spot and reviews appear once you are close.',
+    'discover.locked.showArea': '📍 Show the area',
+    'discover.locked.found': 'You found a hidden gem: {name}',
 
     'discover.summary.title': 'Locals vs travelers',
     'discover.summary.overall': '{n} reviews',

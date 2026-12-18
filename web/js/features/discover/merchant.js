@@ -1,5 +1,6 @@
 // features/discover/merchant.js — public merchant panel: partner profile and
-// the other places this merchant recommends.
+// the other places this merchant recommends. The current position is sent so
+// hidden gems near the viewer are revealed (the rest come back locked).
 
 import { backLink, categoryIcon, categoryLabel, errorState, loadingState, placeCard } from './shared.js';
 
@@ -13,7 +14,7 @@ export function createMerchantPanel(app) {
 
   /** opts: { back?: {label, fn} } */
   function open(merchantId, opts) {
-    const v = { merchantId: merchantId, back: (opts && opts.back) || null };
+    const v = { merchantId: merchantId, back: (opts && opts.back) || null, loadSeq: 0 };
     v.panel = ctx.ui.openPanel({
       id: MERCHANT_PANEL,
       title: t('core.loading'),
@@ -25,12 +26,15 @@ export function createMerchantPanel(app) {
   }
 
   async function load(v) {
+    const seq = ++v.loadSeq; // a retry supersedes an earlier request
+    const pos = ctx.store.get().position;
+    const params = pos ? { lat: pos.lat, lng: pos.lng } : null;
     try {
-      const data = await ctx.api.get('/merchants/' + encodeURIComponent(v.merchantId));
-      if (current !== v) return;
+      const data = await ctx.api.get('/merchants/' + encodeURIComponent(v.merchantId), params);
+      if (current !== v || seq !== v.loadSeq) return;
       render(v, data);
     } catch (err) {
-      if (current !== v) return;
+      if (current !== v || seq !== v.loadSeq) return;
       v.panel.setTitle(t('discover.merchant.loadFailed'));
       setBody(v, h('div', null, backLink(ctx, v.back), errorState(ctx, t('discover.merchant.loadFailed'), function () {
         setBody(v, loadingState(ctx));

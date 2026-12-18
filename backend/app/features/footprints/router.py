@@ -64,8 +64,14 @@ def list_trails(
     user_ids: Optional[str] = Query(None, description="Comma-separated user ids (default: me + friends)"),
     bbox: Optional[str] = Query(None, description="minLat,minLng,maxLat,maxLng"),
     max_points: int = Query(1500, ge=10, le=20000, description="Per-trail sampling budget (visits always kept)"),
+    lat: Optional[float] = Query(None, ge=-90, le=90, description="Viewer position (reveals friends' points nearby)"),
+    lng: Optional[float] = Query(None, ge=-180, le=180),
 ) -> Dict[str, Any]:
-    trails = service.list_trails(conn, user["id"], _parse_user_ids(user_ids), _parse_bbox(bbox), max_points)
+    if (lat is None) != (lng is None):
+        raise HTTPException(400, "Send both lat and lng, or neither")
+    position = (lat, lng) if lat is not None and lng is not None else None
+    trails = service.list_trails(conn, user["id"], _parse_user_ids(user_ids), _parse_bbox(bbox),
+                                 max_points, position)
     return {"trails": trails}
 
 

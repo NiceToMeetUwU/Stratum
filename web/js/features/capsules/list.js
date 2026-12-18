@@ -2,7 +2,7 @@
 // capsule list panel (all visible capsules, nearest first).
 // The toolbar is shared with the footprints feature: we only add/remove OUR element.
 
-import { GLYPHS, PANEL_IDS, capsuleStatus } from './util.js';
+import { GLYPHS, PANEL_IDS, capsuleStatus, formatAway, isApprox } from './util.js';
 
 const CHIP_CLASS = 'capsule-toolbar-chip';
 
@@ -81,23 +81,25 @@ export function createList(feature) {
 
   function itemView(c) {
     const status = capsuleStatus(c);
-    const near = c.distance_m <= c.unlock_radius_m;
+    const approx = isApprox(c);
+    // An approximate distance says nothing about the unlock radius: never "You're here".
+    const near = !approx && c.distance_m <= c.unlock_radius_m;
     return h('li', null, h('button', {
       type: 'button',
-      class: 'capsule-list-item capsule-list-item--' + status,
+      class: 'capsule-list-item capsule-list-item--' + status + (approx ? ' capsule-list-item--approx' : ''),
       'on:click': function () {
         feature.showOnMap(c);
         feature.openCapsule(c.id);
       },
     },
-    h('span', { class: 'capsule-list-glyph', 'aria-hidden': 'true' }, GLYPHS[status]),
+    h('span', { class: 'capsule-list-glyph', 'aria-hidden': 'true' }, GLYPHS[approx ? 'approx' : status]),
     h('span', { class: 'capsule-list-main' },
       h('span', { class: 'capsule-list-title' }, c.title),
       h('span', { class: 'capsule-list-sub' },
         ui.avatar(c.user, 18),
         h('span', null, c.user.display_name + (c.place_label ? ' · ' + c.place_label : '')))),
     h('span', { class: 'capsule-list-dist' },
-      near ? t('capsules.list.here') : t('capsules.list.away', { distance: ctx.geo.formatDistance(c.distance_m) }))));
+      near ? t('capsules.list.here') : formatAway(ctx, c))));
   }
 
   /** New data from the feature controller. */

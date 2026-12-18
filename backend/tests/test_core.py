@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from backend.app.core import config
 from backend.app.core.db import migrate
-from backend.app.core.geo import EARTH_RADIUS_M, bbox_around, bbox_sql, haversine_m
+from backend.app.core.geo import EARTH_RADIUS_M, approximate_point, bbox_around, bbox_sql, haversine_m
 from backend.app.core.ids import to_iso
 from backend.app.core.middleware import BodySizeLimitMiddleware
 from backend.app.features.discover import seed as discover_seed
@@ -123,6 +123,30 @@ def _fresh_token(client, user_id="u_leo"):
 
 def _days_ago_iso(days):
     return to_iso(datetime.now(timezone.utc) - timedelta(days=days))
+
+
+@pytest.mark.parametrize("lat,lng", [(35.0, 135.77), (-33.9, 151.2), (64.1, -21.9), (10.0, 179.999), (0.0, -179.999)])
+def test_approximate_point_contains_the_real_spot(lat, lng):
+    for i in range(50):
+        alat, alng = approximate_point(f"plc_{i}", lat, lng, 400, b"secret")
+        d = haversine_m(lat, lng, alat, alng)
+        assert 0.25 * 400 - 1 <= d <= 0.75 * 400 + 1
+        assert -180.0 <= alng < 180.0
+
+
+def test_approximate_point_is_stable_and_keyed():
+    a = approximate_point("cap_x", 35.0, 135.77, 400, b"one")
+    assert approximate_point("cap_x", 35.0, 135.77, 400, b"one") == a
+    assert approximate_point("cap_x", 35.0, 135.77, 400, b"two") != a
+    assert approximate_point("cap_y", 35.0, 135.77, 400, b"one") != a
+
+
+def test_location_secret_prefers_env(monkeypatch):
+    monkeypatch.setenv("STRATUM_LOCATION_SECRET", "abc")
+    assert config.location_secret() == b"abc"
+    monkeypatch.delenv("STRATUM_LOCATION_SECRET")
+    first = config.location_secret()
+    assert len(first) == 32 and config.location_secret() == first
 
 
 def test_expired_session_token_is_rejected(client, db):

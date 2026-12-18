@@ -22,6 +22,14 @@ HOME_RADIUS_M = 5000        # within this distance of home -> local (reason=home
 FREQUENT_RADIUS_M = 1500    # own footprint points within this radius ...
 FREQUENT_MIN_DAYS = 4       # ... on at least this many distinct days -> local (reason=frequent)
 
+# ---- unlock on site (docs/ARCHITECTURE.md §1 "Unlock on site") -----------------
+# The map is free to browse, but some content only shows its details near the viewer.
+HIDDEN_GEM_REVEAL_RADIUS_M = 500      # hidden gems: name, exact spot, reviews
+FRIEND_TRAIL_REVEAL_RADIUS_M = 5000   # friends' footprint points around you
+CAPSULE_REVEAL_RADIUS_M = 1000        # friends' capsules: exact spot (content still needs unlock_radius_m)
+APPROX_RADIUS_M = 400                 # locked items show a circle of this radius containing the real spot
+HINT_GRID_DEG = 0.1                   # withheld friend trails get a hint rounded to ~11 km
+
 # ---- auth / limits ------------------------------------------------------------
 SESSION_TTL_DAYS = 30                  # demo tokens expire; expired rows are pruned at login
 MAX_REQUEST_BODY_BYTES = 100 * 1024 * 1024  # rejects larger uploads with 413 (footprint import)
@@ -29,6 +37,24 @@ MAX_REQUEST_BODY_BYTES = 100 * 1024 * 1024  # rejects larger uploads with 413 (f
 
 def _flag(name: str, default: str = "0") -> bool:
     return os.environ.get(name, default).strip().lower() in ("1", "true", "yes", "on")
+
+
+_LOCATION_SECRET = None
+
+
+def location_secret() -> bytes:
+    """Key for approximate locations (core.geo.approximate_point).
+
+    STRATUM_LOCATION_SECRET in production. Without it, a random per-process key is
+    used: still unguessable, but approximate circles move after a restart.
+    """
+    global _LOCATION_SECRET
+    value = os.environ.get("STRATUM_LOCATION_SECRET")
+    if value:
+        return value.encode("utf-8")
+    if _LOCATION_SECRET is None:
+        _LOCATION_SECRET = os.urandom(32)
+    return _LOCATION_SECRET
 
 
 def db_path() -> Path:

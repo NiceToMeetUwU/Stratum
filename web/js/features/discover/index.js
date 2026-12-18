@@ -14,14 +14,20 @@
 // The modules share one `app` object (ctx, state and cross-module actions) so
 // they never import each other's internals.
 //
-// What reloads /places: moving more than RELOAD_DISTANCE_M, a session switch, a
-// filter change and data:changed {kind:'places'}. context:changed does NOT: the
-// list does not depend on the role or the area label. Every trigger calls
-// invalidate() first, which bumps state.loadSeq immediately (even when the mode
-// is inactive) so a response for the old inputs is always dropped.
+// What reloads /places: moving more than RELOAD_DISTANCE_M (or more than
+// LOCKED_RELOAD_M while a locked hidden gem is within LOCKED_WATCH_M, so walking
+// up to it reveals it), a session switch, a filter change and
+// data:changed {kind:'places'}. context:changed does NOT: the list does not
+// depend on the role or the area label. Every trigger calls invalidate() first,
+// which bumps state.loadSeq immediately (even when the mode is inactive) so a
+// response for the old inputs is always dropped.
+//
+// Unlock on site (ARCHITECTURE §1): the server decides what is locked from the
+// position we send. When a gem flips from locked to revealed for the same
+// session, a "You found a hidden gem" toast is shown.
 
 import { registerDiscoverMessages } from './i18n.js';
-import { CHIP_CATEGORIES, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
+import { CHIP_CATEGORIES, LOCKED_RELOAD_M, LOCKED_WATCH_M, RADIUS_M, RELOAD_DISTANCE_M, isLocked } from './shared.js';
 import { createToolbar } from './toolbar.js';
 import { createMarkers } from './markers.js';
 import { createPlaceDetail } from './detail.js';
@@ -33,6 +39,7 @@ const MODE_ID = 'discover';
 const KEY_CATEGORY = 'discover.category';
 const KEY_GEM = 'discover.hiddenOnly';
 const PANEL_PREFIX = 'discover-';
+const MAX_FOUND_TOASTS = 3;
 
 function validCategory(id) {
   const known = CHIP_CATEGORIES.some(function (c) { return c.id === id; });
@@ -56,6 +63,9 @@ export function init(ctx) {
     dirty: true, // something changed while inactive → reload on enter
     lastLoadPos: null, // position of the last (or in-flight) load
     loadSeq: 0, // bumped whenever the inputs of /places change; stale responses are dropped
+    // true once state.places reflects the current session: only then is a
+    // locked -> revealed change a "found it" moment (not a login or first load).
+    lockBaseline: false,
   };
 
   const app = { ctx: ctx, state: state };
@@ -73,11 +83,23 @@ export function init(ctx) {
   const merchantConsole = createConsole(app);
 
   app.reload = loadPlaces;
+  /** The cached copy of a loaded place, or null. */
+  app.findPlace = function (placeId) {
+    for (let i = 0; i < state.places.length; i++) {
+      if (state.places[i].id === placeId) return state.places[i];
+    }
+    return null;
+  };
   /** Fresh copy of a place (e.g. from the detail panel after a review): update the cached list. */
   app.updatePlace = function (place) {
     for (let i = 0; i < state.places.length; i++) {
       if (state.places[i].id === place.id) {
+        const old = state.places[i];
         state.places[i] = place;
+        if (isLocked(old) !== isLocked(place)) {
+          markers.render(state.places); // swap the mystery circle for the real pin (or back)
+          if (state.lockBaseline) announceFound([old], [place]);
+        }
         nearby.refresh();
         return;
       }
@@ -87,13 +109,26 @@ export function init(ctx) {
   app.openPlace = detail.open;
   app.openMerchant = merchantPanel.open;
   app.focusPlace = function (place) {
-    const zoom = ctx.map.leaflet ? Math.max(ctx.map.leaflet.getZoom(), 16) : 16;
+    // A locked gem's circle (400 m) fits on screen at zoom 15.
+    const min = isLocked(place) ? 15 : 16;
+    const zoom = ctx.map.leaflet ? Math.max(ctx.map.leaflet.getZoom(), min) : min;
     ctx.map.flyTo(place.lat, place.lng, zoom);
   };
   app.showPlace = function (place, opts) {
     app.focusPlace(place);
     detail.open(place.id, opts);
   };
+
+  /** Toast "You found a hidden gem: <name>" for each place locked in `before` and revealed in `after`. */
+  function announceFound(before, after) {
+    const wasLocked = {};
+    before.forEach(function (p) { if (isLocked(p)) wasLocked[p.id] = true; });
+    const found = after.filter(function (p) { return wasLocked[p.id] && !isLocked(p); });
+    found.slice(0, MAX_FOUND_TOASTS).forEach(function (p) {
+      ctx.ui.toast(t('discover.locked.found', { name: p.name }), { type: 'success', icon: '✨', duration: 4500 });
+    });
+    return found;
+  }
 
   // ---- FABs ---------------------------------------------------------------------
   const nearbyFab = ctx.ui.addFab({ id: 'discover-nearby', icon: '📋', label: t('discover.nearby.fab'), modes: [MODE_ID], onClick: nearby.toggle });
@@ -133,10 +168,17 @@ export function init(ctx) {
         hidden_gem: filter.hiddenOnly ? true : null,
       });
       if (seq !== state.loadSeq) return; // a newer load superseded this one
+      const before = state.places;
       state.places = res.places || [];
       state.status = 'ready';
       markers.render(state.places);
       toolbar.setStatus(state.places.length ? 'ready' : 'empty', state.places.length);
+      if (state.lockBaseline) {
+        const found = announceFound(before, state.places);
+        const openId = detail.currentId();
+        if (openId && found.some(function (p) { return p.id === openId; })) detail.refresh();
+      }
+      state.lockBaseline = true;
     } catch (err) {
       if (seq !== state.loadSeq) return;
       state.status = 'error';
@@ -162,10 +204,19 @@ export function init(ctx) {
     if (state.active) loadPlaces();
   }
 
+  /**
+   * Whether the position moved enough since the last load to need fresh places:
+   * RELOAD_DISTANCE_M normally, LOCKED_RELOAD_M while a locked gem is close
+   * enough that a few hundred metres could reveal it.
+   */
   function movedFar() {
     const pos = store.get().position;
     if (!pos || !state.lastLoadPos) return true;
-    return ctx.geo.distanceM(pos, state.lastLoadPos) > RELOAD_DISTANCE_M;
+    const moved = ctx.geo.distanceM(pos, state.lastLoadPos);
+    if (moved > RELOAD_DISTANCE_M) return true;
+    return moved > LOCKED_RELOAD_M && state.places.some(function (p) {
+      return isLocked(p) && ctx.geo.distanceM(pos, p) <= LOCKED_WATCH_M;
+    });
   }
 
   function setFilter(partial) {
@@ -213,6 +264,7 @@ export function init(ctx) {
 
   ctx.events.on('session:changed', function () {
     requestLoad(); // bump loadSeq before anything else so a stale response is dropped
+    state.lockBaseline = false; // a merchant seeing their own gems has not "found" them
     syncConsoleFab();
     merchantConsole.onSessionChanged();
     detail.refresh(); // the review form and viewer_role depend on the account

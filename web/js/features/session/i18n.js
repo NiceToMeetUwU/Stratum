@@ -62,6 +62,7 @@ const messages = {
     'session.sim.keysHint': 'Arrow keys also work while this is open',
     'session.sim.movedTo': 'Moved to {label}',
     'session.sim.youAreHere': 'You are here',
+    'session.locate.label': 'Back to my location',
   },
   'zh-TW': {
     'session.loginFailed': '無法登入示範帳號，請確認伺服器已啟動',
@@ -120,6 +121,7 @@ const messages = {
     'session.sim.keysHint': '展開時也可以用方向鍵移動',
     'session.sim.movedTo': '已移動到 {label}',
     'session.sim.youAreHere': '你在這裡',
+    'session.locate.label': '回到我的位置',
   },
 };
 

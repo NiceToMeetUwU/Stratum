@@ -121,6 +121,94 @@
   font-size: var(--fs-xs);
 }
 
+/* ---- hint bubble: a friend's points withheld until you are near (unlock on site) ----
+   The divIcon is 0×0 at the hint; the bubble floats above it with a small tail. */
+.leaflet-marker-icon.fp-hint-wrap {
+  background: none;
+  border: 0;
+  overflow: visible;
+}
+
+.fp-hint {
+  position: absolute;
+  left: 0;
+  bottom: 6px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(240px, 70vw);
+  min-height: 32px;
+  padding: 4px 10px 4px 4px;
+  border: 1.5px dashed var(--fp-color, var(--accent));
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  line-height: 1.25;
+  cursor: pointer;
+  opacity: 0.92;
+  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+.fp-hint::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--fp-color, var(--accent));
+}
+
+.fp-hint-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.fp-hint-wrap.is-hot .fp-hint,
+.fp-hint-wrap:focus-visible .fp-hint {
+  opacity: 1;
+  border-style: solid;
+}
+
+.fp-hint-wrap:focus-visible {
+  outline: none;
+}
+
+.fp-hint-wrap:focus-visible .fp-hint {
+  box-shadow: var(--focus-ring);
+}
+
+.fp-hint-wrap.is-dim .fp-hint {
+  opacity: 0.35;
+}
+
+.leaflet-container.is-picking .fp-hint-wrap {
+  pointer-events: none;
+}
+
+.fp-hint-explain {
+  margin: 4px 0 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.fp-hint-zoom {
+  align-self: flex-start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-hint {
+    transition: none;
+  }
+}
+
 /* ---- nearby memory card (in #mode-toolbar, under the filter bar) ------------- */
 .fp-memory {
   display: flex;

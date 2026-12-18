@@ -25,6 +25,14 @@ const messages = {
     'capsules.list.away': '{distance} away',
     'capsules.list.here': "You're here",
 
+    // unlock on site: someone else's capsule more than 1 km away (approximate circle)
+    'capsules.approx.around': 'Somewhere around here',
+    'capsules.approx.away': 'about {distance} away',
+    'capsules.approx.where': 'Somewhere around here · {away}',
+    'capsules.approx.hint': '{name}\'s hint: {place}',
+    'capsules.approx.getCloser': 'Get within {distance} to see the exact spot',
+    'capsules.approx.revealed': 'You\'re close! The exact spot of "{title}" is now on the map',
+
     // status
     'capsules.status.unlocked': 'Unlocked',
     'capsules.status.too_far': 'Locked',
@@ -122,6 +130,14 @@ const messages = {
     'capsules.list.create': '✉️ 在這裡留下膠囊',
     'capsules.list.away': '距離 {distance}',
     'capsules.list.here': '就在這裡',
+
+    // unlock on site: someone else's capsule more than 1 km away (approximate circle)
+    'capsules.approx.around': '大概在這一帶',
+    'capsules.approx.away': '距離約 {distance}',
+    'capsules.approx.where': '大概在這一帶 · {away}',
+    'capsules.approx.hint': '{name} 的提示：{place}',
+    'capsules.approx.getCloser': '走到 {distance} 內就能看到確切位置',
+    'capsules.approx.revealed': '你很接近了！「{title}」的確切位置已出現在地圖上',
 
     // status
     'capsules.status.unlocked': '已解鎖',

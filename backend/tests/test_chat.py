@@ -27,8 +27,13 @@ USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
 
 
 @pytest.fixture(autouse=True)
-def _cleanup_messages(client, db):
-    """Delete messages created by a test so tests stay independent of each other."""
+def _cleanup_messages(request):
+    """Delete messages created by a test so tests stay independent of each other.
+    DB-free unit tests (no `client`) are left alone."""
+    if "client" not in request.fixturenames:
+        yield
+        return
+    db = request.getfixturevalue("db")  # before the test: pytest 9 refuses it in teardown
     before = {r["id"] for r in db.execute("SELECT id FROM chat_messages")}
     yield
     after = {r["id"] for r in db.execute("SELECT id FROM chat_messages")}

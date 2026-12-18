@@ -37,4 +37,3 @@ function emit(name, payload) {
 }
 
 export const events = { on, once, emit };
-export default events;

@@ -1,10 +1,9 @@
 // core/api.js — JSON client for /api/v1 (see docs/API.md).
-//   api.get(path, params?, opts?) / api.post(path, body?, opts?) / api.patch(path, body, opts?)
-//   api.del(path, opts?)
+//   api.get(path, params?) / api.post(path, body?) / api.patch(path, body) / api.del(path)
 // Adds the /api/v1 prefix. The session lives in an HttpOnly cookie that scripts can't
 // read (backend core/security.py); fetch sends it on same-origin requests. Every
 // request carries `X-Requested-With: stratum`, which the server requires on
-// cookie-authenticated writes (cross-site protection). `opts` is reserved.
+// cookie-authenticated writes (cross-site protection).
 // Non-2xx responses throw ApiError {status, detail}; network failures use status 0.
 
 const BASE = '/api/v1';
@@ -105,4 +104,3 @@ function wsUrl(path) {
 }
 
 export const api = { get, post, patch, del, wsUrl, ApiError };
-export default api;

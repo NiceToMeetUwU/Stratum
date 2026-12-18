@@ -36,4 +36,3 @@ export function offsetM(point, northM, eastM) {
 }
 
 export const geo = { distanceM, formatDistance, offsetM };
-export default geo;

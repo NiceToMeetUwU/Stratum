@@ -60,15 +60,6 @@ export function h(tag, attrs) {
   return el;
 }
 
-const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-
-/** Escape a string for safe use inside HTML markup. */
-export function esc(str) {
-  return String(str === null || str === undefined ? '' : str).replace(/[&<>"']/g, function (c) {
-    return ESC_MAP[c];
-  });
-}
-
 /** Remove all children. Returns the element. */
 export function clear(el) {
   while (el && el.firstChild) el.removeChild(el.firstChild);
@@ -83,5 +74,4 @@ export function qsa(selector, root) {
   return Array.from((root || document).querySelectorAll(selector));
 }
 
-export const dom = { h, esc, clear, qs, qsa };
-export default dom;
+export const dom = { h, clear, qs, qsa };

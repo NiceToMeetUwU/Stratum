@@ -5,7 +5,7 @@ import pytest
 
 from backend.app.core import config
 from backend.app.core.areas import preset_by_id
-from backend.app.core.db import transaction
+from backend.app.core.db import get_conn, transaction
 from backend.app.core.geo import approximate_point, haversine_m, offset_point
 from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover import seed as discover_seed
@@ -778,6 +778,16 @@ def gem_with_farthest_centre():
     return max(gems, key=lambda pid: haversine_m(*approx_of(pid), SEEDED[pid]["lat"], SEEDED[pid]["lng"]))
 
 
+def review_count(place_id):
+    """Reviews a place has in the test database: other demo casts (seed/kanto) may add
+    trip reviews to these places, so the discover seed alone does not tell."""
+    conn = get_conn()
+    try:
+        return conn.execute("SELECT COUNT(*) AS n FROM reviews WHERE place_id = ?", (place_id,)).fetchone()["n"]
+    finally:
+        conn.close()
+
+
 def assert_locked(place, place_id):
     seeded = SEEDED[place_id]
     assert set(place) == PLACE_KEYS
@@ -786,7 +796,7 @@ def assert_locked(place, place_id):
     # Kept: id, category, area, hidden_gem, rating summary, created_at.
     assert place["id"] == place_id and place["category"] == seeded["category"]
     assert place["hidden_gem"] is True and place["area_label"]
-    assert place["review_summary"]["count"] == len(seeded["reviews"])
+    assert place["review_summary"]["count"] == review_count(place_id)
     assert place["created_at"] == seeded["created_at"]
     assert (place["lat"], place["lng"]) == pytest.approx(approx_of(place_id))
 

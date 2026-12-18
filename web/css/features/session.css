@@ -481,3 +481,23 @@ body {
   flex-shrink: 0;
   gap: var(--space-1);
 }
+
+.session-home-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.session-home-label {
+  font-weight: 600;
+}
+
+.session-home-edit {
+  width: 28px;
+  height: 28px;
+  font-size: 0.85rem;
+}
+
+.session-home .session-auth-actions {
+  margin-top: var(--space-2);
+}

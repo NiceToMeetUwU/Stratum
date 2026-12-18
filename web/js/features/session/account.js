@@ -195,7 +195,7 @@ export function createAccountUI(ctx, actions) {
       ctx.ui.avatar(me, 56),
       h('div', { class: 'session-me-info' },
         h('div', { class: 'session-me-name' }, me.display_name),
-        h('div', { class: 'session-me-meta' }, typeEl, me.home_label ? h('span', { class: 'muted' }, t('session.account.home', { label: me.home_label })) : null),
+        h('div', { class: 'session-me-meta' }, typeEl), // home area: profile.js
         me.bio ? h('p', { class: 'session-me-bio' }, me.bio) : null
       )
     );

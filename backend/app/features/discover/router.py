@@ -15,8 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ...core import config
 from ...core.db import Connection, conn_dep, transaction
 from ...core.security import get_current_user, get_optional_user
+from ..users import role_service
 from . import service
 from .schemas import (
+    LocalSpotIn,
+    LocalSpotOut,
     MerchantPlacesOut,
     PlaceDetailOut,
     PlaceIn,
@@ -150,7 +153,9 @@ def get_place(
     return {
         "place": place,
         # A locked hidden gem does not reveal who runs it.
-        "merchant": None if place["locked"] else service.get_merchant(conn, place["merchant"]["id"]),
+        # A local spot (added_by set) has no merchant.
+        "merchant": None if place["locked"] or place["merchant"] is None
+        else service.get_merchant(conn, place["merchant"]["id"]),
         # What a review by this viewer would be recorded as (null when anonymous).
         "viewer_role": service.review_role(conn, place_id, user) if user else None,
     }
@@ -191,6 +196,32 @@ def create_review(
     with transaction(conn):
         review = service.create_review(conn, place_id, user, body.rating, body.body)
     return {"review": review}
+
+
+NOT_LOCAL_DETAIL = ("You can only add spots where you are a local. Set your home area in your account,"
+                    " or add places you visit often.")
+DUPLICATE_DETAIL = "This place is already on the map: recommend it there instead"
+
+
+@router.post("/places", status_code=201, response_model=LocalSpotOut)
+def add_local_spot(
+    body: LocalSpotIn,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    """A local adds a spot with their first recommendation (docs/API.md, ARCHITECTURE §1)."""
+    if user["account_type"] == "merchant":
+        raise HTTPException(status_code=403, detail="Merchant accounts add places in the merchant console")
+    if role_service.role_for(conn, user, body.lat, body.lng) != "local":
+        raise HTTPException(status_code=403, detail=NOT_LOCAL_DETAIL)
+    existing = service.find_duplicate_place(conn, body.name, body.lat, body.lng)
+    if existing is not None:
+        raise HTTPException(status_code=409, detail=DUPLICATE_DETAIL, headers={"X-Existing-Place": existing})
+    with transaction(conn):
+        place_id = service.create_local_spot(conn, user, body.model_dump())
+        review = service.create_review(conn, place_id, user, body.rating, body.review)
+    place = service.get_place(conn, place_id, body.lat, body.lng)
+    return {"place": place, "review": review}
 
 
 @router.get("/merchants/{merchant_id}", response_model=MerchantPlacesOut)

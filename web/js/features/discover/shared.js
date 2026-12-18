@@ -197,6 +197,7 @@ export function placeCard(ctx, place, opts) {
   const meta = [];
   if (locked) meta.push(place.area_label);
   else if (options.showMerchant !== false && place.merchant) meta.push(place.merchant.name);
+  else if (place.added_by) meta.push(ctx.t('discover.place.localPickBy', { name: place.added_by.display_name }));
   if (options.showDistance !== false) {
     const d = distanceFromMe(ctx, place);
     if (d !== null && d !== undefined) meta.push(locked ? awayLabel(ctx, place, d) : ctx.geo.formatDistance(d));

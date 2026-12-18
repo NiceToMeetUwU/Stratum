@@ -22,7 +22,7 @@ Features **never import each other**. The backend depends only on `core/` (plus 
 
 **English is the project language.** Use it for code, identifiers, comments and docstrings, log messages, API error `detail` strings, tests, seed / demo content, docs, commit messages, branch names, issues and PRs.
 
-- **UI strings always go through i18n** (`t('<feature>.<key>')`), never hard-coded in JS or HTML. Every key needs an `en` string (the default language) **and** `zh-TW` and `ja` strings (the maintained secondary languages) with the same keys. The i18n dictionaries are the only place outside `legacy/v0/` where non-English text belongs.
+- **UI strings always go through i18n** (`t('<feature>.<key>')`), never hard-coded in JS or HTML. Every key needs an `en` string (the default language) **and** `zh-TW` and `ja` strings (the maintained secondary languages) with the same keys. The i18n dictionaries are the only place where non-English text belongs.
 - Japanese place names in seed data and samples are written in romanized English (for example "Fushimi Inari Taisha", "Kamo River delta", "Senkoji").
 - Use the canonical English names from `backend/app/core/areas.py` (area labels such as "Kyoto · Demachiyanagi") and `backend/app/seed/users.py` (users and merchants) instead of inventing variants.
 - If code must match non-English user input (for example CJK keywords in the chat demo auto-reply), write those strings as `\u` escapes with an English comment saying what they mean.

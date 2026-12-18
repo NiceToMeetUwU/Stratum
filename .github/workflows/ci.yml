@@ -1,0 +1,91 @@
+# CI and deploys.
+#
+# - Pull requests to main: the JS and i18n checks and the full pytest suite.
+# - Push to main (and manual runs): the same, then a deploy to Render.
+#
+# Tests run against a throwaway Postgres 17 (the hosted Supabase version);
+# backend/tests/conftest.py builds its databases from supabase/migrations/.
+#
+# Deploys go through the service's deploy hook (Render's own auto-deploy is off: the
+# repo is connected by public URL, so Render never hears about pushes). The hook URL
+# is a secret: anyone who has it can start deploys. It lives only in the repository
+# secret RENDER_DEPLOY_HOOK (Settings -> Secrets and variables -> Actions), never in a
+# file, and GitHub masks it in logs. Pull requests from forks never receive secrets,
+# but pull requests from branches of this repo would, so the deploy job never runs
+# for pull_request events.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install esprima
+      - run: python scripts/check_js.py
+      - run: python scripts/check_i18n.py
+
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      STRATUM_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest backend/tests -q
+
+  deploy:
+    # Only for main: a manual run on another branch must not deploy (the hook always
+    # deploys main).
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Waits for the checks only, for now: `tests` joins `needs` once the suite is
+    # green on main, so a red first run cannot block everyone's deploys.
+    needs: checks
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-render
+      cancel-in-progress: false
+    steps:
+      - name: Trigger Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK secret is not set; skipping deploy."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK" -o /dev/null
+          echo "Render deploy triggered for ${GITHUB_SHA::7}."

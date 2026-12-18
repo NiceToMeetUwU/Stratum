@@ -11,7 +11,7 @@
 //         mine.js      "🗂 My footprints" panel (rename / visibility / delete)
 //         format.js    place-local date helpers;  i18n.js  en + zh-TW strings
 //
-// Events: listens to session:changed, position:changed, data:changed {kind:'footprints'};
+// Events: listens to session:changed, position:changed, data:changed {kind:'footprints'|'friends'};
 //         emits data:changed {kind:'footprints'} after imports / edits.
 //
 // Unlock on site (ARCHITECTURE §1): every GET /footprints sends the current
@@ -342,7 +342,8 @@ export function init(ctx) {
   });
 
   ctx.events.on('data:changed', function (payload) {
-    if (!payload || payload.kind !== 'footprints') return;
+    // A new or removed friend changes whose trails we may see.
+    if (!payload || (payload.kind !== 'footprints' && payload.kind !== 'friends')) return;
     invalidate();
   });
 

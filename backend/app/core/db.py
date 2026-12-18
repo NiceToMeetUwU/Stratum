@@ -29,7 +29,7 @@ APP_TABLES = (
     "capsule_unlocks", "capsule_reactions", "capsule_comments", "capsules",
     "footprint_points", "footprint_imports",
     "chat_messages", "reviews", "place_unlocks", "places", "merchants",
-    "friendships", "sessions", "users", "schema_migrations",
+    "friend_requests", "friendships", "sessions", "users", "schema_migrations",
 )
 
 

@@ -1,6 +1,5 @@
 """footprints feature: parsers (pure) + every endpoint in docs/API.md "footprints"."""
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -542,11 +541,9 @@ def test_seed_imports(client, db):
     assert len(tokyo_days) >= 20 and all(d.startswith("2026") for d in tokyo_days)
 
 
-def test_seed_content_is_english(client, db):
-    titles = [r[0] for r in db.execute("SELECT title FROM footprint_imports WHERE id LIKE 'imp_%'")]
+def test_seeded_trips_keep_their_place_names(db):
+    """The seed reads the sample files through the real parser, place names included."""
     names = [r[0] for r in db.execute("SELECT DISTINCT place_name FROM footprint_points WHERE place_name IS NOT NULL")]
-    cjk = re.compile("[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
-    assert titles and names and not [text for text in titles + names if cjk.search(text)]
     assert "Fushimi Inari Taisha" in names and "Onomichi Slope Books" in names
 
 

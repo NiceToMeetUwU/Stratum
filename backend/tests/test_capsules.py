@@ -667,17 +667,6 @@ def test_seed_future_capsule_stays_in_the_future_for_the_demo():
     assert open_at >= datetime(2027, 3, 1, tzinfo=timezone.utc)
 
 
-def test_seed_content_is_english():
-    """Seed text is shown to non-Chinese-speaking collaborators: no CJK / kana allowed."""
-    def has_cjk(text):
-        return any("\u3040" <= ch <= "\u30ff" or "\u3400" <= ch <= "\u9fff" or "\uff00" <= ch <= "\uffef"
-                   for ch in text)
-    texts = [v for row in capsules_seed.CAPSULES for v in row if isinstance(v, str)]
-    texts += [row[3] for row in capsules_seed.COMMENTS]
-    offenders = [t[:40] for t in texts if has_cjk(t)]
-    assert not offenders, f"non-English seed text: {offenders}"
-
-
 # ---- transactions ---------------------------------------------------------------------
 def test_service_writes_do_not_commit(db):
     """Services never commit; the router's `with transaction(conn):` does."""

@@ -3,7 +3,6 @@ presence, seed data and the (prototype-only) demo auto-reply. See docs/API.md "c
 import asyncio
 import math
 import random
-import re
 import time
 
 import pytest
@@ -15,7 +14,7 @@ from backend.app.core.geo import haversine_m
 from backend.app.core.ids import new_id, now_iso, parse_iso
 from backend.app.features.chat import demo_autoreply, service
 from backend.app.features.chat.ws import manager, parse_position
-from conftest import API, moved_home
+from conftest import API, CJK, moved_home
 
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
@@ -25,8 +24,6 @@ SAPPORO = {"lat": 43.0618, "lng": 141.3545}  # no seeded chat, no seeded locals
 NO_KNOWN_AREA = {"lat": 44.35, "lng": 143.35}  # eastern Hokkaido: >200 km from every known area
 MESSAGE_KEYS = {"id", "user", "body", "author_role", "area_label", "lat", "lng", "distance_m", "created_at"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
-# Kana, CJK ideographs and full-width forms: demo content must be English.
-CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
 
 
 @pytest.fixture(autouse=True)
@@ -413,13 +410,6 @@ def test_seed_roles(client):
         if m["user"]["account_type"] == "merchant":
             assert m["author_role"] == "merchant"
 
-
-
-def test_seed_is_english(db):
-    bodies = [r["body"] for r in db.execute("SELECT body FROM chat_messages")]
-    assert bodies
-    for body in bodies:
-        assert not CJK.search(body), body
 
 
 # ---- demo auto-reply (prototype-only) -----------------------------------------

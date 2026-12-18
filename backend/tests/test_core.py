@@ -20,7 +20,7 @@ from backend.app.features.footprints import seed as footprints_seed
 from backend.app.features.users import role_service
 from backend.app.seed import SEED_CONTENT_VERSION, SEEDS, run_seed, seed_status
 from backend.app.seed.cli import main as seed_main
-from conftest import API, bearer, demo_login, session_token
+from conftest import API, CJK, bearer, demo_login, session_token
 
 KICHIJOJI = (35.7030, 139.5795)  # An is local here only via the 'frequent' rule
 
@@ -323,6 +323,27 @@ def test_old_seed_content_is_reported_and_left_alone(caplog, empty_db):
     assert any("backend.app.seed --reset" in r.getMessage() for r in caplog.records)
     # Warning only: existing rows are never touched.
     assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
+
+
+def test_seeded_text_is_english(empty_db):
+    """Demo content is English (CLAUDE.md): no text column of a freshly seeded database
+    holds kana, CJK ideographs or full-width forms, whichever feature or cast wrote it."""
+    conn = empty_db
+    run_seed(conn)
+    columns = conn.execute(
+        "SELECT table_name, column_name FROM information_schema.columns"
+        " WHERE table_schema = 'public' AND data_type = 'text'"
+    ).fetchall()
+    multibyte, offenders = 0, []
+    for col in columns:
+        table, column = col["table_name"], col["column_name"]
+        rows = conn.execute(  # only values with a multibyte character can match CJK
+            f'SELECT "{column}" AS v FROM "{table}" WHERE octet_length("{column}") <> length("{column}")'
+        ).fetchall()
+        multibyte += len(rows)
+        offenders += [(table, column, r["v"][:40]) for r in rows if CJK.search(r["v"])]
+    assert multibyte, "the seeded emoji avatars must get through the multibyte filter"
+    assert offenders == []
 
 
 # ---- core.db: sqlite3-style placeholders -> psycopg -----------------------------------

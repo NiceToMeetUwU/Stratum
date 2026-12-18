@@ -20,6 +20,7 @@ After each test that used `client`, its cookie jar is cleared (see
 """
 import math
 import os
+import re
 import sys
 import uuid
 from contextlib import contextmanager
@@ -54,6 +55,8 @@ from backend.app.seed import run_seed  # noqa: E402
 # The documented prefix (docs/API.md). Tests pin it rather than read main.API_PREFIX,
 # so a changed prefix fails here as it would in the web client.
 API = "/api/v1"
+# Kana, CJK ideographs and full-width forms: demo content must be English.
+CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
 ADMIN_URL = os.environ.get("STRATUM_TEST_DATABASE_URL", config.DEFAULT_DATABASE_URL)
 _PREFIX = f"stratum_test_{uuid.uuid4().hex[:8]}"
 _created = []

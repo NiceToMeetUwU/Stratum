@@ -68,4 +68,4 @@ Current state: a zero-build web prototype (FastAPI + SQLite + native ES modules)
 - **Chat scaling**: the WebSocket ConnectionManager lives in a single process's memory; multiple workers or machines need **Redis pub/sub** (or equivalent) for message fan-out and presence.
 - Remove prototype-only code: `chat/demo_autoreply.py`, the location simulator.
 - Observability: structured logs, error tracking, metrics; CI (pytest, `check_js.py`, `check_i18n.py`, lint).
-- **Map tiles**: the prototype uses OpenStreetMap's standard tiles (`tile.openstreetmap.org`), which are only acceptable for light development use under the OSM tile usage policy. Before launch, switch to a keyed provider with an SLA (MapTiler, Mapbox, Stadia, ...) or self-hosted tiles.
+- **Map tiles**: the prototype uses Esri's Light Gray Canvas tiles without an API key, which is only acceptable for prototype use. Before launch, get an ArcGIS key or switch to a keyed provider with an SLA (MapTiler, Mapbox, Stadia, ...) or self-hosted vector tiles with a matching quiet style.

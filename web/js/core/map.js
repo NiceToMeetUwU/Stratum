@@ -15,12 +15,24 @@ import { events } from './events.js';
 import { h, clear, qs } from './dom.js';
 import { t } from './i18n.js';
 
-// Prototype basemap: OpenStreetMap standard tiles (no API key; fine for light dev use,
-// see https://operations.osmfoundation.org/policies/tiles/). Swap for a keyed provider
-// (MapTiler / Mapbox / self-hosted) before production — see docs/ROADMAP.md.
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+// Basemap: Esri "Light Gray Canvas" — a deliberately quiet map (muted colours, few
+// labels, English/romanized names, no POI icons) so our own pins stand out. Base and
+// labels are separate tile sets: labels sit in their own pane above route lines and
+// below markers. No API key needed for prototype use; before production get an ArcGIS
+// key (or move to MapTiler / self-hosted vector tiles) — see docs/ROADMAP.md.
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+const BASEMAP = {
+  base: ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  labels: ESRI + 'World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+  maxNativeZoom: 16, // Esri canvas tiles stop at z16; Leaflet upscales beyond that
+  maxZoom: 19,
+  attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+};
+
+/** Touch-first devices pinch to zoom, so the +/- buttons are only clutter there. */
+function isCoarsePointer() {
+  return window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+}
 
 const modes = new Map(); // id -> mode definition (insertion order = switch order)
 const layers = new Map(); // name -> L.LayerGroup
@@ -50,13 +62,23 @@ function init(elementId, opts) {
     zoom: options.zoom || 15,
     worldCopyJump: true,
   });
-  L.control.zoom({ position: 'bottomleft' }).addTo(leaflet);
+  if (!isCoarsePointer()) L.control.zoom({ position: 'bottomleft' }).addTo(leaflet);
   leaflet.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   // className lets CSS filter only the base tiles (footprints mode), not overlays.
-  L.tileLayer(TILE_URL, {
-    attribution: TILE_ATTRIBUTION,
-    maxZoom: 19,
+  L.tileLayer(BASEMAP.base, {
+    attribution: BASEMAP.attribution,
+    maxNativeZoom: BASEMAP.maxNativeZoom,
+    maxZoom: BASEMAP.maxZoom,
     className: 'stratum-tiles',
+  }).addTo(leaflet);
+  leaflet.createPane('basemap-labels');
+  leaflet.getPane('basemap-labels').style.zIndex = 450; // above overlays (400), below markers (600)
+  leaflet.getPane('basemap-labels').style.pointerEvents = 'none';
+  L.tileLayer(BASEMAP.labels, {
+    pane: 'basemap-labels',
+    maxNativeZoom: BASEMAP.maxNativeZoom,
+    maxZoom: BASEMAP.maxZoom,
+    className: 'stratum-tiles stratum-tiles--labels',
   }).addTo(leaflet);
 
   leaflet.on('click', onMapClick);

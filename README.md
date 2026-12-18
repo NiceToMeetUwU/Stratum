@@ -42,7 +42,7 @@ Open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>).
 - The first start creates `backend/stratum.db` and fills it with demo data (seed).
 - To return to a clean demo state, set `STRATUM_RESET_DB=1` and start again (PowerShell: `$env:STRATUM_RESET_DB='1'; .\.venv\Scripts\python run.py`, bash: `STRATUM_RESET_DB=1 python run.py`). Chat seed times are relative to the start time, so reset once before a demo. A database created by an older version keeps its old demo content; the server logs a warning on start-up when that is the case, and one reset fixes it.
 - Other environment variables: `STRATUM_DB_PATH` (use another DB file), `STRATUM_DEMO_AUTOREPLY=0` (turn off the chat's demo auto-replies).
-- The basemap uses OpenStreetMap's standard tiles, which are fine for light development use. Switch to a keyed tile provider before any production or heavy use (see `docs/ROADMAP.md`).
+- The basemap uses Esri's Light Gray Canvas tiles (a quiet, English-labelled map), which are fine for prototype use. Switch to a keyed tile provider before any production or heavy use (see `docs/ROADMAP.md`).
 
 ### Tests and checks
 

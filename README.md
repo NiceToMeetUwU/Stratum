@@ -21,6 +21,8 @@ The UI is in English by default; Traditional Chinese (zh-TW) is available from t
 
 ## Quick start
 
+The public demo is hosted on Render and deploys from `main`: see [docs/DEPLOY.md](docs/DEPLOY.md).
+
 You need Python 3.10+. No Node or bundler is required.
 
 ```powershell

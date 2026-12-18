@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ...core import config
+from ...core.access import require_found
 from ...core.db import Connection, conn_dep, transaction
 from ...core.security import get_current_user, get_optional_user
 from ..users import role_service
@@ -108,10 +109,8 @@ def require_merchant(
 
 
 def _require_own_place(conn: Connection, place_id: str, merchant: Dict[str, Any]) -> None:
-    owner = service.place_merchant_id(conn, place_id)
-    if owner is None:
-        raise HTTPException(status_code=404, detail="Place not found")
-    if owner != merchant["id"]:
+    owner = require_found(service.place_merchant_id(conn, place_id), "Place not found")
+    if owner != merchant["id"]:  # owner is the merchant, not the user (require_owner compares user ids)
         raise HTTPException(status_code=403, detail="You can only change your own places")
 
 

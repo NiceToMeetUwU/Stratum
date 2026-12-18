@@ -86,6 +86,7 @@ stratum/
 │  │  │  ├─ geo.py               # haversine_m(), bbox_around(), bbox_sql(), downsample()
 │  │  │  ├─ areas.py             # known areas + area_label_for(lat, lng) + PRESETS
 │  │  │  ├─ middleware.py        # BodySizeLimitMiddleware (413 for oversized bodies)
+│  │  │  ├─ access.py            # shared access rules: friends SQL, require_found / require_owner
 │  │  │  ├─ security.py          # get_current_user / get_optional_user (Bearer token), session TTL
 │  │  │  └─ schemas.py           # shared pydantic models (UserPublic, UserMe, Context) + user_public(row)
 │  │  ├─ seed/
@@ -154,6 +155,13 @@ stratum/
 - `core.security.get_current_user` returns the user dict (DB row), or 401 when not signed in; `get_optional_user` returns `None` instead.
 - Supabase project settings this relies on: Auth → URL Configuration must list the app's URL (e.g. `http://127.0.0.1:8000`) as a redirect URL, for the confirmation link. The built-in mailer only sends a few mails per hour: use custom SMTP, or turn off "Confirm email" for a development project.
 - Planned (separate PRs): HttpOnly session cookies instead of localStorage, hashed session tokens, OAuth providers.
+
+
+### Access (`core/access.py`, checked by `backend/tests/test_access.py`)
+
+- **Who sees what** (the product rules, §1): your own things always; a friend's `friends` / `public` items; a stranger's `public` capsules only nearby and only with the Strangers switch; footprints never beyond friends. "Friend" means a row in `friendships` (both directions, created only by accepting a friend request); build SQL with `access.friend_ids_sql()` instead of writing the subquery again.
+- **Not visible → 404, visible but not yours → 403.** Private things never confirm that they exist. Use `access.require_found(obj, detail)` and `access.require_owner(owner_id, user, detail)`.
+- **Every route is classified** in `test_access.py`: public, optional sign-in, or signed-in only. Adding a route without classifying it fails the tests, and every signed-in-only route must answer 401 when signed out.
 
 ## 5. Frontend conventions
 

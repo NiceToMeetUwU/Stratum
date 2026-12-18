@@ -14,13 +14,12 @@ clients can format started_at..ended_at without loading points.
 from datetime import date
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from ...core import config
+from ...core import access, config
 from ...core.areas import area_label_for
 from ...core.db import Connection, rows_to_dicts
 from ...core.geo import bbox_sql, downsample, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
-from ..users import service as users_service
 from .parsers import local_date, mean_longitude, utc_offset_hours
 
 MAX_MEMORIES = 20
@@ -174,7 +173,7 @@ def delete_import(conn: Connection, import_id: str) -> None:
 def visible_user_ids(conn: Connection, viewer_id: str,
                      requested: Optional[Iterable[str]] = None) -> List[str]:
     """Viewer + friends, optionally narrowed to `requested` (unknown ids silently dropped)."""
-    allowed = [viewer_id] + users_service.friend_ids(conn, viewer_id)
+    allowed = [viewer_id] + access.friend_ids(conn, viewer_id)
     if requested is None:
         return allowed
     wanted = set(requested)
@@ -372,7 +371,7 @@ def nearby_memories(conn: Connection, viewer_id: str, lat: float, lng: float,
         " i.title AS import_title, " + user_columns("u", "u_") +
         " FROM footprint_points p"
         " JOIN footprint_imports i ON i.id = p.import_id"
-        " JOIN friendships f ON f.user_id = ? AND f.friend_id = p.user_id"
+        " JOIN friendships f ON f.user_id = ? AND f.friend_id = p.user_id"  # = access.friend_ids_sql()
         " JOIN users u ON u.id = p.user_id"
         " WHERE p.kind = 'visit' AND i.visibility = 'friends' AND p.user_id != ?"
         " AND " + box_sql,

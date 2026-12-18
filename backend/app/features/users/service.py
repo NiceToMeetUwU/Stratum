@@ -9,6 +9,7 @@ import secrets
 from datetime import timedelta
 from typing import Any, Dict, List, Mapping, Optional
 
+from ...core import access
 from ...core.db import Connection, row_to_dict, rows_to_dicts
 from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
@@ -92,9 +93,7 @@ def search_users(conn: Connection, viewer_id: str, query: str, limit: int = 20) 
 
 
 def are_friends(conn: Connection, a: str, b: str) -> bool:
-    return conn.execute(
-        "SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?", (a, b)
-    ).fetchone() is not None
+    return access.are_friends(conn, a, b)
 
 
 def has_request(conn: Connection, from_id: str, to_id: str) -> bool:
@@ -173,9 +172,8 @@ def list_friends(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
 
 
 def friend_ids(conn: Connection, user_id: str) -> List[str]:
-    """IDs of a user's friends (handy for other features' visibility checks)."""
-    rows = conn.execute("SELECT friend_id FROM friendships WHERE user_id = ?", (user_id,))
-    return [r["friend_id"] for r in rows]
+    """IDs of a user's friends (core.access.friend_ids)."""
+    return access.friend_ids(conn, user_id)
 
 
 def count_footprint_days_near(

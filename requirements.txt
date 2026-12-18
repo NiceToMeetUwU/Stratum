@@ -2,3 +2,4 @@ fastapi>=0.156.8
 uvicorn[standard]>=0.54.0
 psycopg[binary]>=3.2
 psycopg-pool>=3.2
+python-dotenv>=1.0  # .env for run.py, the seed command and uvicorn --env-file

@@ -456,7 +456,8 @@ function select(id) {
       trip.points.forEach(function (p) {
         if (p.kind !== 'visit') return;
         const label = (p.place_name || 'Stop') + ' · ' + p.t.slice(0, 16).replace('T', ' ') + 'Z';
-        L.circleMarker([p.lat, p.lng], { radius: 4, color: colorOf(i), fillOpacity: 1 }).bindTooltip(label).addTo(tripLayer);
+        // A string tooltip is inserted as HTML, and place_name comes from the user's file.
+        L.circleMarker([p.lat, p.lng], { radius: 4, color: colorOf(i), fillOpacity: 1 }).bindTooltip(textNode(label)).addTo(tripLayer);
       });
     }
   });

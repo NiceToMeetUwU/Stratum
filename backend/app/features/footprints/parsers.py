@@ -63,7 +63,7 @@ def _e7(value: Any) -> Optional[float]:
     """latitudeE7 / longitudeE7 (int, float or numeric string) -> degrees."""
     try:
         n = int(float(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # also inf / 1e400 (json.loads accepts them)
         return None
     if n > 1_800_000_000:
         n -= _E7_WRAP

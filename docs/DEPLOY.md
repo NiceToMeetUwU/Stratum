@@ -5,8 +5,9 @@ Supabase database). It serves the API, the static `web/` app and the chat
 WebSocket. The settings live in [`render.yaml`](../render.yaml) (a Render Blueprint).
 
 - **Deploys**: every push to `main` deploys automatically through
-  [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml): it runs the JS and
-  i18n checks, then calls the service's **deploy hook**. (Render's own auto-deploy is
+  [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): it runs the JS and
+  i18n checks, then calls the service's **deploy hook**. The same workflow runs the
+  full pytest suite (against a throwaway Postgres 17) on every pull request and push. (Render's own auto-deploy is
   off: the repo is connected by public URL, so Render never hears about pushes.)
   The hook URL is a secret (anyone with it can start deploys). It is stored only as
   the repository secret `RENDER_DEPLOY_HOOK`, which only the repo owner can set

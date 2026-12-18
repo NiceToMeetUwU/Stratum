@@ -170,8 +170,14 @@ def list_stranger_public_capsules(
     conn: Connection, viewer_id: str, lat: float, lng: float,
     radius_m: float = STRANGER_CAPSULE_RADIUS_M,
 ) -> List[Dict[str, Any]]:
-    """Strangers' 'public' capsules within radius_m of (lat, lng)."""
-    box_sql, box_params = bbox_sql(lat, lng, radius_m, "c.lat", "c.lng")
+    """Strangers' 'public' capsules that can be within radius_m of (lat, lng).
+
+    Candidates only: the radius applies to the distance the viewer is shown, which for a
+    hidden spot is the distance to its approximate centre, never to the real spot
+    (ARCHITECTURE §1). So the box is widened by APPROX_RADIUS_M (the centre is less than
+    that from the spot) and summaries_for() makes the cut.
+    """
+    box_sql, box_params = bbox_sql(lat, lng, radius_m + APPROX_RADIUS_M, "c.lat", "c.lng")
     rows = conn.execute(
         "SELECT c.*, " + user_columns("u", "u_") + ", 'stranger' AS relation"
         " FROM capsules c JOIN users u ON u.id = c.user_id"
@@ -180,8 +186,7 @@ def list_stranger_public_capsules(
         " AND " + box_sql,
         [viewer_id, viewer_id] + box_params,
     )
-    return [dict(r) for r in rows
-            if haversine_m(lat, lng, r["lat"], r["lng"]) <= radius_m]
+    return [dict(r) for r in rows]
 
 
 def _placeholders(ids: List[str]) -> str:
@@ -285,12 +290,13 @@ def summaries_for(
     conn: Connection, viewer_id: str, lat: float, lng: float, now: datetime,
     include_public: bool = False, unlocked: AbstractSet[str] = frozenset(),
 ) -> List[Dict[str, Any]]:
-    """Capsules listed for the viewer, nearest first (by the distance shown, so the
-    order of approximate capsules does not reveal their real distance).
-    include_public adds strangers' public capsules near (lat, lng)."""
+    """Capsules listed for the viewer, nearest first by the distance shown, so neither
+    the order nor the radius reveals how far a hidden (approximate) spot really is.
+    include_public adds strangers' public capsules shown within STRANGER_CAPSULE_RADIUS_M."""
     rows = list_visible_capsules(conn, viewer_id)
-    if include_public:
-        rows += list_stranger_public_capsules(conn, viewer_id, lat, lng)
+    strangers = list_stranger_public_capsules(conn, viewer_id, lat, lng) if include_public else []
+    stranger_ids = {r["id"] for r in strangers}
+    rows += strangers
     ids = [r["id"] for r in rows]
     n_comments = comment_counts(conn, ids)
     reactions = reaction_counts(conn, ids)
@@ -301,6 +307,7 @@ def summaries_for(
                       n_comments.get(r["id"], 0), reactions.get(r["id"], {}))
         for r in rows
     ]
+    out = [c for c in out if c["id"] not in stranger_ids or c["distance_m"] <= STRANGER_CAPSULE_RADIUS_M]
     out.sort(key=lambda c: (c["distance_m"], c["created_at"]))
     return out
 
@@ -378,8 +385,9 @@ def toggle_reaction(conn: Connection, capsule_id: str, user_id: str, emoji: str)
     )
     if cur.rowcount:
         return False
-    conn.execute(
-        "INSERT INTO capsule_reactions (capsule_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
+    conn.execute(  # a concurrent toggle may have added it meanwhile: then it simply stays on
+        "INSERT INTO capsule_reactions (capsule_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)"
+        " ON CONFLICT (capsule_id, user_id, emoji) DO NOTHING",
         (capsule_id, user_id, emoji, now_iso()),
     )
     return True

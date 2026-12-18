@@ -423,7 +423,7 @@ def test_seed_is_idempotent(db):
 
 
 # ---- demo auto-reply (prototype-only) -----------------------------------------
-QUICK_PROMPTS = [  # the chat panel's quick questions, en and zh-TW, with the expected topic
+QUICK_PROMPTS = [  # the chat panel's quick questions, en, zh-TW and ja, with the expected topic
     ("Any breakfast recommendations?", "breakfast"),
     ("Is it crowded right now?", "crowds"),
     ("Is there a quiet café nearby?", "coffee"),
@@ -432,6 +432,11 @@ QUICK_PROMPTS = [  # the chat panel's quick questions, en and zh-TW, with the ex
     ("\u73fe\u5728\u4eba\u591a\u55ce\uff1f", "crowds"),
     ("\u9644\u8fd1\u6709\u5b89\u975c\u7684\u5496\u5561\u5ef3\u55ce\uff1f", "coffee"),
     ("\u6709\u4ec0\u9ebc\u5728\u5730\u4eba\u624d\u77e5\u9053\u7684\u5730\u65b9\uff1f", "local tips"),
+    # ja (web/js/features/chat/i18n.js): breakfast, crowded now, quiet cafe, hidden gems only locals know
+    ("\u304a\u3059\u3059\u3081\u306e\u671d\u3054\u306f\u3093\u306f\u3042\u308a\u307e\u3059\u304b\uff1f", "breakfast"),
+    ("\u4eca\u3001\u6df7\u3093\u3067\u3044\u307e\u3059\u304b\uff1f", "crowds"),
+    ("\u8fd1\u304f\u306b\u9759\u304b\u306a\u30ab\u30d5\u30a7\u306f\u3042\u308a\u307e\u3059\u304b\uff1f", "coffee"),
+    ("\u5730\u5143\u306e\u4eba\u3060\u3051\u304c\u77e5\u3063\u3066\u3044\u308b\u7a74\u5834\u306f\u3042\u308a\u307e\u3059\u304b\uff1f", "local tips"),
 ]
 
 

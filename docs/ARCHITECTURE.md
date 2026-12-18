@@ -76,7 +76,7 @@ stratum/
 │  │  ├─ main.py                 # create_app(): routers, body-size middleware, static files, read-only schema check on startup
 │  │  ├─ core/                   # shared by all features (core owner only; announce changes)
 │  │  │  ├─ config.py            # paths, constants (radii, thresholds, SESSION_TTL_DAYS, MAX_REQUEST_BODY_BYTES)
-│  │  │  ├─ db.py                # get_conn(), conn_dep, migrate(), transaction(), row → dict
+│  │  │  ├─ db.py                # get_conn(), conn_dep, transaction(), schema check, row → dict
 │  │  │  ├─ ids.py               # new_id(prefix), now_iso(), parse_iso(), to_iso()
 │  │  │  ├─ geo.py               # haversine_m(), bbox_around(), bbox_sql(), downsample()
 │  │  │  ├─ areas.py             # known areas + area_label_for(lat, lng) + PRESETS

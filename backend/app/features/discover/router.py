@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ...core import config
+from ...core import config, unlocks
 from ...core.access import require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
 from ...core.security import get_current_user, get_optional_user
@@ -82,7 +82,7 @@ class _Viewer:
     def __init__(self, conn: Connection, user: Optional[Dict[str, Any]]) -> None:
         self.user = user
         self.merchant_id = _viewer_merchant_id(conn, user)
-        self.unlocked = service.unlocked_place_ids(conn, user["id"]) if user else frozenset()
+        self.unlocked = unlocks.unlocked_ids(conn, "place", user["id"]) if user else frozenset()
 
     def remember(self, conn: Connection, places: List[Dict[str, Any]]) -> None:
         """Store the gems these places show revealed for the first time (signed-in only)."""
@@ -91,7 +91,7 @@ class _Viewer:
         new = service.newly_unlocked(places, self.unlocked, self.merchant_id)
         if new:
             with transaction(conn):
-                service.record_unlocks(conn, self.user["id"], new)
+                unlocks.record_unlocks(conn, "place", self.user["id"], new)
 
 
 def _require_place(conn: Connection, place_id: str) -> None:

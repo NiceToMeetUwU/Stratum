@@ -15,7 +15,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from ...core import storage
+from ...core import storage, unlocks
 from ...core.access import require_owner
 from ...core.config import CAPSULE_PHOTO_BUCKET
 from ...core.db import Connection, conn_dep, transaction
@@ -56,12 +56,12 @@ def _remember(conn: Connection, user_id: str, capsules, unlocked) -> None:
     new_ids = service.newly_unlocked(capsules, unlocked)
     if new_ids:
         with transaction(conn):
-            service.record_unlocks(conn, user_id, new_ids)
+            unlocks.record_unlocks(conn, "capsule", user_id, new_ids)
 
 
 def _require_unlocked(conn: Connection, user: Mapping[str, Any], row: Mapping[str, Any],
                       lat: float, lng: float) -> None:
-    unlocked = service.unlocked_capsule_ids(conn, user["id"])
+    unlocked = unlocks.unlocked_ids(conn, "capsule", user["id"])
     lock = service.evaluate_lock(row, lat, lng, service.utcnow(), unlocked)
     if lock["is_unlocked"]:
         return
@@ -80,7 +80,7 @@ def list_capsules(
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    unlocked = service.unlocked_capsule_ids(conn, user["id"])
+    unlocked = unlocks.unlocked_ids(conn, "capsule", user["id"])
     capsules = service.summaries_for(conn, user["id"], lat, lng, service.utcnow(),
                                      include_public=include_public, unlocked=unlocked)
     _remember(conn, user["id"], capsules, unlocked)
@@ -137,7 +137,7 @@ def get_capsule(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     row = _load_visible(conn, user, capsule_id)
-    unlocked = service.unlocked_capsule_ids(conn, user["id"])
+    unlocked = unlocks.unlocked_ids(conn, "capsule", user["id"])
     capsule = service.detail_for(conn, row, user["id"], lat, lng, service.utcnow(), unlocked)
     _remember(conn, user["id"], [capsule], unlocked)
     return {"capsule": capsule}

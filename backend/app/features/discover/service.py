@@ -13,14 +13,15 @@ description, tags, photo or merchant, and its lat/lng is an approximate centre.
 Services never commit: the router wraps every write in `with transaction(conn):`.
 """
 import json
-from typing import AbstractSet, Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple
+from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core import config
 from ...core.areas import area_label_for
 from ...core.db import Connection
-from ...core.geo import approximate_point, bbox_sql, haversine_m
+from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso
 from ...core.schemas import user_columns, user_public
+from ...core.unlocks import approx_centre, in_approx_circle
 from ..users import role_service
 
 CATEGORIES = ("food", "cafe", "nature", "culture", "shop", "nightlife", "stay", "other")
@@ -70,7 +71,7 @@ def is_revealed(
     that owns it, and to anyone whose (lat, lng) is within HIDDEN_GEM_REVEAL_RADIUS_M
     of the place or inside the approximate circle a locked gem is shown with.
     Once an account has revealed a gem that way it stays revealed for that account
-    from anywhere (`unlocked`: the viewer's place_unlocks, see record_unlocks).
+    from anywhere (`unlocked`: the viewer's place_unlocks, see core.unlocks).
 
     The circle check keeps the promise "walking into the circle reveals it": the
     centre is up to 0.75 * APPROX_RADIUS_M from the real spot, so parts of the
@@ -87,19 +88,7 @@ def is_revealed(
         return False
     if haversine_m(lat, lng, row["lat"], row["lng"]) <= config.HIDDEN_GEM_REVEAL_RADIUS_M:
         return True
-    a_lat, a_lng = _approx_centre(row)
-    return haversine_m(lat, lng, a_lat, a_lng) <= config.APPROX_RADIUS_M
-
-
-def _approx_centre(row: Mapping[str, Any]) -> Tuple[float, float]:
-    return approximate_point(row["id"], row["lat"], row["lng"], config.APPROX_RADIUS_M,
-                             config.location_secret())
-
-
-def unlocked_place_ids(conn: Connection, user_id: str) -> FrozenSet[str]:
-    """Hidden gems this account has revealed on site before (permanent unlocks)."""
-    rows = conn.execute("SELECT place_id FROM place_unlocks WHERE user_id = ?", (user_id,))
-    return frozenset(r["place_id"] for r in rows)
+    return in_approx_circle(row, lat, lng)
 
 
 def newly_unlocked(
@@ -114,16 +103,6 @@ def newly_unlocked(
         if p["hidden_gem"] and not p["locked"] and p["id"] not in unlocked
         and (viewer_merchant_id is None or p["merchant"]["id"] != viewer_merchant_id)
     ]
-
-
-def record_unlocks(conn: Connection, user_id: str, place_ids: Iterable[str]) -> None:
-    """Remember that this account revealed these gems (idempotent; caller commits)."""
-    when = now_iso()
-    conn.executemany(
-        "INSERT INTO place_unlocks (user_id, place_id, unlocked_at) VALUES (?, ?, ?)"
-        " ON CONFLICT (user_id, place_id) DO NOTHING",
-        [(user_id, pid, when) for pid in place_ids],
-    )
 
 
 # ---- row -> API dict ---------------------------------------------------------
@@ -142,7 +121,7 @@ def place_from_row(
     """
     locked = not is_revealed(row, lat, lng, viewer_merchant_id, unlocked)
     if locked:
-        p_lat, p_lng = _approx_centre(row)
+        p_lat, p_lng = approx_centre(row)
     else:
         p_lat, p_lng = row["lat"], row["lng"]
     distance = None if lat is None or lng is None else round(haversine_m(lat, lng, p_lat, p_lng))

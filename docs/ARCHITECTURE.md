@@ -75,7 +75,6 @@ stratum/
 ├─ CONTRIBUTING.md
 ├─ scripts/  check_js.py  check_i18n.py   # frontend syntax (ES2018) and i18n key checks
 ├─ samples/google-timeline/      # sample files for trying the import
-├─ legacy/v0/                    # old prototype (reference only, not maintained)
 ├─ backend/
 │  ├─ app/
 │  │  ├─ main.py                 # create_app(): routers, body-size middleware, static files, read-only schema check on startup

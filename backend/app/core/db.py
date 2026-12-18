@@ -15,7 +15,7 @@ identifiers, comments and `::` casts, and literal `%` is escaped. Write PostgreS
 import threading
 from contextlib import contextmanager
 from functools import lru_cache
-from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence
 from urllib.parse import urlparse
 
 import psycopg
@@ -288,6 +288,19 @@ def reset_database(conn: Connection) -> None:
     """Delete every app row (seed --reset). Commits. The schema is kept."""
     conn.execute(f"TRUNCATE {', '.join(APP_TABLES)} RESTART IDENTITY CASCADE")
     conn.commit()
+
+
+def placeholders(n: int) -> str:
+    """'?,?,?' for an `IN (...)` list of n values."""
+    return ",".join("?" * n)
+
+
+def update_by_id(conn: Connection, table: str, row_id: str, values: Mapping[str, Any]) -> None:
+    """UPDATE table SET col = ?, ... WHERE id = ?. Does nothing when `values` is empty.
+    The table and column names go into the SQL text: pass fixed, whitelisted names only."""
+    if values:
+        assignments = ", ".join(f"{col} = ?" for col in values)
+        conn.execute(f"UPDATE {table} SET {assignments} WHERE id = ?", (*values.values(), row_id))
 
 
 def row_to_dict(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

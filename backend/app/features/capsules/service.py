@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core.access import friend_ids_sql
-from ...core.db import Connection
+from ...core.db import Connection, placeholders
 from ...core.areas import area_label_for
 from ...core import storage
 from ...core.config import APPROX_RADIUS_M, CAPSULE_PHOTO_BUCKET, PHOTO_URL_TTL_S, STRANGER_CAPSULE_RADIUS_M
@@ -164,16 +164,12 @@ def list_stranger_public_capsules(
     return [dict(r) for r in rows]
 
 
-def _placeholders(ids: List[str]) -> str:
-    return ",".join("?" for _ in ids)
-
-
 def comment_counts(conn: Connection, ids: List[str]) -> Dict[str, int]:
     if not ids:
         return {}
     rows = conn.execute(
         "SELECT capsule_id, COUNT(*) AS n FROM capsule_comments"
-        f" WHERE capsule_id IN ({_placeholders(ids)}) GROUP BY capsule_id",
+        f" WHERE capsule_id IN ({placeholders(len(ids))}) GROUP BY capsule_id",
         ids,
     )
     return {r["capsule_id"]: r["n"] for r in rows}
@@ -186,7 +182,7 @@ def reaction_counts(conn: Connection, ids: List[str]) -> Dict[str, Dict[str, int
     raw: Dict[str, Dict[str, int]] = {}
     rows = conn.execute(
         "SELECT capsule_id, emoji, COUNT(*) AS n FROM capsule_reactions"
-        f" WHERE capsule_id IN ({_placeholders(ids)}) GROUP BY capsule_id, emoji",
+        f" WHERE capsule_id IN ({placeholders(len(ids))}) GROUP BY capsule_id, emoji",
         ids,
     )
     for r in rows:

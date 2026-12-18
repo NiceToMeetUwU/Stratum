@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ...core import access, config
 from ...core.areas import area_label_for
-from ...core.db import Connection, rows_to_dicts
+from ...core.db import Connection, placeholders, rows_to_dicts, update_by_id
 from ...core.geo import bbox_sql, downsample, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
@@ -54,7 +54,7 @@ def import_offsets(conn: Connection, import_ids: Sequence[str]) -> Dict[str, int
     rows = conn.execute(
         "SELECT import_id, MIN(lng) AS lo, MAX(lng) AS hi, AVG(lng) AS mean,"
         " AVG(CASE WHEN lng < 0 THEN lng + 360 ELSE lng END) AS mean360"
-        f" FROM footprint_points WHERE import_id IN ({_placeholders(len(import_ids))})"
+        f" FROM footprint_points WHERE import_id IN ({placeholders(len(import_ids))})"
         " GROUP BY import_id",
         tuple(import_ids),
     )
@@ -152,11 +152,8 @@ def list_user_imports(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
 
 def update_import(conn: Connection, import_id: str, changes: Dict[str, Any]) -> None:
     """Apply {'title'?, 'visibility'?} (the router drops unset / null fields); other keys are ignored."""
-    allowed = {k: v for k, v in changes.items() if k in ("title", "visibility")}
-    if not allowed:
-        return
-    assignments = ", ".join(f"{k} = ?" for k in allowed)  # keys are whitelisted above
-    conn.execute(f"UPDATE footprint_imports SET {assignments} WHERE id = ?", (*allowed.values(), import_id))
+    update_by_id(conn, "footprint_imports", import_id,
+                 {k: v for k, v in changes.items() if k in ("title", "visibility")})
 
 
 def delete_import(conn: Connection, import_id: str) -> None:
@@ -172,10 +169,6 @@ def visible_user_ids(conn: Connection, viewer_id: str,
         return allowed
     wanted = set(requested)
     return [uid for uid in allowed if uid in wanted]
-
-
-def _placeholders(n: int) -> str:
-    return ",".join("?" * n)
 
 
 def _bbox_sql(bbox: Optional[Bbox]) -> Tuple[str, List[float]]:
@@ -200,7 +193,7 @@ def _points_by_import(conn: Connection, import_ids: List[str],
     where, params = _bbox_sql(bbox)
     rows = conn.execute(
         "SELECT import_id, lat, lng, recorded_at, kind, place_name FROM footprint_points"
-        f" WHERE import_id IN ({_placeholders(len(import_ids))}){where}"
+        f" WHERE import_id IN ({placeholders(len(import_ids))}){where}"
         " ORDER BY import_id, recorded_at, id",
         (*import_ids, *params),
     )
@@ -274,7 +267,7 @@ def _friend_points(conn: Connection, import_ids: List[str], bbox: Optional[Bbox]
     withheld: Dict[str, _Withheld] = {}
     if not import_ids:
         return returned, withheld
-    ids_sql = f"import_id IN ({_placeholders(len(import_ids))})"
+    ids_sql = f"import_id IN ({placeholders(len(import_ids))})"
     outside_sql, outside_params = "", []
     if position is not None:
         lat, lng = position
@@ -326,7 +319,7 @@ def list_trails(
         return []
     rows = conn.execute(
         _IMPORT_SELECT +
-        f" WHERE i.user_id IN ({_placeholders(len(owners))})"
+        f" WHERE i.user_id IN ({placeholders(len(owners))})"
         " AND (i.user_id = ? OR i.visibility = 'friends')"
         " ORDER BY i.started_at DESC, i.created_at DESC",
         (*owners, viewer_id),

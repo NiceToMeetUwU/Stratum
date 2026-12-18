@@ -17,7 +17,7 @@ from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core import config
 from ...core.areas import area_label_for
-from ...core.db import Connection
+from ...core.db import Connection, update_by_id
 from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso
 from ...core.schemas import user_columns, user_public
@@ -284,11 +284,7 @@ def update_place(conn: Connection, place_id: str, updates: Mapping[str, Any]) ->
         lat = values.get("lat", current["lat"])
         lng = values.get("lng", current["lng"])
         values["area_label"] = area_label_for(lat, lng)
-    if values:
-        assignments = ", ".join(f"{col} = ?" for col in values)
-        conn.execute(
-            f"UPDATE places SET {assignments} WHERE id = ?", (*values.values(), place_id)
-        )
+    update_by_id(conn, "places", place_id, values)
     row = conn.execute(_PLACE_SELECT + " WHERE p.id = ?", (place_id,)).fetchone()
     return place_from_row(row, viewer_merchant_id=row["merchant_id"])
 

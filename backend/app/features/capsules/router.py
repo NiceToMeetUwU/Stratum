@@ -56,10 +56,12 @@ def _require_unlocked(row: Mapping[str, Any], lat: float, lng: float) -> None:
 def list_capsules(
     lat: float = QLat,
     lng: float = QLng,
+    include_public: bool = False,
     user: Dict[str, Any] = Depends(get_current_user),
     conn: sqlite3.Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    return {"capsules": service.summaries_for(conn, user["id"], lat, lng, service.utcnow())}
+    return {"capsules": service.summaries_for(conn, user["id"], lat, lng, service.utcnow(),
+                                              include_public=include_public)}
 
 
 @router.post("", response_model=CapsuleOut, status_code=status.HTTP_201_CREATED)

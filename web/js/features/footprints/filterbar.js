@@ -4,8 +4,11 @@
 // Hidden owners persist in store key 'footprints.hiddenUserIds', per signed-in
 // account: { [meId]: [hidden userIds] } (switching account never inherits them).
 // A status slot shows loading / retry; "All trips" fits the map to visible trails.
+// The "Strangers" chip sets the shared store key 'showStrangerCapsules' (ARCHITECTURE §5):
+// off by default, persisted on this device; the capsules feature reads it.
 
 export const HIDDEN_KEY = 'footprints.hiddenUserIds';
+export const STRANGERS_KEY = 'showStrangerCapsules';
 
 /** The persisted {meId: ids[]} map (older array-shaped values are ignored). */
 function hiddenByAccount(store) {
@@ -44,7 +47,24 @@ export function createFilterBar(ctx, deps) {
     { type: 'button', class: 'chipbar-chip fp-filter-all', title: t('footprints.toolbar.allLabel'), 'on:click': function () { deps.onFitAll(); } },
     t('footprints.toolbar.all')
   );
-  const el = h('div', { class: 'chipbar fp-filter', dataset: { modeOnly: 'footprints' } }, chips, status, allBtn);
+  const strangersBtn = h('button', {
+    type: 'button',
+    class: 'chipbar-chip fp-chip fp-strangers',
+    title: t('footprints.toolbar.strangersLabel'),
+    'aria-label': t('footprints.toolbar.strangersLabel'),
+    'on:click': function () {
+      ctx.store.set({ [STRANGERS_KEY]: !ctx.store.get()[STRANGERS_KEY] });
+    },
+  }, h('span', { class: 'fp-strangers-icon', 'aria-hidden': 'true' }, '🌐'),
+  h('span', { class: 'fp-chip-name' }, t('footprints.toolbar.strangers')));
+  const el = h('div', { class: 'chipbar fp-filter', dataset: { modeOnly: 'footprints' } }, chips, strangersBtn, status, allBtn);
+
+  function renderStrangers() {
+    const on = !!ctx.store.get()[STRANGERS_KEY];
+    strangersBtn.classList.toggle('is-on', on);
+    strangersBtn.classList.toggle('is-off', !on);
+    strangersBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
 
   function people() {
     const s = ctx.store.get();
@@ -86,6 +106,7 @@ export function createFilterBar(ctx, deps) {
     people().forEach(function (user) {
       chips.appendChild(chip(user, !!me && user.id === me.id, owners, hidden));
     });
+    renderStrangers();
     el.hidden = !me;
   }
 

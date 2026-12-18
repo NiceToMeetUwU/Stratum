@@ -9,7 +9,7 @@ Stratum opens straight onto a map. The map has two modes, and you can switch bet
 | Mode | Purpose | Data source |
 |---|---|---|
 | 🧭 **Discover** (public) | Hidden gems recommended by local merchants, reviews, nearby group chat | Partner merchants (they provide local recommendations, we provide exposure) |
-| 👣 **Footprints** (private) | Your own and your friends' travel trails, time capsules | Google Maps Timeline exports imported by users, capsules created by users |
+| 👣 **Footprints** (private) | Your own and your friends' travel trails, time capsules (plus strangers' public capsules, only when the user switches them on) | Google Maps Timeline exports imported by users, capsules created by users |
 
 ### Account types and roles
 
@@ -43,7 +43,7 @@ The map is always free to pan and zoom, so travelers can plan and merchants get 
 | Regular places | Everything | — | — |
 | **Hidden gems** (`hidden_gem = true`) | Category, area, rating summary, and an approximate circle (`approx_radius_m`) | `HIDDEN_GEM_REVEAL_RADIUS_M` (500 m) of the place | Name, description, tags, photo, merchant, exact spot, reviews |
 | **Friends' footprints** | Trip title and a coarse hint (`hint`, rounded to `HINT_GRID_DEG`, ~11 km) | `FRIEND_TRAIL_REVEAL_RADIUS_M` (5 km) of each point | The trail points near you |
-| **Friends' capsules** | Title, place label, an approximate circle | `CAPSULE_REVEAL_RADIUS_M` (1 km) of the capsule | Exact spot (the content still needs `unlock_radius_m`, as before) |
+| **Friends' capsules**, strangers' public capsules | Title, place label, an approximate circle | `CAPSULE_REVEAL_RADIUS_M` (1 km) of the capsule | Exact spot (the content still needs `unlock_radius_m`, as before) |
 | Your own footprints and capsules, a merchant's own places | Everything | — | — |
 
 Rules:
@@ -158,7 +158,7 @@ stratum/
 - `api.get(path, params?, opts?)`, `api.post(path, body?, opts?)`, `api.patch(path, body, opts?)`, `api.del(path, opts?)`: add the `/api/v1` prefix and the stored Bearer token; `opts.token` (optional) sends that token instead (session uses it to load a new account before switching the store over). Non-2xx responses throw `ApiError {status, detail}` (network failures use status 0; FastAPI 422 detail arrays are flattened to one string). `api.wsUrl(path)` builds a ws URL with the token.
 - `store`: `store.get()` returns the whole state, `store.set(partial)`, `store.subscribe(fn(state, changedKeys))` returns an unsubscribe function.
   - Persistence: keys in `store.persistKeys` (a Set) are mirrored to localStorage. A feature that wants to persist its own key does, in `init()`: `store.persistKeys.add('discover.category'); store.restore(['discover.category']);`. Store per-account preferences keyed by `me.id` (for example `footprints.hiddenUserIds = {[meId]: [...]}`).
-  - Shared state keys: `token`, `me` (UserMe|null), `friends` (UserPublic[]), `position` (`{lat,lng}`), `context` (the `/me/context` response), `mode` (`'discover'|'footprints'`), `lang` (`'en'|'zh-TW'`, default `'en'`), `pickingLocation` (bool).
+  - Shared state keys: `token`, `me` (UserMe|null), `friends` (UserPublic[]), `position` (`{lat,lng}`), `context` (the `/me/context` response), `mode` (`'discover'|'footprints'`), `lang` (`'en'|'zh-TW'`, default `'en'`), `pickingLocation` (bool), `showStrangerCapsules` (bool, default false, persisted on the device: set by the Footprints filter bar's "Strangers" chip, read by capsules to pass `include_public`).
   - A feature's own state keys use its prefix, for example `discover.category`, `footprints.visibleUserIds`.
 - `events`: `events.on(name, fn)` returns an off function; `events.emit(name, payload)`. Standard events:
   - `session:changed` `{me}`: after sign-in / an account switch. The first one fires before any feature initializes (see "Boot order"). A switch is atomic: the new account's `token`, `me`, `friends` and `context: null` are set in a single `store.set` before the event is emitted, and a switch overtaken by a newer one emits nothing.
@@ -203,10 +203,14 @@ Shared timeline (seed reviews, trails, capsules and comments must agree with it)
 | 2024-12-14..15 | Jay | Tokyo layover near An: Shimokitazawa, Shinjuku, Yoyogi-Uehara (`imp_jay_tokyo2024`); leaves `cap_jay_uehara` |
 | 2025-04-05..06 | Mika | Visits An for cherry blossoms (`imp_mika_tokyo2025`); leaves `cap_mika_shimokita` |
 | 2025-10-25..27 | An | Visits Mika in Kyoto: Demachiyanagi and Nishijin only. **They ran out of time for Fushimi**, so the live demo is An's first visit there (`imp_an_kyoto2025`) |
+| 2025-10..11 | Elena | A month in Kyoto: public capsules in Nishijin and at Yotsutsuji (Mika finds both) |
+| 2026-01 | Noor | Kyoto: public capsules at Demachiyanagi and Fushimi (Leo comments on both) |
+| 2026-01-18 | An | Leaves the public `cap_an_station` by Shimokitazawa station |
+| 2026-02..03 | Noor | Three weeks in Ikenoue; comments on An's and Sora's public capsules |
 | 2026-03-14 | An | Writes `cap_an_future` to herself (opens 2027-03-14) |
 | 2026-08-22..23 | Jay | Short Tokyo layover, not imported (explains his later Tokyo comments) |
 
-Mika lives in Kyoto and An in Tokyo, so either can have content at home on any date. Leo is an Osaka local with day trips anywhere.
+Mika lives in Kyoto and An in Tokyo, so either can have content at home on any date. Leo is an Osaka local with day trips anywhere. Sora lives in Daita, next to An, but they have never met.
 
 | id | Display name | Type | Home | Color | Notes |
 |---|---|---|---|---|---|
@@ -214,6 +218,9 @@ Mika lives in Kyoto and An in Tokyo, so either can have content at home on any d
 | `u_jay` | Jay | member | Taipei 25.0330, 121.5654 | #ea580c | Kyoto footprints, 2023-11-18 to 20 |
 | `u_mika` | Mika | member | Kyoto · Demachiyanagi 35.0300, 135.7720 | #db2777 | Kyoto local |
 | `u_leo` | Leo | member | Osaka 34.6937, 135.5023 | #16a34a | Not a friend; the stranger in the chat |
+| `u_sora` | Sora | member | Tokyo · Shimokitazawa 35.6627, 139.6601 | #0891b2 | Not a friend; Shimokitazawa local (also answers in the nearby chat), public capsules near An's home |
+| `u_noor` | Noor | member | Kuala Lumpur 3.1390, 101.6869 | #9333ea | Not a friend; slow traveler, public capsules in Kyoto and Tokyo |
+| `u_elena` | Elena | member | Barcelona 41.3874, 2.1686 | #ca8a04 | Not a friend; photographer, public capsules in Kyoto |
 | `u_m_kamo` | Kamo Pour-Over Coffee (owner) | merchant | Kyoto · Demachiyanagi | #0f766e | merchant id `m_kamo` ("Kamo Pour-Over Coffee") |
 | `u_m_nishijin` | Nishijin Machiya Tea House (owner) | merchant | Kyoto · Nishijin | #7c3aed | merchant id `m_nishijin` ("Nishijin Machiya Tea House") |
 | `u_m_onomichi` | Onomichi Slope Books (owner) | merchant | Onomichi | #b45309 | merchant id `m_onomichi` ("Onomichi Slope Books") |
@@ -254,6 +261,12 @@ Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, 
 | | `cap_jay_uehara` | Jay, "Ramen at midnight", Yoyogi-Uehara ~1.35 km from home → approximate circle from home, exact spot within 1 km, opens on the spot |
 | | `cap_mika_nishijin` | Mika, "Listen for the looms", unlocked at `kyoto_nishijin` |
 | | `cap_leo_demachi` | Leo (not An's friend), "The green door with no sign" → An cannot see it |
+| Public capsules | `cap_an_station` | An's own, "New to Shimokita? Start here", ~90 m from home; comments from Noor and Sora |
+| | `cap_sora_daita`, `cap_noor_ikenoue` | Strangers near An's home (~680 m / ~530 m): exact spot with the switch on, locked until you walk there |
+| | `cap_sora_hanegi` | Sora, "Plum blossoms come first", Hanegi Park ~1.1 km from home → approximate circle |
+| | `cap_noor_fushimi`, `cap_elena_yotsutsuji` | At `kyoto_fushimi`: Noor's "Count the keys" opens there; Elena's lookout capsule is ~1 km up the mountain (approximate until you climb) |
+| | `cap_noor_demachi`, `cap_elena_nishijin` | At `kyoto_demachi` (opens there) / ~440 m from `kyoto_nishijin` |
+| | `cap_sora_crew` | Sora's **friends-only** capsule near An's home → An never sees it, switch or not |
 | Places / reviews | `plc_…`, `rev_…` | Readable fixed IDs, e.g. `plc_kamo_turtles` ("Turtle stepping stones on the Kamo River delta"), `rev_kamo_turtles_1`. 50 places: Fushimi Inari 10, Demachiyanagi 11, Nishijin 10, Shimokitazawa 13, Onomichi 6. Fushimi's hidden gems sit 170 m to 1 km from `kyoto_fushimi`, so a walk reveals them one by one |
 | Place illustrations | `/assets/places/<place_id>.svg` | Every seeded place has `photo_url` pointing to its SVG illustration in `web/assets/places/` (style guide in that folder's README). Locked hidden gems still get `photo_url: null` from the API |
 

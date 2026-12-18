@@ -10,21 +10,28 @@ const LAYER_NAME = 'capsules.markers';
 const PIN_SIZE = [40, 46];
 const PIN_ANCHOR = [20, 44]; // bottom tip of the pin
 
-// One static divIcon per status (no user data in the markup).
+// One static divIcon per status (+ stranger variant); no user data in the markup.
 const icons = {};
 
-function iconFor(status) {
-  if (!icons[status]) {
+function iconFor(status, stranger) {
+  const key = status + (stranger ? ':stranger' : '');
+  if (!icons[key]) {
     const badge = status === 'approx' ? '<span class="capsule-pin-badge">?</span>' : '';
-    icons[status] = L.divIcon({
-      className: 'capsule-marker capsule-marker--' + status,
-      html: '<span class="capsule-pin"><span class="capsule-pin-glyph">' + GLYPHS[status] + '</span>' + badge + '</span>',
+    const globe = stranger ? '<span class="capsule-pin-stranger" aria-hidden="true">🌐</span>' : '';
+    icons[key] = L.divIcon({
+      className: 'capsule-marker capsule-marker--' + status + (stranger ? ' capsule-marker--stranger' : ''),
+      html: '<span class="capsule-pin"><span class="capsule-pin-glyph">' + GLYPHS[status] + '</span>' + badge + globe + '</span>',
       iconSize: PIN_SIZE,
       iconAnchor: PIN_ANCHOR,
       tooltipAnchor: [0, -40],
     });
   }
-  return icons[status];
+  return icons[key];
+}
+
+/** Strangers' public capsules sit below friends' ones and look different. */
+function isStranger(c) {
+  return c.relation === 'stranger';
 }
 
 export function createMarkers(feature) {
@@ -38,7 +45,7 @@ export function createMarkers(feature) {
     if (status !== 'unlocked') {
       L.circle([c.lat, c.lng], {
         radius: c.unlock_radius_m,
-        className: 'capsule-radius capsule-radius--' + status,
+        className: 'capsule-radius capsule-radius--' + status + (isStranger(c) ? ' capsule-radius--stranger' : ''),
         dashArray: '6 8',
         weight: 2,
         fillOpacity: 0.06,
@@ -46,11 +53,11 @@ export function createMarkers(feature) {
       }).addTo(layer);
     }
     const marker = L.marker([c.lat, c.lng], {
-      icon: iconFor(status),
+      icon: iconFor(status, isStranger(c)),
       title: c.title, // Leaflet sets it via setAttribute (safe for user text)
       alt: c.title,
       riseOnHover: true,
-      zIndexOffset: status === 'unlocked' ? 600 : 400,
+      zIndexOffset: (status === 'unlocked' ? 600 : 400) - (isStranger(c) ? 150 : 0),
     });
     marker.bindTooltip(
       h('span', { class: 'capsule-tooltip' },
@@ -65,18 +72,18 @@ export function createMarkers(feature) {
   function addApprox(c) {
     L.circle([c.lat, c.lng], {
       radius: c.approx_radius_m,
-      className: 'capsule-approx',
+      className: 'capsule-approx' + (isStranger(c) ? ' capsule-approx--stranger' : ''),
       dashArray: '4 8',
       weight: 2,
       fillOpacity: 0.1,
       interactive: false,
     }).addTo(layer);
     const marker = L.marker([c.lat, c.lng], {
-      icon: iconFor('approx'),
+      icon: iconFor('approx', isStranger(c)),
       title: c.title,
       alt: c.title,
       riseOnHover: true,
-      zIndexOffset: 300,
+      zIndexOffset: isStranger(c) ? 150 : 300,
     });
     marker.bindTooltip(
       h('span', { class: 'capsule-tooltip' },

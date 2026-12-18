@@ -20,6 +20,20 @@ Friends' memories (timeline shared with the footprints seed):
 Comments and reactions only come from people who could be on site at that time
 (Jay passed through Tokyo again on 2026-08-22..23, a layover he never imported).
 
+Strangers' public capsules (visibility='public'; An sees them only with the Footprints
+"Show strangers' capsules" switch on, within 10 km):
+- Sora (u_sora) grew up in Daita: cap_sora_daita (~670 m from An's home, exact but locked)
+  and cap_sora_hanegi (~1.1 km, an approximate circle from home). cap_sora_crew is
+  'friends' only and must stay invisible to An even with the switch on.
+- Noor (u_noor), a slow traveler: Kyoto in January 2026 (cap_noor_demachi, cap_noor_fushimi),
+  then a room in Ikenoue in February-March 2026 (cap_noor_ikenoue). She comments on the
+  public capsules she passes, so they read like guestbooks.
+- Elena (u_elena), a photographer, spent Oct-Nov 2025 in Kyoto: cap_elena_nishijin
+  (~430 m from the Nishijin preset) and cap_elena_yotsutsuji up the mountain (~1 km from the
+  Fushimi preset: approximate until you climb).
+- An's own public capsule cap_an_station (opens at home) got replies from Noor and Sora.
+- Mika and Leo comment on strangers' public capsules in Kyoto (they were there).
+
 Seed rows bypass the API, so they may carry any open_at (the API only accepts future ones).
 Never call conn.commit() here: run_seed() commits once for all seeds.
 """
@@ -90,6 +104,56 @@ There are fewer looms every year. Some of the machiya are cafés now, some stand
 When the clacking stops, it's lunchtime. That's your cue to go and find some tea.
 — Mika"""
 
+AN_STATION_BODY = """If you just got off the train and have no idea where to go: welcome. Shimokitazawa looks like a maze, but it's small. You can't get properly lost.
+
+- Turn your back on the new station building and walk into the side streets. That's where the town actually is.
+- Secondhand clothes: start cheap on the south side, end expensive on the north side. Not the other way round.
+- When your legs give up, the green path along the old train line goes all the way to Setagaya-Daita. Benches everywhere.
+
+I've lived here six years and I still find a new shop every month. Leave a comment if you find one I should know about.
+— An"""
+
+SORA_DAITA_BODY = """Grew up two streets from here. This lane is the flattest, smoothest asphalt between Daita and Shimokita, and no cars fit down it, so it has been my skate route since middle school.
+
+Rules of the lane: slow down for the grandmother with the shiba at 7 a.m. and 6 p.m. (she has been walking him at exactly those times for ten years). The vending machine at the end sells warm corn soup in winter. Shake the can before you open it or the corn stays at the bottom."""
+
+SORA_HANEGI_BODY = """Everyone waits for the cherry blossoms. Locals go to Hanegi Park a month earlier, in February, when the plum trees on this hill bloom. Six hundred of them, white and pink, and the smell is the best part.
+
+Come on a weekday morning. Bring a canned coffee from the machine at the bottom of the steps and sit on the wall facing the tennis courts. That's my spot. You can have it on weekdays."""
+
+SORA_CREW_BODY = """Crew: Saturday session moved to the parking lot behind the supermarket. Bring the spare wheels, Kenta."""
+
+NOOR_IKENOUE_BODY = """For three weeks this was my home: a six-tatami room above a dry cleaner, a window that faced a wall, and the best neighbourhood I have ever lived in.
+
+Things I learned:
+- The sento two streets east is open until 1 a.m. After a long day of walking, nothing is better.
+- The old man at the dry cleaner will fold your clothes even if you only came to ask for directions.
+- Nobody here is in a hurry. Try it.
+
+If you are a traveler reading this: stay longer than you planned. I did, twice.
+— Noor, from Kuala Lumpur"""
+
+NOOR_DEMACHI_BODY = """Breakfast by the Kamo River: a sandwich from the bakery behind me, a coffee, and the river making all the noise.
+
+One warning, learned the hard way. The black kites (tobi) circling above are not admiring the view. They are waiting for your sandwich, and they come from behind. Eat under the trees, or hold your food close to your chest like a local grandmother."""
+
+NOOR_FUSHIMI_BODY = """Day one of my month in Kyoto, and I almost didn't come up here because of the crowds. Then I walked twenty minutes past the first torii gates and the crowds just... thinned out.
+
+Look at the fox statues as you climb. Each one holds something in its mouth: a key, a jewel, a scroll, a sheaf of rice. I started counting the keys and lost count at forty. If you find one holding something else, leave a comment. I want to know."""
+
+ELENA_NISHIJIN_BODY = """I came to Kyoto for one week to photograph temples, and ended up spending a month photographing this street instead.
+
+Stand here at around four in the afternoon in autumn. The sun comes in low through the wooden lattices (koshi) and draws thin gold lines across the lane. They move as you walk. It lasts about fifteen minutes.
+
+I took two hundred photos. None of them is as good as just standing here.
+— Elena, Barcelona"""
+
+ELENA_YOTSUTSUJI_BODY = """You made it up. Sit down, you've earned it.
+
+I came up here every evening for a week to catch the moment the city lights come on. It happens all at once, from south to north, like someone running down a corridor flipping switches.
+
+If you have a camera: set it on the stone wall, long exposure, and photograph the torii on the way down with the city behind. If you don't: even better. Just watch."""
+
 CAPSULES = [
     ("cap_jay_fushimi", "u_jay", "For whoever comes to Fushimi next", FUSHIMI_BODY, 34.9676, 135.7733,
      "Fushimi Inari · side path by the Senbon Torii", 150, "friends", None, "2023-11-19T07:52:00Z"),
@@ -109,6 +173,25 @@ CAPSULES = [
      "Yoyogi-Uehara · a side street by the station", 120, "friends", None, "2024-12-14T14:58:00Z"),
     ("cap_mika_nishijin", "u_mika", "Listen for the looms", MIKA_NISHIJIN_BODY, 35.0329, 135.7468,
      "Nishijin · the old weaving lanes", 150, "friends", None, "2025-05-10T05:50:00Z"),
+    # Public capsules (strangers' ones need the Footprints switch).
+    ("cap_an_station", "u_an", "New to Shimokita? Start here", AN_STATION_BODY, 35.6613, 139.6683,
+     "Shimokitazawa · by the station", 150, "public", None, "2026-01-18T04:30:00Z"),
+    ("cap_sora_daita", "u_sora", "The skate lane to Daita", SORA_DAITA_BODY, 35.6645, 139.6608,
+     "Daita · the lane with no cars", 120, "public", None, "2025-09-07T09:15:00Z"),
+    ("cap_sora_hanegi", "u_sora", "Plum blossoms come first", SORA_HANEGI_BODY, 35.6590, 139.6558,
+     "Hanegi Park · the plum hill", 150, "public", None, "2025-02-22T01:40:00Z"),
+    ("cap_sora_crew", "u_sora", "Saturday session", SORA_CREW_BODY, 35.6631, 139.6652,
+     "Shimokitazawa · behind the supermarket", 100, "friends", None, "2026-06-01T03:00:00Z"),
+    ("cap_noor_ikenoue", "u_noor", "Three weeks in a six-tatami room", NOOR_IKENOUE_BODY, 35.6604, 139.6731,
+     "Ikenoue · above the dry cleaner", 150, "public", None, "2026-03-02T11:20:00Z"),
+    ("cap_noor_demachi", "u_noor", "Breakfast with the kites", NOOR_DEMACHI_BODY, 35.0296, 135.7725,
+     "Kamo River · the bench below Demachi bridge", 150, "public", None, "2026-01-13T23:50:00Z"),
+    ("cap_noor_fushimi", "u_noor", "Count the keys", NOOR_FUSHIMI_BODY, 34.9672, 135.7713,
+     "Fushimi Inari · the first fox gates", 150, "public", None, "2026-01-16T02:10:00Z"),
+    ("cap_elena_nishijin", "u_elena", "Gold lines through the lattice", ELENA_NISHIJIN_BODY, 35.0315, 135.7433,
+     "Nishijin · a lane of wooden lattices", 150, "public", None, "2025-10-20T07:05:00Z"),
+    ("cap_elena_yotsutsuji", "u_elena", "Golden hour at Yotsutsuji", ELENA_YOTSUTSUJI_BODY, 34.9655, 135.7840,
+     "Fushimi Inari · the Yotsutsuji lookout", 150, "public", None, "2025-11-08T07:40:00Z"),
 ]
 
 COMMENTS = [
@@ -156,6 +239,61 @@ COMMENTS = [
      "Mika, I took your advice: melon pan at 7:04 a.m., and it was the second-to-last one. "
      "You were right. An was still asleep.",
      "2026-08-22T22:10:00Z"),
+    # Public capsules: Elena in Kyoto (Oct-Nov 2025), Mika passing by
+    ("cmt_seed_lattice_1", "cap_elena_nishijin", "u_mika",
+     "Local here. My grandmother grew up three houses down this lane. She would love that a "
+     "photographer from Barcelona spent a month on it. Try the tofu shop at the corner before you leave.",
+     "2025-10-30T07:30:00Z"),
+    ("cmt_seed_lattice_2", "cap_elena_nishijin", "u_elena",
+     "I did! Silken tofu, eaten standing up, in the rain. Best thing in Kyoto. Thank you.",
+     "2025-11-02T03:12:00Z"),
+    ("cmt_seed_yotsutsuji_1", "cap_elena_yotsutsuji", "u_mika",
+     "Lived in Kyoto my whole life and never stayed up here for the lights. Did it tonight because "
+     "of you. South to north, exactly like you said.",
+     "2025-11-23T09:05:00Z"),
+    # Noor in Kyoto (Jan 2026)
+    ("cmt_seed_lattice_3", "cap_elena_nishijin", "u_noor",
+     "January, four o'clock, no sun at all. I'll come back in autumn just for the gold lines.",
+     "2026-01-20T07:00:00Z"),
+    ("cmt_seed_yotsutsuji_2", "cap_elena_yotsutsuji", "u_noor",
+     "Climbed up at 4:30 in January and nearly froze, but the lights came on at 5:10, south to north. "
+     "I clapped. Alone. On a mountain.",
+     "2026-01-17T08:20:00Z"),
+    ("cmt_seed_kites_1", "cap_noor_demachi", "u_leo",
+     "Osaka guy here, can confirm. A kite took half my croquette in 2019 and I still think about it.",
+     "2026-01-24T03:40:00Z"),
+    ("cmt_seed_keys_1", "cap_noor_fushimi", "u_leo",
+     "Found one holding a ball, near the Kumataka pond. Not a jewel, a ball. I'm sure of it.",
+     "2026-02-01T05:25:00Z"),
+    ("cmt_seed_keys_2", "cap_noor_fushimi", "u_noor",
+     "A ball?! I'm going back with a camera. Thank you, stranger.",
+     "2026-02-01T11:02:00Z"),
+    # Noor in Tokyo (Feb-Mar 2026), Sora's neighbourhood
+    ("cmt_seed_station_1", "cap_an_station", "u_noor",
+     "Day one in Tokyo and this note saved me. Walked south first, like you said. "
+     "Bought a jacket for 800 yen. The north side is too expensive for me, you were right.",
+     "2026-02-10T06:45:00Z"),
+    ("cmt_seed_station_2", "cap_an_station", "u_sora",
+     "Grew up in Daita, approve of this note. One addition: the green path has a skate lane at the "
+     "Daita end. Watch out for me.",
+     "2026-02-11T10:30:00Z"),
+    ("cmt_seed_station_3", "cap_an_station", "u_an",
+     "Noor, 800 yen is a local-level score. Sora, noted. I'll walk on the other side.",
+     "2026-02-12T12:15:00Z"),
+    ("cmt_seed_hanegi_1", "cap_sora_hanegi", "u_noor",
+     "Came on a Tuesday, sat on your wall, drank your coffee. The smell! Nobody told me plum "
+     "blossoms smell like that.",
+     "2026-02-24T01:50:00Z"),
+    ("cmt_seed_hanegi_2", "cap_sora_hanegi", "u_sora",
+     "Told you. Weekdays only, though. Saturdays it's mine.",
+     "2026-02-25T09:10:00Z"),
+    ("cmt_seed_daita_1", "cap_sora_daita", "u_noor",
+     "Walked it, no skateboard. Met the grandmother and the shiba at 6:00 exactly. "
+     "The corn soup trick works.",
+     "2026-02-15T09:05:00Z"),
+    ("cmt_seed_ikenoue_1", "cap_noor_ikenoue", "u_sora",
+     "The dry cleaner man is my uncle's friend. He asked about you last week. Come back.",
+     "2026-03-20T08:40:00Z"),
 ]
 
 REACTIONS = [
@@ -171,6 +309,16 @@ REACTIONS = [
     ("cap_mika_delta", "u_an", "🌸", "2025-10-25T06:30:00Z"),
     ("cap_mika_nishijin", "u_an", "🥹", "2025-10-26T03:20:00Z"),
     ("cap_mika_shimokita", "u_jay", "🙌", "2026-08-22T22:10:00Z"),
+    ("cap_elena_nishijin", "u_mika", "🙌", "2025-10-30T07:30:00Z"),
+    ("cap_elena_yotsutsuji", "u_mika", HEART, "2025-11-23T09:05:00Z"),
+    ("cap_elena_yotsutsuji", "u_noor", "🥹", "2026-01-17T08:20:00Z"),
+    ("cap_noor_demachi", "u_leo", "😂", "2026-01-24T03:40:00Z"),
+    ("cap_noor_fushimi", "u_leo", "🙌", "2026-02-01T05:25:00Z"),
+    ("cap_an_station", "u_noor", HEART, "2026-02-10T06:45:00Z"),
+    ("cap_an_station", "u_sora", "🙌", "2026-02-11T10:30:00Z"),
+    ("cap_sora_hanegi", "u_noor", "🌸", "2026-02-24T01:50:00Z"),
+    ("cap_sora_daita", "u_noor", "😂", "2026-02-15T09:05:00Z"),
+    ("cap_noor_ikenoue", "u_sora", "🥹", "2026-03-20T08:40:00Z"),
 ]
 
 

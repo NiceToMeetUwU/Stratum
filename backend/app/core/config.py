@@ -27,6 +27,7 @@ FREQUENT_MIN_DAYS = 4       # ... on at least this many distinct days -> local (
 HIDDEN_GEM_REVEAL_RADIUS_M = 500      # hidden gems: name, exact spot, reviews
 FRIEND_TRAIL_REVEAL_RADIUS_M = 5000   # friends' footprint points around you
 CAPSULE_REVEAL_RADIUS_M = 1000        # friends' capsules: exact spot (content still needs unlock_radius_m)
+STRANGER_CAPSULE_RADIUS_M = 10000    # strangers' public capsules are listed within this distance (opt-in)
 APPROX_RADIUS_M = 400                 # locked items show a circle of this radius containing the real spot
 HINT_GRID_DEG = 0.1                   # withheld friend trails get a hint rounded to ~11 km
 

@@ -19,6 +19,15 @@ USERS = [
      "Born and raised in Kyoto. The Kamo River is my backyard."),
     ("u_leo", "member", "Leo", "🎸", "#16a34a",
      "Osaka", 34.6937, 135.5023, "Osaka-based. Weekend trips everywhere."),
+    # Strangers to An (no friendships): they leave PUBLIC capsules for the
+    # "Show strangers' capsules" switch in Footprints.
+    ("u_sora", "member", "Sora", "🛹", "#0891b2",
+     "Tokyo · Shimokitazawa", 35.6627, 139.6601,
+     "Grew up in Daita. Skates to the record shops, knows every shortcut."),
+    ("u_noor", "member", "Noor", "🎒", "#9333ea",
+     "Kuala Lumpur", 3.1390, 101.6869, "Slow traveler from Kuala Lumpur. Leaves notes wherever she sleeps."),
+    ("u_elena", "member", "Elena", "📷", "#ca8a04",
+     "Barcelona", 41.3874, 2.1686, "Photographer from Barcelona. Came to Kyoto for a week, stayed a month."),
     ("u_m_kamo", "merchant", "Kamo Pour-Over Coffee (owner)", "☕", "#0f766e",
      "Kyoto · Demachiyanagi", 35.0295, 135.7712, "A tiny coffee bar by the Kamo River delta."),
     ("u_m_nishijin", "merchant", "Nishijin Machiya Tea House (owner)", "🍵", "#7c3aed",

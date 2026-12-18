@@ -24,7 +24,7 @@ SEEDS = (users_seed, footprints_seed, discover_seed, capsules_seed, chat_seed)
 
 # Bump when the demo content changes in a way an existing database should pick up.
 # "seed:en-1" = English demo content + place-relative review roles.
-SEED_CONTENT_VERSION = "seed:en-2"
+SEED_CONTENT_VERSION = "seed:en-3"
 
 
 def _has_marker(conn: sqlite3.Connection) -> bool:

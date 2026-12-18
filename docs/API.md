@@ -177,13 +177,14 @@ Implementation details (footprints):
 
 ## capsules (`features/capsules`): time capsules
 
-Unlock rule: the user's current position is within `unlock_radius_m` of the capsule, and (if `open_at` is set) the current time is ≥ `open_at`. **The author too has to be back on the spot to see the content** (that is the point of a capsule). Visibility: all of your own capsules plus friends' `visibility=friends` capsules.
+Unlock rule: the user's current position is within `unlock_radius_m` of the capsule, and (if `open_at` is set) the current time is ≥ `open_at`. **The author too has to be back on the spot to see the content** (that is the point of a capsule). Visibility (`visibility`): `private` (only the author), `friends` (the author's friends), `public` (anyone). You always see your own capsules and your friends' `friends` and `public` capsules. Strangers' `public` capsules are only listed when you ask for them (`include_public=true`, the "Show strangers' capsules" switch in Footprints, off by default) and only within `STRANGER_CAPSULE_RADIUS_M` (10 km) of you. Anyone who can see a capsule can comment and react once it is unlocked for them, so a public capsule works like a guestbook: strangers see the author's name and avatar and every comment.
 
 ```jsonc
 // CapsuleSummary
 { "id": "cap_…", "user": UserPublic, "title": "For whoever comes to Fushimi next",
   "place_label": "Fushimi Inari · side path by the Senbon Torii",
-  "lat": 34.967, "lng": 135.7727, "unlock_radius_m": 150, "visibility": "friends",
+  "lat": 34.967, "lng": 135.7727, "unlock_radius_m": 150, "visibility": "friends",   // private | friends | public
+  "relation": "friend",       // the viewer's relation to the author: "mine" | "friend" | "stranger"
   "approx_radius_m": null,    // 400 when the spot is still hidden: lat/lng is then the centre of a circle containing it
   "open_at": null, "created_at": "2023-11-19T…Z",
   "distance_m": 80, "is_unlocked": true, "lock_reason": null | "too_far" | "not_yet",
@@ -197,16 +198,17 @@ Unlock rule: the user's current position is within `unlock_radius_m` of the caps
 
 | Method | Path | Description |
 |---|---|---|
-| GET 🔒 | `/capsules?lat=&lng=` | `{"capsules": CapsuleSummary[]}` (nearest first) |
-| GET 🔒 | `/capsules/{id}?lat=&lng=` | `{"capsule": CapsuleDetail}`; while locked body=null and comments=[]; not visible to you (not a friend / private) 404 |
-| POST 🔒 | `/capsules` | body `{"title":"1-80","body":"1-2000","lat","lng","place_label"?,"unlock_radius_m":50-1000 (default 150),"visibility":"friends"\|"private","open_at"?: ISO}` → 201 `{"capsule": CapsuleDetail}` (lock state computed for the creation position). `open_at` in the past or now → 422. |
+| GET 🔒 | `/capsules?lat=&lng=&include_public=false` | `{"capsules": CapsuleSummary[]}` (nearest first). `include_public=true` adds strangers' `public` capsules within 10 km of lat/lng. |
+| GET 🔒 | `/capsules/{id}?lat=&lng=` | `{"capsule": CapsuleDetail}`; while locked body=null and comments=[]; not visible to you 404. A stranger's `public` capsule is visible here at any distance (no `include_public` needed), with the usual approximate circle beyond 1 km. |
+| POST 🔒 | `/capsules` | body `{"title":"1-80","body":"1-2000","lat","lng","place_label"?,"unlock_radius_m":50-1000 (default 150),"visibility":"friends"\|"private"\|"public","open_at"?: ISO}` → 201 `{"capsule": CapsuleDetail}` (lock state computed for the creation position). `open_at` in the past or now → 422. |
 | DELETE 🔒 | `/capsules/{id}` | Author only; `{"ok": true}` |
 | POST 🔒 | `/capsules/{id}/comments` | body `{"body":"1-500","lat","lng"}`; must be unlocked, otherwise 403 → 201 `{"comment": Comment}` |
 | POST 🔒 | `/capsules/{id}/reactions` | body `{"emoji":"❤️","lat","lng"}` (emoji ∈ ❤️ 🥹 😂 🙌 🌸) toggles the reaction; must be unlocked → `{"reaction_counts":{…},"my_reactions":[…]}` |
 
 Implementation details (capsules):
 - `GET /capsules`, `GET /capsules/{id}`: lat/lng are required (missing or out of range → 422).
-- A capsule you cannot see is always 404 (its existence is not revealed): `"Capsule not found"`. Visible but not yours, `DELETE` → 403 `"Only the author can delete this capsule"`.
+- A capsule you cannot see is always 404 (its existence is not revealed): `"Capsule not found"`. Visible = yours, or a friend's `friends` / `public` capsule, or anyone's `public` capsule.
+- Comments and reactions (`POST /capsules/{id}/comments`, `/reactions`) are open to everyone who can see the capsule, strangers included for `public` ones, once it is unlocked for them (same 403s as before). Visible but not yours, `DELETE` → 403 `"Only the author can delete this capsule"`.
 - Locked actions → 403: too far `"This capsule is still locked: go back to the spot (within {radius} m) to open it"`; before `open_at` `"This capsule hasn't reached its opening time yet. Come back once it opens"`.
 - When a capsule is both too far and not yet open, `lock_reason="too_far"`.
 - **Unlock on site** (ARCHITECTURE §1): for someone else's capsule more than `CAPSULE_REVEAL_RADIUS_M` (1000 m) from lat/lng, `lat`/`lng` are an approximate centre, `approx_radius_m = 400`, and `distance_m` is measured to that centre (`is_unlocked` and `lock_reason` still use the real spot). Within 1000 m the exact spot is returned (`approx_radius_m = null`). Your own capsules always have the exact spot. Applies to `GET /capsules` and `GET /capsules/{id}`.

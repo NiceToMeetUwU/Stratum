@@ -36,6 +36,7 @@ import { createMerchantPanel } from './merchant.js';
 import { createNearbyPanel } from './nearby.js';
 import { createConsole } from './console.js';
 import { createSpotForm } from './spot.js';
+import { createJoin } from './join.js';
 
 const MODE_ID = 'discover';
 const KEY_CATEGORY = 'discover.category';
@@ -85,6 +86,7 @@ export function init(ctx) {
   const merchantConsole = createConsole(app);
   const spotForm = createSpotForm(app);
   app.editSpot = function (place) { spotForm.open({ place: place }); };
+  const shopJoin = createJoin(app);
 
   app.reload = loadPlaces;
   /** The cached copy of a loaded place, or null. */
@@ -140,8 +142,11 @@ export function init(ctx) {
 
   let consoleFab = null;
   app.setConsoleActive = function (active) { if (consoleFab) consoleFab.setActive(active); };
+  let joinFab = null;
+  app.setJoinActive = function (active) { if (joinFab) joinFab.setActive(active); };
+  app.openConsole = function () { merchantConsole.open(); };
 
-  /** The console FAB exists only for merchant accounts. */
+  /** Merchant accounts get the console FAB; everyone else (signed out too) gets "For shop owners" (shop sign-up). */
   function syncConsoleFab() {
     const merchant = merchantConsole.isMerchant();
     if (merchant && !consoleFab) {
@@ -149,6 +154,12 @@ export function init(ctx) {
     } else if (!merchant && consoleFab) {
       consoleFab.remove();
       consoleFab = null;
+    }
+    if (!merchant && !joinFab) {
+      joinFab = ctx.ui.addFab({ id: 'discover-join', icon: '🏪', label: t('discover.join.fab'), modes: [MODE_ID], onClick: shopJoin.toggle });
+    } else if (merchant && joinFab) {
+      joinFab.remove();
+      joinFab = null;
     }
   }
 
@@ -297,6 +308,7 @@ export function init(ctx) {
     syncSpotFab();
     spotForm.close(); // the role check was for the previous account
     merchantConsole.onSessionChanged();
+    shopJoin.onSessionChanged();
     detail.refresh(); // the review form and viewer_role depend on the account
   });
 

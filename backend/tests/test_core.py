@@ -3,13 +3,14 @@ import math
 import random
 from datetime import datetime, timedelta, timezone
 
+import psycopg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from backend.app.core import config
-from backend.app.core.db import connect, translate_sql
+from backend.app.core.db import Connection, connect, translate_sql
 from backend.app.core.geo import EARTH_RADIUS_M, approximate_point, bbox_around, bbox_sql, haversine_m
 from backend.app.core.ids import to_iso
 from backend.app.core.middleware import BodySizeLimitMiddleware
@@ -388,3 +389,26 @@ def test_text_ordering_is_bytewise(db):
     ).fetchall()
     assert [r["v"] for r in rows] == sorted(["2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00Z", "a_b", "aB"])
     db.rollback()
+
+
+# ---- connections -------------------------------------------------------------------
+def test_closing_a_dropped_pooled_connection_still_releases_it(empty_db_url):
+    """A connection the server dropped must still go back to the pool (which discards and
+    replaces it); otherwise every drop would take one of the pool's few slots for good."""
+    raw = psycopg.connect(empty_db_url)
+    raw.close()  # as if the server had dropped it
+    released = []
+    Connection(raw, release=released.append).close()
+    assert released == [raw]
+
+
+def test_closing_a_pooled_connection_rolls_back_and_releases_it(empty_db_url):
+    raw = psycopg.connect(empty_db_url)
+    released = []
+    conn = Connection(raw, release=released.append)
+    conn.execute("CREATE TABLE scratch (x int)")
+    assert conn.in_transaction
+    conn.close()
+    assert released == [raw] and not raw.closed
+    assert raw.execute("SELECT to_regclass('scratch')").fetchone()[0] is None  # rolled back
+    raw.close()

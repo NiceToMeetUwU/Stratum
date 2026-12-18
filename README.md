@@ -82,4 +82,4 @@ More detail:
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): the road from prototype to production web + app
 - [`docs/DEMO.md`](docs/DEMO.md): a step-by-step demo script for the seeded story
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): ownership, workflow, language and code style
-- `legacy/v0/`: the old prototype, for reference only
+- The first prototype (`legacy/v0/`) is no longer in the tree; `git log --diff-filter=D -- legacy/v0` finds the commit that removed it.

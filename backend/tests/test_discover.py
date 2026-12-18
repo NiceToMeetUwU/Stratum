@@ -5,7 +5,7 @@ import pytest
 
 from backend.app.core import config
 from backend.app.core.areas import preset_by_id
-from backend.app.core.db import transaction
+from backend.app.core.db import get_conn, transaction
 from backend.app.core.geo import approximate_point, haversine_m, offset_point
 from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover import seed as discover_seed
@@ -362,6 +362,8 @@ def test_post_review_merchant_forbidden(client, auth):
 
 def test_post_review_unknown_place(client, auth):
     assert post_review(client, auth("u_an"), "plc_nope").status_code == 404
+    # The account check comes first: a merchant learns nothing about unknown ids.
+    assert post_review(client, auth("u_m_kamo"), "plc_nope").status_code == 403
 
 
 @pytest.mark.parametrize("payload", [
@@ -778,6 +780,16 @@ def gem_with_farthest_centre():
     return max(gems, key=lambda pid: haversine_m(*approx_of(pid), SEEDED[pid]["lat"], SEEDED[pid]["lng"]))
 
 
+def review_count(place_id):
+    """Reviews a place has in the test database: other demo casts (seed/kanto) may add
+    trip reviews to these places, so the discover seed alone does not tell."""
+    conn = get_conn()
+    try:
+        return conn.execute("SELECT COUNT(*) AS n FROM reviews WHERE place_id = ?", (place_id,)).fetchone()["n"]
+    finally:
+        conn.close()
+
+
 def assert_locked(place, place_id):
     seeded = SEEDED[place_id]
     assert set(place) == PLACE_KEYS
@@ -786,7 +798,7 @@ def assert_locked(place, place_id):
     # Kept: id, category, area, hidden_gem, rating summary, created_at.
     assert place["id"] == place_id and place["category"] == seeded["category"]
     assert place["hidden_gem"] is True and place["area_label"]
-    assert place["review_summary"]["count"] == len(seeded["reviews"])
+    assert place["review_summary"]["count"] == review_count(place_id)
     assert place["created_at"] == seeded["created_at"]
     assert (place["lat"], place["lng"]) == pytest.approx(approx_of(place_id))
 
@@ -878,7 +890,7 @@ def _gem_row(place_id="plc_unit_gem", lat=35.0, lng=135.0):
 def test_is_revealed_inside_circle_beyond_reveal_radius():
     """Unit test (no database): the circle check in service.is_revealed."""
     row = _gem_row()
-    a_lat, a_lng = service._approx_centre(row)
+    a_lat, a_lng = service.approx_centre(row)
     north, east = a_lat - row["lat"], (a_lng - row["lng"]) * math.cos(math.radians(row["lat"]))
     away = math.atan2(east, north)
     offset = haversine_m(a_lat, a_lng, row["lat"], row["lng"])

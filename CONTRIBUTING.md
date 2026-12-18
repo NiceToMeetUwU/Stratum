@@ -16,13 +16,13 @@ Work is split by feature, with the same names on the backend and the frontend. U
 | **Shared (core)** | `backend/app/core/`, `main.py`, `seed/__init__.py`, `supabase/migrations/` | `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css` | Call out changes in the PR description and tell everyone |
 | Docs and tooling | `docs/`, `README.md`, `CONTRIBUTING.md`, `scripts/` | | Update the docs first when a cross-module contract changes |
 
-Features **never import each other**. The backend depends only on `core/` (plus `role_service` and `service.friend_ids()` exported by `users`); the frontend uses core only through the `ctx` passed to `init(ctx)`, and features talk to each other through `events` (standard events in ARCHITECTURE §5) and `store`.
+Features **never import each other**. The backend depends only on `core/` (plus `role_service` exported by `users`); the frontend uses core only through the `ctx` passed to `init(ctx)`, and features talk to each other through `events` (standard events in ARCHITECTURE §5) and `store`.
 
 ## 2. Language
 
 **English is the project language.** Use it for code, identifiers, comments and docstrings, log messages, API error `detail` strings, tests, seed / demo content, docs, commit messages, branch names, issues and PRs.
 
-- **UI strings always go through i18n** (`t('<feature>.<key>')`), never hard-coded in JS or HTML. Every key needs an `en` string (the default language) **and** `zh-TW` and `ja` strings (the maintained secondary languages) with the same keys. The i18n dictionaries are the only place outside `legacy/v0/` where non-English text belongs.
+- **UI strings always go through i18n** (`t('<feature>.<key>')`), never hard-coded in JS or HTML. Every key needs an `en` string (the default language) **and** `zh-TW` and `ja` strings (the maintained secondary languages) with the same keys. The i18n dictionaries are the only place where non-English text belongs.
 - Japanese place names in seed data and samples are written in romanized English (for example "Fushimi Inari Taisha", "Kamo River delta", "Senkoji").
 - Use the canonical English names from `backend/app/core/areas.py` (area labels such as "Kyoto · Demachiyanagi") and `backend/app/seed/users.py` (users and merchants) instead of inventing variants.
 - If code must match non-English user input (for example CJK keywords in the chat demo auto-reply), write those strings as `\u` escapes with an English comment saying what they mean.

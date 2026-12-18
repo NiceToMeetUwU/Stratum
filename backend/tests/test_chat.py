@@ -22,6 +22,7 @@ FUSHIMI = preset_by_id("kyoto_fushimi")
 SHIMOKITA = preset_by_id("home_shimokita")
 ONOMICHI = preset_by_id("onomichi")
 SAPPORO = {"lat": 43.0618, "lng": 141.3545}  # no seeded chat, no seeded locals
+NO_KNOWN_AREA = {"lat": 44.35, "lng": 143.35}  # eastern Hokkaido: >200 km from every known area
 MESSAGE_KEYS = {"id", "user", "body", "author_role", "area_label", "lat", "lng", "distance_m", "created_at"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
 # Kana, CJK ideographs and full-width forms: demo content must be English.
@@ -128,10 +129,10 @@ def test_nearby_limit_returns_newest_oldest_first(client):
 
 
 def test_nearby_empty_area(client):
-    data = nearby(client, SAPPORO)
+    data = nearby(client, NO_KNOWN_AREA)
     assert data["messages"] == []
     assert data["online_count"] == 0
-    assert data["area_label"] == "43.062, 141.355"
+    assert data["area_label"] == "44.350, 143.350"  # no known area nearby: the coordinates
 
 
 def test_nearby_areas_do_not_leak(client):
@@ -525,6 +526,20 @@ def test_find_demo_responders(db):
     fushimi = [u["id"] for u in service.find_demo_responders(db, FUSHIMI["lat"], FUSHIMI["lng"], 3000, "u_an")]
     assert fushimi == ["u_m_fushimi"]
     assert service.find_demo_responders(db, SAPPORO["lat"], SAPPORO["lng"], 3000) == []
+
+
+def test_real_accounts_never_reply_for_the_demo(db):
+    """A real account (Supabase-linked) living next to the question must not be picked:
+    the auto-reply would post canned text under that person's name."""
+    db.execute("INSERT INTO users (id, account_type, display_name, avatar, color, created_at,"
+               " auth_user_id, home_lat, home_lng) VALUES ('u_real_neighbour', 'member', 'Neighbour',"
+               " '🙂', '#2563eb', ?, '00000000-0000-4000-8000-00000000a11e', ?, ?)", (now_iso(), SAPPORO["lat"], SAPPORO["lng"]))
+    db.commit()
+    try:
+        assert service.find_demo_responders(db, SAPPORO["lat"], SAPPORO["lng"], 3000) == []
+    finally:
+        db.execute("DELETE FROM users WHERE id = 'u_real_neighbour'")
+        db.commit()
 
 
 def test_autoreply_disabled_in_tests(client, auth):

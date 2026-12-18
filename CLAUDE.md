@@ -40,7 +40,7 @@ Never claim that tests or checks pass unless you ran them in this session and sa
 - **Shared files** need an explicit callout in the PR description: `backend/app/core/`, `backend/app/main.py`, `backend/app/seed/__init__.py`, `supabase/`, `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css`.
 - Features never import each other. The frontend talks across features only through `ctx.events` and `ctx.store`.
 - Do not reformat, rename, or "tidy up" code unrelated to your task. Unrelated diffs cause merge conflicts for everyone else.
-- Never edit `legacy/v0/` (archived prototype) or an already-merged migration (add one with `npx supabase migration new <desc>` instead).
+- Never edit an already-merged migration (add one with `npx supabase migration new <desc>` instead).
 - Never change the shared Supabase project's schema or data directly (dashboard, SQL editor, MCP `execute_sql` / `apply_migration`) unless the user explicitly asks; schema changes go through `supabase/migrations/`.
 - Never change existing seed IDs (`u_*`, `m_*`, `plc_*`, `imp_*`, `cap_*`, ...). Other features and tests depend on them.
 - An API change starts in `docs/API.md` (API-first, CONTRIBUTING.md §3).

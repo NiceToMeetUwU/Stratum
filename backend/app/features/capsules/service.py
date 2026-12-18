@@ -15,19 +15,17 @@ Writes never commit: the router wraps them in `with transaction(conn):`.
 """
 import logging
 from datetime import datetime, timezone
-from typing import AbstractSet, Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple
+from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core.access import friend_ids_sql
-from ...core.db import Connection
+from ...core.db import Connection, placeholders
 from ...core.areas import area_label_for
 from ...core import storage
-from ...core.config import (
-    APPROX_RADIUS_M, CAPSULE_PHOTO_BUCKET, PHOTO_URL_TTL_S,
-    STRANGER_CAPSULE_RADIUS_M, location_secret,
-)
-from ...core.geo import approximate_point, bbox_sql, haversine_m
+from ...core.config import APPROX_RADIUS_M, CAPSULE_PHOTO_BUCKET, PHOTO_URL_TTL_S, STRANGER_CAPSULE_RADIUS_M
+from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
+from ...core.unlocks import approx_centre, in_approx_circle
 from .schemas import ALLOWED_EMOJI
 
 log = logging.getLogger("stratum.capsules")
@@ -57,12 +55,6 @@ def utcnow() -> datetime:
 
 
 # ---- pure rule ---------------------------------------------------------------
-def approx_centre(capsule: Mapping[str, Any]) -> Tuple[float, float]:
-    """Centre of the approximate circle a far-away capsule is shown with (stable per id)."""
-    return approximate_point(capsule["id"], capsule["lat"], capsule["lng"],
-                             APPROX_RADIUS_M, location_secret())
-
-
 def is_on_site(capsule: Mapping[str, Any], lat: float, lng: float, distance: Optional[float] = None) -> bool:
     """Within unlock_radius_m of the real spot, or inside the approximate circle.
 
@@ -74,8 +66,7 @@ def is_on_site(capsule: Mapping[str, Any], lat: float, lng: float, distance: Opt
         distance = haversine_m(lat, lng, capsule["lat"], capsule["lng"])
     if distance <= capsule["unlock_radius_m"]:
         return True
-    a_lat, a_lng = approx_centre(capsule)
-    return haversine_m(lat, lng, a_lat, a_lng) <= APPROX_RADIUS_M
+    return in_approx_circle(capsule, lat, lng)
 
 
 def evaluate_lock(
@@ -129,26 +120,10 @@ def visible_spot(
     }
 
 
-# ---- permanent unlocks ---------------------------------------------------------
-def unlocked_capsule_ids(conn: Connection, user_id: str) -> FrozenSet[str]:
-    """Capsules this account has opened on site before (permanent unlocks)."""
-    rows = conn.execute("SELECT capsule_id FROM capsule_unlocks WHERE user_id = ?", (user_id,))
-    return frozenset(r["capsule_id"] for r in rows)
-
-
+# ---- permanent unlocks (stored by core.unlocks) -----------------------------------
 def newly_unlocked(capsules: Iterable[Mapping[str, Any]], unlocked: AbstractSet[str]) -> List[str]:
     """Ids of API capsules shown unlocked now that are not remembered yet."""
     return [c["id"] for c in capsules if c["is_unlocked"] and c["id"] not in unlocked]
-
-
-def record_unlocks(conn: Connection, user_id: str, capsule_ids: Iterable[str]) -> None:
-    """Remember that this account opened these capsules (idempotent; caller commits)."""
-    when = now_iso()
-    conn.executemany(
-        "INSERT INTO capsule_unlocks (user_id, capsule_id, unlocked_at) VALUES (?, ?, ?)"
-        " ON CONFLICT (user_id, capsule_id) DO NOTHING",
-        [(user_id, cid, when) for cid in capsule_ids],
-    )
 
 
 # ---- reads -------------------------------------------------------------------
@@ -170,8 +145,14 @@ def list_stranger_public_capsules(
     conn: Connection, viewer_id: str, lat: float, lng: float,
     radius_m: float = STRANGER_CAPSULE_RADIUS_M,
 ) -> List[Dict[str, Any]]:
-    """Strangers' 'public' capsules within radius_m of (lat, lng)."""
-    box_sql, box_params = bbox_sql(lat, lng, radius_m, "c.lat", "c.lng")
+    """Strangers' 'public' capsules that can be within radius_m of (lat, lng).
+
+    Candidates only: the radius applies to the distance the viewer is shown, which for a
+    hidden spot is the distance to its approximate centre, never to the real spot
+    (ARCHITECTURE §1). So the box is widened by APPROX_RADIUS_M (the centre is less than
+    that from the spot) and summaries_for() makes the cut.
+    """
+    box_sql, box_params = bbox_sql(lat, lng, radius_m + APPROX_RADIUS_M, "c.lat", "c.lng")
     rows = conn.execute(
         "SELECT c.*, " + user_columns("u", "u_") + ", 'stranger' AS relation"
         " FROM capsules c JOIN users u ON u.id = c.user_id"
@@ -180,12 +161,7 @@ def list_stranger_public_capsules(
         " AND " + box_sql,
         [viewer_id, viewer_id] + box_params,
     )
-    return [dict(r) for r in rows
-            if haversine_m(lat, lng, r["lat"], r["lng"]) <= radius_m]
-
-
-def _placeholders(ids: List[str]) -> str:
-    return ",".join("?" for _ in ids)
+    return [dict(r) for r in rows]
 
 
 def comment_counts(conn: Connection, ids: List[str]) -> Dict[str, int]:
@@ -193,7 +169,7 @@ def comment_counts(conn: Connection, ids: List[str]) -> Dict[str, int]:
         return {}
     rows = conn.execute(
         "SELECT capsule_id, COUNT(*) AS n FROM capsule_comments"
-        f" WHERE capsule_id IN ({_placeholders(ids)}) GROUP BY capsule_id",
+        f" WHERE capsule_id IN ({placeholders(len(ids))}) GROUP BY capsule_id",
         ids,
     )
     return {r["capsule_id"]: r["n"] for r in rows}
@@ -206,7 +182,7 @@ def reaction_counts(conn: Connection, ids: List[str]) -> Dict[str, Dict[str, int
     raw: Dict[str, Dict[str, int]] = {}
     rows = conn.execute(
         "SELECT capsule_id, emoji, COUNT(*) AS n FROM capsule_reactions"
-        f" WHERE capsule_id IN ({_placeholders(ids)}) GROUP BY capsule_id, emoji",
+        f" WHERE capsule_id IN ({placeholders(len(ids))}) GROUP BY capsule_id, emoji",
         ids,
     )
     for r in rows:
@@ -285,12 +261,13 @@ def summaries_for(
     conn: Connection, viewer_id: str, lat: float, lng: float, now: datetime,
     include_public: bool = False, unlocked: AbstractSet[str] = frozenset(),
 ) -> List[Dict[str, Any]]:
-    """Capsules listed for the viewer, nearest first (by the distance shown, so the
-    order of approximate capsules does not reveal their real distance).
-    include_public adds strangers' public capsules near (lat, lng)."""
+    """Capsules listed for the viewer, nearest first by the distance shown, so neither
+    the order nor the radius reveals how far a hidden (approximate) spot really is.
+    include_public adds strangers' public capsules shown within STRANGER_CAPSULE_RADIUS_M."""
     rows = list_visible_capsules(conn, viewer_id)
-    if include_public:
-        rows += list_stranger_public_capsules(conn, viewer_id, lat, lng)
+    strangers = list_stranger_public_capsules(conn, viewer_id, lat, lng) if include_public else []
+    stranger_ids = {r["id"] for r in strangers}
+    rows += strangers
     ids = [r["id"] for r in rows]
     n_comments = comment_counts(conn, ids)
     reactions = reaction_counts(conn, ids)
@@ -301,6 +278,7 @@ def summaries_for(
                       n_comments.get(r["id"], 0), reactions.get(r["id"], {}))
         for r in rows
     ]
+    out = [c for c in out if c["id"] not in stranger_ids or c["distance_m"] <= STRANGER_CAPSULE_RADIUS_M]
     out.sort(key=lambda c: (c["distance_m"], c["created_at"]))
     return out
 
@@ -378,8 +356,9 @@ def toggle_reaction(conn: Connection, capsule_id: str, user_id: str, emoji: str)
     )
     if cur.rowcount:
         return False
-    conn.execute(
-        "INSERT INTO capsule_reactions (capsule_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
+    conn.execute(  # a concurrent toggle may have added it meanwhile: then it simply stays on
+        "INSERT INTO capsule_reactions (capsule_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)"
+        " ON CONFLICT (capsule_id, user_id, emoji) DO NOTHING",
         (capsule_id, user_id, emoji, now_iso()),
     )
     return True

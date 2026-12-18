@@ -1,7 +1,7 @@
 // features/footprints/format.js — date helpers shared by the footprints modules.
 //
 // Every footprint date is shown in the approximate local time AT THE PLACE, with
-// the same rule as the backend (parsers.utc_offset_hours): UTC + round(lng / 15) h.
+// the same rule as the backend (core/geo.py utc_offset_hours): UTC + round(lng / 15) h.
 // So a 07:30 Kyoto visit shows its Kyoto date no matter the viewer's timezone, and
 // a trip's range matches its server-side default title.
 

@@ -26,7 +26,8 @@ _SELECT_MESSAGES = (
 
 # Chat is public (no sign-in needed to read it), so a message never shows exactly where
 # its author stood: positions are snapped to a grid of POSITION_GRID_M (at most ~106 m
-# off). New messages are stored snapped; older rows are snapped on the way out.
+# off). New messages are stored snapped; rows stored unsnapped (older messages and the
+# seed's) are snapped on the way out.
 POSITION_GRID_M = 150.0
 # A snapped point is at most half a cell diagonal (~0.71 x grid) from the real one.
 _MAX_SNAP_OFFSET_M = POSITION_GRID_M * 0.75
@@ -135,7 +136,8 @@ def find_demo_responders(
     exclude_user_id: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Seeded people who 'live' near (lat, lng): members whose home is within radius_m
-    and merchants whose shop (or home, if no shop row) is within radius_m.
+    and merchants whose shop (or home, if no shop row) is within radius_m. Real accounts
+    (auth_user_id set) never qualify: canned replies must not appear under their names.
 
     Each dict is a full users row plus `at_lat` / `at_lng` (where they would post from),
     sorted nearest first. Used only by the prototype demo auto-reply.
@@ -143,7 +145,7 @@ def find_demo_responders(
     rows = conn.execute(
         "SELECT u.*, COALESCE(mc.lat, u.home_lat) AS at_lat, COALESCE(mc.lng, u.home_lng) AS at_lng"
         " FROM users u LEFT JOIN merchants mc ON mc.owner_user_id = u.id"
-        " WHERE COALESCE(mc.lat, u.home_lat) IS NOT NULL AND u.id != ?",
+        " WHERE u.auth_user_id IS NULL AND COALESCE(mc.lat, u.home_lat) IS NOT NULL AND u.id != ?",
         (exclude_user_id or "",),
     )
     found = []

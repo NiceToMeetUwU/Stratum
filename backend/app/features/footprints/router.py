@@ -7,8 +7,10 @@ from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from ...core import config
 from ...core.access import are_friends, require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
+from ...core.schemas import QLat, QLng
 from ...core.security import get_current_user
 from . import parsers, service
 from .schemas import (ImportCreatedOut, ImportIn, ImportOut, ImportPatchIn, ImportsOut,
@@ -46,17 +48,13 @@ def _owned_import(conn: Connection, import_id: str, user: Dict[str, Any]) -> Dic
     """The import if `user` owns it. 404 if missing or not visible to `user` (someone
     else's private import, or a stranger's); 403 if visible but not theirs (a friend's)."""
     imp = service.get_import(conn, import_id)
-    if imp is not None and imp["user_id"] != user["id"]:
-        visible = imp["visibility"] == "friends" and are_friends(conn, user["id"], imp["user_id"])
+    if imp is not None and imp["user"]["id"] != user["id"]:
+        visible = imp["visibility"] == "friends" and are_friends(conn, user["id"], imp["user"]["id"])
         if not visible:
             imp = None
     imp = require_found(imp, "Import not found")
-    require_owner(imp["user_id"], user, "Only the owner can change this import")
+    require_owner(imp["user"]["id"], user, "Only the owner can change this import")
     return imp
-
-
-def _public(imp: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: v for k, v in imp.items() if k != "user_id"}
 
 
 # ---- endpoints ----------------------------------------------------------------
@@ -97,7 +95,7 @@ def create_import(body: ImportIn, user: User, conn: Conn) -> Dict[str, Any]:
             conn, user["id"], result["points"],
             source=result["format"], title=body.title, visibility=body.visibility,
         )
-    return {"import": _public(service.get_import(conn, imp_id)), "stats": result["stats"]}
+    return {"import": service.get_import(conn, imp_id), "stats": result["stats"]}
 
 
 @router.patch("/imports/{import_id}", response_model=ImportOut)
@@ -105,7 +103,7 @@ def update_import(import_id: str, body: ImportPatchIn, user: User, conn: Conn) -
     _owned_import(conn, import_id, user)
     with transaction(conn):
         service.update_import(conn, import_id, body.model_dump(exclude_none=True))
-    return {"import": _public(service.get_import(conn, import_id))}
+    return {"import": service.get_import(conn, import_id)}
 
 
 @router.delete("/imports/{import_id}")
@@ -120,8 +118,8 @@ def delete_import(import_id: str, user: User, conn: Conn) -> Dict[str, bool]:
 def nearby_memories(
     user: User,
     conn: Conn,
-    lat: float = Query(..., ge=-90, le=90),
-    lng: float = Query(..., ge=-180, le=180),
-    radius_m: float = Query(1500, gt=0, le=50000),
+    lat: QLat,
+    lng: QLng,
+    radius_m: float = Query(1500, gt=0, le=config.MAX_QUERY_RADIUS_M),
 ) -> Dict[str, Any]:
     return {"memories": service.nearby_memories(conn, user["id"], lat, lng, radius_m)}

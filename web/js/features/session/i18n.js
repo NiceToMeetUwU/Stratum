@@ -281,8 +281,8 @@ const messages = {
     'session.role.ruleTraveler': '🧳 旅行者：それ以外の場所。',
     'session.role.ruleMerchant': '🏪 お店のアカウントは、いつも「お店」と表示されます。',
     'session.role.rule': '地元か旅行者かで変わるのは、口コミとチャットでの表示だけです',
-    'session.role.becameLocal': '地元になりました（{area}）',
-    'session.role.becameTraveler': '旅行者になりました（{area}）',
+    'session.role.becameLocal': '役割が「地元」に変わりました（{area}）',
+    'session.role.becameTraveler': '役割が「旅行者」に変わりました（{area}）',
 
     'session.sim.title': '📍 位置シミュレーター（開発用）',
     'session.sim.preset': '登録地点へ移動',

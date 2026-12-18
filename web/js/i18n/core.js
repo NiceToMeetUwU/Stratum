@@ -134,7 +134,7 @@ export const coreMessages = {
     'core.boot.featureFailed': '「{name}」を読み込めませんでした',
 
     'core.time.justNow': 'たった今',
-    'core.time.soon': 'まもなく',
+    'core.time.soon': '1分以内',
     'core.time.minutesAgo': '{n}分前',
     'core.time.hoursAgo': '{n}時間前',
     'core.time.daysAgo': '{n}日前',
@@ -149,7 +149,7 @@ export const coreMessages = {
     'core.unit.m': '{n} m',
     'core.unit.km': '{n} km',
 
-    'core.stars.label': '5段階中{n}',
+    'core.stars.label': '5点満点中{n}点',
     'core.stars.n': '星{n}つ',
     'core.stars.input': '評価',
   },

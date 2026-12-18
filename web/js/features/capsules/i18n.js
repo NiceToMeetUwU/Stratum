@@ -282,7 +282,7 @@ const messages = {
     'capsules.list.empty': 'まだカプセルがありません。好きな場所へ行って、友だちや未来の自分にカプセルを残しましょう！',
     'capsules.list.create': '✉️ ここにカプセルを残す',
     'capsules.list.away': '{distance}先',
-    'capsules.list.here': 'いまここにいます',
+    'capsules.list.here': 'ここにあります',
     'capsules.list.hasPhoto': '写真あり',
 
     'capsules.approx.around': 'このあたりのどこか',

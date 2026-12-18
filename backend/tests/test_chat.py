@@ -1,6 +1,7 @@
 """chat feature: nearby messages, posting + role snapshots, WebSocket fan-out,
 presence, seed data and the (prototype-only) demo auto-reply. See docs/API.md "chat"."""
 import asyncio
+import math
 import random
 import re
 import time
@@ -11,7 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 from backend.app.core.areas import preset_by_id
 from backend.app.core.db import get_conn
 from backend.app.core.geo import haversine_m
-from backend.app.core.ids import parse_iso
+from backend.app.core.ids import new_id, now_iso, parse_iso
 from backend.app.features.chat import demo_autoreply, seed as chat_seed, service
 from backend.app.features.chat.ws import manager, parse_position
 
@@ -97,6 +98,28 @@ def test_nearby_radius_filters_exactly(client):
     big = nearby(client, DEMACHI)
     assert 0 < len(small["messages"]) < len(big["messages"])
     assert all(m["distance_m"] <= 150 for m in small["messages"])
+
+
+def test_radius_uses_the_published_position(client, db):
+    """Rows stored before positions were snapped hold the exact spot. A small radius around
+    that spot must not find them (that would reveal it); one around the published point does."""
+    centre = service.coarse_position(SAPPORO["lat"], SAPPORO["lng"])
+    exact = (centre[0] + 60 / 111320.0,
+             centre[1] + 60 / (111320.0 * math.cos(math.radians(centre[0]))))  # ~85 m off
+    assert service.coarse_position(*exact) == centre
+    message_id = new_id("msg")
+    db.execute("INSERT INTO chat_messages (id, user_id, body, lat, lng, area_label, author_role, created_at)"
+               " VALUES (?, 'u_leo', 'stored exactly', ?, ?, 'Sapporo', 'traveler', ?)",
+               (message_id, exact[0], exact[1], now_iso()))
+    db.commit()
+    try:
+        at_exact = nearby(client, {"lat": exact[0], "lng": exact[1]}, radius_m=50)["messages"]
+        assert message_id not in [m["id"] for m in at_exact]
+        at_centre = nearby(client, {"lat": centre[0], "lng": centre[1]}, radius_m=50)["messages"]
+        assert [m["distance_m"] for m in at_centre if m["id"] == message_id] == [0]
+    finally:
+        db.execute("DELETE FROM chat_messages WHERE id = ?", (message_id,))
+        db.commit()
 
 
 def test_nearby_limit_returns_newest_oldest_first(client):

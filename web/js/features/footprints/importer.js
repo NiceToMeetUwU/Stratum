@@ -62,7 +62,7 @@ function alreadyImported(trip, imports) {
   });
 }
 
-/** deps: { onImported(importObj, stats) } */
+/** deps: { onImported(importObj) } */
 export function openImportModal(ctx, deps) {
   const h = ctx.dom.h;
   const t = ctx.t;
@@ -123,6 +123,18 @@ export function openImportModal(ctx, deps) {
 
   function cancelButton() {
     return h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { ctx.ui.closeModal(); } }, t('core.cancel'));
+  }
+
+  /** Back to the file step with `file` still chosen (stops a running trip search). */
+  function backButton(file) {
+    return h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { stopWorker(); showPick(file); } }, t('footprints.import.back'));
+  }
+
+  /** Who may see an import: friends (the default) or only me. */
+  function visibilitySelect(attrs) {
+    return h('select', attrs,
+      h('option', { value: 'friends', selected: true }, t('footprints.visibility.friends')),
+      h('option', { value: 'private' }, t('footprints.visibility.private')));
   }
 
   /**
@@ -205,15 +217,11 @@ export function openImportModal(ctx, deps) {
     show(h(
       'div',
       { class: 'fp-import-finding', 'aria-live': 'polite' },
-      h('div', { class: 'fp-import-spinner', 'aria-hidden': 'true' }),
+      h('div', { class: 'spinner fp-import-spinner', 'aria-hidden': 'true' }),
       h('p', { class: 'fp-import-finding-title' }, t('footprints.import.finding')),
       stepText,
       h('p', { class: 'muted fp-import-privacy' }, t('footprints.import.findingPrivacy')),
-      h('div', { class: 'fp-import-actions' }, h('button', {
-        type: 'button',
-        class: 'btn btn--ghost',
-        'on:click': function () { stopWorker(); showPick(file); },
-      }, t('footprints.import.back')))
+      h('div', { class: 'fp-import-actions' }, backButton(file))
     ));
 
     // My imports, to flag trips that are already there (best effort).
@@ -229,7 +237,7 @@ export function openImportModal(ctx, deps) {
         null,
         errorEl,
         h('div', { class: 'fp-import-actions' },
-          h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { showPick(file); } }, t('footprints.import.back')),
+          backButton(file),
           h('button', { type: 'button', class: 'btn btn--primary', 'on:click': function () { showRange(file); } }, t('footprints.import.rangeInstead')))
       ));
       showError(errorEl, msg);
@@ -276,12 +284,7 @@ export function openImportModal(ctx, deps) {
     const checked = !trip.recurring && !imported;
     const box = h('input', { type: 'checkbox', class: 'fp-trip-check', checked: checked, 'aria-label': t('footprints.import.trip.pick') });
     const title = h('input', { type: 'text', class: 'input fp-trip-title', maxlength: 80, placeholder: t('footprints.import.trip.titlePlaceholder'), 'aria-label': t('footprints.import.titleLabel') });
-    const vis = h(
-      'select',
-      { class: 'select fp-trip-vis', 'aria-label': t('footprints.import.visibility') },
-      h('option', { value: 'friends', selected: true }, t('footprints.visibility.friends')),
-      h('option', { value: 'private' }, t('footprints.visibility.private'))
-    );
+    const vis = visibilitySelect({ class: 'select fp-trip-vis', 'aria-label': t('footprints.import.visibility') });
     let where = null;
     if (trip.names && trip.names.length) where = trip.names.join(' · ');
     // No home known (no profile home, no nights): every point counts as away and the
@@ -325,7 +328,7 @@ export function openImportModal(ctx, deps) {
         h('p', { class: 'fp-import-finding-title' }, t('footprints.import.noTrips')),
         h('p', { class: 'muted' }, t('footprints.import.noTripsHint')),
         h('div', { class: 'fp-import-actions' },
-          h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { showPick(file); } }, t('footprints.import.back')),
+          backButton(file),
           h('button', { type: 'button', class: 'btn btn--primary', 'on:click': function () { showRange(file); } }, t('footprints.import.wholeFile')))
       ));
       return;
@@ -360,7 +363,7 @@ export function openImportModal(ctx, deps) {
       errorEl,
       h('div', { class: 'fp-import-actions' },
         h('button', { type: 'button', class: 'fp-import-link', 'on:click': function () { showRange(file); } }, t('footprints.import.rangeInstead')),
-        h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { showPick(file); } }, t('footprints.import.back')),
+        backButton(file),
         submitBtn)
     );
     form.addEventListener('submit', function (e) {
@@ -399,7 +402,15 @@ export function openImportModal(ctx, deps) {
         return;
       }
     }
-    if (!done.length) return;
+    if (done.length) finish(done, guard);
+  }
+
+  /**
+   * Uploads are done (`done`: their responses, the newest trip first): show the summary
+   * and fly to that trip. If the dialog was closed or the account changed meanwhile,
+   * only reload the map.
+   */
+  function finish(done, guard) {
     if (closed || guard.changed()) {
       ctx.events.emit('data:changed', { kind: 'footprints' });
       return;
@@ -408,7 +419,7 @@ export function openImportModal(ctx, deps) {
     ctx.ui.toast(done.length === 1
       ? t('footprints.import.doneToast', { title: done[0].import.title })
       : t('footprints.import.doneToastN', { n: done.length }), { type: 'success' });
-    deps.onImported(done[0].import, done[0].stats); // the newest trip: the map flies there
+    deps.onImported(done[0].import);
   }
 
   function stat(n, label) {
@@ -447,16 +458,11 @@ export function openImportModal(ctx, deps) {
   function showRange(file) {
     stopWorker();
     const titleInput = h('input', { type: 'text', class: 'input', maxlength: 80, placeholder: t('footprints.import.titlePlaceholder') });
-    const visSelect = h(
-      'select',
-      { class: 'select' },
-      h('option', { value: 'friends', selected: true }, t('footprints.visibility.friends')),
-      h('option', { value: 'private' }, t('footprints.visibility.private'))
-    );
+    const visSelect = visibilitySelect({ class: 'select' });
     const fromInput = h('input', { type: 'date', class: 'input', 'aria-label': t('footprints.import.rangeFrom') });
     const toInput = h('input', { type: 'date', class: 'input', 'aria-label': t('footprints.import.rangeTo') });
     const errorEl = errorBox();
-    const backBtn = h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { showPick(file); } }, t('footprints.import.back'));
+    const backBtn = backButton(file);
     const submitBtn = h('button', { type: 'submit', class: 'btn btn--primary' }, t('footprints.import.submit'));
 
     const form = h(
@@ -513,16 +519,10 @@ export function openImportModal(ctx, deps) {
         if (titleInput.value.trim()) body.title = titleInput.value.trim();
         if (fromInput.value) body.date_from = fromInput.value;
         if (toInput.value) body.date_to = toInput.value;
-        // The session cookie decides the account; the checks below drop the answer
-        // if the user switched accounts while the upload ran.
+        // The session cookie decides the account; finish() drops the answer if the
+        // user switched accounts while the upload ran.
         const res = await ctx.api.post('/footprints/import', body);
-        if (guard.changed() || closed) {
-          ctx.events.emit('data:changed', { kind: 'footprints' });
-          return;
-        }
-        showDone([res]);
-        ctx.ui.toast(t('footprints.import.doneToast', { title: res.import.title }), { type: 'success' });
-        deps.onImported(res.import, res.stats);
+        finish([res], guard);
       } catch (err) {
         setBusy(null);
         showError(errorEl, importErrorText(err));

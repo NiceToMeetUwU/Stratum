@@ -14,7 +14,7 @@ import { formatPlaceDay } from './format.js';
 const BREAK_GAP_MS = 6 * 3600 * 1000;
 const BREAK_GAP_M = 5000;
 const FALLBACK_COLOR = '#d97706';
-export const REVEAL_RADIUS_M = 5000; // FRIEND_TRAIL_REVEAL_RADIUS_M (server), shown in the hint text
+const REVEAL_RADIUS_M = 5000; // FRIEND_TRAIL_REVEAL_RADIUS_M (server), shown in the hint text
 const HINT_AREA_M = 6000; // soft circle around a hint (the hint is rounded to ~11 km cells)
 const HINT_ZOOM = 12;
 
@@ -22,8 +22,8 @@ const LINE_BASE = { weight: 4, opacity: 0.72 };
 const LINE_HOT = { weight: 6, opacity: 1 };
 const LINE_DIM = { weight: 3, opacity: 0.22 };
 
-/** Split time-ordered points into drawable runs (pure; exported for reuse). */
-export function splitSegments(points, distanceM) {
+/** Split time-ordered points into drawable runs (pure). */
+function splitSegments(points, distanceM) {
   const segments = [];
   let current = [];
   points.forEach(function (p) {

@@ -6,10 +6,14 @@
 //         trails.js    Leaflet drawing (lines, visit dots, popups, highlight, fit)
 //         filterbar.js friend chips in #mode-toolbar (persisted hidden owners)
 //         memories.js  "Jay was near here 3 years ago" card + list panel
-//         importer.js  "⬆ Import footprints" modal (optional date range = one trip)
+//         importer.js  "⬆ Import footprints" modal: pick the trips found in a whole
+//                      timeline, or import a date range as one trip
+//         trip-worker.js + timeline-parse.js + trip-finder.js
+//                      read the file and find its trips on the device (Web Worker)
 //         viewport.js  which map area trails are loaded for (bbox + reload rule)
 //         mine.js      "🗂 My footprints" panel (rename / visibility / delete)
-//         format.js    place-local date helpers;  i18n.js  en + zh-TW strings
+//         format.js    place-local date helpers
+//         i18n.js      en, zh-TW and ja strings
 //
 // Events: listens to session:changed, position:changed, data:changed {kind:'footprints'|'friends'};
 //         emits data:changed {kind:'footprints'} after imports / edits.
@@ -220,19 +224,23 @@ export function init(ctx) {
   function showTrail(importId) {
     unhideMe();
     focusTrail(importId);
-    return true;
   }
 
   function onMoveEnd() {
     if (!isActive()) return;
     selectPending();
-    window.clearTimeout(state.reloadTimer);
     if (state.loading && needsReload(state.loadedArea, ctx.map.leaflet)) {
       // The view already left the area being loaded: drop that answer now.
       state.seq++;
       state.loading = false;
       state.loadedArea = null; // -> the debounced check below reloads
     }
+    scheduleReload();
+  }
+
+  /** In RELOAD_DEBOUNCE_MS, reload the trails if the view still needs it (replaces a pending check). */
+  function scheduleReload() {
+    window.clearTimeout(state.reloadTimer);
     state.reloadTimer = window.setTimeout(function () {
       if (isActive() && needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
     }, RELOAD_DEBOUNCE_MS);
@@ -336,9 +344,7 @@ export function init(ctx) {
     state.loadedArea = null;
     window.clearTimeout(state.reloadTimer);
     if (!isActive()) return; // onEnter reloads (stale)
-    state.reloadTimer = window.setTimeout(function () {
-      if (isActive() && needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
-    }, RELOAD_DEBOUNCE_MS);
+    scheduleReload();
   });
 
   ctx.events.on('data:changed', function (payload) {

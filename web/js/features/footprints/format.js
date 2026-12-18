@@ -24,7 +24,7 @@ function shiftedDate(iso, offsetHours) {
 }
 
 /** Calendar date at the place (see the header) → {y, m, d} or null. */
-export function placeDate(iso, lng) {
+function placeDate(iso, lng) {
   return shiftedDate(iso, utcOffsetHours(lng));
 }
 

@@ -21,6 +21,7 @@ FUSHIMI = preset_by_id("kyoto_fushimi")
 SHIMOKITA = preset_by_id("home_shimokita")
 ONOMICHI = preset_by_id("onomichi")
 SAPPORO = {"lat": 43.0618, "lng": 141.3545}  # no seeded chat, no seeded locals
+NO_KNOWN_AREA = {"lat": 44.35, "lng": 143.35}  # eastern Hokkaido: >200 km from every known area
 MESSAGE_KEYS = {"id", "user", "body", "author_role", "area_label", "lat", "lng", "distance_m", "created_at"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
 # Kana, CJK ideographs and full-width forms: demo content must be English.
@@ -105,10 +106,10 @@ def test_nearby_limit_returns_newest_oldest_first(client):
 
 
 def test_nearby_empty_area(client):
-    data = nearby(client, SAPPORO)
+    data = nearby(client, NO_KNOWN_AREA)
     assert data["messages"] == []
     assert data["online_count"] == 0
-    assert data["area_label"] == "43.062, 141.355"
+    assert data["area_label"] == "44.350, 143.350"  # no known area nearby: the coordinates
 
 
 def test_nearby_areas_do_not_leak(client):

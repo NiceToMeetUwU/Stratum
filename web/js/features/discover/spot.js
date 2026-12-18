@@ -4,7 +4,9 @@
 // The location starts at the user's position; "Pick on the map" moves it. For each
 // location the form asks /me/context whether the user is a local there and only
 // enables "Add spot" if so (the server checks the same rule).
-// Emits data:changed {kind:'places'} after adding, then opens the new place.
+// Edit mode (open({place})): the adder changes name, category, description or
+// location of their own spot (PATCH /places/{id}); no rating / review fields.
+// Emits data:changed {kind:'places'} after saving, then opens the place.
 
 import { CATEGORIES, categoryLabel } from './shared.js';
 
@@ -26,12 +28,13 @@ export function createSpotForm(app) {
     if (ui.currentPanel() === SPOT_PANEL) ui.closePanel(SPOT_PANEL);
   }
 
-  function open() {
-    const v = { roleSeq: 0, isLocal: false, loc: null };
+  function open(opts) {
+    const editing = opts && opts.place ? opts.place : null;
+    const v = { roleSeq: 0, isLocal: false, loc: null, editing: editing };
     view = v;
     v.panel = ui.openPanel({
       id: SPOT_PANEL,
-      title: t('discover.spot.title'),
+      title: editing ? t('discover.spot.editTitle', { name: editing.name }) : t('discover.spot.title'),
       content: h('div'),
       onClose: function () {
         ctx.map.cancelPick();
@@ -39,21 +42,22 @@ export function createSpotForm(app) {
         if (view === v) view = null;
       },
     });
-    if (app.setSpotActive) app.setSpotActive(true);
+    if (app.setSpotActive && !editing) app.setSpotActive(true);
     render(v);
   }
 
   function render(v) {
-    const name = h('input', { class: 'input', id: 'discover-s-name', maxlength: 80, required: true, placeholder: t('discover.spot.namePlaceholder') });
+    const editing = v.editing;
+    const name = h('input', { class: 'input', id: 'discover-s-name', maxlength: 80, required: true, placeholder: t('discover.spot.namePlaceholder'), value: editing ? editing.name : '' });
     const category = h('select', { class: 'select', id: 'discover-s-category' }, CATEGORIES.map(function (c) {
-      return h('option', { value: c.id, selected: c.id === 'food' }, c.emoji + ' ' + categoryLabel(t, c.id));
+      return h('option', { value: c.id, selected: editing ? editing.category === c.id : c.id === 'food' }, c.emoji + ' ' + categoryLabel(t, c.id));
     }));
-    const description = h('textarea', { class: 'textarea', id: 'discover-s-desc', rows: 3, maxlength: 2000, required: true, placeholder: t('discover.spot.descriptionPlaceholder') });
+    const description = h('textarea', { class: 'textarea', id: 'discover-s-desc', rows: 3, maxlength: 2000, required: true, placeholder: t('discover.spot.descriptionPlaceholder'), value: editing ? editing.description : '' });
     const stars = ui.starInput(0);
     const review = h('textarea', { class: 'textarea', id: 'discover-s-review', rows: 3, maxlength: 1000, required: true, placeholder: t('discover.spot.reviewPlaceholder') });
     const locText = h('span', { class: 'discover-loc-area' });
     const roleNote = h('p', { class: 'discover-spot-role muted' });
-    const submit = h('button', { type: 'submit', class: 'btn btn--primary', disabled: true }, t('discover.spot.submit'));
+    const submit = h('button', { type: 'submit', class: 'btn btn--primary', disabled: true }, t(editing ? 'discover.form.save' : 'discover.spot.submit'));
 
     function setLocation(loc) {
       v.loc = { lat: loc.lat, lng: loc.lng };
@@ -86,6 +90,7 @@ export function createSpotForm(app) {
     async function onSubmit(e) {
       e.preventDefault();
       if (!v.loc || !v.isLocal) return;
+      if (editing) return saveEdit();
       const payload = {
         name: name.value.trim(),
         category: category.value,
@@ -111,6 +116,26 @@ export function createSpotForm(app) {
       }
     }
 
+    async function saveEdit() {
+      const payload = { name: name.value.trim(), category: category.value, description: description.value.trim() };
+      if (!payload.name || !payload.description) return ui.toast(t('discover.form.required'), { type: 'warning' });
+      if (v.loc.lat !== editing.lat || v.loc.lng !== editing.lng) {
+        payload.lat = v.loc.lat;
+        payload.lng = v.loc.lng;
+      }
+      submit.disabled = true;
+      try {
+        const res = await ctx.api.patch('/places/' + encodeURIComponent(editing.id), payload);
+        ui.toast(t('discover.console.updated', { name: res.place.name }), { type: 'success' });
+        ctx.events.emit('data:changed', { kind: 'places' });
+        close();
+        app.openPlace(res.place.id);
+      } catch (err) {
+        submit.disabled = !v.isLocal;
+        ui.toastError(err);
+      }
+    }
+
     function field(id, label, control) {
       return h('label', { class: 'field', for: id }, h('span', { class: 'field-label' }, label), control);
     }
@@ -120,7 +145,7 @@ export function createSpotForm(app) {
     body.appendChild(h(
       'form',
       { class: 'discover-place-form', 'on:submit': onSubmit },
-      h('p', { class: 'session-note' }, t('discover.spot.intro')),
+      editing ? null : h('p', { class: 'session-note' }, t('discover.spot.intro')),
       h(
         'div',
         { class: 'field discover-loc' },
@@ -144,11 +169,11 @@ export function createSpotForm(app) {
       field('discover-s-name', t('discover.form.name'), name),
       field('discover-s-category', t('discover.form.category'), category),
       field('discover-s-desc', t('discover.spot.description'), description),
-      h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('discover.spot.rating')), stars.el),
-      field('discover-s-review', t('discover.spot.review'), review),
+      editing ? null : h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('discover.spot.rating')), stars.el),
+      editing ? null : field('discover-s-review', t('discover.spot.review'), review),
       h('div', { class: 'discover-form-actions' }, submit)
     ));
-    const start = ctx.store.get().position || ctx.map.leaflet.getCenter();
+    const start = editing || ctx.store.get().position || ctx.map.leaflet.getCenter();
     setLocation({ lat: start.lat, lng: start.lng });
     name.focus();
   }

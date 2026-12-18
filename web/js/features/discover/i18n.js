@@ -143,6 +143,11 @@ const messages = {
     'discover.spot.added': '{name} 已加到地圖上',
     'discover.spot.duplicate': '這個地方已經在地圖上了：打開它並在那裡留下評論',
     'discover.place.localPickBy': '{name} 的在地推薦',
+    'discover.spot.edit': '編輯',
+    'discover.spot.editTitle': '編輯 {name}',
+    'discover.spot.delete': '刪除',
+    'discover.spot.deleteConfirm': '要刪除 {name} 嗎？它的評論也會一起刪除，且無法復原。',
+    'discover.spot.deleted': '已刪除 {name}',
   },
   en: {
     'discover.mode': 'Discover',
@@ -288,6 +293,11 @@ const messages = {
     'discover.spot.added': '{name} is on the map',
     'discover.spot.duplicate': 'This place is already on the map: open it and add your review there',
     'discover.place.localPickBy': 'Local pick by {name}',
+    'discover.spot.edit': 'Edit',
+    'discover.spot.editTitle': 'Edit {name}',
+    'discover.spot.delete': 'Delete',
+    'discover.spot.deleteConfirm': 'Delete {name}? Its reviews are deleted too. This cannot be undone.',
+    'discover.spot.deleted': '{name} was deleted',
   },
 };
 

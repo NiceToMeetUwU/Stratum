@@ -427,5 +427,13 @@ def create_local_spot(conn: Connection, user: Mapping[str, Any], data: Mapping[s
     return place_id
 
 
+def place_source(conn: Connection, place_id: str) -> Optional[Dict[str, Any]]:
+    """{"merchant_id", "added_by_user_id", "lat", "lng"} of a place, or None if it does not exist."""
+    row = conn.execute(
+        "SELECT merchant_id, added_by_user_id, lat, lng FROM places WHERE id = ?", (place_id,)
+    ).fetchone()
+    return dict(row) if row else None
+
+
 def place_exists(conn: Connection, place_id: str) -> bool:
     return conn.execute("SELECT 1 FROM places WHERE id = ?", (place_id,)).fetchone() is not None

@@ -93,6 +93,12 @@ def location_secret() -> bytes:
     return _LOCATION_SECRET
 
 
+def demo_login_enabled() -> bool:
+    """STRATUM_DEMO_LOGIN (default on for development): /auth/demo-login and
+    /auth/demo-accounts work for seed users. Production MUST set it to 0."""
+    return _flag("STRATUM_DEMO_LOGIN", "1")
+
+
 def demo_autoreply() -> bool:
     """STRATUM_DEMO_AUTOREPLY (default on): seeded users reply in chat for demos."""
     return _flag("STRATUM_DEMO_AUTOREPLY", "1")

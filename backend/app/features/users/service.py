@@ -3,6 +3,7 @@
 Transactions: functions here never call conn.commit(). Callers that write
 (e.g. create_session) must wrap the call in `with core.db.transaction(conn):`.
 """
+import hashlib
 import math
 import secrets
 from datetime import timedelta
@@ -10,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from ...core.db import Connection, row_to_dict, rows_to_dicts
 from ...core.geo import bbox_sql, haversine_m
-from ...core.ids import now_iso, parse_iso
+from ...core.ids import new_id, now_iso, parse_iso
 from ...core.security import session_cutoff_iso
 
 
@@ -19,10 +20,42 @@ def get_user(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
 
 
 def list_demo_accounts(conn: Connection) -> List[Dict[str, Any]]:
-    """All users, members first, then in insertion (seed) order."""
+    """Seed users only (never real Supabase accounts), members first, then seed order."""
     return rows_to_dicts(conn.execute(
-        "SELECT * FROM users ORDER BY account_type = 'merchant', seq"
+        "SELECT * FROM users WHERE auth_user_id IS NULL ORDER BY account_type = 'merchant', seq"
     ))
+
+
+def get_demo_user(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
+    """A seed user by id; None for unknown ids and for real accounts."""
+    return row_to_dict(conn.execute(
+        "SELECT * FROM users WHERE id = ? AND auth_user_id IS NULL", (user_id,)
+    ).fetchone())
+
+
+# Avatar / colour for new accounts, picked from the account id so it stays stable.
+NEW_AVATARS = ("🙂", "🐱", "🦊", "🐼", "🐧", "🌻", "🍀", "🌊", "⛰️", "🍙")
+NEW_COLORS = ("#2563eb", "#db2777", "#059669", "#d97706", "#7c3aed", "#0891b2", "#dc2626", "#4d7c0f")
+
+
+def get_or_create_account_user(conn: Connection, auth_user_id: str, display_name: str) -> Dict[str, Any]:
+    """The profile linked to a Supabase account, created (member) on first login.
+
+    Safe under concurrent first logins: the unique index on auth_user_id makes the
+    second INSERT a no-op and both read the same row.
+    """
+    pick = int(hashlib.sha256(auth_user_id.encode("utf-8")).hexdigest(), 16)
+    conn.execute(
+        "INSERT INTO users (id, account_type, display_name, avatar, color, created_at, auth_user_id)"
+        " VALUES (?, 'member', ?, ?, ?, ?, ?) ON CONFLICT (auth_user_id) DO NOTHING",
+        (new_id("u"), display_name, NEW_AVATARS[pick % len(NEW_AVATARS)],
+         NEW_COLORS[pick % len(NEW_COLORS)], now_iso(), auth_user_id),
+    )
+    return dict(conn.execute("SELECT * FROM users WHERE auth_user_id = ?", (auth_user_id,)).fetchone())
+
+
+def delete_session(conn: Connection, token: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
 
 
 def create_session(conn: Connection, user_id: str) -> str:

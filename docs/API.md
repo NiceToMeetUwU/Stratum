@@ -2,6 +2,7 @@
 
 - Base: `/api/v1`. While the server runs, the generated OpenAPI docs are at `http://127.0.0.1:8000/docs`.
 - Endpoints marked 🔒 require `Authorization: Bearer <token>`; without a valid token they return 401. Tokens expire after 30 days (`SESSION_TTL_DAYS`); an expired token also gets 401.
+- Tokens come from `/auth/login`, `/auth/signup`, `/auth/callback` (real accounts, checked by Supabase Auth; passwords never touch our database) or, in development, `/auth/demo-login`. Either way the token is our own opaque session token; Supabase tokens never reach the client after `/auth/callback`.
 - Times: UTC ISO 8601 ending in `Z`. Distances are in metres, integers (`round`).
 - Errors: `{"detail": "<message>"}` with an English message. 400 bad parameters, 401 not signed in, 403 forbidden / locked, 404 not found, 413 request body too large, 422 validation failed. On 422, `detail` is usually FastAPI's default list of `{loc, msg, type}`, but three semantic checks return a plain English string instead: `POST /capsules` with an `open_at` that is not in the future, `GET /places` with an unknown `category`, and `PATCH /merchant/places/{id}` with a field explicitly set to `null`. Clients should accept both forms.
 - Request body limit: any request body larger than 100 MB (`MAX_REQUEST_BODY_BYTES`) gets 413 `{"detail": "Request body is too large (limit 100 MB)."}`, whether it is sent with `Content-Length` or chunked.
@@ -30,8 +31,13 @@
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health` | `{"status":"ok","version":"0.2.0"}` |
-| GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}` (demo account switcher list, members first) |
-| POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"token": "...", "user": UserMe}`; unknown user 404. Also deletes expired sessions. |
+| GET | `/auth/config` | `{"demo_login": true, "accounts": true}`: which sign-in options this server offers. `accounts` is false when Supabase Auth is not configured (`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`). |
+| POST | `/auth/signup` | body `{"email","password":"8-72 chars","display_name":"1-40"}` → 201 `{"token","user": UserMe}` when the account is ready, or 202 `{"status":"confirm_email"}` when Supabase sends a confirmation mail first (the link comes back to the app, see `/auth/callback`). Email already registered → 409 only when Supabase says so ("Confirm email" off); with confirmation on, an already registered email gets the same 202, so the API never reveals which emails have accounts; weak password / bad email → 422; too many attempts → 429; accounts not configured → 503. |
+| POST | `/auth/login` | body `{"email","password"}` → `{"token","user": UserMe}`. Wrong email or password → 401 (one message for both); email not confirmed yet → 403; too many attempts → 429; not configured → 503. The first login of a new account creates its profile (member, display name from signup). |
+| POST | `/auth/callback` | body `{"access_token"}` (from the `#access_token=…` fragment Supabase redirects to after the confirmation link) → `{"token","user": UserMe}`; invalid or expired → 401. |
+| POST 🔒 | `/auth/logout` | Ends this session (the token stops working) → `{"ok": true}` |
+| GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}`: the seeded demo users only (never real accounts), members first. **404 when demo login is off** (`STRATUM_DEMO_LOGIN=0`, required in production). |
+| POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"token": "...", "user": UserMe}`; unknown user, or a real (Supabase) account → 404; demo login off → 404. Also deletes expired sessions. |
 | GET 🔒 | `/me` | `UserMe` |
 | GET 🔒 | `/me/context?lat=&lng=` | `Context` |
 | GET 🔒 | `/me/friends` | `{"friends": UserPublic[]}` |

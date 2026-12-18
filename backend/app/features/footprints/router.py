@@ -7,6 +7,7 @@ from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from ...core import config
 from ...core.access import are_friends, require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
 from ...core.schemas import QLat, QLng
@@ -119,6 +120,6 @@ def nearby_memories(
     conn: Conn,
     lat: QLat,
     lng: QLng,
-    radius_m: float = Query(1500, gt=0, le=50000),
+    radius_m: float = Query(1500, gt=0, le=config.MAX_QUERY_RADIUS_M),
 ) -> Dict[str, Any]:
     return {"memories": service.nearby_memories(conn, user["id"], lat, lng, radius_m)}

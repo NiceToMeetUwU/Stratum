@@ -41,8 +41,6 @@ from .schemas import (
 
 router = APIRouter(tags=["discover"])
 
-MAX_RADIUS_M = 50_000
-
 PLACE_NOT_FOUND = "Place not found"
 LOCKED_GEM_DETAIL = (
     f"This hidden gem is still locked: get within {config.HIDDEN_GEM_REVEAL_RADIUS_M} m to reveal it"
@@ -139,7 +137,7 @@ def _viewed_place(conn: Connection, place_id: str, lat: Optional[float], lng: Op
 def list_places(
     lat: OptQLat = None,
     lng: OptQLng = None,
-    radius_m: float = Query(service.DEFAULT_RADIUS_M, gt=0, le=MAX_RADIUS_M),
+    radius_m: float = Query(service.DEFAULT_RADIUS_M, gt=0, le=config.MAX_QUERY_RADIUS_M),
     category: Optional[str] = Query(None),
     hidden_gem: Optional[bool] = Query(None),
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),

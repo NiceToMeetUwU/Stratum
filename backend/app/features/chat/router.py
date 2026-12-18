@@ -14,9 +14,10 @@ from pydantic import BaseModel, Field, field_validator
 from ...core.db import Connection, conn_dep, get_conn, transaction
 from ...core.schemas import Lat, Lng, QLat, QLng, Role, UserPublic, user_public
 from ...core.areas import area_label_for
+from ...core.config import MAX_QUERY_RADIUS_M
 from ...core.security import get_current_user, user_from_websocket
 from . import demo_autoreply, service
-from .ws import manager, parse_position
+from .ws import MIN_RADIUS_M, manager, parse_position
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -68,7 +69,7 @@ class MessageCreatedOut(BaseModel):
 def nearby(
     lat: QLat,
     lng: QLng,
-    radius_m: Annotated[int, Query(ge=50, le=50_000)] = service.DEFAULT_RADIUS_M,
+    radius_m: Annotated[int, Query(ge=MIN_RADIUS_M, le=MAX_QUERY_RADIUS_M)] = service.DEFAULT_RADIUS_M,
     limit: Annotated[int, Query(ge=1, le=200)] = service.DEFAULT_LIMIT,
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:

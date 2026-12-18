@@ -30,6 +30,7 @@ HIDDEN_GEM_REVEAL_RADIUS_M = 500      # hidden gems: name, exact spot, reviews
 FRIEND_TRAIL_REVEAL_RADIUS_M = 5000   # friends' footprint points around you
 STRANGER_CAPSULE_RADIUS_M = 10000    # strangers' public capsules are listed within this distance (opt-in)
 APPROX_RADIUS_M = 400                 # locked items show a circle of this radius containing the real spot
+MAX_QUERY_RADIUS_M = 50_000           # upper bound of every radius_m a client can ask for (HTTP and WebSocket)
 HINT_GRID_DEG = 0.1                   # withheld friend trails get a hint rounded to ~11 km
 
 # ---- capsule photos (Supabase Storage) ----------------------------------------

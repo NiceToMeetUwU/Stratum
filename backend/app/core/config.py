@@ -4,7 +4,9 @@ Environment variables are read lazily (via functions) so tests can set them
 before the app is created without import-order surprises.
 """
 import os
+import unicodedata
 from pathlib import Path
+from typing import FrozenSet
 
 APP_VERSION = "0.2.0"
 
@@ -101,3 +103,17 @@ def demo_login_enabled() -> bool:
 def demo_autoreply() -> bool:
     """STRATUM_DEMO_AUTOREPLY (default on): seeded users reply in chat for demos."""
     return _flag("STRATUM_DEMO_AUTOREPLY", "1")
+
+
+def normalize_shop_code(value: str) -> str:
+    """Shop codes match however they are typed: full-width characters from a Japanese or Chinese
+    keyboard (NFKC), stray spaces and lower case."""
+    return unicodedata.normalize("NFKC", value or "").strip().upper()
+
+
+def shop_codes() -> FrozenSet[str]:
+    """STRATUM_SHOP_CODES: comma-separated codes, printed on cards for shop owners, that let a
+    signed-in account become a shop (POST /merchant/join). Empty (the default) closes shop
+    sign-up. Set it on the server only (.env or the Render dashboard); never commit real codes."""
+    raw = os.environ.get("STRATUM_SHOP_CODES", "")
+    return frozenset(code for code in (normalize_shop_code(c) for c in raw.split(",")) if code)

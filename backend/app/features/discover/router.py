@@ -8,6 +8,7 @@ Hidden gems are gated by the viewer's position (unlock on site, docs/API.md):
 the public read endpoints take optional lat/lng and an optional token and pass
 the viewer's position and own merchant id to the service.
 """
+import hmac
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -22,6 +23,8 @@ from .schemas import (
     LocalSpotIn,
     LocalSpotPatch,
     LocalSpotOut,
+    MerchantJoinIn,
+    MerchantOut,
     MerchantPlacesOut,
     PlaceDetailOut,
     PlaceIn,
@@ -279,6 +282,34 @@ def get_merchant(
     places = service.list_merchant_places(conn, merchant_id, lat, lng, viewer.merchant_id, viewer.unlocked)
     viewer.remember(conn, places)
     return {"merchant": merchant, "places": places}
+
+
+# ---- shop sign-up ---------------------------------------------------------------
+@router.post("/merchant/join", status_code=201, response_model=MerchantOut)
+def join_as_merchant(
+    body: MerchantJoinIn,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    """A signed-in member with a shop code from the team turns this account into a shop.
+
+    Demo (seed) accounts are refused: they are shared by everyone on the public demo, so turning
+    one into a shop would change the demo for all visitors."""
+    if user["account_type"] == "merchant":
+        raise HTTPException(status_code=409, detail="This account is already a shop")
+    if user.get("auth_user_id") is None:
+        raise HTTPException(status_code=403, detail="Demo accounts cannot become shops: create your own account first")
+    codes = config.shop_codes()
+    if not codes:
+        raise HTTPException(status_code=403, detail="Shop sign-up is not open on this server")
+    code = config.normalize_shop_code(body.code)
+    if not any(hmac.compare_digest(code.encode("utf-8"), c.encode("utf-8")) for c in codes):
+        raise HTTPException(status_code=403, detail="This shop code is not valid")
+    with transaction(conn):
+        merchant = service.create_merchant_for_user(conn, user["id"], body.model_dump())
+    if merchant is None:
+        raise HTTPException(status_code=409, detail="This account is already a shop")
+    return {"merchant": merchant}
 
 
 # ---- merchant dashboard ---------------------------------------------------------

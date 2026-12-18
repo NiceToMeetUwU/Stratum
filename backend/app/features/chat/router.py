@@ -87,8 +87,7 @@ async def post_message(
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    # database calls block: keep them off the event loop
-    # so WebSockets stay responsive while another request holds the write lock.
+    # Database calls block: keep them off the event loop so WebSockets stay responsive.
     message = await run_in_threadpool(
         _create_message_tx, conn, user, payload.body, payload.lat, payload.lng
     )

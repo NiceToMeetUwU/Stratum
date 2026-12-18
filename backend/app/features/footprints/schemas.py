@@ -58,8 +58,8 @@ class TrailHint(BaseModel):
 
 class Trail(FootprintImport):
     points: List[TrailPoint]
-    # Friends' points inside bbox withheld because they are farther than
-    # FRIEND_TRAIL_REVEAL_RADIUS_M from the viewer (always 0 / None for own trails).
+    # Friends' points of the whole trail (bbox ignored) withheld because they are farther
+    # than FRIEND_TRAIL_REVEAL_RADIUS_M from the viewer (always 0 / None for own trails).
     hidden_point_count: int = 0
     hint: Optional[TrailHint] = None
 

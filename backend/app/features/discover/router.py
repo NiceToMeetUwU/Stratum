@@ -5,7 +5,7 @@ checks and input validation live here; SQL and logic live in service.py.
 Every write runs inside `with transaction(conn):` (services never commit).
 
 Hidden gems are gated by the viewer's position (unlock on site, docs/API.md):
-the public read endpoints take optional lat/lng and an optional token and pass
+the public read endpoints take optional lat/lng and an optional session and pass
 the viewer's position and own merchant id to the service.
 """
 import hmac

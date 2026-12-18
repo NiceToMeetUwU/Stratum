@@ -55,6 +55,7 @@ export function createChatSocket(opts) {
 
   function closeSocket() {
     if (!ws) return;
+    generation += 1; // its late events are stale now (e.g. onclose must not reconnect)
     try { ws.close(1000); } catch (err) { /* already closed */ }
     ws = null;
   }

@@ -19,6 +19,8 @@ export function createProfileUI(ctx) {
 
   function saveProfile(changes) {
     return ctx.api.patch('/me', changes).then(function (me) {
+      const current = ctx.store.get().me;
+      if (!current || current.id !== me.id) return me; // another account signed in meanwhile
       ctx.store.set({ me: me });
       ctx.events.emit('data:changed', { kind: 'profile' });
       return me;
@@ -222,8 +224,9 @@ export function createProfileUI(ctx) {
     // requests + friends ----------------------------------------------------------
     function reloadAll() {
       const seq = ++requestsSeq;
+      const meId = (ctx.store.get().me || {}).id;
       return Promise.all([ctx.api.get('/me/friend-requests'), ctx.api.get('/me/friends')]).then(function (r) {
-        if (seq !== requestsSeq) return;
+        if (seq !== requestsSeq || (ctx.store.get().me || {}).id !== meId) return; // superseded or another account
         const before = (ctx.store.get().friends || []).map(function (f) { return f.id; }).sort().join(',');
         const friends = r[1].friends || [];
         ctx.store.set({ friends: friends });

@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from ...core.schemas import UserPublic
+from ...core.schemas import Lat, Lng, UserPublic
 from .parsers import parse_client_time
 
 Visibility = Literal["friends", "private"]
@@ -58,8 +58,8 @@ class TrailHint(BaseModel):
 
 class Trail(FootprintImport):
     points: List[TrailPoint]
-    # Friends' points inside bbox withheld because they are farther than
-    # FRIEND_TRAIL_REVEAL_RADIUS_M from the viewer (always 0 / None for own trails).
+    # Friends' points of the whole trail (bbox ignored) withheld because they are farther
+    # than FRIEND_TRAIL_REVEAL_RADIUS_M from the viewer (always 0 / None for own trails).
     hidden_point_count: int = 0
     hint: Optional[TrailHint] = None
 
@@ -86,8 +86,8 @@ class Memory(BaseModel):
 # ---- requests --------------------------------------------------------------------
 class PointIn(BaseModel):
     """One point of a trip the client picked on the device (points mode)."""
-    lat: float = Field(..., ge=-90, le=90, allow_inf_nan=False)
-    lng: float = Field(..., ge=-180, le=180, allow_inf_nan=False)
+    lat: Lat = Field(allow_inf_nan=False)
+    lng: Lng = Field(allow_inf_nan=False)
     t: str = Field(..., max_length=40)
     kind: Literal["visit", "path"]
     place_name: Optional[str] = Field(None, max_length=PLACE_NAME_MAX)

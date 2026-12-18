@@ -3,20 +3,18 @@
 Response models document the exact API shapes in OpenAPI and guard against
 accidental extra/missing fields. Request models do the input validation.
 """
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
-from ...core.schemas import Role, UserPublic
+from ...core.schemas import Lat, Lng, Role, UserPublic
 
 Category = Literal["food", "cafe", "nature", "culture", "shop", "nightlife", "stay", "other"]
+CATEGORIES = get_args(Category)
 ReviewRoleFilter = Literal["all", "local", "traveler"]
 
 MAX_TAGS = 10
 MAX_TAG_LEN = 24
-
-LatField = Field(..., ge=-90, le=90)
-LngField = Field(..., ge=-180, le=180)
 
 
 # ---- responses -------------------------------------------------------------
@@ -150,8 +148,8 @@ class MerchantJoinIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     category: Category
     description: str = Field("", max_length=500)
-    lat: float = LatField
-    lng: float = LngField
+    lat: Lat
+    lng: Lng
 
     @field_validator("code", "name")
     @classmethod
@@ -171,8 +169,8 @@ class ReviewIn(BaseModel):
 
     rating: int = Field(..., ge=1, le=5)
     body: str = Field(..., min_length=1, max_length=1000)
-    lat: Optional[float] = Field(None, ge=-90, le=90)
-    lng: Optional[float] = Field(None, ge=-180, le=180)
+    lat: Optional[Lat] = None
+    lng: Optional[Lng] = None
 
     @field_validator("body")
     @classmethod
@@ -180,20 +178,30 @@ class ReviewIn(BaseModel):
         return _strip_required(value)
 
 
-class LocalSpotIn(BaseModel):
-    """POST /places: a local adds a spot together with their first recommendation."""
+class _NewPlace(BaseModel):
+    """Fields every new place has, whether a local or a merchant adds it."""
 
     name: str = Field(..., min_length=1, max_length=80)
     category: Category
     description: str = Field(..., min_length=1, max_length=2000)
-    lat: float = LatField
-    lng: float = LngField
+    lat: Lat
+    lng: Lng
+
+    @field_validator("name", "description")
+    @classmethod
+    def _strip_text(cls, value: str) -> str:
+        return _strip_required(value)
+
+
+class LocalSpotIn(_NewPlace):
+    """POST /places: a local adds a spot together with their first recommendation."""
+
     rating: int = Field(..., ge=1, le=5)
     review: str = Field(..., min_length=1, max_length=1000)
 
-    @field_validator("name", "description", "review")
+    @field_validator("review")
     @classmethod
-    def _strip_text(cls, value: str) -> str:
+    def _strip_review(cls, value: str) -> str:
         return _strip_required(value)
 
 
@@ -203,8 +211,8 @@ class LocalSpotPatch(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=80)
     category: Optional[Category] = None
     description: Optional[str] = Field(None, min_length=1, max_length=2000)
-    lat: Optional[float] = Field(None, ge=-90, le=90)
-    lng: Optional[float] = Field(None, ge=-180, le=180)
+    lat: Optional[Lat] = None
+    lng: Optional[Lng] = None
 
     @field_validator("name", "description")
     @classmethod
@@ -212,19 +220,9 @@ class LocalSpotPatch(BaseModel):
         return None if value is None else _strip_required(value)
 
 
-class PlaceIn(BaseModel):
-    name: str = Field(..., min_length=1, max_length=80)
-    category: Category
-    description: str = Field(..., min_length=1, max_length=2000)
-    lat: float = LatField
-    lng: float = LngField
+class PlaceIn(_NewPlace):
     hidden_gem: bool = False
     tags: List[str] = Field(default_factory=list)
-
-    @field_validator("name", "description")
-    @classmethod
-    def _strip_text(cls, value: str) -> str:
-        return _strip_required(value)
 
     @field_validator("tags")
     @classmethod
@@ -232,24 +230,14 @@ class PlaceIn(BaseModel):
         return _clean_tags(value)
 
 
-class PlacePatch(BaseModel):
+class PlacePatch(LocalSpotPatch):
     """Partial update: only fields present in the JSON body are changed.
 
     Explicit nulls are rejected in the router (every column is NOT NULL).
     """
 
-    name: Optional[str] = Field(None, min_length=1, max_length=80)
-    category: Optional[Category] = None
-    description: Optional[str] = Field(None, min_length=1, max_length=2000)
-    lat: Optional[float] = Field(None, ge=-90, le=90)
-    lng: Optional[float] = Field(None, ge=-180, le=180)
     hidden_gem: Optional[bool] = None
     tags: Optional[List[str]] = None
-
-    @field_validator("name", "description")
-    @classmethod
-    def _strip_text(cls, value: Optional[str]) -> Optional[str]:
-        return None if value is None else _strip_required(value)
 
     @field_validator("tags")
     @classmethod

@@ -362,6 +362,8 @@ def test_post_review_merchant_forbidden(client, auth):
 
 def test_post_review_unknown_place(client, auth):
     assert post_review(client, auth("u_an"), "plc_nope").status_code == 404
+    # The account check comes first: a merchant learns nothing about unknown ids.
+    assert post_review(client, auth("u_m_kamo"), "plc_nope").status_code == 403
 
 
 @pytest.mark.parametrize("payload", [
@@ -888,7 +890,7 @@ def _gem_row(place_id="plc_unit_gem", lat=35.0, lng=135.0):
 def test_is_revealed_inside_circle_beyond_reveal_radius():
     """Unit test (no database): the circle check in service.is_revealed."""
     row = _gem_row()
-    a_lat, a_lng = service._approx_centre(row)
+    a_lat, a_lng = service.approx_centre(row)
     north, east = a_lat - row["lat"], (a_lng - row["lng"]) * math.cos(math.radians(row["lat"]))
     away = math.atan2(east, north)
     offset = haversine_m(a_lat, a_lng, row["lat"], row["lng"])

@@ -5,7 +5,7 @@ checks and input validation live here; SQL and logic live in service.py.
 Every write runs inside `with transaction(conn):` (services never commit).
 
 Hidden gems are gated by the viewer's position (unlock on site, docs/API.md):
-the public read endpoints take optional lat/lng and an optional token and pass
+the public read endpoints take optional lat/lng and an optional session and pass
 the viewer's position and own merchant id to the service.
 """
 import hmac
@@ -13,13 +13,15 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ...core import config
+from ...core import config, unlocks
 from ...core.access import require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
+from ...core.schemas import OptQLat, OptQLng
 from ...core.security import get_current_user, get_optional_user
 from ..users import role_service
 from . import service
 from .schemas import (
+    CATEGORIES,
     LocalSpotIn,
     LocalSpotPatch,
     LocalSpotOut,
@@ -39,11 +41,7 @@ from .schemas import (
 
 router = APIRouter(tags=["discover"])
 
-MAX_RADIUS_M = 50_000
-
-OptLat = Query(None, ge=-90, le=90)
-OptLng = Query(None, ge=-180, le=180)
-
+PLACE_NOT_FOUND = "Place not found"
 LOCKED_GEM_DETAIL = (
     f"This hidden gem is still locked: get within {config.HIDDEN_GEM_REVEAL_RADIUS_M} m to reveal it"
 )
@@ -55,14 +53,21 @@ def _check_latlng_pair(lat: Optional[float], lng: Optional[float]) -> None:
         raise HTTPException(status_code=400, detail="lat and lng must be given together")
 
 
+def _reject_nulls(updates: Dict[str, Any]) -> None:
+    """422 for fields a PATCH sets to null explicitly: every one of them is NOT NULL."""
+    nulls = sorted(k for k, v in updates.items() if v is None)
+    if nulls:
+        raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
+
+
 def _parse_category(category: Optional[str]) -> Optional[str]:
     """'' means 'no filter'; anything else must be a known category (422)."""
     if not category:
         return None
-    if category not in service.CATEGORIES:
+    if category not in CATEGORIES:
         raise HTTPException(
             status_code=422,
-            detail=f"Unknown category '{category}'. Expected one of: {', '.join(service.CATEGORIES)}",
+            detail=f"Unknown category '{category}'. Expected one of: {', '.join(CATEGORIES)}",
         )
     return category
 
@@ -82,7 +87,7 @@ class _Viewer:
     def __init__(self, conn: Connection, user: Optional[Dict[str, Any]]) -> None:
         self.user = user
         self.merchant_id = _viewer_merchant_id(conn, user)
-        self.unlocked = service.unlocked_place_ids(conn, user["id"]) if user else frozenset()
+        self.unlocked = unlocks.unlocked_ids(conn, "place", user["id"]) if user else frozenset()
 
     def remember(self, conn: Connection, places: List[Dict[str, Any]]) -> None:
         """Store the gems these places show revealed for the first time (signed-in only)."""
@@ -91,12 +96,7 @@ class _Viewer:
         new = service.newly_unlocked(places, self.unlocked, self.merchant_id)
         if new:
             with transaction(conn):
-                service.record_unlocks(conn, self.user["id"], new)
-
-
-def _require_place(conn: Connection, place_id: str) -> None:
-    if not service.place_exists(conn, place_id):
-        raise HTTPException(status_code=404, detail="Place not found")
+                unlocks.record_unlocks(conn, "place", self.user["id"], new)
 
 
 def require_merchant(
@@ -113,19 +113,31 @@ def require_merchant(
 
 
 def _require_own_place(conn: Connection, place_id: str, merchant: Dict[str, Any]) -> None:
-    source = require_found(service.place_source(conn, place_id), "Place not found")
+    source = require_found(service.place_source(conn, place_id), PLACE_NOT_FOUND)
     # A local spot (merchant_id NULL) is public, so it is "not yours" (403) too, not missing.
     # The owner is a merchant, not a user: require_owner compares user ids.
     if source["merchant_id"] != merchant["id"]:
         raise HTTPException(status_code=403, detail="You can only change your own places")
 
 
+def _viewed_place(conn: Connection, place_id: str, lat: Optional[float], lng: Optional[float],
+                  user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The place as this viewer sees it (404 if unknown); remembers a gem it reveals."""
+    _check_latlng_pair(lat, lng)
+    viewer = _Viewer(conn, user)
+    place = require_found(
+        service.get_place(conn, place_id, lat, lng, viewer.merchant_id, viewer.unlocked), PLACE_NOT_FOUND
+    )
+    viewer.remember(conn, [place])
+    return place
+
+
 # ---- public: places & reviews ---------------------------------------------------
 @router.get("/places", response_model=PlacesOut)
 def list_places(
-    lat: Optional[float] = OptLat,
-    lng: Optional[float] = OptLng,
-    radius_m: float = Query(service.DEFAULT_RADIUS_M, gt=0, le=MAX_RADIUS_M),
+    lat: OptQLat = None,
+    lng: OptQLng = None,
+    radius_m: float = Query(service.DEFAULT_RADIUS_M, gt=0, le=config.MAX_QUERY_RADIUS_M),
     category: Optional[str] = Query(None),
     hidden_gem: Optional[bool] = Query(None),
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
@@ -144,17 +156,12 @@ def list_places(
 @router.get("/places/{place_id}", response_model=PlaceDetailOut)
 def get_place(
     place_id: str,
-    lat: Optional[float] = OptLat,
-    lng: Optional[float] = OptLng,
+    lat: OptQLat = None,
+    lng: OptQLng = None,
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    _check_latlng_pair(lat, lng)
-    viewer = _Viewer(conn, user)
-    place = service.get_place(conn, place_id, lat, lng, viewer.merchant_id, viewer.unlocked)
-    if place is None:
-        raise HTTPException(status_code=404, detail="Place not found")
-    viewer.remember(conn, [place])
+    place = _viewed_place(conn, place_id, lat, lng, user)
     return {
         "place": place,
         # A locked hidden gem does not reveal who runs it.
@@ -170,17 +177,12 @@ def get_place(
 def list_reviews(
     place_id: str,
     role: ReviewRoleFilter = Query("all"),
-    lat: Optional[float] = OptLat,
-    lng: Optional[float] = OptLng,
+    lat: OptQLat = None,
+    lng: OptQLng = None,
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    _check_latlng_pair(lat, lng)
-    viewer = _Viewer(conn, user)
-    place = service.get_place(conn, place_id, lat, lng, viewer.merchant_id, viewer.unlocked)
-    if place is None:
-        raise HTTPException(status_code=404, detail="Place not found")
-    viewer.remember(conn, [place])
+    place = _viewed_place(conn, place_id, lat, lng, user)
     if place["locked"]:
         raise HTTPException(status_code=403, detail=LOCKED_GEM_DETAIL)
     return {"reviews": service.list_reviews(conn, place_id, role)}
@@ -195,11 +197,11 @@ def create_review(
 ) -> Dict[str, Any]:
     if user["account_type"] == "merchant":
         raise HTTPException(status_code=403, detail="Merchant accounts cannot write reviews")
-    _require_place(conn, place_id)
     # body.lat / body.lng are accepted for backward compatibility but ignored:
     # the author's role is computed relative to the place's location.
     with transaction(conn):
-        review = service.create_review(conn, place_id, user, body.rating, body.body)
+        review = require_found(service.create_review(conn, place_id, user, body.rating, body.body),
+                               PLACE_NOT_FOUND)
     return {"review": review}
 
 
@@ -230,7 +232,7 @@ def add_local_spot(
 
 
 def _require_own_spot(conn: Connection, place_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
-    source = require_found(service.place_source(conn, place_id), "Place not found")
+    source = require_found(service.place_source(conn, place_id), PLACE_NOT_FOUND)
     require_owner(source["added_by_user_id"], user, "You can only change local spots you added")
     return source
 
@@ -244,16 +246,14 @@ def update_local_spot(
 ) -> Dict[str, Any]:
     source = _require_own_spot(conn, place_id, user)
     updates = body.model_dump(exclude_unset=True)
-    nulls = sorted(k for k, v in updates.items() if v is None)
-    if nulls:
-        raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
+    _reject_nulls(updates)
     if "lat" in updates or "lng" in updates:
         lat, lng = updates.get("lat", source["lat"]), updates.get("lng", source["lng"])
         if role_service.role_for(conn, user, lat, lng) != "local":
             raise HTTPException(status_code=403, detail=NOT_LOCAL_DETAIL)
     with transaction(conn):
-        service.update_place(conn, place_id, updates)
-    return {"place": service.get_place(conn, place_id)}
+        place = service.update_place(conn, place_id, updates)
+    return {"place": place}
 
 
 @router.delete("/places/{place_id}")
@@ -271,15 +271,13 @@ def delete_local_spot(
 @router.get("/merchants/{merchant_id}", response_model=MerchantPlacesOut)
 def get_merchant(
     merchant_id: str,
-    lat: Optional[float] = OptLat,
-    lng: Optional[float] = OptLng,
+    lat: OptQLat = None,
+    lng: OptQLng = None,
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
-    merchant = service.get_merchant(conn, merchant_id)
-    if merchant is None:
-        raise HTTPException(status_code=404, detail="Merchant not found")
+    merchant = require_found(service.get_merchant(conn, merchant_id), "Merchant not found")
     viewer = _Viewer(conn, user)
     places = service.list_merchant_places(conn, merchant_id, lat, lng, viewer.merchant_id, viewer.unlocked)
     viewer.remember(conn, places)
@@ -344,9 +342,7 @@ def update_place(
 ) -> Dict[str, Any]:
     _require_own_place(conn, place_id, merchant)
     updates = body.model_dump(exclude_unset=True)
-    nulls = sorted(k for k, v in updates.items() if v is None)
-    if nulls:
-        raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
+    _reject_nulls(updates)
     with transaction(conn):
         place = service.update_place(conn, place_id, updates)
     return {"place": place}

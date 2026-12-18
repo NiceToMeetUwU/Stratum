@@ -15,19 +15,17 @@ Writes never commit: the router wraps them in `with transaction(conn):`.
 """
 import logging
 from datetime import datetime, timezone
-from typing import AbstractSet, Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple
+from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core.access import friend_ids_sql
-from ...core.db import Connection
+from ...core.db import Connection, placeholders
 from ...core.areas import area_label_for
 from ...core import storage
-from ...core.config import (
-    APPROX_RADIUS_M, CAPSULE_PHOTO_BUCKET, PHOTO_URL_TTL_S,
-    STRANGER_CAPSULE_RADIUS_M, location_secret,
-)
-from ...core.geo import approximate_point, bbox_sql, haversine_m
+from ...core.config import APPROX_RADIUS_M, CAPSULE_PHOTO_BUCKET, PHOTO_URL_TTL_S, STRANGER_CAPSULE_RADIUS_M
+from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
+from ...core.unlocks import approx_centre, in_approx_circle
 from .schemas import ALLOWED_EMOJI
 
 log = logging.getLogger("stratum.capsules")
@@ -57,12 +55,6 @@ def utcnow() -> datetime:
 
 
 # ---- pure rule ---------------------------------------------------------------
-def approx_centre(capsule: Mapping[str, Any]) -> Tuple[float, float]:
-    """Centre of the approximate circle a far-away capsule is shown with (stable per id)."""
-    return approximate_point(capsule["id"], capsule["lat"], capsule["lng"],
-                             APPROX_RADIUS_M, location_secret())
-
-
 def is_on_site(capsule: Mapping[str, Any], lat: float, lng: float, distance: Optional[float] = None) -> bool:
     """Within unlock_radius_m of the real spot, or inside the approximate circle.
 
@@ -74,8 +66,7 @@ def is_on_site(capsule: Mapping[str, Any], lat: float, lng: float, distance: Opt
         distance = haversine_m(lat, lng, capsule["lat"], capsule["lng"])
     if distance <= capsule["unlock_radius_m"]:
         return True
-    a_lat, a_lng = approx_centre(capsule)
-    return haversine_m(lat, lng, a_lat, a_lng) <= APPROX_RADIUS_M
+    return in_approx_circle(capsule, lat, lng)
 
 
 def evaluate_lock(
@@ -129,26 +120,10 @@ def visible_spot(
     }
 
 
-# ---- permanent unlocks ---------------------------------------------------------
-def unlocked_capsule_ids(conn: Connection, user_id: str) -> FrozenSet[str]:
-    """Capsules this account has opened on site before (permanent unlocks)."""
-    rows = conn.execute("SELECT capsule_id FROM capsule_unlocks WHERE user_id = ?", (user_id,))
-    return frozenset(r["capsule_id"] for r in rows)
-
-
+# ---- permanent unlocks (stored by core.unlocks) -----------------------------------
 def newly_unlocked(capsules: Iterable[Mapping[str, Any]], unlocked: AbstractSet[str]) -> List[str]:
     """Ids of API capsules shown unlocked now that are not remembered yet."""
     return [c["id"] for c in capsules if c["is_unlocked"] and c["id"] not in unlocked]
-
-
-def record_unlocks(conn: Connection, user_id: str, capsule_ids: Iterable[str]) -> None:
-    """Remember that this account opened these capsules (idempotent; caller commits)."""
-    when = now_iso()
-    conn.executemany(
-        "INSERT INTO capsule_unlocks (user_id, capsule_id, unlocked_at) VALUES (?, ?, ?)"
-        " ON CONFLICT (user_id, capsule_id) DO NOTHING",
-        [(user_id, cid, when) for cid in capsule_ids],
-    )
 
 
 # ---- reads -------------------------------------------------------------------
@@ -189,16 +164,12 @@ def list_stranger_public_capsules(
     return [dict(r) for r in rows]
 
 
-def _placeholders(ids: List[str]) -> str:
-    return ",".join("?" for _ in ids)
-
-
 def comment_counts(conn: Connection, ids: List[str]) -> Dict[str, int]:
     if not ids:
         return {}
     rows = conn.execute(
         "SELECT capsule_id, COUNT(*) AS n FROM capsule_comments"
-        f" WHERE capsule_id IN ({_placeholders(ids)}) GROUP BY capsule_id",
+        f" WHERE capsule_id IN ({placeholders(len(ids))}) GROUP BY capsule_id",
         ids,
     )
     return {r["capsule_id"]: r["n"] for r in rows}
@@ -211,7 +182,7 @@ def reaction_counts(conn: Connection, ids: List[str]) -> Dict[str, Dict[str, int
     raw: Dict[str, Dict[str, int]] = {}
     rows = conn.execute(
         "SELECT capsule_id, emoji, COUNT(*) AS n FROM capsule_reactions"
-        f" WHERE capsule_id IN ({_placeholders(ids)}) GROUP BY capsule_id, emoji",
+        f" WHERE capsule_id IN ({placeholders(len(ids))}) GROUP BY capsule_id, emoji",
         ids,
     )
     for r in rows:

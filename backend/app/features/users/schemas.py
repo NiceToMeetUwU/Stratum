@@ -3,7 +3,7 @@ from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...core.schemas import UserMe, UserPublic
+from ...core.schemas import Lat, Lng, UserMe, UserPublic
 
 
 # ---- sessions and accounts ---------------------------------------------------------
@@ -48,8 +48,8 @@ class Preset(BaseModel):
 
 # ---- profile -----------------------------------------------------------------------
 class HomeIn(BaseModel):
-    lat: float = Field(..., ge=-90, le=90)
-    lng: float = Field(..., ge=-180, le=180)
+    lat: Lat
+    lng: Lng
     label: Optional[str] = Field(None, max_length=80)
 
 

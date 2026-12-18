@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from ...core import access, config, supabase_auth
 from ...core.areas import PRESETS, area_label_for
 from ...core.db import Connection, conn_dep, transaction
-from ...core.schemas import Context, UserMe, UserPublic, user_me, user_public
+from ...core.schemas import Context, QLat, QLng, UserMe, UserPublic, user_me, user_public
 from ...core.security import clear_session_cookie, get_current_user, request_token, set_session_cookie
 from . import role_service, service
 from .schemas import (
@@ -27,8 +27,6 @@ from .schemas import (
 router = APIRouter(tags=["users"])
 log = logging.getLogger("stratum.users")
 
-Lat = Annotated[float, Query(ge=-90, le=90)]
-Lng = Annotated[float, Query(ge=-180, le=180)]
 
 
 @router.get("/health")
@@ -157,8 +155,8 @@ def me(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
 
 @router.get("/me/context", response_model=Context)
 def me_context(
-    lat: Lat,
-    lng: Lng,
+    lat: QLat,
+    lng: QLng,
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
@@ -300,5 +298,5 @@ def presets() -> Dict[str, Any]:
 
 
 @router.get("/areas/label")
-def area_label(lat: Lat, lng: Lng) -> Dict[str, str]:
+def area_label(lat: QLat, lng: QLng) -> Dict[str, str]:
     return {"area_label": area_label_for(lat, lng)}

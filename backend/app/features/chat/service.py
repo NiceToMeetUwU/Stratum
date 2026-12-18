@@ -26,7 +26,8 @@ _SELECT_MESSAGES = (
 
 # Chat is public (no sign-in needed to read it), so a message never shows exactly where
 # its author stood: positions are snapped to a grid of POSITION_GRID_M (at most ~106 m
-# off). New messages are stored snapped; older rows are snapped on the way out.
+# off). New messages are stored snapped; rows stored unsnapped (older messages and the
+# seed's) are snapped on the way out.
 POSITION_GRID_M = 150.0
 # A snapped point is at most half a cell diagonal (~0.71 x grid) from the real one.
 _MAX_SNAP_OFFSET_M = POSITION_GRID_M * 0.75

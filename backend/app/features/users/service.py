@@ -8,7 +8,7 @@ import secrets
 from typing import Any, Dict, List, Mapping, Optional
 
 from ...core.access import friend_ids_sql
-from ...core.db import Connection, row_to_dict, rows_to_dicts
+from ...core.db import Connection, row_to_dict, rows_to_dicts, update_by_id
 from ...core.geo import bbox_sql, haversine_m, local_date, utc_offset_hours
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_public
@@ -64,12 +64,7 @@ _PROFILE_COLUMNS = ("display_name", "avatar", "color", "bio", "home_label", "hom
 
 def update_profile(conn: Connection, user_id: str, changes: Mapping[str, Any]) -> Dict[str, Any]:
     """Set the given profile columns (keys of _PROFILE_COLUMNS only); returns the row."""
-    cols = [c for c in _PROFILE_COLUMNS if c in changes]
-    if cols:
-        conn.execute(
-            f"UPDATE users SET {', '.join(c + ' = ?' for c in cols)} WHERE id = ?",
-            [changes[c] for c in cols] + [user_id],
-        )
+    update_by_id(conn, "users", user_id, {c: changes[c] for c in _PROFILE_COLUMNS if c in changes})
     return get_user(conn, user_id)
 
 

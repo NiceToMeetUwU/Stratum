@@ -16,11 +16,11 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ...core import access, config
 from ...core.areas import area_label_for
-from ...core.db import Connection, rows_to_dicts
+from ...core.db import Connection, placeholders, rows_to_dicts, update_by_id
 from ...core.geo import bbox_sql, downsample, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
-from .parsers import local_date, mean_longitude, utc_offset_hours
+from .parsers import local_date, mean_longitude, utc_offset_hours, wrap_mean
 
 MAX_MEMORIES = 20
 Bbox = Tuple[float, float, float, float]  # (min_lat, min_lng, max_lat, max_lng)
@@ -46,24 +46,20 @@ def import_to_api(row: Any, utc_offset: int = 0) -> Dict[str, Any]:
 def import_offsets(conn: Connection, import_ids: Sequence[str]) -> Dict[str, int]:
     """{import_id: utc_offset_hours of the mean longitude of its points} (0 if no points).
 
-    Same result as parsers.mean_longitude, computed in SQL (index on import_id):
-    if the points span more than 180 degrees of longitude, average them on 0..360.
+    Same result as parsers.mean_longitude: the sums come from SQL (index on import_id),
+    the antimeridian step is parsers.wrap_mean.
     """
     if not import_ids:
         return {}
     rows = conn.execute(
         "SELECT import_id, MIN(lng) AS lo, MAX(lng) AS hi, AVG(lng) AS mean,"
         " AVG(CASE WHEN lng < 0 THEN lng + 360 ELSE lng END) AS mean360"
-        f" FROM footprint_points WHERE import_id IN ({_placeholders(len(import_ids))})"
+        f" FROM footprint_points WHERE import_id IN ({placeholders(len(import_ids))})"
         " GROUP BY import_id",
         tuple(import_ids),
     )
-    offsets = {}
-    for r in rows:
-        mean = r["mean"]
-        if r["hi"] - r["lo"] > 180:
-            mean = r["mean360"] - 360 if r["mean360"] > 180 else r["mean360"]
-        offsets[r["import_id"]] = utc_offset_hours(mean)
+    offsets = {r["import_id"]: utc_offset_hours(wrap_mean(r["mean"], r["mean360"], r["lo"], r["hi"]))
+               for r in rows}
     return {imp_id: offsets.get(imp_id, 0) for imp_id in import_ids}
 
 
@@ -138,13 +134,11 @@ def create_import(
 
 
 def get_import(conn: Connection, import_id: str) -> Optional[Dict[str, Any]]:
-    """FootprintImport dict + 'user_id' (owner), or None."""
+    """FootprintImport dict (the owner is data["user"]["id"]), or None."""
     row = conn.execute(_IMPORT_SELECT + " WHERE i.id = ?", (import_id,)).fetchone()
     if row is None:
         return None
-    data = import_to_api(row, import_offsets(conn, [import_id])[import_id])
-    data["user_id"] = row["user_id"]
-    return data
+    return import_to_api(row, import_offsets(conn, [import_id])[import_id])
 
 
 def list_user_imports(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
@@ -157,12 +151,9 @@ def list_user_imports(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
 
 
 def update_import(conn: Connection, import_id: str, changes: Dict[str, Any]) -> None:
-    """Apply {'title'?, 'visibility'?}; unknown keys are ignored."""
-    allowed = {k: v for k, v in changes.items() if k in ("title", "visibility") and v is not None}
-    if not allowed:
-        return
-    assignments = ", ".join(f"{k} = ?" for k in allowed)  # keys are whitelisted above
-    conn.execute(f"UPDATE footprint_imports SET {assignments} WHERE id = ?", (*allowed.values(), import_id))
+    """Apply {'title'?, 'visibility'?} (the router drops unset / null fields); other keys are ignored."""
+    update_by_id(conn, "footprint_imports", import_id,
+                 {k: v for k, v in changes.items() if k in ("title", "visibility")})
 
 
 def delete_import(conn: Connection, import_id: str) -> None:
@@ -178,10 +169,6 @@ def visible_user_ids(conn: Connection, viewer_id: str,
         return allowed
     wanted = set(requested)
     return [uid for uid in allowed if uid in wanted]
-
-
-def _placeholders(n: int) -> str:
-    return ",".join("?" * n)
 
 
 def _bbox_sql(bbox: Optional[Bbox]) -> Tuple[str, List[float]]:
@@ -206,7 +193,7 @@ def _points_by_import(conn: Connection, import_ids: List[str],
     where, params = _bbox_sql(bbox)
     rows = conn.execute(
         "SELECT import_id, lat, lng, recorded_at, kind, place_name FROM footprint_points"
-        f" WHERE import_id IN ({_placeholders(len(import_ids))}){where}"
+        f" WHERE import_id IN ({placeholders(len(import_ids))}){where}"
         " ORDER BY import_id, recorded_at, id",
         (*import_ids, *params),
     )
@@ -280,7 +267,7 @@ def _friend_points(conn: Connection, import_ids: List[str], bbox: Optional[Bbox]
     withheld: Dict[str, _Withheld] = {}
     if not import_ids:
         return returned, withheld
-    ids_sql = f"import_id IN ({_placeholders(len(import_ids))})"
+    ids_sql = f"import_id IN ({placeholders(len(import_ids))})"
     outside_sql, outside_params = "", []
     if position is not None:
         lat, lng = position
@@ -332,7 +319,7 @@ def list_trails(
         return []
     rows = conn.execute(
         _IMPORT_SELECT +
-        f" WHERE i.user_id IN ({_placeholders(len(owners))})"
+        f" WHERE i.user_id IN ({placeholders(len(owners))})"
         " AND (i.user_id = ? OR i.visibility = 'friends')"
         " ORDER BY i.started_at DESC, i.created_at DESC",
         (*owners, viewer_id),
@@ -371,11 +358,11 @@ def nearby_memories(conn: Connection, viewer_id: str, lat: float, lng: float,
         " i.title AS import_title, " + user_columns("u", "u_") +
         " FROM footprint_points p"
         " JOIN footprint_imports i ON i.id = p.import_id"
-        " JOIN friendships f ON f.user_id = ? AND f.friend_id = p.user_id"  # = access.friend_ids_sql()
         " JOIN users u ON u.id = p.user_id"
         " WHERE p.kind = 'visit' AND i.visibility = 'friends' AND p.user_id != ?"
+        " AND p.user_id IN " + access.friend_ids_sql("?") +
         " AND " + box_sql,
-        [viewer_id, viewer_id] + box_params,
+        [viewer_id, viewer_id] + box_params,  # both placeholders are the viewer
     )
     latest: Dict[Tuple[str, str], Dict[str, Any]] = {}
     for r in rows:

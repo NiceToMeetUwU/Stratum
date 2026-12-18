@@ -190,6 +190,18 @@ def test_records_e7_timestamps_and_skips():
     assert second["t"] == "2023-11-19T05:26:00.000Z"
 
 
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), "1e400", float("nan")])
+def test_records_skip_a_non_finite_e7(bad):
+    """json.loads accepts Infinity and 1e400: such a coordinate skips the point (it raised
+    OverflowError, a 500 for the upload), like the browser parser does."""
+    data = records(
+        {"latitudeE7": bad, "longitudeE7": 1357727000, "timestamp": "2023-11-19T05:25:00Z"},
+        {"latitudeE7": 349671000, "longitudeE7": 1357727000, "timestamp": "2023-11-19T05:26:00Z"},
+    )
+    stats = parsers.parse(data)["stats"]
+    assert (stats["points"], stats["skipped"]) == (1, 1)
+
+
 def test_records_e7_wraparound_and_bare_list():
     # Old Takeout bug: negative coordinates stored as unsigned 32-bit ints.
     wrapped_lng = 2 ** 32 - 1222000000  # -122.2
@@ -569,7 +581,7 @@ def test_seed_friends_trips(client, db):
     for imp_id, (user_id, title, days) in expected.items():
         row = db.execute("SELECT user_id, title, visibility FROM footprint_imports WHERE id = ?",
                          (imp_id,)).fetchone()
-        assert tuple(row) == (user_id, title, "friends")
+        assert (row["user_id"], row["title"], row["visibility"]) == (user_id, title, "friends")
         local_days = {parsers.local_date(parse_iso(p["recorded_at"]), offset_hours=9).isoformat()
                       for p in service.list_points(db, imp_id)}
         assert local_days == days

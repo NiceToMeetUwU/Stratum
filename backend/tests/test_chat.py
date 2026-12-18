@@ -1,6 +1,7 @@
 """chat feature: nearby messages, posting + role snapshots, WebSocket fan-out,
 presence, seed data and the (prototype-only) demo auto-reply. See docs/API.md "chat"."""
 import asyncio
+import math
 import random
 import re
 import time
@@ -11,7 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 from backend.app.core.areas import preset_by_id
 from backend.app.core.db import get_conn
 from backend.app.core.geo import haversine_m
-from backend.app.core.ids import parse_iso
+from backend.app.core.ids import new_id, now_iso, parse_iso
 from backend.app.features.chat import demo_autoreply, seed as chat_seed, service
 from backend.app.features.chat.ws import manager, parse_position
 
@@ -21,6 +22,7 @@ FUSHIMI = preset_by_id("kyoto_fushimi")
 SHIMOKITA = preset_by_id("home_shimokita")
 ONOMICHI = preset_by_id("onomichi")
 SAPPORO = {"lat": 43.0618, "lng": 141.3545}  # no seeded chat, no seeded locals
+NO_KNOWN_AREA = {"lat": 44.35, "lng": 143.35}  # eastern Hokkaido: >200 km from every known area
 MESSAGE_KEYS = {"id", "user", "body", "author_role", "area_label", "lat", "lng", "distance_m", "created_at"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
 # Kana, CJK ideographs and full-width forms: demo content must be English.
@@ -98,6 +100,28 @@ def test_nearby_radius_filters_exactly(client):
     assert all(m["distance_m"] <= 150 for m in small["messages"])
 
 
+def test_radius_uses_the_published_position(client, db):
+    """Rows stored before positions were snapped hold the exact spot. A small radius around
+    that spot must not find them (that would reveal it); one around the published point does."""
+    centre = service.coarse_position(SAPPORO["lat"], SAPPORO["lng"])
+    exact = (centre[0] + 60 / 111320.0,
+             centre[1] + 60 / (111320.0 * math.cos(math.radians(centre[0]))))  # ~85 m off
+    assert service.coarse_position(*exact) == centre
+    message_id = new_id("msg")
+    db.execute("INSERT INTO chat_messages (id, user_id, body, lat, lng, area_label, author_role, created_at)"
+               " VALUES (?, 'u_leo', 'stored exactly', ?, ?, 'Sapporo', 'traveler', ?)",
+               (message_id, exact[0], exact[1], now_iso()))
+    db.commit()
+    try:
+        at_exact = nearby(client, {"lat": exact[0], "lng": exact[1]}, radius_m=50)["messages"]
+        assert message_id not in [m["id"] for m in at_exact]
+        at_centre = nearby(client, {"lat": centre[0], "lng": centre[1]}, radius_m=50)["messages"]
+        assert [m["distance_m"] for m in at_centre if m["id"] == message_id] == [0]
+    finally:
+        db.execute("DELETE FROM chat_messages WHERE id = ?", (message_id,))
+        db.commit()
+
+
 def test_nearby_limit_returns_newest_oldest_first(client):
     full = nearby(client, DEMACHI)["messages"]
     last3 = nearby(client, DEMACHI, limit=3)["messages"]
@@ -105,10 +129,10 @@ def test_nearby_limit_returns_newest_oldest_first(client):
 
 
 def test_nearby_empty_area(client):
-    data = nearby(client, SAPPORO)
+    data = nearby(client, NO_KNOWN_AREA)
     assert data["messages"] == []
     assert data["online_count"] == 0
-    assert data["area_label"] == "43.062, 141.355"
+    assert data["area_label"] == "44.350, 143.350"  # no known area nearby: the coordinates
 
 
 def test_nearby_areas_do_not_leak(client):
@@ -502,6 +526,20 @@ def test_find_demo_responders(db):
     fushimi = [u["id"] for u in service.find_demo_responders(db, FUSHIMI["lat"], FUSHIMI["lng"], 3000, "u_an")]
     assert fushimi == ["u_m_fushimi"]
     assert service.find_demo_responders(db, SAPPORO["lat"], SAPPORO["lng"], 3000) == []
+
+
+def test_real_accounts_never_reply_for_the_demo(db):
+    """A real account (Supabase-linked) living next to the question must not be picked:
+    the auto-reply would post canned text under that person's name."""
+    db.execute("INSERT INTO users (id, account_type, display_name, avatar, color, created_at,"
+               " auth_user_id, home_lat, home_lng) VALUES ('u_real_neighbour', 'member', 'Neighbour',"
+               " '🙂', '#2563eb', ?, '00000000-0000-4000-8000-00000000a11e', ?, ?)", (now_iso(), SAPPORO["lat"], SAPPORO["lng"]))
+    db.commit()
+    try:
+        assert service.find_demo_responders(db, SAPPORO["lat"], SAPPORO["lng"], 3000) == []
+    finally:
+        db.execute("DELETE FROM users WHERE id = 'u_real_neighbour'")
+        db.commit()
 
 
 def test_autoreply_disabled_in_tests(client, auth):

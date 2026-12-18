@@ -12,9 +12,11 @@ FUSHIMI = preset_by_id("kyoto_fushimi")
 @pytest.fixture(autouse=True)
 def _forget_spots(request):
     """Remove spots (and, by cascade, their reviews) after each test that used the database."""
+    # Take the connection before the test: pytest 9 refuses to set up a fixture
+    # during teardown.
+    conn = request.getfixturevalue("db") if "client" in request.fixturenames else None
     yield
-    if "client" in request.fixturenames:
-        conn = request.getfixturevalue("db")
+    if conn is not None:
         conn.rollback()
         conn.execute("DELETE FROM places WHERE added_by_user_id IS NOT NULL")
         conn.commit()
@@ -113,6 +115,16 @@ def test_only_the_adder_may_edit_or_delete(client, auth):
     shop_place = next(p for p in client.get(f"{API}/places", params=NEAR_AN_HOME).json()["places"] if p["merchant"])
     assert client.patch(f"{API}/places/{shop_place['id']}", json={"name": "x"}, headers=auth("u_an")).status_code == 403
     assert client.delete(f"{API}/places/plc_does_not_exist", headers=auth("u_an")).status_code == 404
+
+
+def test_merchant_console_refuses_a_local_spot_with_403(client, auth):
+    """A local spot is public, so for a shop's console it is "not yours" (403), not "not found"
+    (404): ARCHITECTURE §4 Access; API.md PATCH /merchant/places/{id} "not the owner 403"."""
+    created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
+    path = f"{API}/merchant/places/{created['id']}"
+    assert client.patch(path, json={"name": "Shop now"}, headers=auth("u_m_kamo")).status_code == 403
+    assert client.delete(path, headers=auth("u_m_kamo")).status_code == 403
+    assert client.get(f"{API}/places/{created['id']}").json()["place"]["name"] == "Tiny gyoza bar"
 
 
 def test_delete_own_spot_removes_it_and_its_reviews(client, auth, db):

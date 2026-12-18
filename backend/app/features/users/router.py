@@ -7,69 +7,28 @@ only while config.demo_login_enabled().
 Every write is wrapped in `with transaction(conn):` here; services never commit.
 """
 import logging
-from typing import Annotated, Any, Dict, List, Optional
+from contextlib import contextmanager
+from typing import Annotated, Any, Dict, Iterator, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field
 
-from ...core import config, supabase_auth
+from ...core import access, config, supabase_auth
 from ...core.areas import PRESETS, area_label_for
 from ...core.db import Connection, conn_dep, transaction
-from ...core.schemas import Context, UserMe, UserPublic, user_me, user_public
+from ...core.schemas import Context, QLat, QLng, UserMe, UserPublic, user_me, user_public
 from ...core.security import clear_session_cookie, get_current_user, request_token, set_session_cookie
 from . import role_service, service
+from .schemas import (
+    AuthConfigOut, CallbackIn, DemoLoginIn, FriendRequestIn, FriendRequestsOut, FriendStatusOut,
+    LoginIn, Preset, ProfileIn, SessionOut, SignupIn, UserSearchResult,
+)
 
 router = APIRouter(tags=["users"])
 log = logging.getLogger("stratum.users")
-_bearer = HTTPBearer(auto_error=False)
-
-Lat = Annotated[float, Query(ge=-90, le=90)]
-Lng = Annotated[float, Query(ge=-180, le=180)]
 
 
-# ---- request / response models (for validation + OpenAPI docs) ----------
-class DemoLoginIn(BaseModel):
-    user_id: str = Field(..., min_length=1)
 
-
-class SessionOut(BaseModel):
-    """The session token itself only travels in the HttpOnly cookie (core.security)."""
-    user: UserMe
-
-
-class _AuthIn(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-
-class LoginIn(_AuthIn):
-    email: str = Field(..., min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-    password: str = Field(..., min_length=1, max_length=72)
-
-
-class SignupIn(LoginIn):
-    password: str = Field(..., min_length=8, max_length=72)
-    display_name: str = Field(..., min_length=1, max_length=40)
-
-
-class CallbackIn(BaseModel):
-    access_token: str = Field(..., min_length=10, max_length=8192)
-
-
-class AuthConfigOut(BaseModel):
-    demo_login: bool
-    accounts: bool
-
-
-class Preset(BaseModel):
-    id: str
-    label: str
-    lat: float
-    lng: float
-
-
-# ---- endpoints ----------------------------------------------------------
 @router.get("/health")
 def health() -> Dict[str, str]:
     return {"status": "ok", "version": config.APP_VERSION}
@@ -91,26 +50,33 @@ AUTH_ERRORS = {
 }
 
 
-def _auth_http_error(exc: supabase_auth.AuthError) -> HTTPException:
-    status_code, detail = AUTH_ERRORS.get(exc.code, AUTH_ERRORS["unavailable"])
-    if status_code >= 500:
-        log.warning("Supabase Auth failed: %s", exc)
-    return HTTPException(status_code=status_code, detail=detail)
+@contextmanager
+def _account_errors() -> Iterator[None]:
+    """Turn a supabase_auth.AuthError into the HTTP error the frontend shows."""
+    try:
+        yield
+    except supabase_auth.AuthError as exc:
+        status_code, detail = AUTH_ERRORS.get(exc.code, AUTH_ERRORS["unavailable"])
+        if status_code >= 500:
+            log.warning("Supabase Auth failed: %s", exc)
+        raise HTTPException(status_code=status_code, detail=detail) from None
 
 
-def _issue_session(conn: Connection, request: Request, response: Response, user_id: str) -> None:
-    with transaction(conn):
-        token = service.create_session(conn, user_id)
-    set_session_cookie(response, request, token)
+def _issue_session(request: Request, response: Response, conn: Connection,
+                   user: Dict[str, Any]) -> Dict[str, Any]:
+    """Start a session for `user` (call inside the request's transaction): sets the cookie
+    and returns the response body."""
+    set_session_cookie(response, request, service.create_session(conn, user["id"]))
+    return {"user": user_me(user)}
 
 
-def _start_session(conn: Connection, request: Request, response: Response,
-                   account: supabase_auth.AuthUser, fallback_name: str = "") -> Dict[str, Any]:
+def _start_account_session(request: Request, response: Response, conn: Connection,
+                           account: supabase_auth.AuthUser, fallback_name: str = "") -> Dict[str, Any]:
+    """Sign in a Supabase account: its profile (created on first login) plus a session."""
     name = account.display_name or fallback_name or account.email.split("@")[0] or "Traveler"
     with transaction(conn):
         user = service.get_or_create_account_user(conn, account.id, name[:40])
-    _issue_session(conn, request, response, user["id"])
-    return {"user": user_me(user)}
+        return _issue_session(request, response, conn, user)
 
 
 @router.get("/auth/config", response_model=AuthConfigOut)
@@ -121,45 +87,38 @@ def auth_config() -> Dict[str, bool]:
 @router.post("/auth/signup", response_model=SessionOut, status_code=201,
              responses={202: {"description": "Confirmation mail sent: {\"status\": \"confirm_email\"}"}})
 def signup(body: SignupIn, request: Request, response: Response, conn: Connection = Depends(conn_dep)) -> Any:
-    try:
+    with _account_errors():
         result = supabase_auth.sign_up(body.email, body.password, body.display_name,
                                        redirect_to=str(request.base_url))
-    except supabase_auth.AuthError as exc:
-        raise _auth_http_error(exc) from None
     if not result.has_session:
         return JSONResponse(status_code=202, content={"status": "confirm_email"})
-    return _start_session(conn, request, response, result.user, body.display_name)
+    return _start_account_session(request, response, conn, result.user, body.display_name)
 
 
 @router.post("/auth/login", response_model=SessionOut)
 def login(body: LoginIn, request: Request, response: Response, conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
-    try:
+    with _account_errors():
         result = supabase_auth.sign_in(body.email, body.password)
-    except supabase_auth.AuthError as exc:
-        raise _auth_http_error(exc) from None
-    return _start_session(conn, request, response, result.user)
+    return _start_account_session(request, response, conn, result.user)
 
 
 @router.post("/auth/callback", response_model=SessionOut)
 def auth_callback(body: CallbackIn, request: Request, response: Response,
                   conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
-    try:
+    with _account_errors():
         account = supabase_auth.user_for_access_token(body.access_token)
-    except supabase_auth.AuthError as exc:
-        raise _auth_http_error(exc) from None
-    return _start_session(conn, request, response, account)
+    return _start_account_session(request, response, conn, account)
 
 
 @router.post("/auth/logout")
 def logout(
     request: Request,
     response: Response,
-    creds: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
+    token: Optional[str] = Depends(request_token),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, bool]:
     """Ends the session (if any) and clears the cookie; always succeeds, so signing
     out also works with an expired cookie."""
-    token = request_token(request, creds)
     if token:
         with transaction(conn):
             service.delete_session(conn, token)
@@ -185,8 +144,8 @@ def demo_login(body: DemoLoginIn, request: Request, response: Response,
     user = service.get_demo_user(conn, body.user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    _issue_session(conn, request, response, user["id"])
-    return {"user": user_me(user)}
+    with transaction(conn):
+        return _issue_session(request, response, conn, user)
 
 
 @router.get("/me", response_model=UserMe)
@@ -196,8 +155,8 @@ def me(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
 
 @router.get("/me/context", response_model=Context)
 def me_context(
-    lat: Lat,
-    lng: Lng,
+    lat: QLat,
+    lng: QLng,
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
@@ -213,21 +172,6 @@ def me_friends(
 
 
 # ---- profile ---------------------------------------------------------------------
-class HomeIn(BaseModel):
-    lat: float = Field(..., ge=-90, le=90)
-    lng: float = Field(..., ge=-180, le=180)
-    label: Optional[str] = Field(None, max_length=80)
-
-
-class ProfileIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    display_name: Optional[str] = Field(None, max_length=40)
-    avatar: Optional[str] = Field(None, max_length=8)
-    color: Optional[str] = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
-    bio: Optional[str] = Field(None, max_length=200)
-    home: Optional[HomeIn] = None
-
-
 def _required_text(value: Optional[str], field: str) -> str:
     text = (value or "").strip()
     if not text:
@@ -263,33 +207,6 @@ def update_me(
 
 
 # ---- friends ---------------------------------------------------------------------
-class UserSearchResult(UserPublic):
-    friendship: str
-
-
-class FriendRequestOut(BaseModel):
-    user: UserPublic
-    created_at: str
-
-
-class FriendRequestsOut(BaseModel):
-    incoming: List[FriendRequestOut]
-    outgoing: List[FriendRequestOut]
-
-
-class FriendRequestIn(BaseModel):
-    user_id: str = Field(..., min_length=1, max_length=64)
-
-
-class FriendStatusOut(BaseModel):
-    status: str
-
-
-def _requests_out(requests: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
-    return {kind: [{"user": user_public(r["user"]), "created_at": r["created_at"]} for r in items]
-            for kind, items in requests.items()}
-
-
 @router.get("/users/search", response_model=Dict[str, List[UserSearchResult]])
 def search_users(
     q: Annotated[str, Query(min_length=2, max_length=40)],
@@ -308,7 +225,7 @@ def my_friend_requests(
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    return _requests_out(service.friend_requests(conn, user["id"]))
+    return service.friend_requests(conn, user["id"])
 
 
 @router.post("/me/friend-requests", response_model=FriendStatusOut, status_code=201,
@@ -323,7 +240,7 @@ def send_friend_request(
         raise HTTPException(status_code=422, detail="You can't add yourself as a friend")
     if service.get_user(conn, other) is None:
         raise HTTPException(status_code=404, detail="User not found")
-    if service.are_friends(conn, me_id, other):
+    if access.are_friends(conn, me_id, other):
         raise HTTPException(status_code=409, detail="You are already friends")
     if service.has_request(conn, other, me_id):
         with transaction(conn):
@@ -381,5 +298,5 @@ def presets() -> Dict[str, Any]:
 
 
 @router.get("/areas/label")
-def area_label(lat: Lat, lng: Lng) -> Dict[str, str]:
+def area_label(lat: QLat, lng: QLng) -> Dict[str, str]:
     return {"area_label": area_label_for(lat, lng)}

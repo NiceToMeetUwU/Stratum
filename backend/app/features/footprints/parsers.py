@@ -15,7 +15,7 @@ skipped and counted in stats["skipped"]. Unknown formats raise ValueError with
 a user-facing English message (the router returns it as the 400 "detail").
 
 Place-local time: dates derived from points use the same approximation as the
-rest of the app, UTC + round(lng / 15) h (see utc_offset_hours / local_date).
+rest of the app, UTC + round(lng / 15) h (core.geo.utc_offset_hours / local_date).
 """
 import json
 import math
@@ -24,10 +24,9 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-from ...core.geo import haversine_m
+from ...core.geo import haversine_m, local_date, utc_offset_hours  # noqa: F401 (re-exported)
 from ...core.ids import to_iso
 
-FORMATS = ("google_semantic", "google_records", "google_device", "google_ios", "gpx")
 MAX_POINTS = 200_000  # hard cap per import (router answers 400 above this)
 
 UNKNOWN_FORMAT_MSG = (
@@ -63,7 +62,7 @@ def _e7(value: Any) -> Optional[float]:
     """latitudeE7 / longitudeE7 (int, float or numeric string) -> degrees."""
     try:
         n = int(float(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # also inf / 1e400 (json.loads accepts them)
         return None
     if n > 1_800_000_000:
         n -= _E7_WRAP
@@ -407,8 +406,6 @@ def _parse_gpx(text: str, out: _Collector) -> None:
 # ---- detection + entry point -------------------------------------------------
 def _coerce(data: Any) -> Any:
     """JSON text -> parsed JSON; GPX text and already-parsed JSON pass through."""
-    if isinstance(data, (bytes, bytearray)):
-        data = data.decode("utf-8-sig", errors="replace")
     if isinstance(data, str):
         text = data.lstrip("﻿ \t\r\n")
         if text.startswith("<"):
@@ -507,22 +504,13 @@ def compute_stats(fmt: str, points: List[Point], skipped: int) -> Dict[str, Any]
             "paths": len(points) - visits, "skipped": skipped}
 
 
-def utc_offset_hours(lng: float) -> int:
-    """Approximate UTC offset of a place: round(lng / 15) h, rounding halves up like
-    JavaScript's Math.round (Python's round() would send 127.5 E to +8, JS to +9).
-    The single rule for place-local dates on both backend and frontend
-    (web/js/features/footprints/format.js)."""
-    return int(math.floor(lng / 15 + 0.5))
-
-
-def local_date(when: datetime, lng: Optional[float] = None, offset_hours: Optional[int] = None) -> date:
-    """Approximate local calendar date at the place: UTC + utc_offset_hours(lng),
-    or UTC + offset_hours when given (e.g. an import's mean offset)."""
-    hours = offset_hours if offset_hours is not None else utc_offset_hours(lng or 0.0)
-    try:
-        return (when + timedelta(hours=hours)).date()
-    except OverflowError:  # within hours of year 1 / 9999
-        return when.date()
+def wrap_mean(mean: float, mean360: float, lo: float, hi: float) -> float:
+    """Mean longitude of points from lo to hi: their plain `mean`, or, if they span more
+    than 180 degrees (a trip across the antimeridian), `mean360` (the mean with negative
+    longitudes shifted by +360) brought back into -180..180."""
+    if hi - lo <= 180:
+        return mean
+    return mean360 - 360 if mean360 > 180 else mean360
 
 
 def mean_longitude(lngs: Iterable[float]) -> Optional[float]:
@@ -531,11 +519,9 @@ def mean_longitude(lngs: Iterable[float]) -> Optional[float]:
     values = list(lngs)
     if not values:
         return None
-    lo, hi = min(values), max(values)
-    if hi - lo <= 180:
-        return sum(values) / len(values)
-    shifted = sum(v + 360 if v < 0 else v for v in values) / len(values)
-    return shifted - 360 if shifted > 180 else shifted
+    n = len(values)
+    return wrap_mean(sum(values) / n, sum(v + 360 if v < 0 else v for v in values) / n,
+                     min(values), max(values))
 
 
 def _in_range(when: datetime, lng: float, date_from: Optional[date], date_to: Optional[date]) -> bool:
@@ -547,22 +533,23 @@ def from_points(points: Iterable[Dict[str, Any]], fmt: str) -> Dict[str, Any]:
     """Points a client already picked (validated by schemas.PointIn) -> the same
     result as parse(): rounded, names cleaned, sorted, deduplicated, capped.
     Raises ValueError (English message) for no points or more than MAX_POINTS."""
-    timed: List[Tuple[datetime, Point]] = []
+    out = _Collector()
     for p in points:
-        when = parse_client_time(p["t"])
-        if when is None or not _valid(p["lat"], p["lng"]):
+        if not out.add(p["lat"], p["lng"], parse_client_time(p["t"]), p["kind"], p.get("place_name")):
             raise ValueError(f"Invalid point: {p!r}")  # schemas.PointIn rejects these first
-        timed.append((when, {
-            "lat": round(p["lat"], 6), "lng": round(p["lng"], 6), "t": to_iso(when), "kind": p["kind"],
-            "place_name": _clean_name(p.get("place_name")) if p["kind"] == "visit" else None,
-        }))
-    timed.sort(key=lambda tp: (tp[0], tp[1]["kind"] != "visit"))
-    result = _dedupe(p for _, p in timed)
-    if not result:
-        raise ValueError(NO_POINTS_MSG)
-    if len(result) > MAX_POINTS:
-        raise ValueError(TOO_MANY_MSG.format(max=MAX_POINTS, n=len(result)))
-    return {"format": fmt, "points": result, "stats": compute_stats(fmt, result, 0)}
+    return _finish(out, fmt, NO_POINTS_MSG)
+
+
+def _finish(out: _Collector, fmt: str, empty_msg: str) -> Dict[str, Any]:
+    """Sort by time (stable; at equal times a visit comes before the path leaving it),
+    drop duplicates, enforce 1..MAX_POINTS points. The result of parse() / from_points()."""
+    out.points.sort(key=lambda tp: (tp[0], tp[1]["kind"] != "visit"))
+    points = _dedupe(p for _, p in out.points)
+    if not points:
+        raise ValueError(empty_msg)
+    if len(points) > MAX_POINTS:
+        raise ValueError(TOO_MANY_MSG.format(max=MAX_POINTS, n=len(points)))
+    return {"format": fmt, "points": points, "stats": compute_stats(fmt, points, out.skipped)}
 
 
 def parse(data: Any, date_from: Optional[date] = None, date_to: Optional[date] = None) -> Dict[str, Any]:
@@ -580,11 +567,4 @@ def parse(data: Any, date_from: Optional[date] = None, date_to: Optional[date] =
     ranged = date_from is not None or date_to is not None
     if ranged:  # outside the chosen dates is not "skipped" (the data was fine)
         out.points = [tp for tp in out.points if _in_range(tp[0], tp[1]["lng"], date_from, date_to)]
-    # Stable sort by time; at equal times a visit comes before the path leaving it.
-    out.points.sort(key=lambda tp: (tp[0], tp[1]["kind"] != "visit"))
-    points = _dedupe(p for _, p in out.points)
-    if not points:
-        raise ValueError(NO_POINTS_IN_RANGE_MSG if ranged else NO_POINTS_MSG)
-    if len(points) > MAX_POINTS:
-        raise ValueError(TOO_MANY_MSG.format(max=MAX_POINTS, n=len(points)))
-    return {"format": fmt, "points": points, "stats": compute_stats(fmt, points, out.skipped)}
+    return _finish(out, fmt, NO_POINTS_IN_RANGE_MSG if ranged else NO_POINTS_MSG)

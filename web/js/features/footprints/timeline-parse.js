@@ -82,6 +82,12 @@ function valid(lat, lng) {
   return !(lat === 0 && lng === 0); // (0, 0) = "no fix" in practice
 }
 
+/** Python's datetime only covers the years 1..9999 (a JS Date reaches much further). */
+function inDatetimeRange(ms) {
+  const year = new Date(ms).getUTCFullYear(); // NaN for an invalid date
+  return year >= 1 && year <= 9999;
+}
+
 /** ISO 8601 (any offset / fraction, naive = UTC) or epoch ms / s -> epoch ms, or null. */
 export function parseTime(value) {
   if (value === null || value === undefined || typeof value === 'boolean') return null;
@@ -89,7 +95,7 @@ export function parseTime(value) {
     const n = Number(value);
     if (!isFinite(n)) return null;
     const ms = n > 1e11 ? n : n * 1000; // timestampMs vs epoch seconds
-    return isFinite(new Date(ms).getTime()) ? Math.floor(ms) : null;
+    return inDatetimeRange(ms) ? Math.floor(ms) : null;
   }
   if (typeof value !== 'string') return null;
   const m = ISO_RE.exec(value);
@@ -112,8 +118,7 @@ export function parseTime(value) {
     const digits = tz.slice(1).replace(':', '');
     ms -= sign * (parseInt(digits.slice(0, 2), 10) * 60 + (parseInt(digits.slice(2, 4), 10) || 0)) * 60000;
   }
-  const year = new Date(ms).getUTCFullYear();
-  return year >= 1 && year <= 9999 ? ms : null;
+  return inDatetimeRange(ms) ? ms : null;
 }
 
 function toIso(ms) {
@@ -123,7 +128,9 @@ function toIso(ms) {
 function cleanName(value) {
   if (typeof value !== 'string') return null;
   const text = value.split(/\s+/).filter(Boolean).join(' ');
-  return text.slice(0, 200) || null;
+  // 200 code points, like Python's text[:200]; slice() counts UTF-16 units and could
+  // cut an emoji in half, leaving a lone surrogate the server rejects.
+  return (text.length <= 200 ? text : Array.from(text).slice(0, 200).join('')) || null;
 }
 
 /** Python's round(x, 6). toFixed rounds the exact binary value like Python does;
@@ -341,8 +348,7 @@ function iosOffsetTime(start, point) {
   const minutes = raw === undefined ? 0 : toNumber(raw);
   if (!isFinite(minutes)) return null;
   const ms = start + minutes * 60000;
-  const year = new Date(ms).getUTCFullYear();
-  return year >= 1 && year <= 9999 ? Math.floor(ms) : null;
+  return inDatetimeRange(ms) ? Math.floor(ms) : null;
 }
 
 function parseIos(data, out) {

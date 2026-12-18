@@ -4,13 +4,23 @@ Features embed users as `"user": user_public(row)` (a plain dict). When a query
 joins the users table with a column prefix, use user_columns() in the SELECT and
 pass the same prefix to user_public(row, prefix="u_").
 """
-from typing import Any, Dict, Literal, Mapping, Optional
+from typing import Annotated, Any, Dict, Literal, Mapping, Optional
 
-from pydantic import BaseModel
+from fastapi import Query
+from pydantic import BaseModel, Field
 
 AccountType = Literal["member", "merchant"]
 Role = Literal["local", "traveler", "merchant"]
 RoleReason = Literal["home", "frequent", "away", "merchant"]
+
+# Coordinates, validated the same way everywhere: Lat / Lng for body fields, QLat / QLng
+# for query parameters, OptQLat / OptQLng for optional ones (give them `= None`).
+Lat = Annotated[float, Field(ge=-90, le=90)]
+Lng = Annotated[float, Field(ge=-180, le=180)]
+QLat = Annotated[float, Query(ge=-90, le=90)]
+QLng = Annotated[float, Query(ge=-180, le=180)]
+OptQLat = Annotated[Optional[float], Query(ge=-90, le=90)]
+OptQLng = Annotated[Optional[float], Query(ge=-180, le=180)]
 
 _PUBLIC_FIELDS = ("id", "display_name", "avatar", "color", "account_type")
 _ME_EXTRA_FIELDS = ("home_label", "home_lat", "home_lng", "bio")

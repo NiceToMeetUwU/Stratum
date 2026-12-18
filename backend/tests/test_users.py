@@ -30,8 +30,12 @@ def test_demo_accounts_members_first(client):
     accounts = client.get(f"{API}/auth/demo-accounts").json()["accounts"]
     ids = [a["id"] for a in accounts]
     assert ids[:7] == ["u_an", "u_jay", "u_mika", "u_leo", "u_sora", "u_noor", "u_elena"]
-    assert set(ids[7:]) == {"u_m_kamo", "u_m_nishijin", "u_m_onomichi", "u_m_shimokita", "u_m_fushimi"}
-    assert all(a["account_type"] == "merchant" for a in accounts[7:])
+    # The second cast (seed/kanto) follows the first; merchants come last.
+    assert ids[7:15] == ["u_tomas", "u_haru", "u_yui", "u_kenji", "u_daichi", "u_aoi", "u_megan", "u_sam"]
+    assert set(ids[15:]) == {"u_m_kamo", "u_m_nishijin", "u_m_onomichi", "u_m_shimokita", "u_m_fushimi",
+                             "u_m_ookayama", "u_m_jiyugaoka", "u_m_funabashi"}
+    assert all(a["account_type"] == "member" for a in accounts[:15])
+    assert all(a["account_type"] == "merchant" for a in accounts[15:])
     assert set(accounts[0]) == {"id", "display_name", "avatar", "color", "account_type"}
     assert accounts[0]["color"] == "#2563eb"
 
@@ -60,6 +64,7 @@ def test_presets(client):
     presets = client.get(f"{API}/presets").json()["presets"]
     assert [p["id"] for p in presets] == [
         "home_shimokita", "kyoto_demachi", "kyoto_fushimi", "kyoto_nishijin", "onomichi",
+        "tokyo_ookayama", "tokyo_jiyugaoka", "funabashi",
     ]
     assert presets == PRESETS
 

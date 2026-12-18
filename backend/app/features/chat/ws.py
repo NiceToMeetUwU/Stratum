@@ -16,13 +16,13 @@ from typing import Any, Dict, List, Mapping, Optional
 
 from fastapi import WebSocket
 
+from ...core.config import MAX_QUERY_RADIUS_M
 from ...core.geo import haversine_m
 from . import service
 
 log = logging.getLogger("stratum.chat")
 
 MIN_RADIUS_M = 50
-MAX_RADIUS_M = 50_000
 
 
 @dataclass(eq=False)  # identity equality: two connections are never "equal"
@@ -130,7 +130,7 @@ manager = ConnectionManager()
 def parse_position(data: Mapping[str, Any]) -> Optional[Dict[str, float]]:
     """Validate a client 'position' frame. Returns {lat, lng, radius_m} or None if invalid.
 
-    radius_m is optional (default 3000) and clamped to [MIN_RADIUS_M, MAX_RADIUS_M].
+    radius_m is optional (default 3000) and clamped to [MIN_RADIUS_M, MAX_QUERY_RADIUS_M].
     """
     try:
         lat = float(data["lat"])
@@ -145,5 +145,5 @@ def parse_position(data: Mapping[str, Any]) -> Optional[Dict[str, float]]:
         return None
     if not (-90 <= lat <= 90 and -180 <= lng <= 180):
         return None
-    radius = min(max(radius, MIN_RADIUS_M), MAX_RADIUS_M)
+    radius = min(max(radius, MIN_RADIUS_M), MAX_QUERY_RADIUS_M)
     return {"lat": lat, "lng": lng, "radius_m": radius}

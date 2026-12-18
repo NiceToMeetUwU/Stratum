@@ -11,6 +11,7 @@ The chat WebSocket accepts the cookie only from our own origin.
 
 HTTP:      user: dict = Depends(get_current_user)    # 401 if missing/invalid
            user: dict | None = Depends(get_optional_user)
+           token: str | None = Depends(request_token) # the raw token (logout)
 WebSocket: user_from_websocket(conn, websocket)       # None if invalid, expired or cross-site
 """
 import hashlib
@@ -73,7 +74,10 @@ def clear_session_cookie(response: Response, request: Request) -> None:
                            secure=request.url.scheme == "https", samesite="lax")
 
 
-def request_token(request: Request, creds: Optional[HTTPAuthorizationCredentials]) -> Optional[str]:
+def request_token(
+    request: Request,
+    creds: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
+) -> Optional[str]:
     """The session token of a request: the Bearer header if sent, else the cookie.
 
     A cookie-authenticated unsafe request without the CSRF header is refused (403):
@@ -89,11 +93,10 @@ def request_token(request: Request, creds: Optional[HTTPAuthorizationCredentials
 
 
 def get_optional_user(
-    request: Request,
-    creds: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
+    token: Optional[str] = Depends(request_token),
     conn: Connection = Depends(conn_dep),
 ) -> Optional[Dict[str, Any]]:
-    return user_from_token(conn, request_token(request, creds))
+    return user_from_token(conn, token)
 
 
 def get_current_user(

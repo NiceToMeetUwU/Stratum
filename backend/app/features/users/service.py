@@ -4,15 +4,14 @@ Transactions: functions here never call conn.commit(). Callers that write
 (e.g. create_session) must wrap the call in `with core.db.transaction(conn):`.
 """
 import hashlib
-import math
 import secrets
-from datetime import timedelta
 from typing import Any, Dict, List, Mapping, Optional
 
-from ...core import access
+from ...core.access import friend_ids_sql
 from ...core.db import Connection, row_to_dict, rows_to_dicts
-from ...core.geo import bbox_sql, haversine_m
+from ...core.geo import bbox_sql, haversine_m, local_date, utc_offset_hours
 from ...core.ids import new_id, now_iso, parse_iso
+from ...core.schemas import user_public
 from ...core.security import hash_token, session_cutoff_iso
 
 
@@ -71,7 +70,7 @@ def update_profile(conn: Connection, user_id: str, changes: Mapping[str, Any]) -
             f"UPDATE users SET {', '.join(c + ' = ?' for c in cols)} WHERE id = ?",
             [changes[c] for c in cols] + [user_id],
         )
-    return dict(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+    return get_user(conn, user_id)
 
 
 # ---- friends ----------------------------------------------------------------------
@@ -81,7 +80,7 @@ def search_users(conn: Connection, viewer_id: str, query: str, limit: int = 20) 
     pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     rows = conn.execute(
         "SELECT u.*,"
-        " CASE WHEN EXISTS (SELECT 1 FROM friendships f WHERE f.user_id = :viewer AND f.friend_id = u.id) THEN 'friend'"
+        f" CASE WHEN u.id IN {friend_ids_sql(':viewer')} THEN 'friend'"
         " WHEN EXISTS (SELECT 1 FROM friend_requests r WHERE r.from_user_id = :viewer AND r.to_user_id = u.id) THEN 'outgoing'"
         " WHEN EXISTS (SELECT 1 FROM friend_requests r WHERE r.from_user_id = u.id AND r.to_user_id = :viewer) THEN 'incoming'"
         " ELSE 'none' END AS friendship"
@@ -92,10 +91,6 @@ def search_users(conn: Connection, viewer_id: str, query: str, limit: int = 20) 
     return rows_to_dicts(rows)
 
 
-def are_friends(conn: Connection, a: str, b: str) -> bool:
-    return access.are_friends(conn, a, b)
-
-
 def has_request(conn: Connection, from_id: str, to_id: str) -> bool:
     return conn.execute(
         "SELECT 1 FROM friend_requests WHERE from_user_id = ? AND to_user_id = ?", (from_id, to_id)
@@ -103,14 +98,15 @@ def has_request(conn: Connection, from_id: str, to_id: str) -> bool:
 
 
 def friend_requests(conn: Connection, user_id: str) -> Dict[str, List[Dict[str, Any]]]:
-    """{"incoming": [...], "outgoing": [...]}, each item {"user": row, "created_at"}, newest first."""
+    """{"incoming": [...], "outgoing": [...]}, each item {"user": UserPublic, "created_at"},
+    newest first."""
     def load(where: str, other: str) -> List[Dict[str, Any]]:
         rows = conn.execute(
             f"SELECT u.*, r.created_at AS request_created_at FROM friend_requests r"
             f" JOIN users u ON u.id = r.{other} WHERE r.{where} = ? ORDER BY r.created_at DESC",
             (user_id,),
         )
-        return [{"user": dict(r), "created_at": r["request_created_at"]} for r in rows]
+        return [{"user": user_public(r), "created_at": r["request_created_at"]} for r in rows]
     return {"incoming": load("to_user_id", "from_user_id"), "outgoing": load("from_user_id", "to_user_id")}
 
 
@@ -172,27 +168,20 @@ def list_friends(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
     ))
 
 
-def friend_ids(conn: Connection, user_id: str) -> List[str]:
-    """IDs of a user's friends (core.access.friend_ids)."""
-    return access.friend_ids(conn, user_id)
-
-
 def count_footprint_days_near(
     conn: Connection, user_id: str, lat: float, lng: float, radius_m: float
 ) -> int:
     """Distinct local dates on which the user's own footprint points fall within radius_m.
 
-    "Local" date = UTC time shifted by round(lng / 15) hours (solar-time approximation),
-    so a Kyoto visit at 08:00 JST counts as that day, not the previous UTC day.
-    Halves round up (floor(x + 0.5)), the same rule as footprints.parsers.utc_offset_hours
-    and the frontend's Math.round; Python's round() would differ at e.g. 127.5 E.
+    "Local" date = core.geo.local_date at the place's offset (the app-wide rule), so a
+    Kyoto visit at 08:00 JST counts as that day, not the previous UTC day.
     """
     box_sql, box_params = bbox_sql(lat, lng, radius_m)
     rows = conn.execute(
         "SELECT lat, lng, recorded_at FROM footprint_points WHERE user_id = ? AND " + box_sql,
         [user_id] + box_params,
     )
-    offset = timedelta(hours=int(math.floor(lng / 15 + 0.5)))
+    offset = utc_offset_hours(lng)
     days = set()
     for r in rows:
         if haversine_m(lat, lng, r["lat"], r["lng"]) > radius_m:
@@ -202,5 +191,5 @@ def count_footprint_days_near(
         except ValueError:
             continue  # tolerate a malformed imported timestamp
         if recorded is not None:
-            days.add((recorded + offset).date())
+            days.add(local_date(recorded, offset_hours=offset))
     return len(days)

@@ -15,7 +15,7 @@ skipped and counted in stats["skipped"]. Unknown formats raise ValueError with
 a user-facing English message (the router returns it as the 400 "detail").
 
 Place-local time: dates derived from points use the same approximation as the
-rest of the app, UTC + round(lng / 15) h (see utc_offset_hours / local_date).
+rest of the app, UTC + round(lng / 15) h (core.geo.utc_offset_hours / local_date).
 """
 import json
 import math
@@ -24,7 +24,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-from ...core.geo import haversine_m
+from ...core.geo import haversine_m, local_date, utc_offset_hours  # noqa: F401 (re-exported)
 from ...core.ids import to_iso
 
 FORMATS = ("google_semantic", "google_records", "google_device", "google_ios", "gpx")
@@ -505,24 +505,6 @@ def compute_stats(fmt: str, points: List[Point], skipped: int) -> Dict[str, Any]
     visits = sum(1 for p in points if p["kind"] == "visit")
     return {"detected_format": fmt, "points": len(points), "visits": visits,
             "paths": len(points) - visits, "skipped": skipped}
-
-
-def utc_offset_hours(lng: float) -> int:
-    """Approximate UTC offset of a place: round(lng / 15) h, rounding halves up like
-    JavaScript's Math.round (Python's round() would send 127.5 E to +8, JS to +9).
-    The single rule for place-local dates on both backend and frontend
-    (web/js/features/footprints/format.js)."""
-    return int(math.floor(lng / 15 + 0.5))
-
-
-def local_date(when: datetime, lng: Optional[float] = None, offset_hours: Optional[int] = None) -> date:
-    """Approximate local calendar date at the place: UTC + utc_offset_hours(lng),
-    or UTC + offset_hours when given (e.g. an import's mean offset)."""
-    hours = offset_hours if offset_hours is not None else utc_offset_hours(lng or 0.0)
-    try:
-        return (when + timedelta(hours=hours)).date()
-    except OverflowError:  # within hours of year 1 / 9999
-        return when.date()
 
 
 def mean_longitude(lngs: Iterable[float]) -> Optional[float]:

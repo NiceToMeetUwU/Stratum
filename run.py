@@ -2,7 +2,8 @@
 
 Env (shell or a .env file in the repo root, which is gitignored):
      DATABASE_URL       Postgres connection string (default: local `supabase start` stack)
-     STRATUM_RESET_DB=1 to delete every app row and reseed on startup (local DBs only)
+The server never seeds: fill the database first with `python -m backend.app.seed`
+(add --reset to wipe and reseed a local database).
 """
 from pathlib import Path
 

@@ -3,12 +3,17 @@ users -> footprints -> discover -> capsules -> chat. Every seed is idempotent.
 footprints must run before discover: review roles use the 'frequent place' rule,
 which reads footprint_points.
 
+Seeding is its own step (`python -m backend.app.seed`, see cli.py); the server only
+reads seed_status() on start-up and never writes demo data.
+
 Seeds only fill empty tables, so a database seeded by an older version keeps its
 old demo content. run_seed records SEED_CONTENT_VERSION (a row in
-public.schema_migrations, which now only holds seed markers;
-Supabase tracks schema migrations itself) when it seeds a fresh database, and logs a warning on start-up
-when an existing database lacks it: restart once with STRATUM_RESET_DB=1.
+public.schema_migrations, which now only holds seed markers; Supabase tracks schema
+migrations itself) when it seeds a fresh database, and logs a warning when an
+existing database lacks it: run `python -m backend.app.seed --reset` once.
 """
+from typing import Literal
+
 import logging
 
 from ..core.db import Connection
@@ -34,6 +39,22 @@ def _has_marker(conn: Connection) -> bool:
     ).fetchone() is not None
 
 
+SeedStatus = Literal["empty", "current", "outdated"]
+
+RESET_HINT = ("Run `python -m backend.app.seed --reset` once to rebuild it with the current "
+              "demo data (this deletes every app row).")
+
+
+def seed_status(conn: Connection) -> SeedStatus:
+    """Read-only: "empty" (no users yet), "current" or "outdated" (older demo content)."""
+    try:
+        if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None:
+            return "empty"
+        return "current" if _has_marker(conn) else "outdated"
+    finally:
+        conn.rollback()
+
+
 def run_seed(conn: Connection) -> bool:
     """Seed empty tables and commit once. Returns False when the database holds demo
     content from an older seed version (a warning has been logged)."""
@@ -55,8 +76,6 @@ def run_seed(conn: Connection) -> bool:
         return True
     log.warning(
         "This database was seeded by an older Stratum version, so it still has the old "
-        "demo content (and review roles from the old rule). Restart once with "
-        "STRATUM_RESET_DB=1 to rebuild it with the current English demo data "
-        "(this deletes the local database)."
+        "demo content (and review roles from the old rule). " + RESET_HINT
     )
     return False

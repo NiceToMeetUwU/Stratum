@@ -73,7 +73,7 @@ stratum/
 ├─ legacy/v0/                    # old prototype (reference only, not maintained)
 ├─ backend/
 │  ├─ app/
-│  │  ├─ main.py                 # create_app(): routers, body-size middleware, static files, migrate+seed on startup
+│  │  ├─ main.py                 # create_app(): routers, body-size middleware, static files, read-only schema check on startup
 │  │  ├─ core/                   # shared by all features (core owner only; announce changes)
 │  │  │  ├─ config.py            # paths, constants (radii, thresholds, SESSION_TTL_DAYS, MAX_REQUEST_BODY_BYTES)
 │  │  │  ├─ db.py                # get_conn(), conn_dep, migrate(), transaction(), row → dict
@@ -137,7 +137,7 @@ stratum/
 - **Geo prefilters**: for "within radius" queries, prefilter in SQL with `core.geo.bbox_sql(lat, lng, radius_m, lat_col, lng_col)` → `(sql_fragment, params)`, then re-check each candidate with `haversine_m`. `bbox_sql` handles the antimeridian (splits the longitude test into `lng >= a OR lng <= b`) and drops the longitude test when the circle touches a pole. The underlying `bbox_around()` is conservative (it always contains the full circle) and may return longitudes outside [-180, 180], so do not use its raw output as a SQL filter.
 - **Request body limit**: `core.middleware.BodySizeLimitMiddleware` (installed in `main.py`, `max_bytes = config.MAX_REQUEST_BODY_BYTES` = 100 MiB) answers 413 `{"detail": "Request body is too large (limit 100 MB)."}`. It checks `Content-Length` up front and also counts chunked / streamed bodies (raising `BodyTooLarge`, an `HTTPException(413)` subclass), so oversized uploads are cut off before they are parsed.
 - Locations are sent by the client during the prototype (location simulator). Production needs server-side verification / anti-spoofing; see ROADMAP.
-- Environment variables (shell or `.env`, see `.env.example`): `DATABASE_URL` (secret for hosted projects; default is the local `supabase start` stack), `STRATUM_DB_POOL_SIZE` (default 10), `STRATUM_RESET_DB=1` (delete every app row and reseed on startup; refused for non-local databases unless `STRATUM_ALLOW_REMOTE_RESET=1`), `STRATUM_DEMO_AUTOREPLY` (default on; `0` turns off the chat auto-reply). Tests create scratch databases on `STRATUM_TEST_DATABASE_URL` (default: local stack).
+- Environment variables (shell or `.env`, see `.env.example`): `DATABASE_URL` (secret for hosted projects; default is the local `supabase start` stack), `STRATUM_DB_POOL_SIZE` (default 10), `STRATUM_DEMO_AUTOREPLY` (default on; `0` turns off the chat auto-reply). Tests create scratch databases on `STRATUM_TEST_DATABASE_URL` (default: local stack).
 
 ### Authentication (prototype)
 
@@ -233,9 +233,9 @@ Location-simulator presets (`PRESETS` in `core/areas.py`):
 | `kyoto_nishijin` | Kyoto · Nishijin | 35.0335, 135.7475 |
 | `onomichi` | Onomichi · Senkoji slope | 34.4090, 133.2050 |
 
-Seed order (`SEEDS` in `backend/app/seed/__init__.py`): `users` → `footprints` → `discover` → `capsules` → `chat`. Footprints must run before discover, because seeded review roles use the "frequent place" rule, which reads `footprint_points`. Every seed must be idempotent (skip if its table already has rows) and must not commit (`run_seed` commits once). Because seeds skip non-empty tables, a database seeded by an older version keeps its old demo content: `run_seed` records `SEED_CONTENT_VERSION` (a `seed:…` row in `schema_migrations`) when it seeds a fresh database and logs a start-up warning when an existing database lacks it. Bump the constant when demo content changes, and restart with `STRATUM_RESET_DB=1` to pick it up.
+Seed order (`SEEDS` in `backend/app/seed/__init__.py`): `users` → `footprints` → `discover` → `capsules` → `chat`. Footprints must run before discover, because seeded review roles use the "frequent place" rule, which reads `footprint_points`. Every seed must be idempotent (skip if its table already has rows) and must not commit (`run_seed` commits once). Because seeds skip non-empty tables, a database seeded by an older version keeps its old demo content: `run_seed` records `SEED_CONTENT_VERSION` (a `seed:…` row in `schema_migrations`) when it seeds a fresh database and logs a warning when an existing database lacks it. Seeding is a separate command, `python -m backend.app.seed` (`--reset` wipes first; non-local databases also need `--allow-remote-reset`); the server never seeds, it only reads `seed_status()` on start-up and warns when the database is empty or outdated. Bump the constant when demo content changes, and run the seed with `--reset` to pick it up.
 
-Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, anything created at runtime uses `new_id()`). One exception: seeded chat messages get random `new_id("msg")` IDs and timestamps relative to start-up, so they change on every reset; tests must look them up by body or author, never by ID.
+Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, anything created at runtime uses `new_id()`). One exception: seeded chat messages get random `new_id("msg")` IDs and timestamps relative to when the seed ran, so they change on every reset; tests must look them up by body or author, never by ID.
 
 | Type | ID | Notes |
 |---|---|---|

@@ -18,7 +18,8 @@ Windows (PowerShell). On macOS/Linux use `.venv/bin/python` instead of `.\.venv\
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python run.py                         # http://127.0.0.1:8000
-$env:STRATUM_RESET_DB='1'; .\.venv\Scripts\python run.py   # wipe + reseed the demo DB (local DB only)
+.\.venv\Scripts\python -m backend.app.seed              # fill empty tables with demo data (separate from the server)
+.\.venv\Scripts\python -m backend.app.seed --reset      # wipe + reseed the demo DB (local DB only)
 ```
 
 The database is Supabase Postgres. `DATABASE_URL` comes from `.env` (copy `.env.example`; never commit or print it). Local development and tests need a local Postgres: `npx supabase start` (Docker), then `npx supabase db reset` to apply `supabase/migrations/`.

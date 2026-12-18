@@ -50,7 +50,7 @@ Features **never import each other**. The backend depends only on `core/` (plus 
 - [ ] User-generated text is inserted only with `textContent` / `dom.h()`
 - [ ] Writes are wrapped in `with transaction(conn):` in the router; services and seeds never commit
 - [ ] Seeds are still idempotent; any new fixed seed ID is listed in ARCHITECTURE §6
-- [ ] You walked through the affected flow in a browser (`STRATUM_RESET_DB=1 python run.py` against your local database)
+- [ ] You walked through the affected flow in a browser (`python -m backend.app.seed --reset`, then `python run.py`, against your local database)
 
 ## 4. Adding a feature (end to end)
 

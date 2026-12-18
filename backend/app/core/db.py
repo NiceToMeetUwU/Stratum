@@ -263,7 +263,7 @@ def is_local_url(url: str) -> bool:
 
 
 def reset_database(conn: Connection) -> None:
-    """Delete every app row (STRATUM_RESET_DB=1). Commits. The schema is kept."""
+    """Delete every app row (seed --reset). Commits. The schema is kept."""
     conn.execute(f"TRUNCATE {', '.join(APP_TABLES)} RESTART IDENTITY CASCADE")
     conn.commit()
 

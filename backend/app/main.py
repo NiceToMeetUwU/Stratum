@@ -8,14 +8,14 @@ from fastapi.staticfiles import StaticFiles
 
 
 from .core import config
-from .core.db import close_pool, connect, get_conn, is_local_url, missing_tables, reset_database
+from .core.db import close_pool, connect, get_conn, missing_tables
 from .core.middleware import BodySizeLimitMiddleware
 from .features.capsules.router import router as capsules_router
 from .features.chat.router import router as chat_router
 from .features.discover.router import router as discover_router
 from .features.footprints.router import router as footprints_router
 from .features.users.router import router as users_router
-from .seed import run_seed
+from .seed import RESET_HINT, seed_status
 
 API_PREFIX = "/api/v1"
 FEATURE_ROUTERS = (users_router, discover_router, chat_router, footprints_router, capsules_router)
@@ -38,9 +38,10 @@ class DatabaseNotReady(RuntimeError):
 
 
 def init_database() -> None:
-    """Check the schema, reset (if STRATUM_RESET_DB=1) and seed the database.
+    """Check that the database is reachable and has the schema. Read-only.
 
-    The schema itself comes from supabase/migrations/ (Supabase CLI), not from here.
+    The schema comes from supabase/migrations/ (Supabase CLI) and the demo data from
+    `python -m backend.app.seed`; the server never writes either on start-up.
     """
     url = config.database_url()
     try:
@@ -61,16 +62,11 @@ def init_database() -> None:
                 "`supabase db reset` (local) or `supabase db push` (linked project)."
                 % ", ".join(missing)
             )
-        if config.reset_db():
-            url = config.database_url()
-            if not is_local_url(url) and not config.allow_remote_reset():
-                raise DatabaseNotReady(
-                    "STRATUM_RESET_DB=1 refuses to wipe a non-local database. "
-                    "Set STRATUM_ALLOW_REMOTE_RESET=1 as well if you really mean it."
-                )
-            log.warning("STRATUM_RESET_DB=1: deleting every row in the app tables")
-            reset_database(conn)
-        run_seed(conn)
+        status = seed_status(conn)
+        if status == "empty":
+            log.warning("The database has no demo data yet. Run `python -m backend.app.seed`.")
+        elif status == "outdated":
+            log.warning("The database holds demo data from an older Stratum version. " + RESET_HINT)
     finally:
         conn.close()
 

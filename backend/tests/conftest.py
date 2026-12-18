@@ -7,10 +7,11 @@ from supabase/migrations/*.sql, then clones it for the app under test and for ea
 `empty_db`. Every database created here is dropped at the end.
 
 Fixtures:
-  client    - session-wide TestClient (lifespan runs: schema check + seed)
+  client    - session-wide TestClient on a seeded database (lifespan: schema check only)
   auth      - auth("u_an") -> {"Authorization": "Bearer ..."}
   db        - a connection to the app's test database (for direct inserts)
   empty_db  - a connection to a fresh, migrated, unseeded database
+  empty_db_url - the URL of a fresh, migrated, unseeded database
 """
 import os
 import sys
@@ -25,7 +26,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 os.environ["STRATUM_DEMO_AUTOREPLY"] = "0"
-os.environ["STRATUM_RESET_DB"] = "0"
 # Never let a test session reach a real database by accident: the app's
 # DATABASE_URL is replaced by a scratch database before anything connects.
 os.environ.pop("DATABASE_URL", None)
@@ -36,6 +36,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from backend.app.core import config  # noqa: E402
 from backend.app.core.db import close_pool, connect, get_conn  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
+from backend.app.seed import run_seed  # noqa: E402
 
 ADMIN_URL = os.environ.get("STRATUM_TEST_DATABASE_URL", config.DEFAULT_DATABASE_URL)
 _PREFIX = f"stratum_test_{uuid.uuid4().hex[:8]}"
@@ -83,7 +84,13 @@ def _template_db():
 
 @pytest.fixture(scope="session")
 def client(_template_db):
-    os.environ["DATABASE_URL"] = _url_for(_create_from(_template_db))
+    url = _url_for(_create_from(_template_db))
+    seed_conn = connect(url)  # seeding is a separate step from app start-up
+    try:
+        run_seed(seed_conn)
+    finally:
+        seed_conn.close()
+    os.environ["DATABASE_URL"] = url
     with TestClient(create_app()) as c:  # context manager -> lifespan startup runs
         yield c
 
@@ -112,8 +119,13 @@ def db(client):
 
 
 @pytest.fixture
-def empty_db(_template_db):
-    conn = connect(_url_for(_create_from(_template_db)))
+def empty_db_url(_template_db):
+    return _url_for(_create_from(_template_db))
+
+
+@pytest.fixture
+def empty_db(empty_db_url):
+    conn = connect(empty_db_url)
     try:
         yield conn
     finally:

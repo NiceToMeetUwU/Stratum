@@ -9,14 +9,15 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from backend.app.core import config
-from backend.app.core.db import translate_sql
+from backend.app.core.db import connect, translate_sql
 from backend.app.core.geo import EARTH_RADIUS_M, approximate_point, bbox_around, bbox_sql, haversine_m
 from backend.app.core.ids import to_iso
 from backend.app.core.middleware import BodySizeLimitMiddleware
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.footprints import seed as footprints_seed
 from backend.app.features.users import role_service
-from backend.app.seed import SEEDS, run_seed
+from backend.app.seed import SEED_CONTENT_VERSION, SEEDS, run_seed, seed_status
+from backend.app.seed.cli import main as seed_main
 
 API = "/api/v1"
 KICHIJOJI = (35.7030, 139.5795)  # An is local here only via the 'frequent' rule
@@ -271,6 +272,50 @@ def test_seeded_review_roles_match_role_rules_at_the_place(empty_db):
         assert r["author_role"] == expected, f"{r['id']}: {r['author_role']} != {expected}"
 
 
+def test_seed_status_reports_empty_current_and_outdated(empty_db):
+    conn = empty_db
+    assert seed_status(conn) == "empty"
+    run_seed(conn)
+    assert seed_status(conn) == "current"
+    conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
+    conn.commit()
+    assert seed_status(conn) == "outdated"
+
+
+def _status_at(url):
+    conn = connect(url)
+    try:
+        return seed_status(conn)
+    finally:
+        conn.close()
+
+
+def test_seed_command_seeds_an_empty_database(empty_db_url):
+    assert seed_main([], url=empty_db_url) == 0
+    assert _status_at(empty_db_url) == "current"
+    assert seed_main([], url=empty_db_url) == 0  # idempotent: second run keeps the rows
+
+
+def test_seed_command_reset_rebuilds_outdated_content(empty_db_url):
+    assert seed_main([], url=empty_db_url) == 0
+    conn = connect(empty_db_url)
+    try:
+        conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
+        conn.commit()
+    finally:
+        conn.close()
+    assert seed_main([], url=empty_db_url) == 3  # outdated content is reported, not touched
+    assert _status_at(empty_db_url) == "outdated"
+    assert seed_main(["--reset"], url=empty_db_url) == 0
+    assert _status_at(empty_db_url) == "current"
+
+
+def test_seed_command_refuses_to_reset_a_remote_database_without_opt_in():
+    # Refused before any connection is attempted, so the host does not need to exist.
+    remote = "postgresql://postgres:x@db.example.invalid:5432/postgres"
+    assert seed_main(["--reset"], url=remote) == 2
+
+
 def test_run_seed_is_idempotent(empty_db):
     conn = empty_db
     run_seed(conn)
@@ -291,7 +336,7 @@ def test_run_seed_marks_a_fresh_database_as_current(caplog, empty_db):
 
 def test_run_seed_warns_when_the_database_has_old_seed_content(caplog, empty_db):
     """A DB seeded before SEED_CONTENT_VERSION existed keeps its old demo rows
-    (seeds skip non-empty tables), so start-up must say a reset is needed."""
+    (seeds skip non-empty tables), so the seed must say a reset is needed."""
     from backend.app.seed import SEED_CONTENT_VERSION
 
     conn = empty_db
@@ -300,7 +345,7 @@ def test_run_seed_warns_when_the_database_has_old_seed_content(caplog, empty_db)
     conn.commit()
     with caplog.at_level("WARNING", logger="stratum.seed"):
         assert run_seed(conn) is False
-    assert any("STRATUM_RESET_DB=1" in r.getMessage() for r in caplog.records)
+    assert any("backend.app.seed --reset" in r.getMessage() for r in caplog.records)
     # Warning only: existing rows are never touched.
     assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
 

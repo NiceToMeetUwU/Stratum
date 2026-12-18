@@ -2,7 +2,7 @@
 
 Idempotent: skipped when chat_messages already has rows. created_at is relative
 to *now* (minutes to hours ago) so the chat looks live right after a fresh seed
-(STRATUM_RESET_DB=1). author_role is snapshotted with role_service, exactly
+(`python -m backend.app.seed --reset`). author_role is snapshotted with role_service, exactly
 like a real post (u_mika in Demachiyanagi -> local, u_an in Shimokitazawa ->
 local, u_leo in Kyoto -> traveler, ...).
 """

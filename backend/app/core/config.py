@@ -76,18 +76,6 @@ def location_secret() -> bytes:
     return _LOCATION_SECRET
 
 
-def reset_db() -> bool:
-    """STRATUM_RESET_DB=1 -> delete every app row on startup, then seed again.
-
-    Refused for a non-local DATABASE_URL unless STRATUM_ALLOW_REMOTE_RESET=1.
-    """
-    return _flag("STRATUM_RESET_DB", "0")
-
-
-def allow_remote_reset() -> bool:
-    return _flag("STRATUM_ALLOW_REMOTE_RESET", "0")
-
-
 def demo_autoreply() -> bool:
     """STRATUM_DEMO_AUTOREPLY (default on): seeded users reply in chat for demos."""
     return _flag("STRATUM_DEMO_AUTOREPLY", "1")

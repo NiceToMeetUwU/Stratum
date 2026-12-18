@@ -11,7 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from backend.app.core.areas import preset_by_id
 from backend.app.core.db import get_conn
 from backend.app.core.geo import haversine_m
-from backend.app.core.ids import parse_iso
+from backend.app.core.ids import now_iso, parse_iso
 from backend.app.features.chat import demo_autoreply, seed as chat_seed, service
 from backend.app.features.chat.ws import manager, parse_position
 
@@ -502,6 +502,20 @@ def test_find_demo_responders(db):
     fushimi = [u["id"] for u in service.find_demo_responders(db, FUSHIMI["lat"], FUSHIMI["lng"], 3000, "u_an")]
     assert fushimi == ["u_m_fushimi"]
     assert service.find_demo_responders(db, SAPPORO["lat"], SAPPORO["lng"], 3000) == []
+
+
+def test_real_accounts_never_reply_for_the_demo(db):
+    """A real account (Supabase-linked) living next to the question must not be picked:
+    the auto-reply would post canned text under that person's name."""
+    db.execute("INSERT INTO users (id, account_type, display_name, avatar, color, created_at,"
+               " auth_user_id, home_lat, home_lng) VALUES ('u_real_neighbour', 'member', 'Neighbour',"
+               " '🙂', '#2563eb', ?, '00000000-0000-4000-8000-00000000a11e', ?, ?)", (now_iso(), SAPPORO["lat"], SAPPORO["lng"]))
+    db.commit()
+    try:
+        assert service.find_demo_responders(db, SAPPORO["lat"], SAPPORO["lng"], 3000) == []
+    finally:
+        db.execute("DELETE FROM users WHERE id = 'u_real_neighbour'")
+        db.commit()
 
 
 def test_autoreply_disabled_in_tests(client, auth):

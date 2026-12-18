@@ -50,9 +50,12 @@ def _forget_unlocks(request):
     """Permanent unlocks are stored per account; clear them after every test that used
     the app database, so one test's walk never opens a capsule in another test.
     DB-free unit tests (no `client`) are left alone."""
+    # Take the connection before the test: pytest 9 refuses to set up a fixture
+    # during teardown.
+    conn = request.getfixturevalue("db") if "client" in request.fixturenames else None
     yield
-    if "client" in request.fixturenames:
-        conn = request.getfixturevalue("db")
+    if conn is not None:
+        conn.rollback()
         conn.execute("DELETE FROM capsule_unlocks")
         conn.commit()
 
@@ -810,6 +813,10 @@ def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth):
     an = auth("u_an")
     far = get_capsule(client, an, "cap_noor_fushimi", HOME)
     assert far.status_code == 200 and far.json()["capsule"]["approx_radius_m"] == APPROX_RADIUS_M
+    # Locked from far away until An has been there.
+    res = client.post(f"{API}/capsules/cap_noor_fushimi/comments",
+                      json={"body": "hi", **at(HOME)}, headers=an)
+    assert res.status_code == 403
     on_site = get_capsule(client, an, "cap_noor_fushimi", FUSHIMI).json()["capsule"]
     assert on_site["relation"] == "stranger" and on_site["comments"]
     res = client.post(f"{API}/capsules/cap_noor_fushimi/comments",
@@ -818,10 +825,11 @@ def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth):
     res = client.post(f"{API}/capsules/cap_noor_fushimi/reactions",
                       json={"emoji": "🙌", **at(FUSHIMI)}, headers=an)
     assert res.status_code == 200 and "🙌" in res.json()["my_reactions"]
-    # Still locked from far away.
+    # The on-site visit unlocked it permanently (docs/API.md "Permanent unlock"): An can
+    # now also comment from home.
     res = client.post(f"{API}/capsules/cap_noor_fushimi/comments",
-                      json={"body": "hi", **at(HOME)}, headers=an)
-    assert res.status_code == 403
+                      json={"body": "back home", **at(HOME)}, headers=an)
+    assert res.status_code == 201, res.text
     # Strangers' non-public capsules stay hidden.
     assert get_capsule(client, an, "cap_sora_crew", HOME).status_code == 404
     assert client.delete(f"{API}/capsules/cap_noor_fushimi", headers=an).status_code == 403

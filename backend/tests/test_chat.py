@@ -154,8 +154,9 @@ def test_post_creates_message(client, auth):
     assert msg["user"]["id"] == "u_leo"
     assert set(msg["user"]) == USER_KEYS
     assert msg["area_label"] == "Kyoto · Demachiyanagi"
-    assert msg["distance_m"] == 0
-    assert msg["lat"] == pytest.approx(DEMACHI["lat"])
+    # The published position is snapped to a ~150 m grid (privacy), never the exact spot.
+    assert msg["distance_m"] <= 110
+    assert (msg["lat"], msg["lng"]) == service.coarse_position(DEMACHI["lat"], DEMACHI["lng"])
     assert msg["created_at"].endswith("Z")
     # visible in the nearby list as the newest message
     assert nearby(client, DEMACHI)["messages"][-1]["id"] == msg["id"]
@@ -314,12 +315,12 @@ def test_ws_presence_and_radius_broadcast(client, auth):
         got_leo = leo.receive_json()
         assert got_leo["type"] == "message"
         assert got_leo["message"]["id"] == msg_id
-        assert got_leo["message"]["distance_m"] == 0
+        assert got_leo["message"]["distance_m"] <= 110  # snapped position, not the exact spot
         assert got_leo["message"]["author_role"] == "traveler"
 
         got_mika = mika.receive_json()
         assert got_mika["message"]["id"] == msg_id
-        assert 200 < got_mika["message"]["distance_m"] < 240
+        assert 220 - 110 < got_mika["message"]["distance_m"] < 220 + 110
         assert set(got_mika["message"]) == MESSAGE_KEYS
 
         an.send_json({"type": "ping"})
@@ -536,3 +537,27 @@ def test_autoreply_skips_merchants_statements_and_lonely_places(client, auth, mo
         return await demo_autoreply.reply_to(message, delay_s=0)  # nobody local near Sapporo
 
     assert asyncio.run(run()) is None
+
+
+# ---- privacy: chat is public, so positions are approximate ------------------------------
+@pytest.mark.parametrize("lat,lng", [(35.0301, 135.7721), (-33.8688, 151.2093), (64.1466, -21.9426), (0.0, 179.9995)])
+def test_coarse_position_is_close_but_not_exact_and_stable(lat, lng):
+    c = service.coarse_position(lat, lng)
+    assert haversine_m(lat, lng, *c) <= 106.1
+    assert service.coarse_position(*c) == c
+    assert -180.0 <= c[1] < 180.0
+
+
+def test_nearby_posts_share_one_published_point():
+    a = service.coarse_position(35.03000, 135.77200)
+    b = service.coarse_position(35.03010, 135.77210)  # ~15 m away
+    assert a == b
+
+
+def test_stored_message_has_only_the_coarse_position(client, auth, db):
+    exact = {"lat": DEMACHI["lat"] + 0.00037, "lng": DEMACHI["lng"] + 0.00041}
+    msg = post(client, auth("u_leo"), "where am I?", exact).json()["message"]
+    db.rollback()
+    row = db.execute("SELECT lat, lng FROM chat_messages WHERE id = ?", (msg["id"],)).fetchone()
+    assert (row["lat"], row["lng"]) == service.coarse_position(exact["lat"], exact["lng"])
+    assert (row["lat"], row["lng"]) != (exact["lat"], exact["lng"])

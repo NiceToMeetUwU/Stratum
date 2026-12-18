@@ -2,7 +2,6 @@
 
 Every write is wrapped in `with transaction(conn):` here; services never commit.
 """
-import sqlite3
 from typing import Annotated, Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from ...core import config
 from ...core.areas import PRESETS, area_label_for
-from ...core.db import conn_dep, transaction
+from ...core.db import Connection, conn_dep, transaction
 from ...core.schemas import Context, UserMe, UserPublic, user_me, user_public
 from ...core.security import get_current_user
 from . import role_service, service
@@ -45,12 +44,12 @@ def health() -> Dict[str, str]:
 
 
 @router.get("/auth/demo-accounts", response_model=Dict[str, List[UserPublic]])
-def demo_accounts(conn: sqlite3.Connection = Depends(conn_dep)) -> Dict[str, Any]:
+def demo_accounts(conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
     return {"accounts": [user_public(u) for u in service.list_demo_accounts(conn)]}
 
 
 @router.post("/auth/demo-login", response_model=DemoLoginOut)
-def demo_login(body: DemoLoginIn, conn: sqlite3.Connection = Depends(conn_dep)) -> Dict[str, Any]:
+def demo_login(body: DemoLoginIn, conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
     user = service.get_user(conn, body.user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
@@ -69,7 +68,7 @@ def me_context(
     lat: Lat,
     lng: Lng,
     user: Dict[str, Any] = Depends(get_current_user),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     return role_service.compute_context(conn, user, lat, lng)
 
@@ -77,7 +76,7 @@ def me_context(
 @router.get("/me/friends", response_model=Dict[str, List[UserPublic]])
 def me_friends(
     user: Dict[str, Any] = Depends(get_current_user),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     return {"friends": [user_public(f) for f in service.list_friends(conn, user["id"])]}
 

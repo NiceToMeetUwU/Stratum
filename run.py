@@ -1,7 +1,9 @@
 """Start the dev server: python run.py -> http://127.0.0.1:8000
 
-Env: STRATUM_RESET_DB=1 to wipe + reseed the DB on startup,
-     STRATUM_DB_PATH to use another SQLite file.
+Env (shell or a .env file in the repo root, which is gitignored):
+     DATABASE_URL       Postgres connection string (default: local `supabase start` stack)
+The server never seeds: fill the database first with `python -m backend.app.seed`
+(add --reset to wipe and reseed a local database).
 """
 from pathlib import Path
 
@@ -17,4 +19,5 @@ if __name__ == "__main__":
         reload=True,
         app_dir=str(ROOT),                       # makes `backend` importable from any cwd
         reload_dirs=[str(ROOT / "backend")],     # web/ is static; no restart needed
+        env_file=str(ROOT / ".env") if (ROOT / ".env").is_file() else None,
     )

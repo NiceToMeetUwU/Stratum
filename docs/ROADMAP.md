@@ -1,6 +1,6 @@
 # Roadmap: from prototype to production web + app
 
-Current state: a zero-build web prototype (FastAPI + SQLite + native ES modules) with a versioned `/api/v1`. The items below are roughly in priority order. Before starting any of them, write the contract into `docs/API.md` / `docs/ARCHITECTURE.md`.
+Current state: a zero-build web prototype (FastAPI + Supabase Postgres + native ES modules) with a versioned `/api/v1`. The items below are roughly in priority order. Before starting any of them, write the contract into `docs/API.md` / `docs/ARCHITECTURE.md`.
 
 ## Done in the prototype
 
@@ -66,7 +66,7 @@ Current state: a zero-build web prototype (FastAPI + SQLite + native ES modules)
 
 ## 9. Infrastructure and scaling
 
-- **Database**: SQLite → **PostgreSQL + PostGIS** (spatial indexes, radius queries, trail segments); proper migration tooling (for example Alembic, or keep numbered SQL files). Consider storing each import's `utc_offset_hours` instead of computing it per request.
+- **Database**: now Supabase Postgres with Supabase CLI migrations. Next: **PostGIS** (spatial indexes, radius queries, trail segments), native `timestamptz` / `boolean` / `jsonb` columns, and Supabase Auth instead of demo login. Consider storing each import's `utc_offset_hours` instead of computing it per request.
 - **Chat scaling**: the WebSocket ConnectionManager lives in a single process's memory; multiple workers or machines need **Redis pub/sub** (or equivalent) for message fan-out and presence.
 - Remove prototype-only code: `chat/demo_autoreply.py`, the location simulator.
 - Observability: structured logs, error tracking, metrics; CI (pytest, `check_js.py`, `check_i18n.py`, lint).

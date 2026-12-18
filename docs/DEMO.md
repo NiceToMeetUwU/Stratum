@@ -5,11 +5,12 @@ A 5 to 8 minute walkthrough of the seeded story (ARCHITECTURE §6). Every step u
 ## Before you start
 
 ```powershell
-$env:STRATUM_RESET_DB='1'; .\.venv\Scripts\python run.py
+.\.venv\Scripts\python -m backend.app.seed --reset   # wipe + reseed (local database only)
+.\.venv\Scripts\python run.py
 ```
 
 - Open http://127.0.0.1:8000 on a phone, or in a browser's mobile view (about 375 × 812).
-- Reset right before the demo: chat messages are timed relative to start-up.
+- Reset right before the demo: chat messages are timed relative to when the seed ran.
 - You are **An**, at home in Shimokitazawa, Tokyo. "Today" in the story is December 2026.
 - The **Location simulator** dock (bottom left) moves you. Use presets to jump, and **Tap map to move** to walk. Following a walk is the point of the demo, so prefer tapping a few hundred metres at a time over jumping.
 
@@ -63,4 +64,4 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 
 ## Reset
 
-Restart with `STRATUM_RESET_DB=1` to undo comments, reactions and reviews made during a demo.
+Run `python -m backend.app.seed --reset` (then restart the server or reload the page) to undo comments, reactions and reviews made during a demo. On the shared hosted database this also needs `--allow-remote-reset` and wipes everyone's data, so agree on it with the team first.

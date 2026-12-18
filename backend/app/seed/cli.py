@@ -14,7 +14,7 @@ from typing import List, Optional
 from urllib.parse import urlparse
 
 from ..core import config
-from ..core.db import connect, is_local_url, missing_tables, reset_database
+from ..core.db import DatabaseNotReady, is_local_url, open_checked, reset_database
 from . import run_seed, seed_status
 
 log = logging.getLogger("stratum.seed")
@@ -46,18 +46,11 @@ def main(argv: Optional[List[str]] = None, url: Optional[str] = None) -> int:
                   "Add --allow-remote-reset if you really mean it.", host)
         return 2
     try:
-        conn = connect(url)
-    except Exception as exc:
-        log.error("Cannot connect to the database at host %r: %s. Set DATABASE_URL in .env "
-                  "(see .env.example), or start the local stack with `npx supabase start`.",
-                  host, exc.__class__.__name__)
+        conn = open_checked(url)
+    except DatabaseNotReady as exc:
+        log.error("%s", exc)
         return 1
     try:
-        missing = missing_tables(conn)
-        if missing:
-            log.error("Database schema is missing tables (%s). Apply supabase/migrations/ first.",
-                      ", ".join(missing))
-            return 1
         if args.reset:
             log.warning("--reset: deleting every row in the app tables (host %r)", host)
             reset_database(conn)

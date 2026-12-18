@@ -13,8 +13,6 @@ APP_VERSION = "0.2.0"
 # ---- paths ---------------------------------------------------------------
 # this file: <root>/backend/app/core/config.py
 BASE_DIR = Path(__file__).resolve().parents[3]
-BACKEND_DIR = BASE_DIR / "backend"
-APP_DIR = BACKEND_DIR / "app"
 MIGRATIONS_DIR = BASE_DIR / "supabase" / "migrations"   # Postgres schema (Supabase CLI)
 WEB_DIR = BASE_DIR / "web"
 
@@ -31,16 +29,16 @@ FREQUENT_MIN_DAYS = 4       # ... on at least this many distinct days -> local (
 HIDDEN_GEM_REVEAL_RADIUS_M = 500      # hidden gems: name, exact spot, reviews
 FRIEND_TRAIL_REVEAL_RADIUS_M = 5000   # friends' footprint points around you
 STRANGER_CAPSULE_RADIUS_M = 10000    # strangers' public capsules are listed within this distance (opt-in)
+APPROX_RADIUS_M = 400                 # locked items show a circle of this radius containing the real spot
+HINT_GRID_DEG = 0.1                   # withheld friend trails get a hint rounded to ~11 km
 
 # ---- capsule photos (Supabase Storage) ----------------------------------------
 CAPSULE_PHOTO_BUCKET = "capsule-photos"   # private bucket, created by a migration
 CAPSULE_PHOTO_MAX_BYTES = 5 * 1024 * 1024  # decoded size limit per photo
 PHOTO_URL_TTL_S = 3600                    # signed photo links expire after an hour
-APPROX_RADIUS_M = 400                 # locked items show a circle of this radius containing the real spot
-HINT_GRID_DEG = 0.1                   # withheld friend trails get a hint rounded to ~11 km
 
 # ---- auth / limits ------------------------------------------------------------
-SESSION_TTL_DAYS = 30                  # demo tokens expire; expired rows are pruned at login
+SESSION_TTL_DAYS = 30                  # sessions expire; expired rows are pruned at login
 MAX_REQUEST_BODY_BYTES = 100 * 1024 * 1024  # rejects larger uploads with 413 (footprint import)
 
 

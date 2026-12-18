@@ -8,10 +8,9 @@
 The schema is NOT created here: it lives in supabase/migrations/ and is applied with
 the Supabase CLI (`supabase db push`, `supabase migration up`, `supabase db reset`).
 
-sqlite3-style SQL is accepted on purpose so feature code reads the same as before:
-`?` positional and `:name` named placeholders are translated to psycopg's `%s` /
-`%(name)s` by a small scanner that skips string literals, quoted identifiers,
-comments and `::` casts, and literal `%` is escaped. Write PostgreSQL otherwise.
+Placeholders: feature SQL uses `?` (positional) and `:name` (named); they are translated
+to psycopg's `%s` / `%(name)s` by a small scanner that skips string literals, quoted
+identifiers, comments and `::` casts, and literal `%` is escaped. Write PostgreSQL otherwise.
 """
 import threading
 from contextlib import contextmanager
@@ -21,10 +20,11 @@ from urllib.parse import urlparse
 
 import psycopg
 from psycopg.types.numeric import FloatLoader
+from psycopg_pool import ConnectionPool
 
 from . import config
 
-# Tables owned by the app, children before parents (used by reset_database()).
+# Tables owned by the app: missing_tables() checks them, reset_database() empties them.
 APP_TABLES = (
     "capsule_unlocks", "capsule_reactions", "capsule_comments", "capsules",
     "footprint_points", "footprint_imports",
@@ -122,21 +122,17 @@ def _params(params: Any) -> Any:
 
 # ---- connections ------------------------------------------------------------------
 class Connection:
-    """Thin wrapper over a psycopg connection with the sqlite3-style API the code uses:
+    """Thin wrapper over a psycopg connection with the small API the code uses:
     execute / executemany / commit / rollback / close / in_transaction.
 
-    Like sqlite3, a transaction starts implicitly at the first statement and is
-    discarded (rolled back) by close() unless it was committed.
+    A transaction starts implicitly at the first statement and is discarded (rolled
+    back) by close() unless it was committed.
     """
 
     def __init__(self, raw: psycopg.Connection, release: Optional[Callable[[psycopg.Connection], None]] = None):
         self._raw = raw
         self._release = release
         self._closed = False
-
-    @property
-    def raw(self) -> psycopg.Connection:
-        return self._raw
 
     @property
     def in_transaction(self) -> bool:
@@ -175,7 +171,7 @@ class Connection:
 
 
 def _configure(raw: psycopg.Connection) -> None:
-    # numeric (e.g. ROUND(AVG(x), 2)) -> float, like sqlite3; JSON can't encode Decimal.
+    # numeric (e.g. ROUND(AVG(x), 2)) -> float: JSON can't encode Decimal.
     raw.adapters.register_loader("numeric", FloatLoader)
 
 
@@ -200,8 +196,6 @@ def _get_pool():
     global _pool
     with _pool_lock:
         if _pool is None:
-            from psycopg_pool import ConnectionPool
-
             _pool = ConnectionPool(
                 config.database_url(),
                 min_size=1,
@@ -256,6 +250,33 @@ def missing_tables(conn: Connection) -> List[str]:
     present = {r["table_name"] for r in rows}
     conn.rollback()
     return [t for t in APP_TABLES if t not in present]
+
+
+class DatabaseNotReady(RuntimeError):
+    """The database is unreachable or lacks the schema; the message says what to do."""
+
+
+def open_checked(url: str) -> Connection:
+    """A new (unpooled) connection to `url` whose schema has every app table; raises
+    DatabaseNotReady otherwise. Used by the server start-up and the seed command, so a
+    misconfigured DATABASE_URL fails fast with a clear message instead of a pool timeout."""
+    host = urlparse(url).hostname or "?"
+    try:
+        conn = connect(url)
+    except Exception as exc:
+        raise DatabaseNotReady(
+            f"Cannot connect to the database at host {host!r}: {exc.__class__.__name__}. "
+            "Set DATABASE_URL in .env (see .env.example), or start the local stack "
+            "with `npx supabase start`."
+        ) from None
+    missing = missing_tables(conn)
+    if missing:
+        conn.close()
+        raise DatabaseNotReady(
+            "Database schema is missing tables (%s). Apply supabase/migrations/ first: "
+            "`supabase db reset` (local) or `supabase db push` (linked project)." % ", ".join(missing)
+        )
+    return conn
 
 
 def is_local_url(url: str) -> bool:

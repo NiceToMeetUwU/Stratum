@@ -2,7 +2,8 @@
 import hashlib
 import hmac
 import math
-from typing import Any, Callable, List, Sequence, Tuple
+from datetime import date, datetime, timedelta
+from typing import Any, Callable, List, Optional, Sequence, Tuple
 
 EARTH_RADIUS_M = 6371008.8
 # Safety margin so the rectangular SQL prefilter always contains the exact circle
@@ -17,6 +18,25 @@ def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     dl = math.radians(lng2 - lng1)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * EARTH_RADIUS_M * math.asin(min(1.0, math.sqrt(a)))
+
+
+
+def utc_offset_hours(lng: float) -> int:
+    """Approximate UTC offset of a place: round(lng / 15) h, rounding halves up like
+    JavaScript's Math.round (Python's round() would send 127.5 E to +8, JS to +9).
+    The single rule for place-local dates on both backend and frontend
+    (web/js/features/footprints/format.js)."""
+    return int(math.floor(lng / 15 + 0.5))
+
+
+def local_date(when: datetime, lng: Optional[float] = None, offset_hours: Optional[int] = None) -> date:
+    """Approximate local calendar date at the place: UTC + utc_offset_hours(lng),
+    or UTC + offset_hours when given (e.g. an import's mean offset)."""
+    hours = offset_hours if offset_hours is not None else utc_offset_hours(lng or 0.0)
+    try:
+        return (when + timedelta(hours=hours)).date()
+    except OverflowError:  # within hours of year 1 / 9999
+        return when.date()
 
 
 def offset_point(lat: float, lng: float, distance_m: float, bearing_rad: float) -> Tuple[float, float]:

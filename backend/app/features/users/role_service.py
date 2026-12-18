@@ -1,7 +1,7 @@
 """Contextual role (local / traveler / merchant) — docs/ARCHITECTURE.md §1.
 
-Other features call compute_context() / role_for() when they need to snapshot
-`author_role` on a review or chat message. decide_role() is the pure rule.
+Other features call role_for() when they need to snapshot `author_role` on a review or
+chat message; GET /me/context uses compute_context(). decide_role() is the pure rule.
 """
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -31,21 +31,23 @@ def _distance_from_home(user: Mapping[str, Any], lat: float, lng: float) -> Opti
     return haversine_m(lat, lng, user["home_lat"], user["home_lng"])
 
 
+def _role(
+    conn: Connection, user: Mapping[str, Any], lat: float, lng: float
+) -> Tuple[str, str, Optional[float]]:
+    """(role, reason, distance from home) for `user` (a users row) at (lat, lng)."""
+    distance = None if user["account_type"] == "merchant" else _distance_from_home(user, lat, lng)
+    role, reason = decide_role(user["account_type"], distance, 0)
+    if role == "traveler":  # only then can footprint days change it: skip the query otherwise
+        days = service.count_footprint_days_near(conn, user["id"], lat, lng, config.FREQUENT_RADIUS_M)
+        role, reason = decide_role(user["account_type"], distance, days)
+    return role, reason, distance
+
+
 def compute_context(
     conn: Connection, user: Mapping[str, Any], lat: float, lng: float
 ) -> Dict[str, Any]:
     """Context dict (see docs/API.md) for `user` (a users row) at (lat, lng)."""
-    is_merchant = user["account_type"] == "merchant"
-    distance = None if is_merchant else _distance_from_home(user, lat, lng)
-
-    frequent_days = 0
-    needs_frequent_check = not is_merchant and (distance is None or distance > config.HOME_RADIUS_M)
-    if needs_frequent_check:  # skip the DB query when an earlier rule already decides
-        frequent_days = service.count_footprint_days_near(
-            conn, user["id"], lat, lng, config.FREQUENT_RADIUS_M
-        )
-
-    role, reason = decide_role(user["account_type"], distance, frequent_days)
+    role, reason, distance = _role(conn, user, lat, lng)
     return {
         "role": role,
         "reason": reason,
@@ -57,4 +59,4 @@ def compute_context(
 
 def role_for(conn: Connection, user: Mapping[str, Any], lat: float, lng: float) -> str:
     """Just the role string: 'local' | 'traveler' | 'merchant'."""
-    return compute_context(conn, user, lat, lng)["role"]
+    return _role(conn, user, lat, lng)[0]

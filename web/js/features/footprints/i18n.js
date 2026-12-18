@@ -36,8 +36,6 @@ const messages = {
     'footprints.memories.dismiss': 'Hide for now',
     'footprints.memories.title': '👣 Memories nearby',
     'footprints.memories.intro': 'Places your friends visited around here (within {radius})',
-    'footprints.memories.toast': '{name} was in {area} {ago} too',
-    'footprints.memories.here': 'this area',
     'footprints.memories.failed': 'Could not load nearby memories',
 
     // import
@@ -143,8 +141,6 @@ const messages = {
     'footprints.memories.dismiss': '先不要顯示',
     'footprints.memories.title': '👣 附近的回憶',
     'footprints.memories.intro': '朋友們以前在這附近留下的足跡（{radius} 內）',
-    'footprints.memories.toast': '{name} {ago}也來過{area}',
-    'footprints.memories.here': '這附近',
     'footprints.memories.failed': '無法載入附近的回憶',
 
     // import

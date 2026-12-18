@@ -21,13 +21,14 @@
 
 /* Only the base tiles get the nostalgic filter; markers/overlays stay crisp. */
 .stratum-tiles {
-  /* OSM standard tiles are busy; calm them a little so recommendation pins pop. */
-  filter: saturate(0.6) brightness(1.04) contrast(0.92);
+  /* The light-gray canvas is neutral; a hint of sepia warms it to match the paper-tone UI. */
+  filter: sepia(0.15) contrast(1.12);
   transition: filter var(--dur-slow) var(--ease);
 }
 
+/* Footprints: a dimmer, nostalgic tone so trails and capsules read as "memories". */
 body[data-mode="footprints"] .stratum-tiles {
-  filter: sepia(0.38) saturate(0.7) brightness(0.94) contrast(0.96);
+  filter: sepia(0.5) saturate(0.85) brightness(0.95);
 }
 
 .leaflet-container.is-picking,
@@ -135,6 +136,13 @@ body[data-mode="footprints"] .stratum-tiles {
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--text);
+}
+
+/* Narrow phones: the logo alone carries the brand, so the role chip keeps its area name. */
+@media (max-width: 419px) {
+  .topbar-name {
+    display: none;
+  }
 }
 
 .topbar-logo {
@@ -278,7 +286,7 @@ body[data-mode="footprints"] .mode-toolbar > [data-mode-only]:not([data-mode-onl
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
+  min-height: 36px; /* with the bar's padding, a 44px-tall touch row */
   padding: 0 var(--space-3);
   border: 1px solid transparent;
   border-radius: var(--radius-pill);

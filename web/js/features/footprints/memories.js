@@ -3,7 +3,7 @@
 // In footprints mode, on enter and on every position change (debounced), asks
 // GET /footprints/nearby-memories. If friends left visits nearby, shows a
 // dismissible card under the filter bar; "+N" opens a panel with all of them.
-// The first time memories show up in a new ~5 km area, a toast also announces it.
+// The card is the only announcement: a toast repeating it just cluttered small screens.
 // Dates are the visit's local date at the place (format.js).
 //
 // Stale responses: `seq` is bumped as soon as the inputs change (position change
@@ -14,7 +14,6 @@ import { formatPlaceDay } from './format.js';
 
 const RADIUS_M = 1500;
 const DEBOUNCE_MS = 400;
-const AREA_GRID = 20; // 1/20° ≈ 5 km cells for "new area" toasts
 const PANEL_ID = 'footprints-memories';
 
 /** "Jay Tanaka" → "Jay": the short form reads better inside a sentence. */
@@ -40,7 +39,6 @@ export function createMemories(ctx, deps) {
   let seq = 0;
   let dismissedSig = null;
   let failed = false; // toast only the first failure of a streak
-  const seenAreas = new Set();
 
   function placeLine(m) {
     return t('footprints.memories.place', {
@@ -86,27 +84,13 @@ export function createMemories(ctx, deps) {
     hide();
   }
 
-  function maybeToastNewArea(pos) {
-    const key = Math.round(pos.lat * AREA_GRID) + ':' + Math.round(pos.lng * AREA_GRID);
-    if (seenAreas.has(key)) return;
-    seenAreas.add(key);
-    const context = ctx.store.get().context;
-    const first = memories[0];
-    ctx.ui.toast(t('footprints.memories.toast', {
-      name: shortName(first.user),
-      ago: ctx.ui.timeAgo(first.recorded_at),
-      area: (context && context.area_label) || t('footprints.memories.here'),
-    }), { icon: '👣', duration: 4500 });
-  }
-
-  function show(list, pos) {
+  function show(list) {
     memories = list;
     if (!list.length) {
       hide();
       return;
     }
     if (signature(list) !== dismissedSig) renderCard();
-    maybeToastNewArea(pos);
   }
 
   async function refresh() {
@@ -119,7 +103,7 @@ export function createMemories(ctx, deps) {
       const res = await ctx.api.get('/footprints/nearby-memories', { lat: pos.lat, lng: pos.lng, radius_m: RADIUS_M });
       if (mySeq !== seq || !deps.isActive()) return; // superseded, or the user left the mode
       failed = false;
-      show(res.memories || [], pos);
+      show(res.memories || []);
     } catch (err) {
       if (mySeq !== seq) return;
       if (!failed) ctx.ui.toastError(err, t('footprints.memories.failed'));
@@ -190,7 +174,6 @@ export function createMemories(ctx, deps) {
     memories = [];
     dismissedSig = null;
     failed = false;
-    seenAreas.clear();
     hide();
     ctx.ui.closePanel(PANEL_ID);
   }

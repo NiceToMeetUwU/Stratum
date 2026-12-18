@@ -3,6 +3,8 @@
 Unlock rule (docs/API.md): distance <= unlock_radius_m AND (open_at is null or
 now >= open_at). The author is no exception — capsules only open on site.
 Visibility: your own capsules + friends' capsules with visibility='friends'.
+Unlock on site (ARCHITECTURE §1): someone else's capsule farther than
+CAPSULE_REVEAL_RADIUS_M only shows an approximate circle (see `visible_spot`).
 Writes never commit: the router wraps them in `with transaction(conn):`.
 """
 import sqlite3
@@ -10,7 +12,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core.areas import area_label_for
-from ...core.geo import haversine_m
+from ...core.config import APPROX_RADIUS_M, CAPSULE_REVEAL_RADIUS_M, location_secret
+from ...core.geo import approximate_point, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
 from .schemas import ALLOWED_EMOJI
@@ -49,6 +52,29 @@ def evaluate_lock(capsule: Mapping[str, Any], lat: float, lng: float, now: datet
     else:
         reason = None
     return {"distance_m": round(distance), "is_unlocked": reason is None, "lock_reason": reason}
+
+
+def visible_spot(capsule: Mapping[str, Any], viewer_id: str, lat: float, lng: float) -> Dict[str, Any]:
+    """Where the viewer at (lat, lng) may see `capsule` (needs id, user_id, lat, lng).
+
+    Returns {"lat", "lng", "approx_radius_m", "distance_m"}. Someone else's capsule
+    farther than CAPSULE_REVEAL_RADIUS_M gets an approximate centre (stable per id,
+    keyed by the server secret), approx_radius_m = APPROX_RADIUS_M and the distance
+    to that centre, so neither the position nor the distance reveals the real spot.
+    Otherwise the exact spot, approx_radius_m = None and distance_m = None (the
+    caller uses the lock distance).
+    """
+    real = haversine_m(lat, lng, capsule["lat"], capsule["lng"])
+    if capsule["user_id"] == viewer_id or real <= CAPSULE_REVEAL_RADIUS_M:
+        return {"lat": capsule["lat"], "lng": capsule["lng"], "approx_radius_m": None, "distance_m": None}
+    a_lat, a_lng = approximate_point(capsule["id"], capsule["lat"], capsule["lng"],
+                                     APPROX_RADIUS_M, location_secret())
+    return {
+        "lat": a_lat,
+        "lng": a_lng,
+        "approx_radius_m": APPROX_RADIUS_M,
+        "distance_m": round(haversine_m(lat, lng, a_lat, a_lng)),
+    }
 
 
 # ---- reads -------------------------------------------------------------------
@@ -129,22 +155,28 @@ def _comment_dict(row: Mapping[str, Any]) -> Dict[str, Any]:
 
 # ---- API objects -------------------------------------------------------------
 def build_summary(
-    row: Mapping[str, Any], viewer_id: str, lock: Mapping[str, Any],
+    row: Mapping[str, Any], viewer_id: str, lock: Mapping[str, Any], spot: Mapping[str, Any],
     n_comments: int, reactions: Mapping[str, int],
 ) -> Dict[str, Any]:
-    """CapsuleSummary dict. `body` is hidden (null) unless unlocked."""
+    """CapsuleSummary dict. `body` is hidden (null) unless unlocked.
+
+    `spot` comes from visible_spot(): position and distance shown to the viewer
+    (approximate while the real spot is still hidden); `lock` uses the real spot.
+    """
+    distance = spot["distance_m"] if spot["approx_radius_m"] is not None else lock["distance_m"]
     return {
         "id": row["id"],
         "user": user_public(row, prefix="u_"),
         "title": row["title"],
         "place_label": row["place_label"],
-        "lat": row["lat"],
-        "lng": row["lng"],
+        "lat": spot["lat"],
+        "lng": spot["lng"],
         "unlock_radius_m": int(round(row["unlock_radius_m"])),
         "visibility": row["visibility"],
+        "approx_radius_m": spot["approx_radius_m"],
         "open_at": row["open_at"],
         "created_at": row["created_at"],
-        "distance_m": lock["distance_m"],
+        "distance_m": distance,
         "is_unlocked": lock["is_unlocked"],
         "lock_reason": lock["lock_reason"],
         "is_mine": row["user_id"] == viewer_id,
@@ -157,13 +189,15 @@ def build_summary(
 def summaries_for(
     conn: sqlite3.Connection, viewer_id: str, lat: float, lng: float, now: datetime,
 ) -> List[Dict[str, Any]]:
-    """All capsules visible to the viewer, nearest first."""
+    """All capsules visible to the viewer, nearest first (by the distance shown, so the
+    order of approximate capsules does not reveal their real distance)."""
     rows = list_visible_capsules(conn, viewer_id)
     ids = [r["id"] for r in rows]
     n_comments = comment_counts(conn, ids)
     reactions = reaction_counts(conn, ids)
     out = [
-        build_summary(r, viewer_id, evaluate_lock(r, lat, lng, now),
+        build_summary(r, viewer_id,
+                      evaluate_lock(r, lat, lng, now), visible_spot(r, viewer_id, lat, lng),
                       n_comments.get(r["id"], 0), reactions.get(r["id"], {}))
         for r in rows
     ]
@@ -179,7 +213,7 @@ def detail_for(
     lock = evaluate_lock(row, lat, lng, now)
     cid = row["id"]
     data = build_summary(
-        row, viewer_id, lock,
+        row, viewer_id, lock, visible_spot(row, viewer_id, lat, lng),
         comment_counts(conn, [cid]).get(cid, 0),
         reaction_counts(conn, [cid]).get(cid, {}),
     )

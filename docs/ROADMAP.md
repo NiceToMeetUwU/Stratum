@@ -7,6 +7,7 @@ Current state: a zero-build web prototype (FastAPI + SQLite + native ES modules)
 - **Place-relative review roles**: a review's `author_role` is the reviewer's role relative to the reviewed place (home radius or the "frequent place" rule), not where they stand when posting. `GET /places/{id}` returns `viewer_role` so the review form can preview it. (This replaced the earlier "local only within 10 km of the place" distance check.)
 - **Footprint import by date range**: `date_from` / `date_to` import a single trip out of a multi-year timeline; the 200,000-point cap applies after filtering.
 - **Viewport-based trail loading**: the web client loads `GET /footprints` for the visible map area (`bbox`), refetches on `moveend` when the view leaves the loaded area or the zoom changes a lot, so the per-trail `max_points` budget is spent on screen.
+- **Unlock on site**: the map is free to browse, but hidden gems, friends' trails and friends' capsule spots only reveal their details near the viewer, enforced server-side with keyed approximate circles (ARCHITECTURE §1). Follow mode keeps the camera on the user until they drag the map.
 - **Request-level upload limit**: bodies over 100 MB get 413 before parsing (both `Content-Length` and chunked uploads).
 - **Session expiry**: demo tokens expire after 30 days; expired rows are pruned at login.
 - **Antimeridian- and pole-safe radius queries** (`core.geo.bbox_sql`).
@@ -31,7 +32,8 @@ Current state: a zero-build web prototype (FastAPI + SQLite + native ES modules)
 
 - Today the client sends its position (location simulator). Production needs server-side plausibility checks (speed, jump distance), native device location, and flagging of suspicious behaviour.
 - The "local" rule must resist gaming: for example, the "frequent place" rule should require long-term, continuous location data, not just an imported file. This matters more now that review roles use the frequent rule at the place's location: importing a fake timeline could make someone a "local" reviewer anywhere.
-- Capsule unlocking and chat role snapshots must be based on positions the server trusts.
+- Capsule unlocking, chat role snapshots and every "unlock on site" reveal (hidden gems, friends' trails, capsule spots) must be based on positions the server trusts. Today anyone can send a fake `lat`/`lng` and reveal them.
+- Set `STRATUM_LOCATION_SECRET` in every deployed environment so approximate circles stay stable across restarts and cannot be reversed.
 
 ## 4. Footprint privacy
 

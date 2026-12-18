@@ -3,13 +3,13 @@
 // simulator), and the context-based role badge (local / traveler / merchant).
 //
 // Files:  index.js   login + wiring
-//         position.js user marker + setPosition()
+//         position.js user marker, setPosition(), follow mode + locate button
 //         simulator.js location simulator dock (dev tool)
 //         role.js     /me/context polling + role chip in the top bar
 //         account.js  avatar button + account panel (switch user, language)
 
 import { registerSessionMessages } from './i18n.js';
-import { createUserMarker } from './position.js';
+import { createUserMarker, createFollow } from './position.js';
 import { createSimulator } from './simulator.js';
 import { createRoleChip } from './role.js';
 import { createAccountUI } from './account.js';
@@ -77,6 +77,7 @@ export async function init(ctx) {
   }
 
   createUserMarker(ctx);
+  createFollow(ctx);
   createRoleChip(ctx);
   createAccountUI(ctx, { switchAccount: function (userId) { return switchAccount(ctx, userId); } });
   createSimulator(ctx);

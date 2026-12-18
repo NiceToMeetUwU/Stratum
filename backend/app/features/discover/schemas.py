@@ -36,18 +36,23 @@ class ReviewSummary(BaseModel):
 
 
 class Place(BaseModel):
+    """A locked hidden gem (locked=True) has name/description/merchant = null, tags = [],
+    and lat/lng = the centre of an approx_radius_m circle containing the real spot."""
+
     id: str
-    name: str
+    name: Optional[str] = None
     category: Category
-    description: str
+    description: Optional[str] = None
     lat: float
     lng: float
     area_label: str
     hidden_gem: bool
     tags: List[str]
     photo_url: Optional[str] = None
-    merchant: MerchantRef
+    merchant: Optional[MerchantRef] = None
     distance_m: Optional[int] = None
+    locked: bool
+    approx_radius_m: Optional[int] = None
     review_summary: ReviewSummary
     created_at: str
 
@@ -81,7 +86,7 @@ class PlacesOut(BaseModel):
 
 class PlaceDetailOut(BaseModel):
     place: Place
-    merchant: Merchant
+    merchant: Optional[Merchant] = None  # null when the place is a locked hidden gem
     # Role the authenticated viewer would review this place with (relative to the
     # place's location); null for anonymous requests.
     viewer_role: Optional[Role] = None

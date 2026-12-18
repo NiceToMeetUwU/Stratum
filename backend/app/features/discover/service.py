@@ -3,14 +3,20 @@
 Places are returned as API-shaped dicts (docs/API.md "Place"); the review
 summary (overall / local / traveler counts and averages) is aggregated in SQL.
 
+Unlock on site (docs/ARCHITECTURE.md §1): a hidden gem is only revealed to a
+viewer within HIDDEN_GEM_REVEAL_RADIUS_M of it (or to the merchant that owns it).
+Every place-returning function applies that gate; a locked gem has no name,
+description, tags, photo or merchant, and its lat/lng is an approximate centre.
+
 Services never commit: the router wraps every write in `with transaction(conn):`.
 """
 import json
 import sqlite3
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from ...core import config
 from ...core.areas import area_label_for
-from ...core.geo import bbox_sql, haversine_m
+from ...core.geo import approximate_point, bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso
 from ...core.schemas import user_columns, user_public
 from ..users import role_service
@@ -47,30 +53,68 @@ _MERCHANT_SELECT = """
 """
 
 
-# ---- row -> API dict ---------------------------------------------------------
-def _distance(row: Mapping[str, Any], lat: Optional[float], lng: Optional[float]) -> Optional[int]:
+# ---- unlock on site ------------------------------------------------------------
+def is_revealed(
+    row: Mapping[str, Any],
+    lat: Optional[float],
+    lng: Optional[float],
+    viewer_merchant_id: Optional[str] = None,
+) -> bool:
+    """Whether the viewer may see this place's details (row needs id/lat/lng/hidden_gem/merchant_id).
+
+    Regular places are always revealed. A hidden gem is revealed to the merchant
+    that owns it, and to anyone whose (lat, lng) is within HIDDEN_GEM_REVEAL_RADIUS_M.
+    """
+    if not row["hidden_gem"]:
+        return True
+    if viewer_merchant_id is not None and row["merchant_id"] == viewer_merchant_id:
+        return True
     if lat is None or lng is None:
-        return None
-    return round(haversine_m(lat, lng, row["lat"], row["lng"]))
+        return False
+    return haversine_m(lat, lng, row["lat"], row["lng"]) <= config.HIDDEN_GEM_REVEAL_RADIUS_M
 
 
+def _approx_centre(row: Mapping[str, Any]) -> Tuple[float, float]:
+    return approximate_point(row["id"], row["lat"], row["lng"], config.APPROX_RADIUS_M,
+                             config.location_secret())
+
+
+# ---- row -> API dict ---------------------------------------------------------
 def place_from_row(
-    row: Mapping[str, Any], lat: Optional[float] = None, lng: Optional[float] = None
+    row: Mapping[str, Any],
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    viewer_merchant_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Build an API Place from a _PLACE_SELECT row; distance_m is relative to (lat, lng)."""
+    """Build an API Place from a _PLACE_SELECT row, as seen by a viewer at (lat, lng).
+
+    distance_m is relative to (lat, lng). A hidden gem the viewer has not
+    revealed (is_revealed) is returned locked: details nulled, lat/lng moved to
+    the approximate centre, and distance_m measured to that centre.
+    """
+    locked = not is_revealed(row, lat, lng, viewer_merchant_id)
+    if locked:
+        p_lat, p_lng = _approx_centre(row)
+    else:
+        p_lat, p_lng = row["lat"], row["lng"]
+    distance = None if lat is None or lng is None else round(haversine_m(lat, lng, p_lat, p_lng))
     return {
         "id": row["id"],
-        "name": row["name"],
+        "name": None if locked else row["name"],
         "category": row["category"],
-        "description": row["description"],
-        "lat": row["lat"],
-        "lng": row["lng"],
+        "description": None if locked else row["description"],
+        "lat": p_lat,
+        "lng": p_lng,
         "area_label": row["area_label"],
         "hidden_gem": bool(row["hidden_gem"]),
-        "tags": json.loads(row["tags"] or "[]"),
-        "photo_url": row["photo_url"],
-        "merchant": {"id": row["merchant_id"], "name": row["m_name"], "category": row["m_category"]},
-        "distance_m": _distance(row, lat, lng),
+        "tags": [] if locked else json.loads(row["tags"] or "[]"),
+        "photo_url": None if locked else row["photo_url"],
+        "merchant": None if locked else {
+            "id": row["merchant_id"], "name": row["m_name"], "category": row["m_category"],
+        },
+        "distance_m": distance,
+        "locked": locked,
+        "approx_radius_m": config.APPROX_RADIUS_M if locked else None,
         "review_summary": {
             "count": row["rs_count"],
             "avg_rating": row["rs_avg"],
@@ -109,11 +153,14 @@ def list_places(
     radius_m: float = DEFAULT_RADIUS_M,
     category: Optional[str] = None,
     hidden_gem: Optional[bool] = None,
+    viewer_merchant_id: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """All places, or (with lat/lng) those within radius_m sorted by distance.
 
     Radius search = SQL bounding-box prefilter (uses idx_places_latlng),
-    then an exact haversine check in Python.
+    then an exact haversine check in Python. For locked hidden gems the check
+    and the order use the approximate centre (never the real spot), which is
+    at most APPROX_RADIUS_M from it, so the prefilter is widened by that much.
     """
     where: List[str] = []
     params: List[Any] = []
@@ -125,7 +172,7 @@ def list_places(
         params.append(1 if hidden_gem else 0)
     near = lat is not None and lng is not None
     if near:
-        box_sql, box_params = bbox_sql(lat, lng, radius_m, "p.lat", "p.lng")
+        box_sql, box_params = bbox_sql(lat, lng, radius_m + config.APPROX_RADIUS_M, "p.lat", "p.lng")
         where.append(box_sql)
         params.extend(box_params)
 
@@ -133,7 +180,7 @@ def list_places(
     if where:
         sql += " WHERE " + " AND ".join(where)
     sql += " ORDER BY p.created_at DESC, p.id"
-    places = [place_from_row(r, lat, lng) for r in conn.execute(sql, params)]
+    places = [place_from_row(r, lat, lng, viewer_merchant_id) for r in conn.execute(sql, params)]
     if not near:
         return places
     places = [p for p in places if p["distance_m"] <= radius_m]
@@ -142,19 +189,33 @@ def list_places(
 
 
 def get_place(
-    conn: sqlite3.Connection, place_id: str, lat: Optional[float] = None, lng: Optional[float] = None
+    conn: sqlite3.Connection,
+    place_id: str,
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    viewer_merchant_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
+    """One place as seen by a viewer at (lat, lng) (see place_from_row), or None."""
     row = conn.execute(_PLACE_SELECT + " WHERE p.id = ?", (place_id,)).fetchone()
-    return place_from_row(row, lat, lng) if row else None
+    return place_from_row(row, lat, lng, viewer_merchant_id) if row else None
 
 
-def list_merchant_places(conn: sqlite3.Connection, merchant_id: str) -> List[Dict[str, Any]]:
-    """A merchant's places, newest first (no distance)."""
+def list_merchant_places(
+    conn: sqlite3.Connection,
+    merchant_id: str,
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    viewer_merchant_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """A merchant's places, newest first, as seen by a viewer at (lat, lng).
+
+    Pass viewer_merchant_id=merchant_id for the owner's own view (nothing locked).
+    """
     rows = conn.execute(
         _PLACE_SELECT + " WHERE p.merchant_id = ? ORDER BY p.created_at DESC, p.id",
         (merchant_id,),
     )
-    return [place_from_row(r) for r in rows]
+    return [place_from_row(r, lat, lng, viewer_merchant_id) for r in rows]
 
 
 def create_place(conn: sqlite3.Connection, merchant_id: str, data: Mapping[str, Any]) -> Dict[str, Any]:
@@ -171,7 +232,7 @@ def create_place(conn: sqlite3.Connection, merchant_id: str, data: Mapping[str, 
             now_iso(),
         ),
     )
-    return get_place(conn, place_id)
+    return get_place(conn, place_id, viewer_merchant_id=merchant_id)
 
 
 # Columns a merchant may PATCH (whitelist keeps the dynamic UPDATE safe).
@@ -179,7 +240,10 @@ _PATCHABLE = ("name", "category", "description", "lat", "lng", "hidden_gem", "ta
 
 
 def update_place(conn: sqlite3.Connection, place_id: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
-    """Apply a partial update; area_label is recomputed when the location moves."""
+    """Apply a partial update; area_label is recomputed when the location moves.
+
+    Returns the owner's view of the place (never locked).
+    """
     values = {k: v for k, v in updates.items() if k in _PATCHABLE}
     if "hidden_gem" in values:
         values["hidden_gem"] = 1 if values["hidden_gem"] else 0
@@ -195,7 +259,8 @@ def update_place(conn: sqlite3.Connection, place_id: str, updates: Mapping[str, 
         conn.execute(
             f"UPDATE places SET {assignments} WHERE id = ?", (*values.values(), place_id)
         )
-    return get_place(conn, place_id)
+    owner = place_merchant_id(conn, place_id)
+    return get_place(conn, place_id, viewer_merchant_id=owner)
 
 
 def delete_place(conn: sqlite3.Connection, place_id: str) -> None:

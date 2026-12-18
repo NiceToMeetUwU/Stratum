@@ -394,3 +394,14 @@ body {
   font-size: var(--fs-sm);
   font-weight: 700;
 }
+
+/* ---- locate button (follow mode) ---- */
+/* Hidden while the camera follows the user; appears once they drag the map away. */
+.fab.session-locate--following {
+  display: none;
+}
+
+.session-locate .fab-icon {
+  font-size: 22px;
+  color: var(--accent);
+}

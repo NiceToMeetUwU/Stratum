@@ -3,6 +3,13 @@
 
 export const RADIUS_M = 8000; // places search radius
 export const RELOAD_DISTANCE_M = 1000; // reload places after moving this far
+// Unlock on site (ARCHITECTURE §1): hidden gems reveal within GEM_REVEAL_M of the
+// real spot, which is up to 300 m from the approximate centre the client sees.
+// While a locked gem's centre is within LOCKED_WATCH_M, reload after a shorter move
+// so walking up to it reveals it.
+export const GEM_REVEAL_M = 500;
+export const LOCKED_WATCH_M = 1500;
+export const LOCKED_RELOAD_M = 200;
 
 // Category order = chip order (every category, including `other`, gets a chip).
 export const CATEGORIES = [
@@ -41,6 +48,22 @@ export function directionsUrl(place) {
   return 'https://www.google.com/maps/dir/?api=1&destination=' + place.lat + ',' + place.lng;
 }
 
+/** A hidden gem the viewer has not revealed yet (no name, approximate lat/lng). */
+export function isLocked(place) {
+  return !!(place && place.locked);
+}
+
+/** The place's name, or the "undiscovered hidden gem" label while it is locked. */
+export function placeName(t, place) {
+  return isLocked(place) ? t('discover.locked.name') : place.name;
+}
+
+/** "1.2 km away" / "about 1.2 km away" (locked gems: distance to the approximate centre). */
+export function awayLabel(ctx, place, d) {
+  const dist = ctx.geo.formatDistance(d);
+  return ctx.t(isLocked(place) ? 'discover.locked.away' : 'discover.place.away', { dist: dist });
+}
+
 /** Live distance from the user's current position (falls back to the API value). */
 export function distanceFromMe(ctx, place) {
   const pos = ctx.store.get().position;
@@ -74,6 +97,15 @@ export function categoryIcon(ctx, category, size) {
   );
 }
 
+/** "?" in a category-coloured circle: the icon of a locked hidden gem. */
+export function lockedIcon(ctx, category, size) {
+  return ctx.dom.h(
+    'span',
+    { class: 'discover-cat-icon discover-cat-icon--locked discover-cat--' + category + (size ? ' discover-cat-icon--' + size : ''), 'aria-hidden': 'true' },
+    '?'
+  );
+}
+
 /** Small "← back" link shown at the top of a panel opened from another one. */
 export function backLink(ctx, back) {
   if (!back) return null;
@@ -102,6 +134,7 @@ export function errorState(ctx, message, onRetry) {
 
 /**
  * Clickable place card: emoji, name (+ gem), merchant · distance, local avg.
+ * A locked hidden gem shows the locked label, no merchant and an approximate distance.
  * opts: { onClick, showMerchant=true, showDistance=true, actions?: Node[] }
  */
 export function placeCard(ctx, place, opts) {
@@ -111,24 +144,26 @@ export function placeCard(ctx, place, opts) {
   const summary = place.review_summary || {};
   const localAvg = formatAvg(summary.local_avg);
 
+  const locked = isLocked(place);
   const meta = [];
-  if (options.showMerchant !== false) meta.push(place.merchant.name);
+  if (locked) meta.push(place.area_label);
+  else if (options.showMerchant !== false && place.merchant) meta.push(place.merchant.name);
   if (options.showDistance !== false) {
     const d = distanceFromMe(ctx, place);
-    if (d !== null && d !== undefined) meta.push(ctx.geo.formatDistance(d));
+    if (d !== null && d !== undefined) meta.push(locked ? awayLabel(ctx, place, d) : ctx.geo.formatDistance(d));
   }
-  if (options.showDistance === false && place.area_label) meta.push(place.area_label);
+  if (options.showDistance === false && place.area_label && !locked) meta.push(place.area_label);
 
   const main = h(
     'button',
     { type: 'button', class: 'discover-card-main', 'on:click': function () { if (options.onClick) options.onClick(place); } },
-    categoryIcon(ctx, place.category),
+    locked ? lockedIcon(ctx, place.category) : categoryIcon(ctx, place.category),
     h(
       'span',
       { class: 'discover-card-body' },
       h('span', { class: 'discover-card-name' },
-        h('span', { class: 'discover-card-title' }, place.name),
-        place.hidden_gem ? h('span', { class: 'discover-gem-dot', title: t('discover.gem.badge') }, '✨') : null
+        h('span', { class: 'discover-card-title' }, placeName(t, place)),
+        place.hidden_gem && !locked ? h('span', { class: 'discover-gem-dot', title: t('discover.gem.badge') }, '✨') : null
       ),
       h('span', { class: 'discover-card-meta' }, meta.join(' · ')),
       h(
@@ -141,5 +176,5 @@ export function placeCard(ctx, place, opts) {
       )
     )
   );
-  return h('li', { class: 'discover-card', dataset: { placeId: place.id } }, main, options.actions ? h('div', { class: 'discover-card-actions' }, options.actions) : null);
+  return h('li', { class: 'discover-card' + (locked ? ' is-locked' : ''), dataset: { placeId: place.id } }, main, options.actions ? h('div', { class: 'discover-card-actions' }, options.actions) : null);
 }

@@ -14,9 +14,15 @@
 // Events: listens to session:changed, position:changed, data:changed {kind:'footprints'};
 //         emits data:changed {kind:'footprints'} after imports / edits.
 //
+// Unlock on site (ARCHITECTURE §1): every GET /footprints sends the current
+// position; the server returns friends' points within 5 km of it and only a
+// coarse `hint` for the rest, so trails are refetched when the position moves
+// more than POSITION_RELOAD_M.
+//
 // Stale responses: state.seq guards trail loads and is bumped as soon as the
-// inputs change (account switch, mode exit, the view leaving the loaded area);
-// state.epoch guards one-off camera fetches (account switch, mode exit).
+// inputs change (account switch, mode exit, the view leaving the loaded area,
+// a move of more than POSITION_RELOAD_M); state.epoch guards one-off camera
+// fetches (account switch, mode exit).
 
 import { registerFootprintsMessages } from './i18n.js';
 import { createTrailLayer, visitPopupContent } from './trails.js';
@@ -31,6 +37,8 @@ const MAX_POINTS = 1500; // per-trail sampling budget inside the loaded area (se
 const OVERVIEW_POINTS = 10; // whole-trail fetches only need extents (API minimum)
 const RELOAD_DEBOUNCE_MS = 300;
 const POPUP_DELAY_MS = 1300; // fallback if the map never fires moveend after flyTo
+const POSITION_RELOAD_M = 1000; // friends' points near you depend on the position (unlock on site)
+const HINT_HALF_CELL_DEG = 0.05; // hints are rounded to 0.1° cells: fit the whole cell, not one dot
 
 export function init(ctx) {
   registerFootprintsMessages();
@@ -47,6 +55,7 @@ export function init(ctx) {
     loading: false, // a trail load is in flight
     epoch: 0, // bumped on account switch / mode exit (camera fetches check it)
     loadedArea: null, // viewport.loadArea() of the last load
+    loadedPos: null, // {lat, lng} sent with the last load (null = none sent)
     reloadTimer: null,
     pendingSelectId: null, // highlight this import once it is drawn (after import / "show on map")
     emptyHinted: false,
@@ -72,18 +81,39 @@ export function init(ctx) {
   }
 
   // ---- data ----------------------------------------------------------------
+  /** The current position, or null. */
+  function currentPos() {
+    const pos = ctx.store.get().position;
+    return pos && isFinite(pos.lat) && isFinite(pos.lng) ? { lat: pos.lat, lng: pos.lng } : null;
+  }
+
+  /** lat/lng query params for GET /footprints (empty without a position: friends' points stay hidden). */
+  function posParams(pos) {
+    return pos ? { lat: pos.lat, lng: pos.lng } : {};
+  }
+
+  /** True if trails loaded at state.loadedPos no longer match the current position. */
+  function positionMoved() {
+    const pos = currentPos();
+    const loaded = state.loadedPos;
+    if (!pos || !loaded) return !pos !== !loaded;
+    return ctx.geo.distanceM(loaded, pos) > POSITION_RELOAD_M;
+  }
+
   /** Load the trails around the current view (see viewport.js). */
   async function loadTrails() {
     const s = ctx.store.get();
     if (!s.token || !s.me || !ctx.map.leaflet) return;
     const mySeq = ++state.seq;
     const area = loadArea(ctx.map.leaflet);
+    const pos = currentPos();
     state.loadedArea = area; // also on failure: no retry storm on every pan (the bar has a retry button)
+    state.loadedPos = pos;
     state.stale = false;
     state.loading = true;
     bar.setStatus('loading');
     try {
-      const res = await ctx.api.get('/footprints', { max_points: MAX_POINTS, bbox: area.bbox });
+      const res = await ctx.api.get('/footprints', Object.assign({ max_points: MAX_POINTS, bbox: area.bbox }, posParams(pos)));
       if (mySeq !== state.seq) return; // a newer load, a pan, a mode exit or an account switch won
       state.loading = false;
       state.trails = res.trails || [];
@@ -110,8 +140,19 @@ export function init(ctx) {
 
   /** Whole trails (no bbox, tiny path budget): only used to know where trails are. */
   async function fetchWholeTrails(params) {
-    const res = await ctx.api.get('/footprints', Object.assign({ max_points: OVERVIEW_POINTS }, params));
+    const res = await ctx.api.get('/footprints', Object.assign({ max_points: OVERVIEW_POINTS }, posParams(currentPos()), params));
     return res.trails || [];
+  }
+
+  /** Points to fit for one trail: its returned points plus the cell of its hint (withheld points). */
+  function extentPoints(trail) {
+    const points = trail.points.slice();
+    const hint = trail.hint;
+    if (hint) {
+      points.push({ lat: Math.max(-90, hint.lat - HINT_HALF_CELL_DEG), lng: hint.lng - HINT_HALF_CELL_DEG });
+      points.push({ lat: Math.min(90, hint.lat + HINT_HALF_CELL_DEG), lng: hint.lng + HINT_HALF_CELL_DEG });
+    }
+    return points;
   }
 
   /** Nothing in view: once per account, suggest importing if I have no footprints at all. */
@@ -143,7 +184,7 @@ export function init(ctx) {
       const hidden = getHidden(ctx.store);
       const points = [];
       whole.forEach(function (tr) {
-        if (hidden.indexOf(tr.user.id) < 0) Array.prototype.push.apply(points, tr.points);
+        if (hidden.indexOf(tr.user.id) < 0) Array.prototype.push.apply(points, extentPoints(tr));
       });
       if (!trails.fitPoints(points)) ctx.ui.toast(t('footprints.toolbar.nothingToFit'));
     } catch (err) {
@@ -167,7 +208,7 @@ export function init(ctx) {
       if (epoch !== state.epoch || !isActive()) return; // account switch or mode exit meanwhile
       if (!trail) return ctx.ui.toast(t('footprints.mine.notOnMap'), { type: 'warning' });
       state.pendingSelectId = importId;
-      trails.fitPoints(trail.points); // -> moveend -> reload if needed -> selectPending()
+      trails.fitPoints(extentPoints(trail)); // -> moveend -> reload if needed -> selectPending()
       selectPending(); // already drawn and the camera did not need to move
     } catch (err) {
       if (epoch === state.epoch) ctx.ui.toastError(err, t('footprints.loadFailed'));
@@ -230,8 +271,8 @@ export function init(ctx) {
     state.active = true;
     trails.attach();
     bar.render();
-    // The map may have moved while another mode was shown.
-    if (state.stale || !state.loaded || needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
+    // The map (or the user) may have moved while another mode was shown.
+    if (state.stale || !state.loaded || positionMoved() || needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
     memories.refresh();
   }
 
@@ -271,6 +312,7 @@ export function init(ctx) {
     state.loaded = false;
     state.trails = [];
     state.loadedArea = null;
+    state.loadedPos = null;
     state.pendingSelectId = null;
     state.emptyHinted = false;
     trails.setTrails([], getHidden(ctx.store));
@@ -283,6 +325,19 @@ export function init(ctx) {
 
   ctx.events.on('position:changed', function () {
     if (isActive()) memories.schedule();
+    if (!state.loaded && !state.loading) return; // nothing loaded yet: the next load uses the new position
+    if (!positionMoved()) return;
+    // Friends' points near you changed: drop any in-flight answer now, reload after the debounce.
+    // loadedArea = null also makes a moveend in between (follow mode re-centres) reload.
+    state.seq++;
+    state.loading = false;
+    state.stale = true;
+    state.loadedArea = null;
+    window.clearTimeout(state.reloadTimer);
+    if (!isActive()) return; // onEnter reloads (stale)
+    state.reloadTimer = window.setTimeout(function () {
+      if (isActive() && needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
+    }, RELOAD_DEBOUNCE_MS);
   });
 
   ctx.events.on('data:changed', function (payload) {

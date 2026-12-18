@@ -3,8 +3,13 @@
 // Allowed reactions, same order as the backend (docs/API.md).
 export const EMOJI = ['❤️', '🥹', '😂', '🙌', '🌸'];
 
-// Map glyph per display status.
-export const GLYPHS = { unlocked: '💌', locked: '🔒', notyet: '⏳' };
+// Map glyph per display status (+ 'approx': someone else's capsule whose exact spot is still hidden).
+export const GLYPHS = { unlocked: '💌', locked: '🔒', notyet: '⏳', approx: '✉️' };
+
+// Someone else's capsule shows its exact spot only within this distance (backend
+// core/config.py CAPSULE_REVEAL_RADIUS_M, docs/ARCHITECTURE.md §1 "Unlock on site").
+// Display only: the server decides what is revealed.
+export const REVEAL_RADIUS_M = 1000;
 
 export const PANEL_IDS = { detail: 'capsule-detail', list: 'capsule-list', create: 'capsule-create' };
 
@@ -12,6 +17,17 @@ export const PANEL_IDS = { detail: 'capsule-detail', list: 'capsule-list', creat
 export function capsuleStatus(c) {
   if (c.is_unlocked) return 'unlocked';
   return c.lock_reason === 'not_yet' ? 'notyet' : 'locked';
+}
+
+/** True while the server only gives an approximate circle (lat/lng = its centre). */
+export function isApprox(c) {
+  return c.approx_radius_m !== null && c.approx_radius_m !== undefined;
+}
+
+/** "about 2.3 km away" for approximate capsules, "2.3 km away" otherwise. */
+export function formatAway(ctx, c) {
+  const distance = ctx.geo.formatDistance(c.distance_m);
+  return ctx.t(isApprox(c) ? 'capsules.approx.away' : 'capsules.list.away', { distance: distance });
 }
 
 /** Visibility chip: "👥 Friends" / "🔒 Only me". */

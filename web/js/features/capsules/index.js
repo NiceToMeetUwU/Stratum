@@ -15,17 +15,24 @@
 // an old position / account / mode is dropped even while the debounced reload waits.
 // When a loaded capsule is on site but still time-locked (lock_reason 'not_yet'), a
 // timer reloads the list right after its open_at, so it unlocks in front of the user.
+//
+// Unlock on site (ARCHITECTURE §1): someone else's capsule more than 1 km away only comes
+// with an approximate circle (approx_radius_m). Every position change reloads the list
+// (debounced), so the exact spot appears as soon as the user comes within 1 km. Do not add
+// a minimum-move threshold: unlock radii can be as small as 50 m.
 
 import { registerCapsuleMessages } from './i18n.js';
 import { createMarkers } from './markers.js';
 import { createDetail } from './detail.js';
 import { createList } from './list.js';
 import { createForm } from './form.js';
-import { PANEL_IDS } from './util.js';
+import { PANEL_IDS, isApprox } from './util.js';
 
 const MODE = 'footprints';
 const POSITION_DEBOUNCE_MS = 400;
 const MAX_UNLOCK_TOASTS = 3;
+const SPOT_ZOOM = 16;               // "show on map": exact spot
+const APPROX_ZOOM = 15;             // "show on map": the whole approximate circle
 const MAX_TIMEOUT_MS = 2147483647;  // setTimeout's limit (2^31 - 1); longer delays fire at once
 const OPEN_GRACE_MS = 1500;         // reload a moment after open_at so the server agrees it is open
 const OPEN_RETRY_MS = 10000;        // open_at passed but the server still said not_yet (clock skew)
@@ -50,7 +57,10 @@ export function init(ctx) {
     position: function () { return ctx.store.get().position; },
     openCapsule: function (id) { return detail.open(id); },
     openCreate: function () { form.open(); },
-    showOnMap: function (c) { ctx.map.flyTo(c.lat, c.lng, Math.max(16, ctx.map.leaflet.getZoom())); },
+    showOnMap: function (c) {
+      const zoom = isApprox(c) ? APPROX_ZOOM : Math.max(SPOT_ZOOM, ctx.map.leaflet.getZoom());
+      ctx.map.flyTo(c.lat, c.lng, zoom);
+    },
     notifyChanged: function () { ctx.events.emit('data:changed', { kind: 'capsules' }); },
     patchSummary: patchSummary,
   };
@@ -160,10 +170,26 @@ export function init(ctx) {
   function toastNewUnlocks(prev, next) {
     const previous = {};
     prev.forEach(function (c) { previous[c.id] = c; });
-    next
-      .filter(function (c) { return c.is_unlocked && previous[c.id] && !previous[c.id].is_unlocked; })
+    const unlocked = next.filter(function (c) {
+      return c.is_unlocked && previous[c.id] && !previous[c.id].is_unlocked;
+    });
+    unlocked
       .slice(0, MAX_UNLOCK_TOASTS)
       .forEach(function (c) { toastUnlock(c, previous[c.id].lock_reason === 'not_yet'); });
+    // Exact spot revealed (came within 1 km) but not opened yet: a softer nudge.
+    next
+      .filter(function (c) { return !c.is_unlocked && previous[c.id] && isApprox(previous[c.id]) && !isApprox(c); })
+      .slice(0, Math.max(0, MAX_UNLOCK_TOASTS - unlocked.length))
+      .forEach(toastRevealed);
+  }
+
+  function toastRevealed(c) {
+    const el = ctx.ui.toast(ctx.t('capsules.approx.revealed', { title: c.title }), { icon: '🧭', duration: 5000 });
+    el.classList.add('capsule-unlock-toast');
+    el.addEventListener('click', function () {
+      feature.showOnMap(c);
+      detail.open(c.id);
+    });
   }
 
   /** `byTime`: the user was already here and the capsule just reached its open_at. */

@@ -90,6 +90,7 @@ class CapsuleSummary(BaseModel):
     lng: float
     unlock_radius_m: int
     visibility: Visibility
+    approx_radius_m: Optional[int]  # set while the real spot is hidden: lat/lng is then a circle centre
     open_at: Optional[str]
     created_at: str
     distance_m: int

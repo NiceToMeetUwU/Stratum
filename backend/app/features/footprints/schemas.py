@@ -46,8 +46,19 @@ class TrailPoint(BaseModel):
     place_name: Optional[str] = None
 
 
+class TrailHint(BaseModel):
+    """Where a friend's withheld points are, roughly: their mean rounded to HINT_GRID_DEG."""
+    lat: float
+    lng: float
+    area_label: str
+
+
 class Trail(FootprintImport):
     points: List[TrailPoint]
+    # Friends' points inside bbox withheld because they are farther than
+    # FRIEND_TRAIL_REVEAL_RADIUS_M from the viewer (always 0 / None for own trails).
+    hidden_point_count: int = 0
+    hint: Optional[TrailHint] = None
 
 
 class ImportStats(BaseModel):

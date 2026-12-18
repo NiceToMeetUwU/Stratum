@@ -4,7 +4,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from backend.app.core.areas import preset_by_id
-from backend.app.core.geo import haversine_m
+from backend.app.core.config import APPROX_RADIUS_M, CAPSULE_REVEAL_RADIUS_M
+from backend.app.core.geo import haversine_m, offset_point
 from backend.app.features.capsules import seed as capsules_seed
 from backend.app.features.capsules import service
 from backend.app.features.capsules.schemas import ALLOWED_EMOJI, HEART
@@ -17,7 +18,7 @@ ONOMICHI = preset_by_id("onomichi")
 
 SUMMARY_KEYS = {
     "id", "user", "title", "place_label", "lat", "lng", "unlock_radius_m", "visibility",
-    "open_at", "created_at", "distance_m", "is_unlocked", "lock_reason", "is_mine",
+    "approx_radius_m", "open_at", "created_at", "distance_m", "is_unlocked", "lock_reason", "is_mine",
     "comment_count", "reaction_counts", "body",
 }
 DETAIL_KEYS = SUMMARY_KEYS | {"comments", "my_reactions"}
@@ -215,6 +216,88 @@ def test_time_travel_opens_future_capsule(client, auth, monkeypatch):
     assert c["lock_reason"] == "not_yet" and c["body"] is None
 
 
+# ---- unlock on site: approximate spot beyond CAPSULE_REVEAL_RADIUS_M ---------------------
+SEED_SPOTS = {c[0]: (c[4], c[5]) for c in capsules_seed.CAPSULES}
+
+
+def assert_approximate(c, real, viewer):
+    """`c` shows an approximate circle around `real` for a viewer at `viewer` (a preset)."""
+    assert c["approx_radius_m"] == APPROX_RADIUS_M == 400
+    shown = (c["lat"], c["lng"])
+    assert shown != real
+    offset = haversine_m(shown[0], shown[1], real[0], real[1])
+    assert 0.25 * APPROX_RADIUS_M - 1 <= offset <= 0.75 * APPROX_RADIUS_M + 1  # inside the circle
+    assert c["distance_m"] == round(haversine_m(viewer["lat"], viewer["lng"], *shown))
+
+
+def test_visible_spot_boundary_is_inclusive():
+    row = {"id": "cap_x", "user_id": "u_jay", "lat": 35.0, "lng": 135.0}
+    inside = offset_point(35.0, 135.0, CAPSULE_REVEAL_RADIUS_M - 0.5, 1.0)
+    spot = service.visible_spot(row, "u_an", *inside)
+    assert spot == {"lat": 35.0, "lng": 135.0, "approx_radius_m": None, "distance_m": None}
+    outside = offset_point(35.0, 135.0, CAPSULE_REVEAL_RADIUS_M + 0.5, 1.0)
+    assert service.visible_spot(row, "u_an", *outside)["approx_radius_m"] == APPROX_RADIUS_M
+    # the author always sees the exact spot
+    assert service.visible_spot(row, "u_jay", *outside)["approx_radius_m"] is None
+
+
+def test_friends_far_capsule_shows_stable_approximate_spot(client, auth):
+    real = SEED_SPOTS["cap_jay_fushimi"]
+    first = by_id(list_capsules(client, auth("u_an"), DEMACHI))["cap_jay_fushimi"]
+    assert_approximate(first, real, DEMACHI)
+    assert first["is_unlocked"] is False and first["lock_reason"] == "too_far"
+    again = by_id(list_capsules(client, auth("u_an"), DEMACHI))["cap_jay_fushimi"]
+    assert (again["lat"], again["lng"]) == (first["lat"], first["lng"])
+    # same centre from anywhere far away, and for every viewer
+    home = by_id(list_capsules(client, auth("u_an"), HOME))["cap_jay_fushimi"]
+    assert (home["lat"], home["lng"]) == (first["lat"], first["lng"])
+    assert_approximate(home, real, HOME)
+    mika = by_id(list_capsules(client, auth("u_mika"), DEMACHI))["cap_jay_fushimi"]
+    assert (mika["lat"], mika["lng"]) == (first["lat"], first["lng"])
+
+
+def test_detail_is_gated_like_the_list(client, auth):
+    listed = by_id(list_capsules(client, auth("u_an"), HOME))["cap_jay_fushimi"]
+    res = get_capsule(client, auth("u_an"), "cap_jay_fushimi", HOME)
+    assert res.status_code == 200
+    c = res.json()["capsule"]
+    assert_approximate(c, SEED_SPOTS["cap_jay_fushimi"], HOME)
+    assert (c["lat"], c["lng"], c["distance_m"]) == (listed["lat"], listed["lng"], listed["distance_m"])
+    assert c["body"] is None and c["comments"] == []
+    # on site: exact spot again
+    c = get_capsule(client, auth("u_an"), "cap_jay_fushimi", FUSHIMI).json()["capsule"]
+    assert (c["lat"], c["lng"]) == SEED_SPOTS["cap_jay_fushimi"] and c["approx_radius_m"] is None
+
+
+def test_within_reveal_radius_shows_exact_spot_but_stays_locked(client, auth, make_capsule):
+    spot = offset_point(FUSHIMI["lat"], FUSHIMI["lng"], 600, 0.0)  # 600 m north
+    created = make_capsule("u_jay", lat=spot[0], lng=spot[1], unlock_radius_m=150)
+    c = by_id(list_capsules(client, auth("u_an"), FUSHIMI))[created["id"]]
+    assert c["approx_radius_m"] is None
+    assert (c["lat"], c["lng"]) == (created["lat"], created["lng"])
+    assert 590 <= c["distance_m"] <= 610
+    assert c["is_unlocked"] is False and c["lock_reason"] == "too_far" and c["body"] is None
+    detail = get_capsule(client, auth("u_an"), created["id"], FUSHIMI).json()["capsule"]
+    assert detail["approx_radius_m"] is None and (detail["lat"], detail["lng"]) == (c["lat"], c["lng"])
+
+
+def test_own_far_capsule_shows_exact_spot(client, auth):
+    c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_an_onomichi"]
+    assert c["is_mine"] is True and c["approx_radius_m"] is None
+    assert (c["lat"], c["lng"]) == SEED_SPOTS["cap_an_onomichi"]
+    assert c["distance_m"] == round(haversine_m(HOME["lat"], HOME["lng"], *SEED_SPOTS["cap_an_onomichi"]))
+    # ...while a friend far away only gets the approximate circle
+    jay = by_id(list_capsules(client, auth("u_jay"), HOME))["cap_an_onomichi"]
+    assert_approximate(jay, SEED_SPOTS["cap_an_onomichi"], HOME)
+
+
+def test_gated_capsules_sort_by_approximate_distance(client, auth):
+    capsules = list_capsules(client, auth("u_an"), HOME)
+    assert any(c["approx_radius_m"] for c in capsules)
+    keys = [(c["distance_m"], c["created_at"]) for c in capsules]
+    assert keys == sorted(keys)
+
+
 # ---- detail ----------------------------------------------------------------------------
 def test_detail_unlocked_has_comments_and_reactions(client, auth):
     res = get_capsule(client, auth("u_an"), "cap_jay_fushimi", FUSHIMI)
@@ -264,6 +347,8 @@ def test_create_capsule_defaults(client, auth, make_capsule):
     assert c["open_at"] is None and c["created_at"].endswith("Z")
     assert c["user"]["id"] == "u_an" and c["is_mine"] is True
     assert c["is_unlocked"] is True and c["distance_m"] == 0 and c["body"] == "Bring water!"
+    assert c["approx_radius_m"] is None
+    assert (c["lat"], c["lng"]) == (FUSHIMI["lat"], FUSHIMI["lng"])
     assert c["comments"] == [] and c["comment_count"] == 0
     assert c["reaction_counts"] == {} and c["my_reactions"] == []
     # visible to a friend, invisible to a stranger

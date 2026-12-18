@@ -3,12 +3,17 @@
 Serves /places, /merchants and /merchant (no router prefix). Auth, permission
 checks and input validation live here; SQL and logic live in service.py.
 Every write runs inside `with transaction(conn):` (services never commit).
+
+Hidden gems are gated by the viewer's position (unlock on site, docs/API.md):
+the public read endpoints take optional lat/lng and an optional token and pass
+the viewer's position and own merchant id to the service.
 """
 import sqlite3
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from ...core import config
 from ...core.db import conn_dep, transaction
 from ...core.security import get_current_user, get_optional_user
 from . import service
@@ -32,6 +37,10 @@ MAX_RADIUS_M = 50_000
 OptLat = Query(None, ge=-90, le=90)
 OptLng = Query(None, ge=-180, le=180)
 
+LOCKED_GEM_DETAIL = (
+    f"This hidden gem is still locked: get within {config.HIDDEN_GEM_REVEAL_RADIUS_M} m to reveal it"
+)
+
 
 # ---- helpers -----------------------------------------------------------------
 def _check_latlng_pair(lat: Optional[float], lng: Optional[float]) -> None:
@@ -49,6 +58,14 @@ def _parse_category(category: Optional[str]) -> Optional[str]:
             detail=f"Unknown category '{category}'. Expected one of: {', '.join(service.CATEGORIES)}",
         )
     return category
+
+
+def _viewer_merchant_id(conn: sqlite3.Connection, user: Optional[Dict[str, Any]]) -> Optional[str]:
+    """The merchant the (optional) viewer owns, so they always see their own places."""
+    if user is None or user["account_type"] != "merchant":
+        return None
+    merchant = service.get_merchant_by_owner(conn, user["id"])
+    return merchant["id"] if merchant else None
 
 
 def _require_place(conn: sqlite3.Connection, place_id: str) -> None:
@@ -85,11 +102,13 @@ def list_places(
     radius_m: float = Query(service.DEFAULT_RADIUS_M, gt=0, le=MAX_RADIUS_M),
     category: Optional[str] = Query(None),
     hidden_gem: Optional[bool] = Query(None),
+    user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: sqlite3.Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
     places = service.list_places(
-        conn, lat, lng, radius_m, category=_parse_category(category), hidden_gem=hidden_gem
+        conn, lat, lng, radius_m, category=_parse_category(category), hidden_gem=hidden_gem,
+        viewer_merchant_id=_viewer_merchant_id(conn, user),
     )
     return {"places": places}
 
@@ -103,12 +122,13 @@ def get_place(
     conn: sqlite3.Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
-    place = service.get_place(conn, place_id, lat, lng)
+    place = service.get_place(conn, place_id, lat, lng, _viewer_merchant_id(conn, user))
     if place is None:
         raise HTTPException(status_code=404, detail="Place not found")
     return {
         "place": place,
-        "merchant": service.get_merchant(conn, place["merchant"]["id"]),
+        # A locked hidden gem does not reveal who runs it.
+        "merchant": None if place["locked"] else service.get_merchant(conn, place["merchant"]["id"]),
         # What a review by this viewer would be recorded as (null when anonymous).
         "viewer_role": service.review_role(conn, place_id, user) if user else None,
     }
@@ -118,9 +138,17 @@ def get_place(
 def list_reviews(
     place_id: str,
     role: ReviewRoleFilter = Query("all"),
+    lat: Optional[float] = OptLat,
+    lng: Optional[float] = OptLng,
+    user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: sqlite3.Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    _require_place(conn, place_id)
+    _check_latlng_pair(lat, lng)
+    place = service.get_place(conn, place_id, lat, lng, _viewer_merchant_id(conn, user))
+    if place is None:
+        raise HTTPException(status_code=404, detail="Place not found")
+    if place["locked"]:
+        raise HTTPException(status_code=403, detail=LOCKED_GEM_DETAIL)
     return {"reviews": service.list_reviews(conn, place_id, role)}
 
 
@@ -142,11 +170,19 @@ def create_review(
 
 
 @router.get("/merchants/{merchant_id}", response_model=MerchantPlacesOut)
-def get_merchant(merchant_id: str, conn: sqlite3.Connection = Depends(conn_dep)) -> Dict[str, Any]:
+def get_merchant(
+    merchant_id: str,
+    lat: Optional[float] = OptLat,
+    lng: Optional[float] = OptLng,
+    user: Optional[Dict[str, Any]] = Depends(get_optional_user),
+    conn: sqlite3.Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    _check_latlng_pair(lat, lng)
     merchant = service.get_merchant(conn, merchant_id)
     if merchant is None:
         raise HTTPException(status_code=404, detail="Merchant not found")
-    return {"merchant": merchant, "places": service.list_merchant_places(conn, merchant_id)}
+    places = service.list_merchant_places(conn, merchant_id, lat, lng, _viewer_merchant_id(conn, user))
+    return {"merchant": merchant, "places": places}
 
 
 # ---- merchant dashboard ---------------------------------------------------------
@@ -155,7 +191,8 @@ def merchant_me(
     merchant: Dict[str, Any] = Depends(require_merchant),
     conn: sqlite3.Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    return {"merchant": merchant, "places": service.list_merchant_places(conn, merchant["id"])}
+    places = service.list_merchant_places(conn, merchant["id"], viewer_merchant_id=merchant["id"])
+    return {"merchant": merchant, "places": places}
 
 
 @router.post("/merchant/places", status_code=201, response_model=PlaceOut)

@@ -1,9 +1,8 @@
 """Start the dev server: python run.py -> http://127.0.0.1:8000
 
-Env (shell or a .env file in the repo root, which is gitignored):
-     DATABASE_URL       Postgres connection string (default: local `supabase start` stack)
-The server never seeds: fill the database first with `python -m backend.app.seed`
-(add --reset to wipe and reseed a local database).
+Settings come from the shell or a .env file in the repo root (gitignored);
+.env.example lists all of them. The server never seeds: fill the database first
+with `python -m backend.app.seed` (README "Quick start", ARCHITECTURE §6).
 """
 from pathlib import Path
 

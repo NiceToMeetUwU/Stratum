@@ -44,7 +44,7 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 | POST | `/auth/login` | body `{"email","password"}` → `{"user": UserMe}` + session cookie. Wrong email or password → 401 (one message for both); email not confirmed yet → 403; too many attempts → 429; not configured → 503. The first login of a new account creates its profile (member, display name from signup). |
 | POST | `/auth/callback` | body `{"access_token"}` (from the `#access_token=…` fragment Supabase redirects to after the confirmation link) → `{"user": UserMe}` + session cookie; invalid or expired → 401. |
 | POST | `/auth/logout` | Ends this session if there is one (the token stops working) and clears the cookie → `{"ok": true}`; also without a valid session, so signing out always works |
-| GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}`: the seeded demo users only (never real accounts), members first. **404 when demo login is off** (`STRATUM_DEMO_LOGIN=0`, required in production). |
+| GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}`: the seeded demo users only (never real accounts), members first. **404 when demo login is off** (`STRATUM_DEMO_LOGIN=0`, see ARCHITECTURE §4 "Authentication"). |
 | POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"user": UserMe}` + session cookie; unknown user, or a real (Supabase) account → 404; demo login off → 404. Also deletes expired sessions. |
 | GET 🔒 | `/me` | `UserMe` |
 | GET 🔒 | `/me/context?lat=&lng=` | `Context` |

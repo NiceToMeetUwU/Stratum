@@ -67,26 +67,6 @@ def away_from_circle(capsule, dist_m):
     return offset_point(capsule["lat"], capsule["lng"], dist_m, math.atan2(east, north) + math.pi)
 
 
-@pytest.fixture
-def make_capsule(client, auth, db):
-    """POST a capsule as `user_id` (default: at FUSHIMI); deleted again after the test."""
-    created = []
-
-    def _make(user_id="u_an", **overrides):
-        payload = {"title": "Test capsule", "body": "Test message", **at(FUSHIMI)}
-        payload.update(overrides)
-        res = client.post(f"{API}/capsules", json=payload, headers=auth(user_id))
-        assert res.status_code == 201, res.text
-        capsule = res.json()["capsule"]
-        created.append(capsule["id"])
-        return capsule
-
-    yield _make
-    for capsule_id in created:
-        db.execute("DELETE FROM capsules WHERE id = ?", (capsule_id,))
-    db.commit()
-
-
 # ---- evaluate_lock (pure) ------------------------------------------------------
 NOW = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
 

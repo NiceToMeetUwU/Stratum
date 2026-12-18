@@ -10,6 +10,7 @@ Fixtures:
   client    - session-wide TestClient on a seeded database (lifespan: schema check only)
   auth      - auth("u_an") -> {"Authorization": "Bearer ..."}; auth.token("u_an") -> the token
   db        - a connection to the app's test database (for direct inserts)
+  make_capsule - make_capsule(user_id, expect=201, **fields): POST /capsules, cleaned up after
   empty_db  - a connection to a fresh, migrated, unseeded database
   empty_db_url - the URL of a fresh, migrated, unseeded database
 
@@ -41,6 +42,7 @@ import psycopg  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from backend.app.core import config  # noqa: E402
+from backend.app.core.areas import preset_by_id  # noqa: E402
 from backend.app.core.db import close_pool, connect, get_conn  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
 from backend.app.seed import run_seed  # noqa: E402
@@ -175,6 +177,30 @@ def db(client):
         yield conn
     finally:
         conn.close()
+
+
+@pytest.fixture
+def make_capsule(client, auth, db):
+    """make_capsule(user_id="u_an", expect=201, **fields) -> the new capsule, or the error
+    JSON when `expect` is an error status. Posted at Fushimi unless fields say otherwise;
+    every capsule it creates is deleted after the test."""
+    created = []
+    fushimi = preset_by_id("kyoto_fushimi")
+
+    def _make(user_id="u_an", expect=201, **fields):
+        payload = {"title": "Test capsule", "body": "Test message", **at(fushimi), **fields}
+        res = client.post(f"{API}/capsules", json=payload, headers=auth(user_id))
+        assert res.status_code == expect, res.text
+        if expect != 201:
+            return res.json()
+        created.append(res.json()["capsule"]["id"])
+        return res.json()["capsule"]
+
+    yield _make
+    db.rollback()
+    for capsule_id in created:
+        db.execute("DELETE FROM capsules WHERE id = ?", (capsule_id,))
+    db.commit()
 
 
 @pytest.fixture

@@ -17,6 +17,7 @@ import logging
 from datetime import datetime, timezone
 from typing import AbstractSet, Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple
 
+from ...core.access import friend_ids_sql
 from ...core.db import Connection
 from ...core.areas import area_label_for
 from ...core import storage
@@ -31,7 +32,7 @@ from .schemas import ALLOWED_EMOJI
 
 log = logging.getLogger("stratum.capsules")
 
-_FRIEND_IDS = "(SELECT friend_id FROM friendships WHERE user_id = :viewer)"
+_FRIEND_IDS = friend_ids_sql(":viewer")
 _SELECT_CAPSULE = (
     "SELECT c.*, " + user_columns("u", "u_") + ","
     " CASE WHEN c.user_id = :viewer THEN 'mine'"
@@ -175,7 +176,7 @@ def list_stranger_public_capsules(
         "SELECT c.*, " + user_columns("u", "u_") + ", 'stranger' AS relation"
         " FROM capsules c JOIN users u ON u.id = c.user_id"
         " WHERE c.visibility = 'public' AND c.user_id != ?"
-        " AND c.user_id NOT IN (SELECT friend_id FROM friendships WHERE user_id = ?)"
+        " AND c.user_id NOT IN " + friend_ids_sql("?") +
         " AND " + box_sql,
         [viewer_id, viewer_id] + box_params,
     )

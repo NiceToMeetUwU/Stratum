@@ -16,6 +16,7 @@ from typing import Any, Dict, Mapping, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ...core import storage
+from ...core.access import require_owner
 from ...core.config import CAPSULE_PHOTO_BUCKET
 from ...core.db import Connection, conn_dep, transaction
 from ...core.ids import parse_iso
@@ -149,8 +150,7 @@ def delete_capsule(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, bool]:
     row = _load_visible(conn, user, capsule_id)
-    if row["user_id"] != user["id"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ONLY_AUTHOR)
+    require_owner(row["user_id"], user, ONLY_AUTHOR)
     with transaction(conn):
         service.delete_capsule(conn, capsule_id)
     if row.get("photo_path"):

@@ -7,6 +7,7 @@ from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from ...core.access import are_friends, require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
 from ...core.security import get_current_user
 from . import parsers, service
@@ -42,12 +43,15 @@ def _parse_user_ids(value: Optional[str]) -> Optional[List[str]]:
 
 
 def _owned_import(conn: Connection, import_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
-    """The import if `user` owns it; 404 if missing, 403 otherwise."""
+    """The import if `user` owns it. 404 if missing or not visible to `user` (someone
+    else's private import, or a stranger's); 403 if visible but not theirs (a friend's)."""
     imp = service.get_import(conn, import_id)
-    if imp is None:
-        raise HTTPException(404, "Import not found")
-    if imp["user_id"] != user["id"]:
-        raise HTTPException(403, "Only the owner can change this import")
+    if imp is not None and imp["user_id"] != user["id"]:
+        visible = imp["visibility"] == "friends" and are_friends(conn, user["id"], imp["user_id"])
+        if not visible:
+            imp = None
+    imp = require_found(imp, "Import not found")
+    require_owner(imp["user_id"], user, "Only the owner can change this import")
     return imp
 
 

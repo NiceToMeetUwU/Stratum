@@ -7,7 +7,7 @@ Service functions never commit; the router wraps writes in core.db.transaction
 and the seed runner commits once at the end.
 
 Place-local dates: every footprint date uses UTC + round(lng / 15) h
-(parsers.utc_offset_hours). A whole import uses the offset of the mean
+(core.geo.utc_offset_hours). A whole import uses the offset of the mean
 longitude of its points, exposed as FootprintImport.utc_offset_hours so
 clients can format started_at..ended_at without loading points.
 """

@@ -62,6 +62,16 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 - Merchant side: avatar menu → switch to **Inari Lane Sake Kitchen (owner)** → open the merchant console. The owner sees all of their places, hidden gems included, from anywhere.
 - Language: avatar menu → 繁體中文.
 
+## 6. Second cast: Ookayama, Jiyugaoka, Funabashi
+
+A second set of demo accounts lives east and south of An (ARCHITECTURE §6 "Second cast"). Switch to them from the avatar menu.
+
+- As **Tomás** at preset **Tokyo · Ookayama**: you're a local (home). The chat is busy with Sam asking about Senzoku-ike and Haru answering. The hidden gem **Shimizukubo Benzaiten**, about 460 m north, is already revealed.
+- Switch to **Sam** (a stranger to Tomás) at the same preset, turn **🌐 Strangers** on and walk north to the shrine: Tomás's public capsule "If you found the waterfall" opens on the spot, with comments from Kenji and Megan.
+- Preset **Funabashi · station** as Tomás: now he's a traveler. His friend Megan answers the clam-digging question in the chat. In Footprints, his "Clam digging in Funabashi with Megan" trail and Megan's own walks (as friends) show up.
+- As **Yui** at **Tokyo · Jiyugaoka**: the greenway, Kumano Shrine and Okusawa Shrine's straw serpent. Her friend Kenji's private capsule "To me, a year from now" stays invisible to her.
+- As **An**, with **🌐 Strangers** on at home: Tomás's and Yui's public capsules are listed about 6 km away. That's where the two casts meet.
+
 ## Reset
 
 Run `python -m backend.app.seed --reset` (then restart the server or reload the page) to undo comments, reactions and reviews made during a demo. On the shared hosted database this also needs `--allow-remote-reset` and wipes everyone's data, so agree on it with the team first.

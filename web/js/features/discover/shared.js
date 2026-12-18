@@ -106,6 +106,55 @@ export function lockedIcon(ctx, category, size) {
   );
 }
 
+/**
+ * Decorative <img> for a place's photo_url, or null when there is none (locked hidden
+ * gems always come back with photo_url = null). Empty alt + aria-hidden: the place name
+ * is always shown next to it. onError runs if the image fails to load.
+ */
+function placeImg(ctx, place, onError) {
+  if (!place || isLocked(place) || !place.photo_url) return null;
+  return ctx.dom.h('img', {
+    'on:error': onError,
+    src: place.photo_url,
+    alt: '',
+    'aria-hidden': 'true',
+    loading: 'lazy',
+    decoding: 'async',
+  });
+}
+
+/** 16:10 hero image for the place detail panel; removes itself if the image fails. */
+export function placeHero(ctx, place) {
+  let wrap = null;
+  const img = placeImg(ctx, place, function () {
+    if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
+  });
+  if (!img) return null;
+  wrap = ctx.dom.h('div', { class: 'discover-hero', 'aria-hidden': 'true' }, img);
+  return wrap;
+}
+
+/**
+ * Card leading visual: a rounded thumbnail with a small category badge when the place
+ * has a photo, otherwise (or if the image fails) the usual category icon. Locked gems
+ * keep the locked icon.
+ */
+function cardMedia(ctx, place) {
+  if (isLocked(place)) return lockedIcon(ctx, place.category);
+  let wrap = null;
+  const img = placeImg(ctx, place, function () {
+    if (wrap && wrap.parentNode) wrap.parentNode.replaceChild(categoryIcon(ctx, place.category), wrap);
+  });
+  if (!img) return categoryIcon(ctx, place.category);
+  wrap = ctx.dom.h(
+    'span',
+    { class: 'discover-card-thumb discover-cat--' + place.category, 'aria-hidden': 'true' },
+    img,
+    ctx.dom.h('span', { class: 'discover-card-thumb-cat' }, categoryEmoji(place.category))
+  );
+  return wrap;
+}
+
 /** Small "← back" link shown at the top of a panel opened from another one. */
 export function backLink(ctx, back) {
   if (!back) return null;
@@ -133,7 +182,7 @@ export function errorState(ctx, message, onRetry) {
 }
 
 /**
- * Clickable place card: emoji, name (+ gem), merchant · distance, local avg.
+ * Clickable place card: thumbnail (or category emoji), name (+ gem), merchant · distance, local avg.
  * A locked hidden gem shows the locked label, no merchant and an approximate distance.
  * opts: { onClick, showMerchant=true, showDistance=true, actions?: Node[] }
  */
@@ -157,7 +206,7 @@ export function placeCard(ctx, place, opts) {
   const main = h(
     'button',
     { type: 'button', class: 'discover-card-main', 'on:click': function () { if (options.onClick) options.onClick(place); } },
-    locked ? lockedIcon(ctx, place.category) : categoryIcon(ctx, place.category),
+    cardMedia(ctx, place),
     h(
       'span',
       { class: 'discover-card-body' },

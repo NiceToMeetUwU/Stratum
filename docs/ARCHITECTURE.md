@@ -193,7 +193,20 @@ Every fetch that can be superseded is guarded by a sequence number. Bump it **im
 
 ## 6. Seed data (fixed IDs, shared across features)
 
-Demo story: **An** lives in Shimokitazawa, Tokyo. Her friend **Jay** visited Kyoto three years ago (Nov 2023), imported his Google timeline and left a capsule near Fushimi Inari. Her friend **Mika** lives in Demachiyanagi, Kyoto. All seed content is English.
+Demo story: **An** lives in Shimokitazawa, Tokyo. Her friend **Jay** visited Kyoto three years ago (Nov 2023), imported his Google timeline and left a capsule near Fushimi Inari. Her friend **Mika** lives in Demachiyanagi, Kyoto. All seed content is English. "Today" in the demo is December 2026.
+
+Shared timeline (seed reviews, trails, capsules and comments must agree with it):
+
+| When | Who | What |
+|---|---|---|
+| 2023-11-18..20 | Jay | Solo trip to Kyoto (`imp_jay_kyoto2023`); leaves `cap_jay_fushimi` and `cap_jay_demachi` |
+| 2024-12-14..15 | Jay | Tokyo layover near An: Shimokitazawa, Shinjuku, Yoyogi-Uehara (`imp_jay_tokyo2024`); leaves `cap_jay_uehara` |
+| 2025-04-05..06 | Mika | Visits An for cherry blossoms (`imp_mika_tokyo2025`); leaves `cap_mika_shimokita` |
+| 2025-10-25..27 | An | Visits Mika in Kyoto: Demachiyanagi and Nishijin only. **They ran out of time for Fushimi**, so the live demo is An's first visit there (`imp_an_kyoto2025`) |
+| 2026-03-14 | An | Writes `cap_an_future` to herself (opens 2027-03-14) |
+| 2026-08-22..23 | Jay | Short Tokyo layover, not imported (explains his later Tokyo comments) |
+
+Mika lives in Kyoto and An in Tokyo, so either can have content at home on any date. Leo is an Osaka local with day trips anywhere.
 
 | id | Display name | Type | Home | Color | Notes |
 |---|---|---|---|---|---|
@@ -205,6 +218,7 @@ Demo story: **An** lives in Shimokitazawa, Tokyo. Her friend **Jay** visited Kyo
 | `u_m_nishijin` | Nishijin Machiya Tea House (owner) | merchant | Kyoto · Nishijin | #7c3aed | merchant id `m_nishijin` ("Nishijin Machiya Tea House") |
 | `u_m_onomichi` | Onomichi Slope Books (owner) | merchant | Onomichi | #b45309 | merchant id `m_onomichi` ("Onomichi Slope Books") |
 | `u_m_shimokita` | Shimokita Vintage & Vinyl (owner) | merchant | Tokyo · Shimokitazawa | #be123c | merchant id `m_shimokita` ("Shimokita Vintage & Vinyl") |
+| `u_m_fushimi` | Inari Lane Sake Kitchen (owner) | merchant | Kyoto · Fushimi Inari | #9a3412 | merchant id `m_fushimi` ("Inari Lane Sake Kitchen") |
 
 Friendships (both directions): an–jay, an–mika, jay–mika. All merchants are fictional.
 
@@ -228,12 +242,19 @@ Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, 
 | | `imp_an_tokyo2026` | An, "Everyday Tokyo", 2026, 24 days (7 of them in Kichijoji) |
 | | `imp_an_onomichi25` | An, "Onomichi's hillside lanes, summer 2025" (from `samples/google-timeline/sample_route.gpx`) |
 | | `imp_mika_kyoto` | Mika, "Everyday walks in Kyoto" |
+| | `imp_jay_tokyo2024` | Jay, "Tokyo layover, winter 2024", Dec 14 to 15, 2024 (friends) |
+| | `imp_mika_tokyo2025` | Mika, "Cherry blossoms in Tokyo with An, 2025", Apr 5 to 6, 2025 (friends) |
+| | `imp_an_kyoto2025` | An, "Kyoto with Mika, autumn 2025", Oct 25 to 27, 2025: Demachiyanagi and Nishijin, no Fushimi. 3 days near each, so An stays a **traveler** in Kyoto (the frequent rule needs 4); don't add An points there |
 | | `imp_leo_kobe_priv` | Leo, "A quiet Kobe stroll (just for me)", private (nobody else can see it; used to test visibility) |
 | Capsules | `cap_jay_fushimi` | Jay at Fushimi Inari, "For whoever comes to Fushimi next" (friends; the star of the demo) |
 | | `cap_jay_demachi`, `cap_mika_delta` | Demachiyanagi ("Turtle stones on the Kamo: don't fall in") / Kamo River delta ("Cherry blossom season on the delta") |
 | | `cap_an_future` | An near home, "To me, one year from now", `open_at` 2027-03-14T11:00Z (demonstrates `not_yet`) |
 | | `cap_an_onomichi` | An in Onomichi, "Cats on the slopes" |
+| | `cap_mika_shimokita` | Mika, "Thank you for the weekend, An", ~80 m from `home_shimokita`, radius 150 → unlocked at the start of the demo |
+| | `cap_jay_uehara` | Jay, "Ramen at midnight", Yoyogi-Uehara ~1.35 km from home → approximate circle from home, exact spot within 1 km, opens on the spot |
+| | `cap_mika_nishijin` | Mika, "Listen for the looms", unlocked at `kyoto_nishijin` |
 | | `cap_leo_demachi` | Leo (not An's friend), "The green door with no sign" → An cannot see it |
-| Places / reviews | `plc_…`, `rev_…` | Readable fixed IDs, e.g. `plc_kamo_turtles` ("Turtle stepping stones on the Kamo River delta"), `rev_kamo_turtles_1` |
+| Places / reviews | `plc_…`, `rev_…` | Readable fixed IDs, e.g. `plc_kamo_turtles` ("Turtle stepping stones on the Kamo River delta"), `rev_kamo_turtles_1`. 50 places: Fushimi Inari 10, Demachiyanagi 11, Nishijin 10, Shimokitazawa 13, Onomichi 6. Fushimi's hidden gems sit 170 m to 1 km from `kyoto_fushimi`, so a walk reveals them one by one |
+| Place illustrations | `/assets/places/<place_id>.svg` | Every seeded place has `photo_url` pointing to its SVG illustration in `web/assets/places/` (style guide in that folder's README). Locked hidden gems still get `photo_url: null` from the API |
 
 Note: because of `imp_an_tokyo2026`, **An counts as a local in Tokyo · Kichijoji (reason=`frequent`)**; in Shibuya and elsewhere it depends on how many days her footprints cover. Do not assume in tests that she is a traveler everywhere in Tokyo.

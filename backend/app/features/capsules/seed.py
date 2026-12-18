@@ -7,6 +7,19 @@ Demo beats:
   -> demonstrates lock_reason "not_yet" at preset home_shimokita.
 - Leo (not An's friend) has a 'friends' capsule in Demachiyanagi -> must stay invisible to An.
 
+Friends' memories (timeline shared with the footprints seed):
+- Mika left cap_mika_shimokita ~80 m from An's home on her cherry-blossom weekend (2025-04-06)
+  -> it opens right away at preset home_shimokita.
+- Jay left cap_jay_uehara at Yoyogi-Uehara on his layover (2024-12-14), ~1.35 km from An's home
+  -> from home it is an approximate circle; walking over reveals it, then it opens on the spot.
+  Mika found it in 2025, An never has (yet).
+- Mika's cap_mika_nishijin opens at preset kyoto_nishijin.
+- An's Kyoto trip with Mika (2025-10-25..27) left comments on the Demachiyanagi capsules, but they
+  ran out of time for Fushimi Inari: cap_jay_fushimi has nothing from An, so unlocking it at
+  preset kyoto_fushimi is her first discovery in the live demo.
+Comments and reactions only come from people who could be on site at that time
+(Jay passed through Tokyo again on 2026-08-22..23, a layover he never imported).
+
 Seed rows bypass the API, so they may carry any open_at (the API only accepts future ones).
 Never call conn.commit() here: run_seed() commits once for all seeds.
 """
@@ -43,7 +56,7 @@ To my friends: let's have a picnic here next spring 🌸"""
 AN_FUTURE_BODY = """Dear me, one year from now:
 
 Are you still living in Shimokitazawa? Still working late every night?
-I hope you finally made it to Kyoto, and that you followed Jay's capsule all the way up Fushimi Inari.
+I hope you made it back to Kyoto, and that this time you followed Jay's capsule all the way up Fushimi Inari.
 
 Whatever happened this year, please be a little kinder to yourself.
 — An, March 2026"""
@@ -53,6 +66,29 @@ On the way down from Senkoji there's a little secondhand bookshop. The owner tol
 If you come in summer, bring a fan. The sea breeze doesn't make it up the hill until evening."""
 
 LEO_BODY = """From an Osaka guy: the best kissaten around here has no sign at all. Look for the green door, push it open, and order the thick-cut toast with your coffee. Trust me."""
+
+MIKA_SHIMOKITA_BODY = """An, you ran off to buy us drinks for the train, so I'm leaving this here instead of making a speech at the ticket gates.
+
+Thank you for the weekend: the play I understood about half of, the izakaya where you ordered for both of us without asking (all correct), and the cherry tunnel on the Kitazawa green path this morning. I've lived next to the Kamo my whole life and I still stood there with my mouth open.
+
+One tip from a visitor to a local, because you never believe me: the little bakery behind the station puts its melon pan out at 7 a.m. sharp. By eight it's gone. Get up early once, for me.
+
+Come to Kyoto this autumn. My turn to show you around.
+— Mika"""
+
+JAY_UEHARA_BODY = """Too wired from Golden Gai to sleep, so at eleven I just started walking. Past Higashi-Kitazawa, along the tracks, until a yellow light and a cloud of steam stopped me.
+
+Eight stools. One cook. He nodded at the ticket machine and didn't say a word for twenty minutes, which was exactly what I needed. Shoyu ramen, extra nori, and a soft egg I'm still thinking about.
+
+If it's late and you can't sleep either: it's on this street, the noren is a faded orange, and last orders are at 1 a.m. Take the stool at the end of the counter so you can watch him work.
+— Jay, December 2024"""
+
+MIKA_NISHIJIN_BODY = """Stand still here for a minute and listen. Behind one of these wooden lattices someone is still working a handloom: clack, shhh, clack. My grandmother said you could tell which house wove obi and which wove kimono cloth just from the rhythm. I never learned the trick, but I've loved this sound since I was small.
+
+There are fewer looms every year. Some of the machiya are cafés now, some stand empty, and a few still weave. Walk slowly, keep your voice down, and look up at the second floors: those long, low windows were made to let the light fall on the work.
+
+When the clacking stops, it's lunchtime. That's your cue to go and find some tea.
+— Mika"""
 
 CAPSULES = [
     ("cap_jay_fushimi", "u_jay", "For whoever comes to Fushimi next", FUSHIMI_BODY, 34.9676, 135.7733,
@@ -67,6 +103,12 @@ CAPSULES = [
      "Onomichi · Senkoji slope", 150, "friends", None, "2025-08-12T08:30:00Z"),
     ("cap_leo_demachi", "u_leo", "The green door with no sign", LEO_BODY, 35.0308, 135.7712,
      "Kyoto · Demachiyanagi", 200, "friends", None, "2025-10-03T05:00:00Z"),
+    ("cap_mika_shimokita", "u_mika", "Thank you for the weekend, An", MIKA_SHIMOKITA_BODY, 35.6624, 139.6680,
+     "Shimokitazawa · the corner with the blue vending machine", 150, "friends", None, "2025-04-06T07:10:00Z"),
+    ("cap_jay_uehara", "u_jay", "Ramen at midnight", JAY_UEHARA_BODY, 35.6697, 139.6789,
+     "Yoyogi-Uehara · a side street by the station", 120, "friends", None, "2024-12-14T14:58:00Z"),
+    ("cap_mika_nishijin", "u_mika", "Listen for the looms", MIKA_NISHIJIN_BODY, 35.0329, 135.7468,
+     "Nishijin · the old weaving lanes", 150, "friends", None, "2025-05-10T05:50:00Z"),
 ]
 
 COMMENTS = [
@@ -77,6 +119,43 @@ COMMENTS = [
     ("cmt_seed_fushimi_2", "cap_jay_fushimi", "u_jay",
      "Haha, so glad you made it! Next time you're taking me out for inari sushi.",
      "2024-04-07T13:40:00Z"),
+    # Mika's weekend in Tokyo (2025-04-05..06)
+    ("cmt_seed_uehara_1", "cap_jay_uehara", "u_mika",
+     "Found it on our way to Yoyogi Park! An was too busy choosing onigiri to notice 😂 "
+     "An, you live fifteen minutes from the best bowl in Tokyo and you've never been. Fix that.",
+     "2025-04-06T02:16:00Z"),
+    ("cmt_seed_shimokita_1", "cap_mika_shimokita", "u_an",
+     "I've walked past this corner a thousand times and never knew it could make me cry. "
+     "Kyoto in October, it's a promise. (I'll try the melon pan. No promises about 7 a.m.)",
+     "2025-04-06T13:20:00Z"),
+    # An's Kyoto trip with Mika (2025-10-25..27)
+    ("cmt_seed_demachi_1", "cap_jay_demachi", "u_an",
+     "Made it across every turtle without falling in. Mika brought me here and no, she did not pay. "
+     "She says that's your job.",
+     "2025-10-25T02:40:00Z"),
+    ("cmt_seed_demachi_2", "cap_jay_demachi", "u_mika",
+     "Kyoto rules: whoever falls in pays. Nobody fell in, so the coffee is on Jay.",
+     "2025-10-25T02:44:00Z"),
+    ("cmt_seed_delta_1", "cap_mika_delta", "u_an",
+     "No blossoms in October, but I followed the rest of the instructions: mame-mochi from Demachi Futaba, "
+     "a flat stone, and absolutely nothing for an hour. Booking the spring picnic now.",
+     "2025-10-25T06:30:00Z"),
+    ("cmt_seed_nishijin_1", "cap_mika_nishijin", "u_an",
+     "We stood here for a whole minute and Mika was right: clack, shhh, clack. Then it stopped, "
+     "and two seconds later her stomach growled. Best tour guide in Kyoto.",
+     "2025-10-26T03:20:00Z"),
+    ("cmt_seed_nishijin_2", "cap_mika_nishijin", "u_mika",
+     "For the record, that was the loom's fault, not mine. Tea house is around the corner.",
+     "2025-10-26T03:23:00Z"),
+    # Jay passes through Tokyo again (2026-08-22..23)
+    ("cmt_seed_uehara_2", "cap_jay_uehara", "u_jay",
+     "Back on another layover. Same eight stools, same silent cook, same egg. "
+     "An, I saved you the end stool. One day you'll actually sit on it.",
+     "2026-08-22T14:40:00Z"),
+    ("cmt_seed_shimokita_2", "cap_mika_shimokita", "u_jay",
+     "Mika, I took your advice: melon pan at 7:04 a.m., and it was the second-to-last one. "
+     "You were right. An was still asleep.",
+     "2026-08-22T22:10:00Z"),
 ]
 
 REACTIONS = [
@@ -84,6 +163,14 @@ REACTIONS = [
     ("cap_jay_fushimi", "u_mika", "🥹", "2024-04-06T09:13:00Z"),
     ("cap_jay_demachi", "u_mika", "😂", "2024-05-01T03:00:00Z"),
     ("cap_mika_delta", "u_jay", "🌸", "2025-04-06T12:00:00Z"),
+    ("cap_jay_uehara", "u_mika", "😂", "2025-04-06T02:16:00Z"),
+    ("cap_jay_uehara", "u_mika", "🙌", "2025-04-06T02:16:00Z"),
+    ("cap_mika_shimokita", "u_an", HEART, "2025-04-06T13:18:00Z"),
+    ("cap_mika_shimokita", "u_an", "🥹", "2025-04-06T13:18:00Z"),
+    ("cap_jay_demachi", "u_an", "😂", "2025-10-25T02:40:00Z"),
+    ("cap_mika_delta", "u_an", "🌸", "2025-10-25T06:30:00Z"),
+    ("cap_mika_nishijin", "u_an", "🥹", "2025-10-26T03:20:00Z"),
+    ("cap_mika_shimokita", "u_jay", "🙌", "2026-08-22T22:10:00Z"),
 ]
 
 

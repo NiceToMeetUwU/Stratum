@@ -120,7 +120,7 @@ def test_place_shape(client):
     assert place["hidden_gem"] is True
     assert isinstance(place["tags"], list) and "early morning" in place["tags"]
     assert place["area_label"] == "Kyoto · Demachiyanagi"
-    assert place["photo_url"] is None
+    assert place["photo_url"] == "/assets/places/plc_kamo_turtles.svg"  # every seeded place has one
     assert place["created_at"].endswith("Z")
 
 
@@ -130,9 +130,9 @@ def test_seed_covers_every_merchant_with_enough_places_and_reviews(client):
         if p["id"] in SEEDED_IDS:
             per_merchant.setdefault(SEEDED[p["id"]]["merchant_id"], []).append(p)  # locked: merchant=null
             assert 2 <= p["review_summary"]["count"] <= 5, p["id"]
-    assert set(per_merchant) == {"m_kamo", "m_nishijin", "m_onomichi", "m_shimokita"}
+    assert set(per_merchant) == {"m_kamo", "m_nishijin", "m_onomichi", "m_shimokita", "m_fushimi"}
     near_fushimi = get_places(client, lat=FUSHIMI["lat"], lng=FUSHIMI["lng"], radius_m=1500)
-    assert 2 <= len([p for p in near_fushimi if p["area_label"] == "Kyoto · Fushimi Inari"]) <= 4
+    assert 8 <= len([p for p in near_fushimi if p["area_label"] == "Kyoto · Fushimi Inari"]) <= 15
 
 
 def test_seed_is_idempotent(db):
@@ -187,7 +187,7 @@ def test_category_filter(client):
     food = get_places(client, category="food")
     assert food and all(p["category"] == "food" for p in food)
     near_food = get_places(client, lat=HOME["lat"], lng=HOME["lng"], category="food")
-    assert [p["id"] for p in near_food] == ["plc_shimo_kozo"]
+    assert {p["id"] for p in near_food} == {"plc_shimo_kozo", "plc_shimo_hoshikuzu"}
     # empty category = no filter
     assert len(get_places(client, category="")) == len(get_places(client))
 
@@ -557,11 +557,12 @@ def test_public_merchant(client):
 
 def test_all_seeded_merchants_exist(client):
     expected = {"m_kamo": "Kamo Pour-Over Coffee", "m_nishijin": "Nishijin Machiya Tea House",
-                "m_onomichi": "Onomichi Slope Books", "m_shimokita": "Shimokita Vintage & Vinyl"}
+                "m_onomichi": "Onomichi Slope Books", "m_shimokita": "Shimokita Vintage & Vinyl",
+                "m_fushimi": "Inari Lane Sake Kitchen"}
     for merchant_id, name in expected.items():
         body = client.get(f"{API}/merchants/{merchant_id}").json()
         assert body["merchant"]["name"] == name
-        assert 4 <= len([p for p in body["places"] if p["id"] in SEEDED_IDS]) <= 8
+        assert 4 <= len([p for p in body["places"] if p["id"] in SEEDED_IDS]) <= 15
 
 
 def test_public_merchant_404(client):

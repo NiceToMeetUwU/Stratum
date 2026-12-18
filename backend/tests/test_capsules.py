@@ -291,6 +291,66 @@ def test_own_far_capsule_shows_exact_spot(client, auth):
     assert_approximate(jay, SEED_SPOTS["cap_an_onomichi"], HOME)
 
 
+def test_mikas_note_opens_at_an_home(client, auth):
+    real = SEED_SPOTS["cap_mika_shimokita"]
+    assert 60 <= haversine_m(HOME["lat"], HOME["lng"], *real) <= 100
+    c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_mika_shimokita"]
+    assert c["user"]["id"] == "u_mika" and c["visibility"] == "friends" and c["unlock_radius_m"] == 150
+    assert c["is_unlocked"] is True and c["approx_radius_m"] is None and "melon pan" in c["body"]
+    detail = get_capsule(client, auth("u_an"), "cap_mika_shimokita", HOME).json()["capsule"]
+    assert [cm["user"]["id"] for cm in detail["comments"]] == ["u_an", "u_jay"]
+    assert HEART in detail["my_reactions"]
+
+
+def test_jays_ramen_capsule_is_approximate_from_home_and_opens_on_the_spot(client, auth):
+    real = SEED_SPOTS["cap_jay_uehara"]
+    assert 1300 <= haversine_m(HOME["lat"], HOME["lng"], *real) <= 1600
+    c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_jay_uehara"]
+    assert_approximate(c, real, HOME)
+    assert c["is_unlocked"] is False and c["lock_reason"] == "too_far" and c["body"] is None
+    halfway = {"lat": (HOME["lat"] + real[0]) / 2, "lng": (HOME["lng"] + real[1]) / 2}  # ~700 m away
+    c = by_id(list_capsules(client, auth("u_an"), halfway))["cap_jay_uehara"]
+    assert c["approx_radius_m"] is None and (c["lat"], c["lng"]) == real and c["is_unlocked"] is False
+    spot = {"lat": real[0], "lng": real[1]}
+    c = by_id(list_capsules(client, auth("u_an"), spot))["cap_jay_uehara"]
+    assert c["is_unlocked"] is True and "ramen" in c["body"]
+
+
+@pytest.mark.parametrize("capsule_id,preset", [
+    ("cap_mika_nishijin", "kyoto_nishijin"),
+    ("cap_jay_fushimi", "kyoto_fushimi"),
+])
+def test_kyoto_capsules_open_at_their_presets(client, auth, capsule_id, preset):
+    c = by_id(list_capsules(client, auth("u_an"), preset_by_id(preset)))[capsule_id]
+    assert c["is_unlocked"] is True and c["body"]
+
+
+def test_jays_fushimi_capsule_is_untouched_by_an(client, auth, db):
+    """Story rule: An skipped Fushimi in 2025, so unlocking Jay's capsule in the demo is her first find."""
+    assert db.execute("SELECT COUNT(*) FROM capsule_comments WHERE capsule_id = 'cap_jay_fushimi'"
+                      " AND user_id = 'u_an'").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM capsule_reactions WHERE capsule_id = 'cap_jay_fushimi'"
+                      " AND user_id = 'u_an'").fetchone()[0] == 0
+    assert not [c for c in capsules_seed.CAPSULES if c[1] == "u_an" and
+                haversine_m(FUSHIMI["lat"], FUSHIMI["lng"], c[4], c[5]) <= 1500]
+    c = get_capsule(client, auth("u_an"), "cap_jay_fushimi", FUSHIMI).json()["capsule"]
+    assert c["is_unlocked"] is True and "u_an" not in {cm["user"]["id"] for cm in c["comments"]}
+
+
+def test_seeded_comments_and_reactions_are_consistent(client, db):
+    capsules = {c[0]: c for c in capsules_seed.CAPSULES}
+    friends = {(r["user_id"], r["friend_id"]) for r in db.execute("SELECT user_id, friend_id FROM friendships")}
+    for _, capsule_id, user_id, body, created_at in capsules_seed.COMMENTS:
+        cap_row = capsules[capsule_id]
+        assert created_at > cap_row[10] and created_at < "2026-12-01", capsule_id
+        assert user_id == cap_row[1] or (user_id, cap_row[1]) in friends
+        assert 0 < len(body) <= 500
+    for capsule_id, user_id, emoji, created_at in capsules_seed.REACTIONS:
+        assert emoji in ALLOWED_EMOJI and created_at >= capsules[capsule_id][10]
+    for c in capsules_seed.CAPSULES:
+        assert 50 <= c[7] <= 1000
+
+
 def test_gated_capsules_sort_by_approximate_distance(client, auth):
     capsules = list_capsules(client, auth("u_an"), HOME)
     assert any(c["approx_radius_m"] for c in capsules)

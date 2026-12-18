@@ -1,0 +1,59 @@
+# Demo script
+
+A 5 to 8 minute walkthrough of the seeded story (ARCHITECTURE §6). Every step uses seeded data, so it works the same after each reset.
+
+## Before you start
+
+```powershell
+$env:STRATUM_RESET_DB='1'; .\.venv\Scripts\python run.py
+```
+
+- Open http://127.0.0.1:8000 on a phone, or in a browser's mobile view (about 375 × 812).
+- Reset right before the demo: chat messages are timed relative to start-up.
+- You are **An**, at home in Shimokitazawa, Tokyo. "Today" in the story is December 2026.
+- The **Location simulator** dock (bottom left) moves you. Use presets to jump, and **Tap map to move** to walk. Following a walk is the point of the demo, so prefer tapping a few hundred metres at a time over jumping.
+
+## 1. Home: a map that knows your friends (Tokyo · Shimokitazawa)
+
+1. **Discover mode.** The role chip says **Local · Tokyo · Shimokitazawa**.
+   - Pins are local picks from partner merchants.
+   - Dashed circles with a **?** are hidden gems you haven't found yet. Tap one: no name, just "somewhere around here, get within 500 m to reveal it".
+2. Tap a regular pin, e.g. **B-Side, a late-night record bar**: illustration, the merchant's insider tip, and reviews split into locals vs travelers.
+3. Switch to **Footprints**. Without searching for anything:
+   - The card at the top: **"Jay was near here 2 years ago"**. Tap "more memories" for the full list: Jay's winter layover (Dec 2024) and Mika's cherry-blossom weekend (Apr 2025).
+   - Jay's (orange) and Mika's (pink) trails around the neighbourhood.
+4. Open the capsule list (💌). **"Thank you for the weekend, An"** from Mika is already open, because it was left around the corner. Read it, the comments (An's reply, Jay's), and add a reaction.
+
+## 2. Walk to a friend's secret (Yoyogi-Uehara)
+
+1. In the capsule list, **"Ramen at midnight"** (Jay) says *about 1.5 km away*. On the map it is only an approximate circle.
+2. Turn on **Tap map to move** and walk north-east towards Yoyogi-Uehara, a few taps at a time.
+   - Within 1 km the circle snaps to the **exact spot** (a toast tells you).
+   - On the spot the capsule **opens**: Jay's late-night ramen counter, and Mika teasing that An walked right past it.
+3. Tap **◎** (bottom right) whenever you dragged the map away and want to get back to yourself.
+
+## 3. Far-away memories stay a mystery
+
+1. In Footprints, tap **All trips**. Jay's 2023 Kyoto trip shows only as a bubble: **"Jay was around here · Kyoto"**. Tap it: his trail appears when you are within 5 km.
+2. That is the hook for the trip.
+
+## 4. Kyoto: Fushimi Inari, An's first time
+
+The story: An visited Mika in Kyoto in October 2025, but they ran out of time for Fushimi. Today she finally goes.
+
+1. Preset **Kyoto · Fushimi Inari**. The role chip turns into **Traveler**.
+2. **Discover**: the gems near the station are revealed; more **?** circles wait up the mountain and to the south. Walk east towards the shrine and the mountain path: each gem you get within 500 m of pops a **"You found a hidden gem"** toast.
+3. **Nearby chat** (💬): ask a question ending in "?" (e.g. "Where should I eat after the climb?"). After a couple of seconds the local merchant, **Inari Lane Sake Kitchen**, answers with a Traveler/Local/Merchant badge on every message.
+4. **Footprints**: Jay's 2023 trail is drawn now (you are within 5 km), with the memory card "Jay was near here 3 years ago".
+5. Capsules: **"For whoever comes to Fushimi next"** (Jay, Nov 2023) opens here. Nobody from An's side has answered it yet: leave a comment as An.
+
+## 5. Optional extras
+
+- Preset **Kyoto · Nishijin**: Mika's **"Listen for the looms"** opens; Mika is the local, An the traveler.
+- Back home: **"To me, one year from now"** is An's capsule to herself. It stays locked until 14 March 2027 even though she is standing on it (time lock).
+- Merchant side: avatar menu → switch to **Inari Lane Sake Kitchen (owner)** → open the merchant console. The owner sees all of their places, hidden gems included, from anywhere.
+- Language: avatar menu → 繁體中文.
+
+## Reset
+
+Restart with `STRATUM_RESET_DB=1` to undo comments, reactions and reviews made during a demo.

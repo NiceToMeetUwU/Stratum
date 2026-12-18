@@ -77,5 +77,6 @@ More detail:
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): architecture, layout, backend and frontend conventions, fixed seed IDs (**the single source of truth for cross-module contracts**)
 - [`docs/API.md`](docs/API.md): the API contract
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): the road from prototype to production web + app
+- [`docs/DEMO.md`](docs/DEMO.md): a step-by-step demo script for the seeded story
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): ownership, workflow, language and code style
 - `legacy/v0/`: the old prototype, for reference only

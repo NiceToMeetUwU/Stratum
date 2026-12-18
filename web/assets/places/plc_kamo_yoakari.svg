@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262c45"/><stop offset="1" stop-color="#454867"/></linearGradient>
+<linearGradient id="in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6cf8a"/><stop offset="1" stop-color="#e9a75a"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#f3a463" stop-opacity="0.7"/><stop offset="1" stop-color="#f3a463" stop-opacity="0"/></radialGradient>
+<linearGradient id="st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4550"/><stop offset="1" stop-color="#2e2b33"/></linearGradient>
+</defs>
+<rect width="640" height="400" fill="url(#sky)"/>
+<g fill="#f3e6c4"><circle cx="80" cy="30" r="1.5"/><circle cx="560" cy="22" r="1.5"/><circle cx="420" cy="44" r="1"/><circle cx="200" cy="18" r="1"/></g>
+<path d="M0 56C160 74 300 70 640 40M0 70C220 92 420 84 640 62" stroke="#1b1f30" stroke-width="1.5" fill="none"/>
+<path d="M-10 118L640 104V140L-10 152z" fill="#24222a"/>
+<rect y="146" width="640" height="190" fill="#4a3a33"/>
+<g stroke="#5a483f" stroke-width="3"><path d="M14 150v186"/><path d="M36 150v186"/><path d="M58 150v186"/><path d="M80 150v186"/><path d="M102 150v186"/><path d="M124 150v186"/><path d="M146 150v186"/><path d="M168 150v186"/><path d="M190 150v186"/><path d="M212 150v186"/><path d="M410 150v186"/><path d="M432 150v186"/><path d="M454 150v186"/><path d="M476 150v186"/><path d="M498 150v186"/><path d="M520 150v186"/><path d="M542 150v186"/><path d="M564 150v186"/><path d="M586 150v186"/><path d="M608 150v186"/><path d="M630 150v186"/></g>
+<rect x="460" y="70" width="70" height="40" fill="#e6b46a" opacity=".85"/>
+<path d="M495 70v40M460 90h70" stroke="#4a3a33" stroke-width="3"/>
+<rect x="240" y="160" width="160" height="176" fill="url(#in)"/>
+<rect x="252" y="214" width="136" height="6" fill="#8a5a3c"/>
+<path d="M258 214v-24h3.5 v-10h7v10h3.5v24z" fill="#5b3a26"/>
+<path d="M275 214v-30h3 v-10h6v10h3v30z" fill="#33402f"/>
+<path d="M290 214v-20h3.5 v-10h7v10h3.5v20z" fill="#6b3a2c"/>
+<path d="M307 214v-28h4 v-10h8v10h4v28z" fill="#3a3a4a"/>
+<path d="M326 214v-18h3 v-10h6v10h3v18z" fill="#7a5a2c"/>
+<path d="M341 214v-26h3.5 v-10h7v10h3.5v26z" fill="#4a2f26"/>
+<path d="M358 214v-22h3.5 v-10h7v10h3.5v22z" fill="#33402f"/>
+<path d="M375 214v-28h3 v-10h6v10h3v28z" fill="#6b3a2c"/>
+<rect x="240" y="288" width="160" height="48" fill="#7a4e33"/>
+<rect x="236" y="282" width="168" height="10" rx="3" fill="#9a6a45"/>
+<g fill="#fdf3dc" opacity=".9"><path d="M290 266h14l-2 16h-10z"/><path d="M314 268h14l-2 14h-10z"/><path d="M338 266h14l-2 16h-10z"/></g>
+<g fill="#f0c56a"><path d="M292 274h10l-1 8h-8z"/><path d="M316 274h10l-1 8h-8z"/><path d="M340 272h10l-1 10h-8z"/></g>
+<path d="M240 156h160v54h-160z" fill="#2f3a55"/>
+<path d="M293 160v50M347 160v50" stroke="#e6b46a" stroke-width="3"/>
+<path d="M232 150h176v10h-176z" fill="#2a2420"/>
+<circle cx="190" cy="200" r="90" fill="url(#glow)"/>
+<path d="M190 150v14" stroke="#2a2420" stroke-width="3"/>
+<ellipse cx="190" cy="198" rx="24" ry="32" fill="#c9553b"/>
+<path d="M168 186h44M166 198h48M168 210h44" stroke="#a63f2b" stroke-width="2"/>
+<rect x="180" y="162" width="20" height="6" rx="2" fill="#2a2420"/><rect x="180" y="228" width="20" height="6" rx="2" fill="#2a2420"/>
+<rect y="336" width="640" height="64" fill="url(#st)"/>
+<path d="M0 352h640M0 374h640M80 336v16M210 336v16M440 336v16M560 336v16M140 352v22M320 352v22M500 352v22M60 374v26M260 374v26M420 374v26M600 374v26" stroke="#25222a" stroke-width="2"/>
+<ellipse cx="320" cy="352" rx="120" ry="10" fill="#e9a75a" opacity=".3"/>
+<ellipse cx="190" cy="372" rx="30" ry="6" fill="#c9553b" opacity=".35"/>
+<path d="M432 344l14-90h52l14 90" stroke="#6b4a35" stroke-width="4" fill="none"/>
+<rect x="440" y="256" width="64" height="70" rx="3" fill="#2c3a33"/>
+<path d="M450 272c8-4 16 4 24 0s14-4 20 0M450 288c10-3 18 3 30 0M450 304c6-4 12 3 20 0s12 3 18 0" stroke="#e9e3d2" stroke-width="2" fill="none" stroke-linecap="round" opacity=".85"/>
+</svg>

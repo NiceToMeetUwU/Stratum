@@ -470,7 +470,8 @@ def test_find_demo_responders(db):
     assert shimokita == ["u_m_shimokita"]
     onomichi = [u["id"] for u in service.find_demo_responders(db, ONOMICHI["lat"], ONOMICHI["lng"], 3000, "u_jay")]
     assert onomichi == ["u_m_onomichi"]
-    assert service.find_demo_responders(db, FUSHIMI["lat"], FUSHIMI["lng"], 3000, "u_an") == []
+    fushimi = [u["id"] for u in service.find_demo_responders(db, FUSHIMI["lat"], FUSHIMI["lng"], 3000, "u_an")]
+    assert fushimi == ["u_m_fushimi"]
     assert service.find_demo_responders(db, SAPPORO["lat"], SAPPORO["lng"], 3000) == []
 
 
@@ -501,12 +502,12 @@ def test_autoreply_posts_local_answer(client, auth, db, monkeypatch, question):
 
 def test_autoreply_skips_merchants_statements_and_lonely_places(client, auth, monkeypatch):
     monkeypatch.setenv("STRATUM_DEMO_AUTOREPLY", "1")
-    message = {"body": "Anyone around?", "lat": FUSHIMI["lat"], "lng": FUSHIMI["lng"],
-               "area_label": "Kyoto · Fushimi Inari", "user": {"id": "u_an"}}
+    message = {"body": "Anyone around?", "lat": SAPPORO["lat"], "lng": SAPPORO["lng"],
+               "area_label": "Sapporo", "user": {"id": "u_an"}}
 
     async def run():
         assert demo_autoreply.maybe_schedule(message, {"account_type": "merchant"}) is None
         assert demo_autoreply.maybe_schedule(dict(message, body="statement"), {"account_type": "member"}) is None
-        return await demo_autoreply.reply_to(message, delay_s=0)  # nobody local near Fushimi
+        return await demo_autoreply.reply_to(message, delay_s=0)  # nobody local near Sapporo
 
     assert asyncio.run(run()) is None

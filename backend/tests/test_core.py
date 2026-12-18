@@ -1,4 +1,5 @@
-"""core: geo prefilters, session expiry, request body limit, seed order."""
+"""core: geo prefilters and helpers, location secret, session expiry, request body limit,
+seeding, and the database helpers."""
 import math
 import random
 from datetime import datetime, timedelta, timezone
@@ -11,8 +12,8 @@ from pydantic import BaseModel
 
 from backend.app.core import config
 from backend.app.core.db import APP_TABLES, Connection, connect, translate_sql
-from backend.app.core.geo import approximate_point, bbox_around, bbox_sql, haversine_m, offset_point
-from backend.app.core.ids import to_iso
+from backend.app.core.geo import approximate_point, bbox_around, bbox_sql, downsample, haversine_m, offset_point
+from backend.app.core.ids import new_id, now_iso, parse_iso, to_iso
 from backend.app.core.middleware import BodySizeLimitMiddleware
 from backend.app.core.security import hash_token
 from backend.app.features.discover import seed as discover_seed
@@ -105,11 +106,7 @@ def test_bbox_sql_near_a_pole_allows_every_longitude(db, lat):
     assert prefilter_hits(db, [across, (lat, -170.0)], lat, 10.0, radius) == {0, 1}
 
 
-# ---- session expiry --------------------------------------------------------------
-def _days_ago_iso(days):
-    return to_iso(datetime.now(timezone.utc) - timedelta(days=days))
-
-
+# ---- geo: approximate_point, location secret, ids and small helpers --------------
 @pytest.mark.parametrize("lat,lng", [(35.0, 135.77), (-33.9, 151.2), (64.1, -21.9), (10.0, 179.999), (0.0, -179.999)])
 def test_approximate_point_contains_the_real_spot(lat, lng):
     for i in range(50):
@@ -132,6 +129,28 @@ def test_location_secret_prefers_env(monkeypatch):
     monkeypatch.delenv("STRATUM_LOCATION_SECRET")
     first = config.location_secret()
     assert len(first) == 32 and config.location_secret() == first
+
+
+def test_ids_times_and_geo_helpers():
+    assert new_id("plc").startswith("plc_") and len(new_id("plc")) == 16
+    ts = now_iso()
+    assert ts.endswith("Z")
+    assert parse_iso(ts).tzinfo is not None
+    assert parse_iso("2023-11-18T09:00:00Z").hour == 9
+    assert haversine_m(35.0, 135.0, 35.0, 135.0) == 0
+    assert 110_000 < haversine_m(35.0, 135.0, 36.0, 135.0) < 112_000
+
+    pts = [{"kind": "path", "i": i} for i in range(100)]
+    pts[50]["kind"] = "visit"
+    thinned = downsample(pts, 10)
+    assert len(thinned) == 10
+    assert pts[50] in thinned and thinned[0] is pts[0] and thinned[-1] is pts[-1]
+    assert [p["i"] for p in thinned] == sorted(p["i"] for p in thinned)
+
+
+# ---- session expiry --------------------------------------------------------------
+def _days_ago_iso(days):
+    return to_iso(datetime.now(timezone.utc) - timedelta(days=days))
 
 
 def test_expired_session_token_is_rejected(client, db):
@@ -221,7 +240,7 @@ def test_app_installs_body_limit(client):
     assert entries[0].kwargs["max_bytes"] == config.MAX_REQUEST_BODY_BYTES
 
 
-# ---- seed order ---------------------------------------------------------------------
+# ---- seeding ------------------------------------------------------------------------
 def test_seed_order_footprints_before_discover():
     order = [m.__name__ for m in SEEDS]
     assert SEEDS.index(footprints_seed) < SEEDS.index(discover_seed), order

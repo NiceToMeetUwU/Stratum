@@ -1,4 +1,4 @@
-"""Shared pytest fixtures.
+"""Shared pytest fixtures and helpers.
 
 Tests run against throwaway Postgres databases, never against DATABASE_URL:
 STRATUM_TEST_DATABASE_URL names a server + admin database (default: the local
@@ -7,13 +7,16 @@ from supabase/migrations/*.sql, then clones it for the app under test and for ea
 `empty_db`. Every database created here is dropped at the end.
 
 Fixtures:
-  client    - session-wide TestClient on a seeded database (lifespan: schema check only)
-  auth      - auth("u_an") -> {"Authorization": "Bearer ..."}; auth.token("u_an") -> the token
-  db        - a connection to the app's test database (for direct inserts)
+  client       - session-wide TestClient on a seeded database (lifespan: schema check only)
+  auth         - auth("u_an") -> {"Authorization": "Bearer ..."}; auth.token("u_an") -> the token
+  db           - a connection to the app's test database (for direct inserts)
   make_capsule - make_capsule(user_id, expect=201, **fields): POST /capsules, cleaned up after
-  add_trip  - add_trip(user_id, lat, lng, timestamps): footprint visits, cleaned up after
-  empty_db  - a connection to a fresh, migrated, unseeded database
+  add_trip     - add_trip(user_id, lat, lng, timestamps): footprint visits, cleaned up after
+  empty_db     - a connection to a fresh, migrated, unseeded database
   empty_db_url - the URL of a fresh, migrated, unseeded database
+
+Helpers (`from conftest import ...`): API, CJK, at, bearing, bearer, context,
+demo_login, moved_home, session_token.
 
 After each test that used `client`, its cookie jar is cleared (see
 `_signed_out_after_each_test`), and STRATUM_LOCATION_SECRET is fixed for the session.

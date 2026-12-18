@@ -3,8 +3,6 @@ import pytest
 
 from backend.app.core import config
 from backend.app.core.areas import PRESETS, preset_by_id
-from backend.app.core.geo import downsample, haversine_m
-from backend.app.core.ids import new_id, now_iso, parse_iso
 from backend.app.features.users.role_service import decide_role
 from conftest import API, context, session_token
 
@@ -163,21 +161,3 @@ def test_decide_role_pure():
     assert decide_role("member", 4999, 0) == ("local", "home")
     assert decide_role("member", None, 4) == ("local", "frequent")
     assert decide_role("member", 10_000, 3) == ("traveler", "away")
-
-
-# ---- core helpers this feature relies on --------------------------------------
-def test_core_helpers():
-    assert new_id("plc").startswith("plc_") and len(new_id("plc")) == 16
-    ts = now_iso()
-    assert ts.endswith("Z")
-    assert parse_iso(ts).tzinfo is not None
-    assert parse_iso("2023-11-18T09:00:00Z").hour == 9
-    assert haversine_m(35.0, 135.0, 35.0, 135.0) == 0
-    assert 110_000 < haversine_m(35.0, 135.0, 36.0, 135.0) < 112_000
-
-    pts = [{"kind": "path", "i": i} for i in range(100)]
-    pts[50]["kind"] = "visit"
-    thinned = downsample(pts, 10)
-    assert len(thinned) == 10
-    assert pts[50] in thinned and thinned[0] is pts[0] and thinned[-1] is pts[-1]
-    assert [p["i"] for p in thinned] == sorted(p["i"] for p in thinned)

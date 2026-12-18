@@ -25,6 +25,16 @@ const DEFAULT_DEMO_USER = 'u_an';
 // resolves afterwards is dropped, and session:changed fires only for the winner.
 let loginSeq = 0;
 
+// Requests that set or clear the session cookie run one at a time, in the order the
+// user acted: otherwise a slower, earlier response could land last and win (e.g. a
+// sign-out deleting the cookie of the login that followed it).
+let sessionRequests = Promise.resolve();
+function sessionRequest(ctx, path, body) {
+  const run = sessionRequests.then(function () { return ctx.api.post(path, body); });
+  sessionRequests = run.catch(function () {}); // a failed request must not block the next
+  return run;
+}
+
 /** Load /me and /me/friends (the cookie's account) into the store. */
 async function loadProfile(ctx) {
   const results = await Promise.all([ctx.api.get('/me'), ctx.api.get('/me/friends')]);
@@ -46,7 +56,7 @@ async function applySession(ctx, seq) {
 /** Log in as demo user userId; false when superseded. */
 async function demoLogin(ctx, userId) {
   const seq = ++loginSeq;
-  await ctx.api.post('/auth/demo-login', { user_id: userId });
+  await sessionRequest(ctx, '/auth/demo-login', { user_id: userId });
   return applySession(ctx, seq);
 }
 
@@ -89,7 +99,7 @@ async function consumeAuthRedirect(ctx) {
   }
   const seq = ++loginSeq;
   try {
-    await ctx.api.post('/auth/callback', { access_token: params.access_token });
+    await sessionRequest(ctx, '/auth/callback', { access_token: params.access_token });
     if (!(await applySession(ctx, seq))) return false;
     ctx.ui.toast(ctx.t('session.auth.confirmed'), { type: 'success' });
     return true;
@@ -137,7 +147,7 @@ async function switchAccount(ctx, userId) {
 /** Email + password sign-in. Rejects with the API error (shown by the form). */
 async function login(ctx, email, password) {
   const seq = ++loginSeq;
-  await ctx.api.post('/auth/login', { email: email, password: password });
+  await sessionRequest(ctx, '/auth/login', { email: email, password: password });
   if (await applySession(ctx, seq)) announce(ctx);
   return true;
 }
@@ -145,7 +155,7 @@ async function login(ctx, email, password) {
 /** Create an account. Resolves 'signed_in' or 'confirm_email'. */
 async function signup(ctx, email, password, displayName) {
   const seq = ++loginSeq;
-  const res = await ctx.api.post('/auth/signup',
+  const res = await sessionRequest(ctx, '/auth/signup',
     { email: email, password: password, display_name: displayName });
   if (res && res.status === 'confirm_email') return 'confirm_email';
   if (await applySession(ctx, seq)) announce(ctx);
@@ -154,13 +164,14 @@ async function signup(ctx, email, password, displayName) {
 
 /** End this session on the server, then clear it locally. */
 async function logout(ctx) {
-  ++loginSeq;
+  const seq = ++loginSeq;
   try {
-    await ctx.api.post('/auth/logout', {});
+    await sessionRequest(ctx, '/auth/logout', {});
   } catch (err) {
     // Still clear locally: the session expires anyway.
     console.error(err);
   }
+  if (seq !== loginSeq) return; // a login started meanwhile: the store is its now
   ctx.store.set({ me: null, friends: [], context: null });
   ctx.events.emit('session:changed', { me: null });
   ctx.ui.toast(ctx.t('session.auth.signedOut'), { type: 'success' });

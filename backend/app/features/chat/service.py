@@ -28,6 +28,8 @@ _SELECT_MESSAGES = (
 # its author stood: positions are snapped to a grid of POSITION_GRID_M (at most ~106 m
 # off). New messages are stored snapped; older rows are snapped on the way out.
 POSITION_GRID_M = 150.0
+# A snapped point is at most half a cell diagonal (~0.71 x grid) from the real one.
+_MAX_SNAP_OFFSET_M = POSITION_GRID_M * 0.75
 _M_PER_DEG_LAT = 111_320.0
 
 
@@ -76,17 +78,23 @@ def list_nearby(
     radius_m: float = DEFAULT_RADIUS_M,
     limit: int = DEFAULT_LIMIT,
 ) -> List[Dict[str, Any]]:
-    """The newest `limit` messages within radius_m of (lat, lng), returned oldest -> newest."""
-    box_sql, box_params = bbox_sql(lat, lng, radius_m, "m.lat", "m.lng")
+    """The newest `limit` messages within radius_m of (lat, lng), returned oldest -> newest.
+
+    The circle test uses each message's published (snapped) position, the one distance_m is
+    measured to, like the WebSocket fan-out: a listed message is never farther than radius_m,
+    and small radii reveal nothing more precise about rows stored before snapping. The box
+    prefilter is widened by the largest snapping offset for those rows."""
+    box_sql, box_params = bbox_sql(lat, lng, radius_m + _MAX_SNAP_OFFSET_M, "m.lat", "m.lng")
     rows = conn.execute(
         _SELECT_MESSAGES + " WHERE " + box_sql + " ORDER BY m.created_at DESC, m.seq DESC",
         box_params,
     )
     newest_first: List[Dict[str, Any]] = []
-    for row in rows:  # bbox is a prefilter; the circle test is exact
-        if haversine_m(lat, lng, row["lat"], row["lng"]) > radius_m:
+    for row in rows:
+        message = _to_api(row, lat, lng)
+        if haversine_m(lat, lng, message["lat"], message["lng"]) > radius_m:
             continue
-        newest_first.append(_to_api(row, lat, lng))
+        newest_first.append(message)
         if len(newest_first) >= limit:
             break
     newest_first.reverse()

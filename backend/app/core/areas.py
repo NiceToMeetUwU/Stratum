@@ -27,6 +27,18 @@ KNOWN_AREAS: List[Dict] = [
     {"label": "Osaka · Umeda", "lat": 34.7025, "lng": 135.4959},
     {"label": "Onomichi", "lat": 34.4090, "lng": 133.2050},
     {"label": "Taipei", "lat": 25.0330, "lng": 121.5654},
+    # Second demo cast (seed/kanto): homes, and the places their trips go to.
+    {"label": "Tokyo · Ookayama", "lat": 35.6074, "lng": 139.6857},
+    {"label": "Tokyo · Senzoku-ike", "lat": 35.6016, "lng": 139.6902},
+    {"label": "Tokyo · Jiyugaoka", "lat": 35.6077, "lng": 139.6684},
+    {"label": "Tokyo · Ochanomizu", "lat": 35.6996, "lng": 139.7650},
+    {"label": "Funabashi", "lat": 35.7013, "lng": 139.9854},
+    {"label": "Funabashi · Nishi-Funabashi", "lat": 35.7075, "lng": 139.9590},
+    {"label": "Kamakura", "lat": 35.3192, "lng": 139.5467},
+    {"label": "Hakone", "lat": 35.2328, "lng": 139.1067},
+    {"label": "Hakone · Lake Ashi", "lat": 35.2047, "lng": 139.0254},
+    {"label": "Kanazawa", "lat": 36.5613, "lng": 136.6562},
+    {"label": "Sapporo", "lat": 43.0618, "lng": 141.3545},
 ]
 
 # Location-simulator presets (docs/ARCHITECTURE.md §6). IDs are shared with the frontend.
@@ -36,6 +48,9 @@ PRESETS: List[Dict] = [
     {"id": "kyoto_fushimi", "label": "Kyoto · Fushimi Inari", "lat": 34.9671, "lng": 135.7727},
     {"id": "kyoto_nishijin", "label": "Kyoto · Nishijin", "lat": 35.0335, "lng": 135.7475},
     {"id": "onomichi", "label": "Onomichi · Senkoji slope", "lat": 34.4090, "lng": 133.2050},
+    {"id": "tokyo_ookayama", "label": "Tokyo · Ookayama", "lat": 35.6074, "lng": 139.6857},
+    {"id": "tokyo_jiyugaoka", "label": "Tokyo · Jiyugaoka", "lat": 35.6077, "lng": 139.6684},
+    {"id": "funabashi", "label": "Funabashi · station", "lat": 35.7013, "lng": 139.9854},
 ]
 
 

@@ -785,6 +785,10 @@ def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth):
     an = auth("u_an")
     far = get_capsule(client, an, "cap_noor_fushimi", HOME)
     assert far.status_code == 200 and far.json()["capsule"]["approx_radius_m"] == APPROX_RADIUS_M
+    # Locked from far away until An has been there.
+    res = client.post(f"{API}/capsules/cap_noor_fushimi/comments",
+                      json={"body": "hi", **at(HOME)}, headers=an)
+    assert res.status_code == 403
     on_site = get_capsule(client, an, "cap_noor_fushimi", FUSHIMI).json()["capsule"]
     assert on_site["relation"] == "stranger" and on_site["comments"]
     res = client.post(f"{API}/capsules/cap_noor_fushimi/comments",
@@ -793,10 +797,11 @@ def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth):
     res = client.post(f"{API}/capsules/cap_noor_fushimi/reactions",
                       json={"emoji": "🙌", **at(FUSHIMI)}, headers=an)
     assert res.status_code == 200 and "🙌" in res.json()["my_reactions"]
-    # Still locked from far away.
+    # The on-site visit unlocked it permanently (docs/API.md "Permanent unlock"): An can
+    # now also comment from home.
     res = client.post(f"{API}/capsules/cap_noor_fushimi/comments",
-                      json={"body": "hi", **at(HOME)}, headers=an)
-    assert res.status_code == 403
+                      json={"body": "back home", **at(HOME)}, headers=an)
+    assert res.status_code == 201, res.text
     # Strangers' non-public capsules stay hidden.
     assert get_capsule(client, an, "cap_sora_crew", HOME).status_code == 404
     assert client.delete(f"{API}/capsules/cap_noor_fushimi", headers=an).status_code == 403

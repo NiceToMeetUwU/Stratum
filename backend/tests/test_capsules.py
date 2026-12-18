@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from backend.app.core.areas import preset_by_id
-from backend.app.core.config import APPROX_RADIUS_M
+from backend.app.core.config import APPROX_RADIUS_M, STRANGER_CAPSULE_RADIUS_M
+from backend.app.core.db import get_conn
 from backend.app.core.geo import haversine_m, offset_point
 from backend.app.features.capsules import seed as capsules_seed
 from backend.app.features.capsules import service
@@ -656,6 +657,33 @@ def test_reaction_toggle(client, auth, make_capsule):
     assert detail["reaction_counts"] == {HEART: 1, "🌸": 1} and detail["my_reactions"] == [HEART]
 
 
+def test_concurrent_reaction_toggles_never_fail(client, db, monkeypatch):
+    """Two toggles at once both find no reaction and both add it: the second insert must
+    not hit the primary key (it raised a 500). Simulated without threads: another
+    connection adds and commits the reaction between this toggle's DELETE and INSERT."""
+    key = ("cap_noor_ikenoue", "u_an", HEART)
+    find = "SELECT COUNT(*) AS n FROM capsule_reactions WHERE capsule_id = ? AND user_id = ? AND emoji = ?"
+    assert db.execute(find, key).fetchone()["n"] == 0
+    other, real_now_iso = get_conn(), service.now_iso
+
+    def meanwhile():  # evaluated for the INSERT, after the DELETE found nothing
+        other.execute("INSERT INTO capsule_reactions (capsule_id, user_id, emoji, created_at)"
+                      " VALUES (?, ?, ?, ?)", key + (real_now_iso(),))
+        other.commit()
+        return real_now_iso()
+
+    monkeypatch.setattr(service, "now_iso", meanwhile)
+    try:
+        assert service.toggle_reaction(db, *key) is True
+        db.commit()
+        assert db.execute(find, key).fetchone()["n"] == 1
+    finally:
+        db.rollback()
+        db.execute("DELETE FROM capsule_reactions WHERE capsule_id = ? AND user_id = ? AND emoji = ?", key)
+        db.commit()
+        other.close()
+
+
 def test_reaction_bare_heart_is_normalized(client, auth, make_capsule):
     c = make_capsule("u_an")
     res = react(client, auth("u_an"), c["id"], "❤")
@@ -819,7 +847,25 @@ def test_friends_public_capsule_is_listed_without_the_switch(client, auth):
     assert near[cid]["relation"] == "stranger"
 
 
-def test_stranger_listing_uses_a_radius(client, auth, db):
-    rows = service.list_stranger_public_capsules(db, "u_an", HOME["lat"], HOME["lng"], radius_m=600)
-    ids = {r["id"] for r in rows}
-    assert "cap_noor_ikenoue" in ids and "cap_sora_daita" not in ids  # 529 m vs 676 m
+def test_stranger_radius_uses_the_distance_shown(client, auth, db):
+    """The 10 km cut for strangers' public capsules uses the distance shown, i.e. to the
+    approximate centre while the spot is hidden (ARCHITECTURE §1). A cut by the real
+    distance would let anyone find the real spot by moving along the edge of the list."""
+    row = service.get_visible_capsule(db, "u_an", "cap_noor_ikenoue")  # a stranger's public capsule
+    spot, centre = (row["lat"], row["lng"]), service.approx_centre(row)
+    gap = haversine_m(*spot, *centre)  # 25-75 % of APPROX_RADIUS_M
+    towards_centre = math.atan2((centre[1] - spot[1]) * math.cos(math.radians(spot[0])), centre[0] - spot[0])
+    radius = STRANGER_CAPSULE_RADIUS_M
+
+    def listed_from(lat, lng):
+        return {c["id"]: c for c in list_with_public(client, auth("u_an"), {"lat": lat, "lng": lng})}
+
+    # Past the centre: the centre is inside the radius, the real spot outside -> listed.
+    lat, lng = offset_point(*centre, radius - gap / 2, towards_centre)
+    assert haversine_m(lat, lng, *centre) <= radius < haversine_m(lat, lng, *spot)
+    capsule = listed_from(lat, lng)["cap_noor_ikenoue"]
+    assert capsule["approx_radius_m"] == APPROX_RADIUS_M and capsule["distance_m"] <= radius
+    # Past the real spot: the spot is inside the radius, the centre outside -> not listed.
+    lat, lng = offset_point(*spot, radius - gap / 2, towards_centre + math.pi)
+    assert haversine_m(lat, lng, *spot) <= radius < haversine_m(lat, lng, *centre)
+    assert "cap_noor_ikenoue" not in listed_from(lat, lng)

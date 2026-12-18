@@ -1,6 +1,6 @@
 // core/geo.js — distance helpers. Points are {lat, lng}.
 
-import { t } from './i18n.js';
+import { getLang, t } from './i18n.js';
 
 const EARTH_RADIUS_M = 6371008.8;
 
@@ -24,7 +24,7 @@ export function formatDistance(m) {
   // Round first so 999.6 m becomes "1 km", not "1000 m".
   if (Math.round(m) < 1000) return t('core.unit.m', { n: Math.round(m) });
   const km = m / 1000;
-  const n = km >= 100 ? Math.round(km).toLocaleString() : (Math.round(km * 10) / 10).toString();
+  const n = km >= 100 ? Math.round(km).toLocaleString(getLang()) : (Math.round(km * 10) / 10).toString();
   return t('core.unit.km', { n: n });
 }
 
@@ -36,4 +36,3 @@ export function offsetM(point, northM, eastM) {
 }
 
 export const geo = { distanceM, formatDistance, offsetM };
-export default geo;

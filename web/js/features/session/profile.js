@@ -19,6 +19,8 @@ export function createProfileUI(ctx) {
 
   function saveProfile(changes) {
     return ctx.api.patch('/me', changes).then(function (me) {
+      const current = ctx.store.get().me;
+      if (!current || current.id !== me.id) return me; // another account signed in meanwhile
       ctx.store.set({ me: me });
       ctx.events.emit('data:changed', { kind: 'profile' });
       return me;
@@ -198,12 +200,10 @@ export function createProfileUI(ctx) {
       let action;
       if (u.friendship === 'friend') action = h('span', { class: 'chip chip--soft' }, t('session.account.friendTag'));
       else if (u.friendship === 'outgoing') action = h('span', { class: 'chip' }, t('session.friends.requested'));
-      else if (u.friendship === 'incoming') action = smallBtn(t('session.friends.accept'), 'btn--primary', function (b) {
-        act(b, ctx.api.post('/me/friend-requests/' + encodeURIComponent(u.id) + '/accept', {})).then(function (res) { if (res) announceFriend(u)(); });
-      });
+      else if (u.friendship === 'incoming') action = smallBtn(t('session.friends.accept'), 'btn--primary', function (b) { accept(b, u); });
       else action = smallBtn(t('session.friends.add'), 'btn--primary', function (b) {
         act(b, ctx.api.post('/me/friend-requests', { user_id: u.id })).then(function (res) {
-          if (res && res.status === 'friends') announceFriend(u)();
+          if (res && res.status === 'friends') announceFriend(u);
           else if (res) ctx.ui.toast(t('session.friends.sent', { name: u.display_name }), { type: 'success' });
         });
       });
@@ -216,14 +216,27 @@ export function createProfileUI(ctx) {
     });
 
     function announceFriend(u) {
-      return function () { ctx.ui.toast(t('session.friends.nowFriends', { name: u.display_name }), { type: 'success' }); };
+      ctx.ui.toast(t('session.friends.nowFriends', { name: u.display_name }), { type: 'success' });
+    }
+
+    /** Accept u's friend request. */
+    function accept(button, u) {
+      act(button, ctx.api.post('/me/friend-requests/' + encodeURIComponent(u.id) + '/accept', {})).then(function (res) {
+        if (res) announceFriend(u);
+      });
+    }
+
+    /** Decline u's request to me, or cancel mine to u (the same DELETE). */
+    function dropRequest(button, u) {
+      act(button, ctx.api.del('/me/friend-requests/' + encodeURIComponent(u.id)));
     }
 
     // requests + friends ----------------------------------------------------------
     function reloadAll() {
       const seq = ++requestsSeq;
+      const meId = (ctx.store.get().me || {}).id;
       return Promise.all([ctx.api.get('/me/friend-requests'), ctx.api.get('/me/friends')]).then(function (r) {
-        if (seq !== requestsSeq) return;
+        if (seq !== requestsSeq || (ctx.store.get().me || {}).id !== meId) return; // superseded or another account
         const before = (ctx.store.get().friends || []).map(function (f) { return f.id; }).sort().join(',');
         const friends = r[1].friends || [];
         ctx.store.set({ friends: friends });
@@ -246,12 +259,8 @@ export function createProfileUI(ctx) {
         requestsHost.appendChild(h('h4', { class: 'session-subtitle' }, t('session.friends.incoming', { n: incoming.length })));
         incoming.forEach(function (r) {
           requestsHost.appendChild(row(r.user, null, [
-            smallBtn(t('session.friends.accept'), 'btn--primary', function (b) {
-              act(b, ctx.api.post('/me/friend-requests/' + encodeURIComponent(r.user.id) + '/accept', {})).then(function (res) { if (res) announceFriend(r.user)(); });
-            }),
-            smallBtn(t('session.friends.decline'), 'btn--ghost', function (b) {
-              act(b, ctx.api.del('/me/friend-requests/' + encodeURIComponent(r.user.id)));
-            }),
+            smallBtn(t('session.friends.accept'), 'btn--primary', function (b) { accept(b, r.user); }),
+            smallBtn(t('session.friends.decline'), 'btn--ghost', function (b) { dropRequest(b, r.user); }),
           ]));
         });
       }
@@ -259,9 +268,7 @@ export function createProfileUI(ctx) {
         requestsHost.appendChild(h('h4', { class: 'session-subtitle' }, t('session.friends.outgoing', { n: outgoing.length })));
         outgoing.forEach(function (r) {
           requestsHost.appendChild(row(r.user, h('span', { class: 'chip' }, t('session.friends.requested')),
-            smallBtn(t('session.friends.cancel'), 'btn--ghost', function (b) {
-              act(b, ctx.api.del('/me/friend-requests/' + encodeURIComponent(r.user.id)));
-            })));
+            smallBtn(t('session.friends.cancel'), 'btn--ghost', function (b) { dropRequest(b, r.user); })));
         });
       }
     }

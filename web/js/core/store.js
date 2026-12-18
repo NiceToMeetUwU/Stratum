@@ -1,7 +1,7 @@
 // core/store.js — single app state object with change subscriptions.
 //
 // Shared keys (ARCHITECTURE §5): me, friends, position, context, mode,
-// lang, pickingLocation. Feature keys use a prefix, e.g. 'discover.category'.
+// lang, pickingLocation, showStrangerCapsules. Feature keys use a prefix, e.g. 'discover.category'.
 //
 // Persistence: every key in `store.persistKeys` is mirrored to localStorage.
 // A feature that wants its own key persisted should do, during init():
@@ -101,4 +101,3 @@ function restore(keys) {
 }
 
 export const store = { get, set, subscribe, restore, persistKeys };
-export default store;

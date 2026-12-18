@@ -22,7 +22,7 @@ const messages = {
 
     'discover.status.loading': '正在找附近的在地推薦…',
     'discover.status.count': '附近 {n} 個在地推薦',
-    'discover.status.empty': '附近 8 公里內還沒有在地推薦',
+    'discover.status.empty': '附近 {km} 公里內還沒有在地推薦',
     'discover.status.emptyFiltered': '這個篩選條件附近沒有推薦，換個類別看看',
     'discover.status.error': '無法載入推薦，點此重試',
     'discover.loadFailed': '無法載入在地推薦',
@@ -31,7 +31,6 @@ const messages = {
     'discover.nearby.title': '📋 附近推薦',
     'discover.nearby.subtitle': '{area} · {radius}內 · {n} 個地點',
     'discover.nearby.filtered': '目前篩選：{filter}',
-    'discover.nearby.empty': '附近 8 公里內還沒有在地推薦',
     'discover.nearby.emptyHint': '試試位置模擬器，跳到「Kyoto · Demachiyanagi」、「Onomichi」或「Tokyo · Shimokitazawa」看看。',
 
     'discover.card.localAvg': '在地人 ★{avg}',
@@ -198,7 +197,7 @@ const messages = {
     'discover.status.loading': 'Finding local picks nearby…',
     'discover.status.count': '{n} local picks nearby',
     'discover.status.count_one': '1 local pick nearby',
-    'discover.status.empty': 'No local picks within 8 km yet',
+    'discover.status.empty': 'No local picks within {km} km yet',
     'discover.status.emptyFiltered': 'Nothing nearby for this filter. Try another category',
     'discover.status.error': 'Could not load picks. Tap to retry',
     'discover.loadFailed': 'Could not load local picks',
@@ -207,7 +206,6 @@ const messages = {
     'discover.nearby.title': '📋 Nearby picks',
     'discover.nearby.subtitle': '{area} · within {radius} · {n} places',
     'discover.nearby.filtered': 'Filter: {filter}',
-    'discover.nearby.empty': 'No local picks within 8 km yet',
     'discover.nearby.emptyHint': 'Try the location simulator: jump to Kyoto · Demachiyanagi, Onomichi or Tokyo · Shimokitazawa.',
 
     'discover.card.localAvg': 'Locals ★{avg}',
@@ -376,7 +374,7 @@ const messages = {
 
     'discover.status.loading': '近くの地元のおすすめを探しています…',
     'discover.status.count': '近くの地元のおすすめ：{n}件',
-    'discover.status.empty': '8 km以内に地元のおすすめはまだありません',
+    'discover.status.empty': '{km} km以内に地元のおすすめはまだありません',
     'discover.status.emptyFiltered': 'この条件では近くに見つかりません。ほかのカテゴリを試してください',
     'discover.status.error': 'おすすめを読み込めませんでした。タップして再試行',
     'discover.loadFailed': '地元のおすすめを読み込めませんでした',
@@ -385,7 +383,6 @@ const messages = {
     'discover.nearby.title': '📋 近くのおすすめ',
     'discover.nearby.subtitle': '{area}・{radius}以内・{n}か所',
     'discover.nearby.filtered': '絞り込み：{filter}',
-    'discover.nearby.empty': '8 km以内に地元のおすすめはまだありません',
     'discover.nearby.emptyHint': '位置シミュレーターで「Kyoto · Demachiyanagi」「Onomichi」「Tokyo · Shimokitazawa」のどれかに移動してみてください。',
 
     'discover.card.localAvg': '地元 ★{avg}',

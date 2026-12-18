@@ -4,7 +4,7 @@
 
 import { backLink, categoryIcon, categoryLabel, errorState, loadingState, placeCard } from './shared.js';
 
-export const MERCHANT_PANEL = 'discover-merchant';
+const MERCHANT_PANEL = 'discover-merchant';
 
 export function createMerchantPanel(app) {
   const ctx = app.ctx;
@@ -67,6 +67,12 @@ export function createMerchantPanel(app) {
       }))
     ));
   }
+
+  // Lock states and the viewer's unlocks depend on the account: reload for the new one.
+  // load() bumps the sequence, so a response still on its way for the old one is dropped.
+  ctx.events.on('session:changed', function () {
+    if (current) load(current);
+  });
 
   return { open: open };
 }

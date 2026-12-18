@@ -4,7 +4,7 @@
 //
 //   const view = createChatView(ctx, { initialFilter, maxChars, quickPrompts, onSend(text) → Promise, onFilter(f), onRetry() })
 //   view.el · view.setOnline(n) · view.setStatus(status, info) · view.setRole(me, context)
-//   view.renderMessages({ messages, myId, filter, loadState, radiusLabel, forceScroll })
+//   view.renderMessages({ messages, total, myId, filter, loadState, radiusLabel, forceScroll })
 
 const FILTERS = ['all', 'local', 'traveler'];
 const NEAR_BOTTOM_PX = 80;
@@ -252,7 +252,5 @@ export function createChatView(ctx, opts) {
     setStatus: setStatus,
     setRole: setRole,
     renderMessages: renderMessages,
-    getFilter: function () { return filter; },
-    focusInput: function () { if (!input.disabled) input.focus({ preventScroll: true }); },
   };
 }

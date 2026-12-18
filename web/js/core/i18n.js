@@ -56,4 +56,3 @@ export function t(key, vars) {
 }
 
 export const i18n = { t, registerMessages, getLang, setLang, LANGS, DEFAULT_LANG };
-export default i18n;

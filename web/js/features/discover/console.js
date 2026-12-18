@@ -4,19 +4,17 @@
 // position, or by dragging the preview pin. After every change it emits
 // data:changed {kind:'places'} so the map (and other features) reload.
 
-import { CATEGORIES, categoryLabel, errorState, loadingState, parseTags, placeCard } from './shared.js';
+import { categorySelect, errorState, field, loadingState, parseTags, placeCard, setPanelBody } from './shared.js';
 import { profileCard } from './merchant.js';
-import { PIN_ANCHOR, PIN_SIZE } from './markers.js';
+import { createLocationField, resetLocationPick } from './location.js';
 
-export const CONSOLE_PANEL = 'discover-console';
-const PREVIEW_LAYER = 'discover.pick';
+const CONSOLE_PANEL = 'discover-console';
 
 export function createConsole(app) {
   const ctx = app.ctx;
   const h = ctx.dom.h;
   const t = ctx.t;
   const ui = ctx.ui;
-  const previewLayer = ctx.map.layer(PREVIEW_LAYER);
   let view = null; // { panel, data }
 
   function isMerchant() {
@@ -38,8 +36,7 @@ export function createConsole(app) {
       onClose: function () {
         if (view !== v) return;
         view = null;
-        clearPreview();
-        ctx.map.cancelPick();
+        resetLocationPick(ctx);
         app.setConsoleActive(false);
       },
     });
@@ -61,9 +58,7 @@ export function createConsole(app) {
   }
 
   function setBody(v, node) {
-    ctx.dom.clear(v.panel.body);
-    v.panel.body.appendChild(node);
-    v.panel.body.scrollTop = 0;
+    setPanelBody(ctx, v.panel, node, true);
   }
 
   // ---- list view --------------------------------------------------------------
@@ -71,7 +66,7 @@ export function createConsole(app) {
   // onSessionChanged() calls loadList again, and the older response is dropped.
   async function loadList(v) {
     const seq = ++v.loadSeq;
-    clearPreview();
+    resetLocationPick(ctx);
     v.panel.setTitle(t('discover.console.title'));
     setBody(v, loadingState(ctx));
     try {
@@ -134,36 +129,24 @@ export function createConsole(app) {
   function renderForm(v, place) {
     const editing = !!place;
     const start = editing ? place : ctx.store.get().position || ctx.map.leaflet.getCenter();
-    let loc = { lat: start.lat, lng: start.lng };
 
     const name = h('input', { class: 'input', id: 'discover-f-name', maxlength: 80, required: true, placeholder: t('discover.form.namePlaceholder'), value: editing ? place.name : '' });
-    const category = h('select', { class: 'select', id: 'discover-f-category' }, CATEGORIES.map(function (c) {
-      return h('option', { value: c.id, selected: editing ? place.category === c.id : c.id === 'food' }, c.emoji + ' ' + categoryLabel(t, c.id));
-    }));
+    const category = categorySelect(ctx, 'discover-f-category', editing ? place.category : 'food');
     const description = h('textarea', { class: 'textarea', id: 'discover-f-desc', rows: 5, maxlength: 2000, required: true, placeholder: t('discover.form.descriptionPlaceholder'), value: editing ? place.description : '' });
     const tags = h('input', { class: 'input', id: 'discover-f-tags', placeholder: t('discover.form.tagsPlaceholder'), value: editing ? place.tags.join(', ') : '' });
     const gem = h('input', { type: 'checkbox', class: 'switch-input', checked: editing ? place.hidden_gem : true });
-    const locText = h('span', { class: 'discover-loc-coords' });
-    const locArea = h('span', { class: 'discover-loc-area muted' });
+    const location = createLocationField(ctx, {
+      label: t('discover.form.location'),
+      pickPrompt: t('discover.form.pickPrompt'),
+      pin: '📍',
+      isOpen: function () { return view === v; },
+      onChange: function () {},
+    });
     const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, t(editing ? 'discover.form.save' : 'discover.form.create'));
-
-    function setLocation(next) {
-      loc = { lat: next.lat, lng: next.lng };
-      locText.textContent = loc.lat.toFixed(5) + ', ' + loc.lng.toFixed(5);
-      locArea.textContent = '';
-      showPreview(loc, setLocation);
-      ctx.api.get('/areas/label', { lat: loc.lat, lng: loc.lng })
-        .then(function (res) { if (loc.lat === next.lat && loc.lng === next.lng) locArea.textContent = res.area_label; })
-        .catch(function () { /* the label is only a hint */ });
-    }
-
-    async function pickOnMap() {
-      const picked = await ctx.map.startPick(t('discover.form.pickPrompt'));
-      if (picked && view === v) setLocation(picked);
-    }
 
     async function onSubmit(e) {
       e.preventDefault();
+      const loc = location.get();
       const payload = {
         name: name.value.trim(),
         category: category.value,
@@ -190,65 +173,21 @@ export function createConsole(app) {
       }
     }
 
-    function field(id, label, control) {
-      return h('label', { class: 'field', for: id }, h('span', { class: 'field-label' }, label), control);
-    }
-
     v.panel.setTitle(editing ? t('discover.form.editTitle', { name: place.name }) : t('discover.form.addTitle'));
     setBody(v, h(
       'form',
       { class: 'discover-place-form', 'on:submit': onSubmit },
-      h('button', { type: 'button', class: 'discover-back', 'on:click': function () { ctx.map.cancelPick(); loadList(v); } }, t('discover.form.back')),
-      field('discover-f-name', t('discover.form.name'), name),
-      field('discover-f-category', t('discover.form.category'), category),
-      field('discover-f-desc', t('discover.form.description'), description),
-      field('discover-f-tags', t('discover.form.tags'), tags),
+      h('button', { type: 'button', class: 'discover-back', 'on:click': function () { loadList(v); } }, t('discover.form.back')),
+      field(ctx, 'discover-f-name', t('discover.form.name'), name),
+      field(ctx, 'discover-f-category', t('discover.form.category'), category),
+      field(ctx, 'discover-f-desc', t('discover.form.description'), description),
+      field(ctx, 'discover-f-tags', t('discover.form.tags'), tags),
       h('label', { class: 'switch discover-gem-switch' }, gem, h('span', { class: 'switch-track', 'aria-hidden': 'true' }), h('span', { class: 'switch-label' }, t('discover.form.hiddenGem'))),
-      h(
-        'div',
-        { class: 'field discover-loc' },
-        h('span', { class: 'field-label' }, t('discover.form.location')),
-        h('p', { class: 'discover-loc-value' }, '📍 ', locText, ' ', locArea),
-        h(
-          'div',
-          { class: 'discover-loc-actions' },
-          h('button', { type: 'button', class: 'btn btn--sm', 'on:click': pickOnMap }, t('discover.form.pickOnMap')),
-          h('button', {
-            type: 'button',
-            class: 'btn btn--sm btn--ghost',
-            'on:click': function () {
-              const p = ctx.store.get().position;
-              if (p) setLocation(p);
-            },
-          }, t('discover.form.useCurrent'))
-        )
-      ),
+      location.el,
       h('div', { class: 'discover-form-actions' }, submit)
     ));
-    setLocation(loc);
+    location.set(start);
     name.focus();
-  }
-
-  // ---- preview pin (draggable) -------------------------------------------------
-  function showPreview(loc, onMove) {
-    clearPreview();
-    const el = h('div', { class: 'discover-pin discover-pin--preview' }, h('span', { class: 'discover-pin-emoji' }, '📍'));
-    const marker = L.marker([loc.lat, loc.lng], {
-      icon: L.divIcon({ className: 'discover-pin-wrap', html: el, iconSize: PIN_SIZE, iconAnchor: PIN_ANCHOR }),
-      draggable: true,
-      zIndexOffset: 900,
-    });
-    marker.on('dragend', function () {
-      const ll = marker.getLatLng();
-      onMove({ lat: ll.lat, lng: ll.lng });
-    });
-    marker.addTo(previewLayer);
-    if (ctx.map.leaflet && !ctx.map.leaflet.hasLayer(previewLayer)) previewLayer.addTo(ctx.map.leaflet);
-    if (ctx.map.leaflet && !ctx.map.leaflet.getBounds().contains([loc.lat, loc.lng])) ctx.map.flyTo(loc.lat, loc.lng);
-  }
-
-  function clearPreview() {
-    previewLayer.clearLayers();
   }
 
   return { open: open, toggle: toggle, onSessionChanged: onSessionChanged, isMerchant: isMerchant };

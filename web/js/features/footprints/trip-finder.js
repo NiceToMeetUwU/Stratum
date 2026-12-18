@@ -3,7 +3,7 @@
 // in a Web Worker (trip-worker.js) on the user's device, so the full history never
 // leaves it.
 //
-//   findTrips(parsed, {home?, rules?}) -> {trips, anchors, routineCells, dropped, removed, stats}
+//   findTrips(parsed, {home?, rules?}) -> {trips, anchors, routineCells, dropped, removed, stats, rules}
 //   explainDay(parsed, result, '2025-10-25') -> every point of that date and what became of it
 //
 // parsed: parseTimeline() output (timeline-parse.js). home: the Stratum profile's
@@ -11,9 +11,11 @@
 // `ms`), already trimmed around home and everyday places; `trimmed` and `removed`
 // list what was left out (near home, GPS spikes, in flight, jitter) for inspection.
 //
-// Place-local time follows the app-wide rule: UTC + round(lng / 15) h.
+// Place-local time follows the app-wide rule: UTC + round(lng / 15) h (format.js).
 
-export const TRIP_RULES = {
+import { utcOffsetHours } from './format.js';
+
+const TRIP_RULES = {
   awayM: 30000,            // a point is "away" at least this far from home...
   routineClearM: 5000,     // ...and this far from every everyday place
   trimM: 5000,             // trip points this close to home / everyday places are dropped
@@ -45,7 +47,7 @@ const DAY = 86400000;
 const HOME_TYPES = { HOME: 1, INFERRED_HOME: 1, TYPE_HOME: 1 };
 const WORK_TYPES = { WORK: 1, INFERRED_WORK: 1, TYPE_WORK: 1 };
 
-export function distanceM(a, b) {
+function distanceM(a, b) {
   const r = Math.PI / 180;
   const dLat = (b.lat - a.lat) * r;
   const dLng = (b.lng - a.lng) * r;
@@ -54,12 +56,8 @@ export function distanceM(a, b) {
   return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
-export function utcOffsetHours(lng) {
-  return isFinite(lng) ? Math.round(lng / 15) : 0;
-}
-
 /** "2025-10-25": calendar date at the place (UTC + offsetHours). */
-export function localDateKey(ms, offsetHours) {
+function localDateKey(ms, offsetHours) {
   return new Date(ms + offsetHours * HOUR).toISOString().slice(0, 10);
 }
 
@@ -223,23 +221,21 @@ function findAnchors(stays, labels, home, rules) {
     const c = cellOf(s.lat, s.lng, rules.cellDeg);
     let cell = cells.get(c.key);
     if (!cell) {
-      cell = { key: c.key, lat: 0, lng: 0, n: 0, weeks: new Set(), nightWeeks: new Set(), nights: new Set(), days: new Set(), ms: 0 };
+      cell = { key: c.key, lat: 0, lng: 0, n: 0, weeks: new Set(), nightWeeks: new Set(), nights: new Set() };
       cells.set(c.key, cell);
     }
     const off = utcOffsetHours(s.lng);
     cell.lat += s.lat;
     cell.lng += s.lng;
     cell.n += 1;
-    cell.ms += s.end - s.start;
     cell.weeks.add(weekOf(s.start, off));
-    cell.days.add(localDateKey(s.start, off));
     nightsCovered(s.start, s.end, off, rules.nightHour).forEach(function (night) {
       cell.nights.add(night);
       cell.nightWeeks.add(weekOf(Date.parse(night + 'T12:00:00Z'), 0));
     });
   });
   const list = Array.from(cells.values()).map(function (c) {
-    return { key: c.key, lat: c.lat / c.n, lng: c.lng / c.n, weeks: c.weeks, nightWeeks: c.nightWeeks, nights: c.nights.size, days: c.days, ms: c.ms };
+    return { key: c.key, lat: c.lat / c.n, lng: c.lng / c.n, weeks: c.weeks, nightWeeks: c.nightWeeks, nights: c.nights.size };
   });
 
   const homes = [];
@@ -264,7 +260,7 @@ function findAnchors(stays, labels, home, rules) {
   // nights rule already put a home there.
   const sameAsNights = mostNights && homes.some(function (a) { return a.source === 'nights' && distanceM(a, mostNights) < 50; });
   const candidates = homeCandidates(mostNights && homes.indexOf(mostNights) < 0 && !sameAsNights ? homes.concat([mostNights]) : homes);
-  return { homes: dedupeAnchors(homes), routine: dedupeAnchors(routine), cells: list, homeCandidates: candidates };
+  return { homes: dedupeAnchors(homes), routine: dedupeAnchors(routine), homeCandidates: candidates };
 }
 
 /** Home candidates per source, the same spot (within 50 m) counted once. */
@@ -275,7 +271,7 @@ function homeCandidates(homes) {
       if (out[i].source === a.source && distanceM(out[i], a) < 50) { out[i].count += 1; return; }
     }
     const c = { lat: a.lat, lng: a.lng, source: a.source, count: 1 };
-    if (a.nights) c.nights = a.nights.size !== undefined ? a.nights.size : a.nights;
+    if (a.nights) c.nights = a.nights; // a count of nights
     out.push(c);
   });
   return out;
@@ -337,7 +333,7 @@ function episodes(points, everyday, homes, rules) {
 // export's activity at the middle of the step, or, without one, a guess from speed.
 
 /** 'walk' | 'cycle' | 'flight' | 'ride' | null (STILL, UNKNOWN_ACTIVITY_TYPE, ...). */
-export function modeOfActivity(type) {
+function modeOfActivity(type) {
   const t = String(type || '').toUpperCase().replace(/[\s-]+/g, '_');
   if (/^(WALKING|ON_FOOT|RUNNING|HIKING)$/.test(t)) return 'walk';
   if (/CYCL|BICYCLE|BIKING/.test(t)) return 'cycle';
@@ -346,8 +342,11 @@ export function modeOfActivity(type) {
   return null;
 }
 
-/** The activity that covers time t (activities sorted by start), or null. */
-function activityAt(activities, t) {
+/**
+ * An activity (activities sorted by start) that covers time t and passes `accept`
+ * (any one if omitted), or null. Checks the last 4 that start at or before t, latest first.
+ */
+function activityCovering(activities, t, accept) {
   let lo = 0;
   let hi = activities.length - 1;
   let idx = -1;
@@ -356,9 +355,14 @@ function activityAt(activities, t) {
     if (activities[mid].start <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1;
   }
   for (let k = idx; k >= 0 && k > idx - 4; k--) {
-    if (activities[k].end >= t && modeOfActivity(activities[k].type)) return activities[k];
+    if (activities[k].end >= t && (!accept || accept(activities[k]))) return activities[k];
   }
   return null;
+}
+
+/** The activity with a known travel mode that covers time t, or null. */
+function activityAt(activities, t) {
+  return activityCovering(activities, t, function (a) { return modeOfActivity(a.type); });
 }
 
 /** Mode of moving from a to b, leaving at `from` (ms). */
@@ -591,18 +595,6 @@ function nearestAnchor(p, anchors) {
   return { d: bestD, anchor: best };
 }
 
-function activityCovering(activities, t) {
-  let lo = 0;
-  let hi = activities.length - 1;
-  let idx = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (activities[mid].start <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1;
-  }
-  for (let k = idx; k >= 0 && k > idx - 4; k--) if (activities[k].end >= t) return activities[k].type;
-  return null;
-}
-
 /** {date, points, counts, summary} for local date `dateKey` ("2025-10-25"). */
 export function explainDay(parsed, result, dateKey) {
   const rules = result.rules;
@@ -665,13 +657,14 @@ export function explainDay(parsed, result, dateKey) {
     if (status === 'everyday_far' && !summary.everydayFar) {
       summary.everydayFar = { lat: near.anchor.lat, lng: near.anchor.lng, source: near.anchor.source, km: near.d / 1000 };
     }
+    const act = p.kind === 'visit' ? null : activityCovering(activities, p.ms);
     const out = {
       lat: p.lat, lng: p.lng, ms: p.ms, kind: p.kind, place_name: p.place_name || null, offsetHours: off,
       status: status, tripId: tripId, droppedIdx: droppedIdx,
       homeKm: isFinite(home.d) ? home.d / 1000 : null,
       everydayKm: isFinite(near.d) ? near.d / 1000 : null,
       everydaySource: near.anchor ? near.anchor.source : null,
-      activity: p.kind === 'visit' ? null : activityCovering(activities, p.ms),
+      activity: act ? act.type : null,
     };
     if (p.end) out.end = p.end;
     points.push(out);

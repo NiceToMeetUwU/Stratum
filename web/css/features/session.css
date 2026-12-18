@@ -122,7 +122,8 @@
   color: var(--text-faint);
 }
 
-.session-group-title {
+.session-group-title,
+.session-subtitle {
   margin: var(--space-3) 0 var(--space-1);
   font-size: var(--fs-xs);
   font-weight: 700;
@@ -456,13 +457,6 @@ body {
 
 .session-friends .input {
   margin-bottom: var(--space-2);
-}
-
-.session-subtitle {
-  margin: var(--space-3) 0 var(--space-1);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  color: var(--text-faint);
 }
 
 .session-friend-list:empty {

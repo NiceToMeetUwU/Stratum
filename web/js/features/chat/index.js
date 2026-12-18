@@ -4,7 +4,7 @@
 //         view.js      panel DOM (status, role filter, message list, composer)
 //         socket.js    /chat/ws client (backoff reconnect, ping, position updates)
 //         messages.js  deduped chronological message list
-//         i18n.js      en (default) + zh-TW strings ("chat." keys)
+//         i18n.js      en (default), zh-TW and ja strings ("chat." keys)
 //
 // Data flow: GET /chat/nearby fills the list when the panel opens (and when the
 // position changes while it is open); the WebSocket streams new messages and the
@@ -172,22 +172,26 @@ export function init(ctx) {
     refetchTimer = window.setTimeout(function () { if (view) fetchNearby(true); }, REFETCH_DEBOUNCE_MS);
   }
 
-  /**
-   * The user left the area the cache was loaded for: forget its messages and the
-   * unread badge (panel open or closed), drop any in-flight fetch, and reload
-   * right away if the panel is open (showing the loading state, never old messages).
-   */
-  function resetArea() {
+  /** Forget the cached messages and the unread badge (panel open or closed), and drop any in-flight fetch. */
+  function clearCache() {
     invalidateFetch();
     window.clearTimeout(refetchTimer);
     messages.clear();
     state.cacheEpoch += 1;
     state.anchor = null;
     state.unread = 0;
-    state.online = null; // the socket pushes a fresh presence count for the new circle
-    state.areaLabel = null; // the next fetch / context:changed names the new area
+    state.online = null; // the socket pushes a fresh presence count
     state.loadState = 'idle';
     updateBadge();
+  }
+
+  /**
+   * The user left the area the cache was loaded for: clear the cache and reload right
+   * away if the panel is open (showing the loading state, never old messages).
+   */
+  function resetArea() {
+    clearCache();
+    state.areaLabel = null; // the next fetch / context:changed names the new area
     if (!view) return;
     panel.setTitle(headerTitle());
     view.setOnline(null);
@@ -277,16 +281,8 @@ export function init(ctx) {
 
   // ---- events -------------------------------------------------------------------
   ctx.events.on('session:changed', function () {
-    invalidateFetch(); // drop the previous account's in-flight /chat/nearby
-    window.clearTimeout(refetchTimer);
-    messages.clear();
-    state.cacheEpoch += 1;
-    state.anchor = null;
-    state.unread = 0;
-    state.online = null;
-    state.loadState = 'idle';
-    updateBadge();
-    socket.connect(); // new token -> new socket
+    clearCache(); // the previous account's messages, badge and in-flight /chat/nearby
+    socket.connect(); // new session -> new socket
     if (!view) return;
     const s = ctx.store.get();
     view.setOnline(null);
@@ -319,10 +315,6 @@ export function init(ctx) {
 
   ctx.events.on('mode:changed', function (payload) {
     if (payload && payload.mode !== 'discover') ctx.ui.closePanel(PANEL_ID);
-  });
-
-  ctx.events.on('data:changed', function (payload) {
-    if (payload && payload.kind === 'chat' && view) fetchNearby(false);
   });
 
   // session:changed already fired before features were initialised (main.js order).

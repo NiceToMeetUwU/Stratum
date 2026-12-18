@@ -3,7 +3,7 @@
 // touches the network: the file stays on the device (docs/design/trip-import.md).
 //
 //   new Worker('/js/features/footprints/trip-worker.js', { type: 'module' })
-//   postMessage({ id, file, home?, rules? })      file: a File / Blob
+//   postMessage({ id, file, home? })              file: a File / Blob
 //   <- { id, type: 'progress', step: 'reading' | 'parsing' | 'finding' }
 //   <- { id, type: 'done', format, stats, result }  result: findTrips() output
 //   <- { id, type: 'error', code, message }
@@ -36,7 +36,7 @@ self.onmessage = async function (event) {
     progress('parsing');
     const parsed = parseTimeline(text);
     progress('finding');
-    const result = findTrips(parsed, { home: msg.home || null, rules: msg.rules || null });
+    const result = findTrips(parsed, { home: msg.home || null });
     last = { parsed: parsed, result: result };
     self.postMessage({ id: id, type: 'done', format: parsed.format, stats: parsed.stats, result: result });
   } catch (err) {

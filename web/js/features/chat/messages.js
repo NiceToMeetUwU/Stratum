@@ -47,9 +47,6 @@ export function createMessageList() {
       byId = new Map();
       ordered = [];
     },
-    has: function (id) {
-      return byId.has(id);
-    },
     size: function () {
       return ordered.length;
     },

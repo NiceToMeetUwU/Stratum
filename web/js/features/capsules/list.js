@@ -2,7 +2,7 @@
 // capsule list panel (all visible capsules, nearest first).
 // The toolbar is shared with the footprints feature: we only add/remove OUR element.
 
-import { GLYPHS, PANEL_IDS, capsuleStatus, formatAway, isApprox } from './util.js';
+import { GLYPHS, PANEL_IDS, STRANGERS_KEY, capsuleStatus, formatAway, isApprox } from './util.js';
 
 const CHIP_CLASS = 'capsule-toolbar-chip';
 
@@ -82,7 +82,7 @@ export function createList(feature) {
 
   /** The list holds strangers' public capsules too (shared key, set by Footprints). */
   function withStrangers() {
-    return !!ctx.store.get().showStrangerCapsules;
+    return !!ctx.store.get()[STRANGERS_KEY];
   }
 
   function itemView(c) {
@@ -122,5 +122,5 @@ export function createList(feature) {
   }
 
   renderChip();
-  return { mount: mount, unmount: unmount, update: update, openPanel: openPanel };
+  return { mount: mount, unmount: unmount, update: update };
 }

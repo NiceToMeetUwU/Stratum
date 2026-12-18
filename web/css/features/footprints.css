@@ -219,12 +219,6 @@
   align-self: flex-start;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fp-hint {
-    transition: none;
-  }
-}
-
 /* ---- nearby memory card (in #mode-toolbar, under the filter bar) ------------- */
 .fp-memory {
   display: flex;
@@ -521,22 +515,15 @@
   font-size: var(--fs-sm);
 }
 
+/* The core .spinner, larger and in the footprints colours (reduced motion: base.css). */
 .fp-import-spinner {
+  display: block;
   width: 28px;
   height: 28px;
   margin: 0 auto;
-  border: 3px solid var(--accent-footprints-soft);
+  border-width: 3px;
+  border-color: var(--accent-footprints-soft);
   border-top-color: var(--accent-footprints-strong);
-  border-radius: 50%;
-  animation: fp-spin 0.9s linear infinite;
-}
-
-@keyframes fp-spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fp-import-spinner { animation-duration: 3s; }
 }
 
 .fp-review-lead {

@@ -8,6 +8,7 @@
 //         simulator.js location simulator dock (dev tool)
 //         role.js     /me/context polling + role chip in the top bar
 //         account.js  avatar button + account panel (switch user, language)
+//         profile.js  signed-in parts of the account panel (profile, home area, friends)
 
 import { registerSessionMessages } from './i18n.js';
 import { createUserMarker, createFollow } from './position.js';
@@ -25,15 +26,20 @@ const DEFAULT_DEMO_USER = 'u_an';
 // resolves afterwards is dropped, and session:changed fires only for the winner.
 let loginSeq = 0;
 
-/** Load /me and /me/friends (the cookie's account) into the store. */
-async function loadProfile(ctx) {
-  const results = await Promise.all([ctx.api.get('/me'), ctx.api.get('/me/friends')]);
-  ctx.store.set({ me: results[0], friends: results[1].friends || [], context: null });
+// Requests that set or clear the session cookie run one at a time, in the order the
+// user acted: otherwise a slower, earlier response could land last and win (e.g. a
+// sign-out deleting the cookie of the login that followed it).
+let sessionRequests = Promise.resolve();
+function sessionRequest(ctx, path, body) {
+  const run = sessionRequests.then(function () { return ctx.api.post(path, body); });
+  sessionRequests = run.catch(function () {}); // a failed request must not block the next
+  return run;
 }
 
 /**
- * After a login response (the server has set the new cookie): load the profile in
- * one store update. Resolves true when applied, false when a newer login superseded it.
+ * Load /me and /me/friends (the cookie's account) in one store update, e.g. after a
+ * login response set the new cookie. Resolves true when applied, false when a newer
+ * login superseded it.
  */
 async function applySession(ctx, seq) {
   if (seq !== loginSeq) return false;
@@ -46,7 +52,7 @@ async function applySession(ctx, seq) {
 /** Log in as demo user userId; false when superseded. */
 async function demoLogin(ctx, userId) {
   const seq = ++loginSeq;
-  await ctx.api.post('/auth/demo-login', { user_id: userId });
+  await sessionRequest(ctx, '/auth/demo-login', { user_id: userId });
   return applySession(ctx, seq);
 }
 
@@ -89,7 +95,7 @@ async function consumeAuthRedirect(ctx) {
   }
   const seq = ++loginSeq;
   try {
-    await ctx.api.post('/auth/callback', { access_token: params.access_token });
+    await sessionRequest(ctx, '/auth/callback', { access_token: params.access_token });
     if (!(await applySession(ctx, seq))) return false;
     ctx.ui.toast(ctx.t('session.auth.confirmed'), { type: 'success' });
     return true;
@@ -108,7 +114,7 @@ async function ensureLogin(ctx) {
   forgetLegacyToken();
   if (await consumeAuthRedirect(ctx)) return;
   try {
-    await loadProfile(ctx);
+    await applySession(ctx, ++loginSeq); // false: a login the user started meanwhile won
     return;
   } catch (err) {
     // 401 = no cookie, or an expired / unknown session; 404 = user gone.
@@ -137,7 +143,7 @@ async function switchAccount(ctx, userId) {
 /** Email + password sign-in. Rejects with the API error (shown by the form). */
 async function login(ctx, email, password) {
   const seq = ++loginSeq;
-  await ctx.api.post('/auth/login', { email: email, password: password });
+  await sessionRequest(ctx, '/auth/login', { email: email, password: password });
   if (await applySession(ctx, seq)) announce(ctx);
   return true;
 }
@@ -145,7 +151,7 @@ async function login(ctx, email, password) {
 /** Create an account. Resolves 'signed_in' or 'confirm_email'. */
 async function signup(ctx, email, password, displayName) {
   const seq = ++loginSeq;
-  const res = await ctx.api.post('/auth/signup',
+  const res = await sessionRequest(ctx, '/auth/signup',
     { email: email, password: password, display_name: displayName });
   if (res && res.status === 'confirm_email') return 'confirm_email';
   if (await applySession(ctx, seq)) announce(ctx);
@@ -154,13 +160,15 @@ async function signup(ctx, email, password, displayName) {
 
 /** End this session on the server, then clear it locally. */
 async function logout(ctx) {
-  ++loginSeq;
+  ++loginSeq; // a login still on its way must not apply after this
   try {
-    await ctx.api.post('/auth/logout', {});
+    await sessionRequest(ctx, '/auth/logout', {});
   } catch (err) {
     // Still clear locally: the session expires anyway.
     console.error(err);
   }
+  // Always clear, also when a login was started meanwhile: the queue sends that login
+  // only after this logout, so it applies (or fails) on top of the signed-out state.
   ctx.store.set({ me: null, friends: [], context: null });
   ctx.events.emit('session:changed', { me: null });
   ctx.ui.toast(ctx.t('session.auth.signedOut'), { type: 'success' });

@@ -2,11 +2,10 @@
 //
 //   const sock = createChatSocket({ url, getPosition, radiusM, onMessage, onPresence, onStatus });
 //   sock.connect()        open (or re-open, e.g. after an account switch)
-//   sock.disconnect()     close and stop reconnecting
 //   sock.sendPosition()   push the current position (also sent on every (re)connect)
 //
 // Reconnects with exponential backoff (1 s → 30 s, with jitter), pings every
-// 25 s, and gives up on close code 4401 (invalid token).
+// 25 s, and gives up on close code 4401 (no valid session).
 // Status values passed to onStatus: 'idle' | 'connecting' | 'live' | 'offline' | 'unauthorized'.
 
 const PING_MS = 25000;
@@ -55,6 +54,7 @@ export function createChatSocket(opts) {
 
   function closeSocket() {
     if (!ws) return;
+    generation += 1; // its late events are stale now (e.g. onclose must not reconnect)
     try { ws.close(1000); } catch (err) { /* already closed */ }
     ws = null;
   }
@@ -140,14 +140,6 @@ export function createChatSocket(opts) {
       attempt = 0;
       open();
     },
-    disconnect: function () {
-      wanted = false;
-      generation += 1;
-      clearTimers();
-      closeSocket();
-      setStatus('idle');
-    },
     sendPosition: sendPosition,
-    isOpen: isOpen,
   };
 }

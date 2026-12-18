@@ -1,6 +1,6 @@
 // core/store.js — single app state object with change subscriptions.
 //
-// Shared keys (ARCHITECTURE §5): token, me, friends, position, context, mode,
+// Shared keys (ARCHITECTURE §5): me, friends, position, context, mode,
 // lang, pickingLocation. Feature keys use a prefix, e.g. 'discover.category'.
 //
 // Persistence: every key in `store.persistKeys` is mirrored to localStorage.
@@ -11,8 +11,8 @@
 const STORAGE_PREFIX = 'stratum:';
 
 let state = {
-  token: null,
-  me: null,
+  me: null, // the signed-in user (UserMe) or null; the session is an HttpOnly cookie
+
   friends: [],
   position: null,
   context: null,
@@ -22,7 +22,7 @@ let state = {
 };
 
 const subscribers = new Set();
-const persistKeys = new Set(['token', 'lang', 'position', 'mode']);
+const persistKeys = new Set(['lang', 'position', 'mode']);
 
 function storageGet(key) {
   try {

@@ -87,7 +87,7 @@ stratum/
 │  │  │  ├─ areas.py             # known areas + area_label_for(lat, lng) + PRESETS
 │  │  │  ├─ middleware.py        # BodySizeLimitMiddleware (413 for oversized bodies)
 │  │  │  ├─ access.py            # shared access rules: friends SQL, require_found / require_owner
-│  │  │  ├─ security.py          # get_current_user / get_optional_user (Bearer token), session TTL
+│  │  │  ├─ security.py          # sessions: cookie / Bearer, hashed tokens, CSRF header, WS origin check, TTL
 │  │  │  └─ schemas.py           # shared pydantic models (UserPublic, UserMe, Context) + user_public(row)
 │  │  ├─ seed/
 │  │  │  ├─ __init__.py          # run_seed(conn): calls each feature's seed in order, commits once
@@ -149,12 +149,12 @@ stratum/
 
 - **Real accounts** use Supabase Auth (email + password), always through our backend: `/auth/signup`, `/auth/login`, `/auth/callback` call Supabase Auth's REST API (`core/supabase_auth.py`, secret key from `SUPABASE_SERVICE_ROLE_KEY`). The browser never talks to Supabase directly and never holds a Supabase token beyond handing the confirmation-link token to `/auth/callback`. Passwords are only seen by Supabase.
 - A Supabase account is linked to its profile by `users.auth_user_id` (uuid of `auth.users`); the profile (member, display name from signup) is created at the first successful login. Seed users have `auth_user_id = null`.
-- After Supabase has checked the credentials, the backend issues **its own** opaque session token (`sessions` table), exactly like demo login, sent as `Authorization: Bearer <token>`; WebSockets pass it as `?token=`. Logout deletes the session row.
+- After Supabase has checked the credentials, the backend issues **its own** opaque session token, exactly like demo login. It travels **only in an HttpOnly cookie** (`stratum_session`, SameSite=Lax, Secure on https), so page scripts (and an XSS bug) cannot read it; the `sessions` table stores only `sha256(token)`. Scripts and tests may send `Authorization: Bearer <token>` instead. Cookie-authenticated writes must carry `X-Requested-With: stratum` (another site cannot add that header without a CORS preflight). The chat WebSocket reads the cookie and refuses handshakes from a foreign `Origin`. Logout deletes the session row and clears the cookie.
 - **Demo login** (`/auth/demo-login`, `/auth/demo-accounts`) only works for seed users (never for real accounts) and only while `STRATUM_DEMO_LOGIN` is on (default on for development). **Production must set `STRATUM_DEMO_LOGIN=0`**; both endpoints then answer 404.
 - Sessions expire after `config.SESSION_TTL_DAYS` (30) days (`core.security.session_cutoff_iso()`). An expired token gets 401 on HTTP, and `user_from_token()` returns `None` for WebSockets (close code 4401). Expired rows are deleted whenever a session is created.
 - `core.security.get_current_user` returns the user dict (DB row), or 401 when not signed in; `get_optional_user` returns `None` instead.
 - Supabase project settings this relies on: Auth → URL Configuration must list the app's URL (e.g. `http://127.0.0.1:8000`) as a redirect URL, for the confirmation link. The built-in mailer only sends a few mails per hour: use custom SMTP, or turn off "Confirm email" for a development project.
-- Planned (separate PRs): HttpOnly session cookies instead of localStorage, hashed session tokens, OAuth providers.
+- Planned: OAuth providers.
 
 
 ### Access (`core/access.py`, checked by `backend/tests/test_access.py`)
@@ -173,13 +173,13 @@ stratum/
 
 ### Core interfaces (the only things features may depend on)
 
-- `api.get(path, params?, opts?)`, `api.post(path, body?, opts?)`, `api.patch(path, body, opts?)`, `api.del(path, opts?)`: add the `/api/v1` prefix and the stored Bearer token; `opts.token` (optional) sends that token instead (session uses it to load a new account before switching the store over). Non-2xx responses throw `ApiError {status, detail}` (network failures use status 0; FastAPI 422 detail arrays are flattened to one string). `api.wsUrl(path)` builds a ws URL with the token.
+- `api.get(path, params?, opts?)`, `api.post(path, body?, opts?)`, `api.patch(path, body, opts?)`, `api.del(path, opts?)`: add the `/api/v1` prefix and the `X-Requested-With: stratum` header; the browser sends the session cookie itself (scripts never see the token). `opts` is reserved. Non-2xx responses throw `ApiError {status, detail}` (network failures use status 0; FastAPI 422 detail arrays are flattened to one string). `api.wsUrl(path)` builds a ws URL (the cookie authenticates it).
 - `store`: `store.get()` returns the whole state, `store.set(partial)`, `store.subscribe(fn(state, changedKeys))` returns an unsubscribe function.
   - Persistence: keys in `store.persistKeys` (a Set) are mirrored to localStorage. A feature that wants to persist its own key does, in `init()`: `store.persistKeys.add('discover.category'); store.restore(['discover.category']);`. Store per-account preferences keyed by `me.id` (for example `footprints.hiddenUserIds = {[meId]: [...]}`).
-  - Shared state keys: `token`, `me` (UserMe|null), `friends` (UserPublic[]), `position` (`{lat,lng}`), `context` (the `/me/context` response), `mode` (`'discover'|'footprints'`), `lang` (`'en'|'zh-TW'`, default `'en'`), `pickingLocation` (bool), `showStrangerCapsules` (bool, default false, persisted on the device: set by the Footprints filter bar's "Strangers" chip, read by capsules to pass `include_public`).
+  - Shared state keys: `me` (UserMe|null; signed in ⇔ non-null), `friends` (UserPublic[]), `position` (`{lat,lng}`), `context` (the `/me/context` response), `mode` (`'discover'|'footprints'`), `lang` (`'en'|'zh-TW'`, default `'en'`), `pickingLocation` (bool), `showStrangerCapsules` (bool, default false, persisted on the device: set by the Footprints filter bar's "Strangers" chip, read by capsules to pass `include_public`).
   - A feature's own state keys use its prefix, for example `discover.category`, `footprints.visibleUserIds`.
 - `events`: `events.on(name, fn)` returns an off function; `events.emit(name, payload)`. Standard events:
-  - `session:changed` `{me}`: after sign-in / an account switch. The first one fires before any feature initializes (see "Boot order"). A switch is atomic: the new account's `token`, `me`, `friends` and `context: null` are set in a single `store.set` before the event is emitted, and a switch overtaken by a newer one emits nothing.
+  - `session:changed` `{me}`: after sign-in / an account switch. The first one fires before any feature initializes (see "Boot order"). A switch is atomic: once the server has set the new cookie, the account's `me` (from `GET /me`, so it always matches the cookie), `friends` and `context: null` are set in a single `store.set` before the event is emitted, and a switch overtaken by a newer one emits nothing.
   - `position:changed` `{lat, lng, source}`: the position changed (simulator, real GPS, tap on the map).
   - `context:changed` `{context}`: after the role / area was recomputed. `session/role.js` drops `/me/context` responses for a previous account or position, so `store.context` always matches the current account and position.
   - `mode:changed` `{mode, prev}`

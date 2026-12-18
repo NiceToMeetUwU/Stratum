@@ -13,13 +13,14 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ...core import config
-from ...core.access import require_found
+from ...core.access import require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
 from ...core.security import get_current_user, get_optional_user
 from ..users import role_service
 from . import service
 from .schemas import (
     LocalSpotIn,
+    LocalSpotPatch,
     LocalSpotOut,
     MerchantPlacesOut,
     PlaceDetailOut,
@@ -221,6 +222,45 @@ def add_local_spot(
         review = service.create_review(conn, place_id, user, body.rating, body.review)
     place = service.get_place(conn, place_id, body.lat, body.lng)
     return {"place": place, "review": review}
+
+
+def _require_own_spot(conn: Connection, place_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
+    source = require_found(service.place_source(conn, place_id), "Place not found")
+    require_owner(source["added_by_user_id"], user, "You can only change local spots you added")
+    return source
+
+
+@router.patch("/places/{place_id}", response_model=PlaceOut)
+def update_local_spot(
+    place_id: str,
+    body: LocalSpotPatch,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    source = _require_own_spot(conn, place_id, user)
+    updates = body.model_dump(exclude_unset=True)
+    nulls = sorted(k for k, v in updates.items() if v is None)
+    if nulls:
+        raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
+    if "lat" in updates or "lng" in updates:
+        lat, lng = updates.get("lat", source["lat"]), updates.get("lng", source["lng"])
+        if role_service.role_for(conn, user, lat, lng) != "local":
+            raise HTTPException(status_code=403, detail=NOT_LOCAL_DETAIL)
+    with transaction(conn):
+        service.update_place(conn, place_id, updates)
+    return {"place": service.get_place(conn, place_id)}
+
+
+@router.delete("/places/{place_id}")
+def delete_local_spot(
+    place_id: str,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, bool]:
+    _require_own_spot(conn, place_id, user)
+    with transaction(conn):
+        service.delete_place(conn, place_id)
+    return {"ok": True}
 
 
 @router.get("/merchants/{merchant_id}", response_model=MerchantPlacesOut)

@@ -96,7 +96,7 @@ export function createMemories(ctx, deps) {
   async function refresh() {
     window.clearTimeout(timer);
     const s = ctx.store.get();
-    if (!deps.isActive() || !s.token || !s.me || !s.position) return;
+    if (!deps.isActive() || !s.me || !s.position) return;
     const pos = s.position;
     const mySeq = ++seq;
     try {

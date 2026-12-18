@@ -19,6 +19,7 @@ API = "/api/v1"
 PUBLIC = {
     ("GET", "/health"), ("GET", "/auth/config"), ("POST", "/auth/signup"), ("POST", "/auth/login"),
     ("POST", "/auth/callback"), ("GET", "/auth/demo-accounts"), ("POST", "/auth/demo-login"),
+    ("POST", "/auth/logout"),  # always succeeds and clears the cookie, also with an expired session
     ("GET", "/presets"), ("GET", "/areas/label"),
     # Public by product decision (docs/API.md): nearby chat is part of public Discover.
     ("GET", "/chat/nearby"),
@@ -135,6 +136,18 @@ def test_only_the_owning_merchant_changes_a_place(client, auth, viewer):
     assert client.patch(f"{API}/merchant/places/{place_id}", json={"name": "hack"},
                         headers=auth(viewer)).status_code == 403
     assert client.delete(f"{API}/merchant/places/{place_id}", headers=auth(viewer)).status_code == 403
+
+
+@pytest.mark.parametrize("viewer", ["u_jay", "u_m_kamo"])
+def test_only_the_adder_changes_a_local_spot(client, auth, db, viewer):
+    body = {"name": "Access test spot", "category": "food", "description": "d", "rating": 4, "review": "r",
+            "lat": 35.6630, "lng": 139.6660}  # near An's home
+    spot = client.post(f"{API}/places", json=body, headers=auth("u_an")).json()["place"]
+    try:
+        assert client.patch(f"{API}/places/{spot['id']}", json={"name": "hack"}, headers=auth(viewer)).status_code == 403
+        assert client.delete(f"{API}/places/{spot['id']}", headers=auth(viewer)).status_code == 403
+    finally:
+        client.delete(f"{API}/places/{spot['id']}", headers=auth("u_an"))
 
 
 def test_members_have_no_merchant_console(client, auth):

@@ -353,7 +353,7 @@ export function createForm(feature) {
 
   function open() {
     const s = ctx.store.get();
-    if (!s.me || !s.token) return ui.toast(t('capsules.signInFirst'), { type: 'warning' });
+    if (!s.me) return ui.toast(t('capsules.signInFirst'), { type: 'warning' });
     if (!s.position) return ui.toast(t('capsules.form.noPosition'), { type: 'warning' });
 
     draft = {
@@ -512,7 +512,6 @@ export function createForm(feature) {
     const myDraft = draft;
     const s = ctx.store.get();
     const accountId = s.me ? s.me.id : null;
-    const token = s.token;
     function superseded() {
       const me = ctx.store.get().me;
       return !me || me.id !== accountId;
@@ -520,7 +519,7 @@ export function createForm(feature) {
     refs.submit.disabled = true;
     refs.submit.textContent = t('capsules.form.submitting');
     try {
-      const res = await ctx.api.post('/capsules', payload, { token: token });
+      const res = await ctx.api.post('/capsules', payload);
       // Signed in as someone else meanwhile: the capsule belongs to the old account, and
       // session:changed already reloaded the new account's capsules. Drop the response.
       if (superseded()) return;

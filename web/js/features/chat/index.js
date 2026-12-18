@@ -72,7 +72,7 @@ export function init(ctx) {
   const socket = createChatSocket({
     url: function () {
       const s = ctx.store.get();
-      return s.token && s.me ? ctx.api.wsUrl('/chat/ws') : null;
+      return s.me ? ctx.api.wsUrl('/chat/ws') : null;
     },
     getPosition: function () { return ctx.store.get().position; },
     radiusM: RADIUS_M,

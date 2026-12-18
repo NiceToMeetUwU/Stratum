@@ -163,8 +163,9 @@ export function openImportModal(ctx, deps) {
       if (titleInput.value.trim()) body.title = titleInput.value.trim();
       if (fromInput.value) body.date_from = fromInput.value;
       if (toInput.value) body.date_to = toInput.value;
-      // Pin the token checked above, so the import is created for accountId.
-      const res = await ctx.api.post('/footprints/import', body, { token: session.token });
+      // The session cookie decides the account; accountChanged() below drops the answer
+      // if the user switched accounts while the upload ran.
+      const res = await ctx.api.post('/footprints/import', body);
       if (accountChanged()) {
         // Signed in as someone else meanwhile: the import belongs to the old account.
         ctx.events.emit('data:changed', { kind: 'footprints' });

@@ -243,8 +243,33 @@ export function createPlaceDetail(app) {
       'div',
       { class: 'discover-actions' },
       h('a', { class: 'btn btn--primary', href: directionsUrl(place), target: '_blank', rel: 'noopener noreferrer' }, t('discover.place.directions')),
-      h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { app.focusPlace(place); } }, t('discover.place.showOnMap'))
+      h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { app.focusPlace(place); } }, t('discover.place.showOnMap')),
+      isMySpot(place) ? h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { app.editSpot(place); } }, t('discover.spot.edit')) : null,
+      isMySpot(place) ? h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function (e) { deleteSpot(place, e.currentTarget); } }, t('discover.spot.delete')) : null
     );
+  }
+
+  /** A local spot the signed-in user added: they may edit or delete it. */
+  function isMySpot(place) {
+    const me = ctx.store.get().me;
+    return !!me && !!place.added_by && place.added_by.id === me.id;
+  }
+
+  function deleteSpot(place, button) {
+    ui.confirm(t('discover.spot.deleteConfirm', { name: place.name }), { okLabel: t('discover.spot.delete'), danger: true })
+      .then(function (ok) {
+        if (!ok) return null;
+        button.disabled = true;
+        return ctx.api.del('/places/' + encodeURIComponent(place.id)).then(function () {
+          ui.toast(t('discover.spot.deleted', { name: place.name }), { type: 'success' });
+          if (ui.currentPanel() === PLACE_PANEL) ui.closePanel(PLACE_PANEL);
+          ctx.events.emit('data:changed', { kind: 'places' });
+        });
+      })
+      .catch(function (err) {
+        button.disabled = false;
+        ui.toastError(err);
+      });
   }
 
   // ---- review summary: local vs traveler ------------------------------------------

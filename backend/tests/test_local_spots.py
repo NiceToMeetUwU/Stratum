@@ -80,3 +80,45 @@ def test_needs_sign_in(client):
 def test_merchant_accounts_use_their_console(client, auth):
     res = client.post(f"{API}/places", json=spot(), headers=auth("u_m_kamo"))
     assert res.status_code == 403 and "merchant console" in res.json()["detail"]
+
+
+# ---- edit / delete your own spot ---------------------------------------------------
+def test_edit_own_spot(client, auth):
+    created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
+    res = client.patch(f"{API}/places/{created['id']}", json={"name": " Gyoza bar ", "category": "nightlife"},
+                       headers=auth("u_an"))
+    assert res.status_code == 200
+    place = res.json()["place"]
+    assert place["name"] == "Gyoza bar" and place["category"] == "nightlife"
+    assert place["description"] == created["description"] and place["added_by"]["id"] == "u_an"
+
+
+def test_move_spot_needs_local_at_new_spot(client, auth):
+    created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
+    res = client.patch(f"{API}/places/{created['id']}", json={"lat": FUSHIMI["lat"], "lng": FUSHIMI["lng"]},
+                       headers=auth("u_an"))
+    assert res.status_code == 403
+    moved = {"lat": NEAR_AN_HOME["lat"] + 0.001, "lng": NEAR_AN_HOME["lng"]}
+    res = client.patch(f"{API}/places/{created['id']}", json=moved, headers=auth("u_an"))
+    assert res.status_code == 200 and res.json()["place"]["lat"] == moved["lat"]
+
+
+def test_only_the_adder_may_edit_or_delete(client, auth):
+    created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
+    path = f"{API}/places/{created['id']}"
+    assert client.patch(path, json={"name": "Mine now"}, headers=auth("u_jay")).status_code == 403
+    assert client.delete(path, headers=auth("u_jay")).status_code == 403
+    assert client.patch(path, json={"name": None}, headers=auth("u_an")).status_code == 422
+    # A shop's place is not editable here, and an unknown id is 404.
+    shop_place = next(p for p in client.get(f"{API}/places", params=NEAR_AN_HOME).json()["places"] if p["merchant"])
+    assert client.patch(f"{API}/places/{shop_place['id']}", json={"name": "x"}, headers=auth("u_an")).status_code == 403
+    assert client.delete(f"{API}/places/plc_does_not_exist", headers=auth("u_an")).status_code == 404
+
+
+def test_delete_own_spot_removes_it_and_its_reviews(client, auth, db):
+    created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
+    client.post(f"{API}/places/{created['id']}/reviews", json={"rating": 4, "body": "Nice"}, headers=auth("u_jay"))
+    assert client.delete(f"{API}/places/{created['id']}", headers=auth("u_an")).json() == {"ok": True}
+    assert client.get(f"{API}/places/{created['id']}").status_code == 404
+    db.rollback()
+    assert db.execute("SELECT COUNT(*) AS n FROM reviews WHERE place_id = ?", (created["id"],)).fetchone()["n"] == 0

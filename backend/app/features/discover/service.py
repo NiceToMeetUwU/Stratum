@@ -24,7 +24,6 @@ from ...core.schemas import user_columns, user_public
 from ...core.unlocks import approx_centre, in_approx_circle
 from ..users import role_service
 
-CATEGORIES = ("food", "cafe", "nature", "culture", "shop", "nightlife", "stay", "other")
 DEFAULT_RADIUS_M = 8000
 
 # Per-place review aggregates; averages rounded to 2 decimals (e.g. 4.67).

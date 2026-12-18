@@ -21,6 +21,7 @@ from ...core.security import get_current_user, get_optional_user
 from ..users import role_service
 from . import service
 from .schemas import (
+    CATEGORIES,
     LocalSpotIn,
     LocalSpotPatch,
     LocalSpotOut,
@@ -54,14 +55,21 @@ def _check_latlng_pair(lat: Optional[float], lng: Optional[float]) -> None:
         raise HTTPException(status_code=400, detail="lat and lng must be given together")
 
 
+def _reject_nulls(updates: Dict[str, Any]) -> None:
+    """422 for fields a PATCH sets to null explicitly: every one of them is NOT NULL."""
+    nulls = sorted(k for k, v in updates.items() if v is None)
+    if nulls:
+        raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
+
+
 def _parse_category(category: Optional[str]) -> Optional[str]:
     """'' means 'no filter'; anything else must be a known category (422)."""
     if not category:
         return None
-    if category not in service.CATEGORIES:
+    if category not in CATEGORIES:
         raise HTTPException(
             status_code=422,
-            detail=f"Unknown category '{category}'. Expected one of: {', '.join(service.CATEGORIES)}",
+            detail=f"Unknown category '{category}'. Expected one of: {', '.join(CATEGORIES)}",
         )
     return category
 
@@ -240,9 +248,7 @@ def update_local_spot(
 ) -> Dict[str, Any]:
     source = _require_own_spot(conn, place_id, user)
     updates = body.model_dump(exclude_unset=True)
-    nulls = sorted(k for k, v in updates.items() if v is None)
-    if nulls:
-        raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
+    _reject_nulls(updates)
     if "lat" in updates or "lng" in updates:
         lat, lng = updates.get("lat", source["lat"]), updates.get("lng", source["lng"])
         if role_service.role_for(conn, user, lat, lng) != "local":
@@ -338,9 +344,7 @@ def update_place(
 ) -> Dict[str, Any]:
     _require_own_place(conn, place_id, merchant)
     updates = body.model_dump(exclude_unset=True)
-    nulls = sorted(k for k, v in updates.items() if v is None)
-    if nulls:
-        raise HTTPException(status_code=422, detail=f"Fields cannot be null: {', '.join(nulls)}")
+    _reject_nulls(updates)
     with transaction(conn):
         place = service.update_place(conn, place_id, updates)
     return {"place": place}

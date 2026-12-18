@@ -1,5 +1,5 @@
 """capsules feature: request/response models (shapes follow docs/API.md "capsules")."""
-from typing import Dict, List, Literal, Optional
+from typing import Dict, List, Literal, Optional, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -7,9 +7,9 @@ from ...core.ids import parse_iso, to_iso
 from ...core.schemas import Lat, Lng, UserPublic
 
 # Allowed reactions, in display order (docs/API.md).
-HEART = "\u2764\ufe0f"  # red heart + emoji variation selector
-ALLOWED_EMOJI = (HEART, "🥹", "😂", "🙌", "🌸")
-Emoji = Literal["❤️", "🥹", "😂", "🙌", "🌸"]
+Emoji = Literal["\u2764\ufe0f", "🥹", "😂", "🙌", "🌸"]
+ALLOWED_EMOJI = get_args(Emoji)
+HEART = ALLOWED_EMOJI[0]  # red heart + emoji variation selector
 Visibility = Literal["friends", "private", "public"]
 Relation = Literal["mine", "friend", "stranger"]
 LockReason = Literal["too_far", "not_yet"]

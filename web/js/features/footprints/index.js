@@ -104,7 +104,7 @@ export function init(ctx) {
   /** Load the trails around the current view (see viewport.js). */
   async function loadTrails() {
     const s = ctx.store.get();
-    if (!s.token || !s.me || !ctx.map.leaflet) return;
+    if (!s.me || !ctx.map.leaflet) return;
     const mySeq = ++state.seq;
     const area = loadArea(ctx.map.leaflet);
     const pos = currentPos();

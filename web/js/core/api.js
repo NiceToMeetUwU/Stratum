@@ -1,12 +1,11 @@
 // core/api.js — JSON client for /api/v1 (see docs/API.md).
 //   api.get(path, params?, opts?) / api.post(path, body?, opts?) / api.patch(path, body, opts?)
 //   api.del(path, opts?)
-// Adds the /api/v1 prefix and the Bearer token from the store.
-// opts.token (optional) sends that token instead of the stored one; session uses it
-// to load a new account's profile before switching the store over to it.
+// Adds the /api/v1 prefix. The session lives in an HttpOnly cookie that scripts can't
+// read (backend core/security.py); fetch sends it on same-origin requests. Every
+// request carries `X-Requested-With: stratum`, which the server requires on
+// cookie-authenticated writes (cross-site protection). `opts` is reserved.
 // Non-2xx responses throw ApiError {status, detail}; network failures use status 0.
-
-import { store } from './store.js';
 
 const BASE = '/api/v1';
 
@@ -54,10 +53,8 @@ function queryString(params) {
 
 async function request(method, path, opts) {
   const options = opts || {};
-  const headers = { Accept: 'application/json' };
-  const token = options.token !== undefined ? options.token : store.get().token;
-  if (token) headers.Authorization = 'Bearer ' + token;
-  const init = { method: method, headers: headers };
+  const headers = { Accept: 'application/json', 'X-Requested-With': 'stratum' };
+  const init = { method: method, headers: headers, credentials: 'same-origin' };
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(options.body);
@@ -85,33 +82,26 @@ async function request(method, path, opts) {
   return data;
 }
 
-function withToken(opts, init) {
-  if (opts && opts.token !== undefined) init.token = opts.token;
-  return init;
+function get(path, params) {
+  return request('GET', path, { params: params });
 }
 
-function get(path, params, opts) {
-  return request('GET', path, withToken(opts, { params: params }));
+function post(path, body) {
+  return request('POST', path, { body: body === undefined ? {} : body });
 }
 
-function post(path, body, opts) {
-  return request('POST', path, withToken(opts, { body: body === undefined ? {} : body }));
+function patch(path, body) {
+  return request('PATCH', path, { body: body });
 }
 
-function patch(path, body, opts) {
-  return request('PATCH', path, withToken(opts, { body: body }));
+function del(path) {
+  return request('DELETE', path, {});
 }
 
-function del(path, opts) {
-  return request('DELETE', path, withToken(opts, {}));
-}
-
-/** ws(s)://host/api/v1{path}?token=… for WebSocket endpoints. */
+/** ws(s)://host/api/v1{path} for WebSocket endpoints (the browser sends the session cookie). */
 function wsUrl(path) {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const token = store.get().token || '';
-  const sep = path.indexOf('?') >= 0 ? '&' : '?';
-  return proto + '//' + window.location.host + BASE + path + sep + 'token=' + encodeURIComponent(token);
+  return proto + '//' + window.location.host + BASE + path;
 }
 
 export const api = { get, post, patch, del, wsUrl, ApiError };

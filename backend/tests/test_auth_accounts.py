@@ -9,6 +9,7 @@ import pytest
 
 from backend.app.core import supabase_auth
 from backend.app.core.supabase_auth import AuthError, AuthResult, AuthUser
+from conftest import session_token
 
 API = "/api/v1"
 
@@ -136,7 +137,7 @@ def test_signup_signs_in_and_creates_member_profile(client, fake_auth, db):
     assert res.status_code == 201, res.text
     body = res.json()
     assert body["user"]["display_name"] == "Aki" and body["user"]["account_type"] == "member"
-    me = client.get(f"{API}/me", headers=bearer(body["token"]))
+    me = client.get(f"{API}/me", headers=bearer(session_token(client, res)))
     assert me.status_code == 200 and me.json()["id"] == body["user"]["id"]
     assert "auth_user_id" not in me.json()
     row = db.execute("SELECT auth_user_id FROM users WHERE id = ?", (body["user"]["id"],)).fetchone()
@@ -144,12 +145,13 @@ def test_signup_signs_in_and_creates_member_profile(client, fake_auth, db):
 
 
 def test_login_reuses_the_same_profile(client, fake_auth):
-    first = client.post(f"{API}/auth/signup", json={"email": "b@example.com", "password": "longpassword",
-                                                    "display_name": "Bo"}).json()
+    first_res = client.post(f"{API}/auth/signup", json={"email": "b@example.com", "password": "longpassword",
+                                                        "display_name": "Bo"})
+    first, first_token = first_res.json(), session_token(client, first_res)
     again = client.post(f"{API}/auth/login", json={"email": "b@example.com", "password": "longpassword"})
     assert again.status_code == 200, again.text
     assert again.json()["user"]["id"] == first["user"]["id"]
-    assert again.json()["token"] != first["token"]
+    assert session_token(client, again) != first_token
 
 
 @pytest.mark.parametrize("email, password, status", [
@@ -196,11 +198,12 @@ def test_not_configured_is_503(client, monkeypatch):
 
 
 def test_logout_ends_the_session(client, fake_auth):
-    token = client.post(f"{API}/auth/signup", json={"email": "f@example.com", "password": "longpassword",
-                                                    "display_name": "Fi"}).json()["token"]
+    token = session_token(client, client.post(f"{API}/auth/signup", json={
+        "email": "f@example.com", "password": "longpassword", "display_name": "Fi"}))
     assert client.post(f"{API}/auth/logout", headers=bearer(token)).json() == {"ok": True}
     assert client.get(f"{API}/me", headers=bearer(token)).status_code == 401
-    assert client.post(f"{API}/auth/logout", headers=bearer(token)).status_code == 401
+    # Signing out again (expired / unknown session) still succeeds and clears the cookie.
+    assert client.post(f"{API}/auth/logout", headers=bearer(token)).json() == {"ok": True}
 
 
 def test_demo_login_never_reaches_real_accounts(client, fake_auth):

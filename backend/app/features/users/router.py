@@ -9,7 +9,7 @@ Every write is wrapped in `with transaction(conn):` here; services never commit.
 import logging
 from typing import Annotated, Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,7 +18,7 @@ from ...core import config, supabase_auth
 from ...core.areas import PRESETS, area_label_for
 from ...core.db import Connection, conn_dep, transaction
 from ...core.schemas import Context, UserMe, UserPublic, user_me, user_public
-from ...core.security import get_current_user
+from ...core.security import clear_session_cookie, get_current_user, request_token, set_session_cookie
 from . import role_service, service
 
 router = APIRouter(tags=["users"])
@@ -34,8 +34,8 @@ class DemoLoginIn(BaseModel):
     user_id: str = Field(..., min_length=1)
 
 
-class DemoLoginOut(BaseModel):
-    token: str
+class SessionOut(BaseModel):
+    """The session token itself only travels in the HttpOnly cookie (core.security)."""
     user: UserMe
 
 
@@ -98,12 +98,19 @@ def _auth_http_error(exc: supabase_auth.AuthError) -> HTTPException:
     return HTTPException(status_code=status_code, detail=detail)
 
 
-def _start_session(conn: Connection, account: supabase_auth.AuthUser, fallback_name: str = "") -> Dict[str, Any]:
+def _issue_session(conn: Connection, request: Request, response: Response, user_id: str) -> None:
+    with transaction(conn):
+        token = service.create_session(conn, user_id)
+    set_session_cookie(response, request, token)
+
+
+def _start_session(conn: Connection, request: Request, response: Response,
+                   account: supabase_auth.AuthUser, fallback_name: str = "") -> Dict[str, Any]:
     name = account.display_name or fallback_name or account.email.split("@")[0] or "Traveler"
     with transaction(conn):
         user = service.get_or_create_account_user(conn, account.id, name[:40])
-        token = service.create_session(conn, user["id"])
-    return {"token": token, "user": user_me(user)}
+    _issue_session(conn, request, response, user["id"])
+    return {"user": user_me(user)}
 
 
 @router.get("/auth/config", response_model=AuthConfigOut)
@@ -111,9 +118,9 @@ def auth_config() -> Dict[str, bool]:
     return {"demo_login": config.demo_login_enabled(), "accounts": supabase_auth.configured()}
 
 
-@router.post("/auth/signup", response_model=DemoLoginOut, status_code=201,
+@router.post("/auth/signup", response_model=SessionOut, status_code=201,
              responses={202: {"description": "Confirmation mail sent: {\"status\": \"confirm_email\"}"}})
-def signup(body: SignupIn, request: Request, conn: Connection = Depends(conn_dep)) -> Any:
+def signup(body: SignupIn, request: Request, response: Response, conn: Connection = Depends(conn_dep)) -> Any:
     try:
         result = supabase_auth.sign_up(body.email, body.password, body.display_name,
                                        redirect_to=str(request.base_url))
@@ -121,35 +128,42 @@ def signup(body: SignupIn, request: Request, conn: Connection = Depends(conn_dep
         raise _auth_http_error(exc) from None
     if not result.has_session:
         return JSONResponse(status_code=202, content={"status": "confirm_email"})
-    return _start_session(conn, result.user, body.display_name)
+    return _start_session(conn, request, response, result.user, body.display_name)
 
 
-@router.post("/auth/login", response_model=DemoLoginOut)
-def login(body: LoginIn, conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
+@router.post("/auth/login", response_model=SessionOut)
+def login(body: LoginIn, request: Request, response: Response, conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
     try:
         result = supabase_auth.sign_in(body.email, body.password)
     except supabase_auth.AuthError as exc:
         raise _auth_http_error(exc) from None
-    return _start_session(conn, result.user)
+    return _start_session(conn, request, response, result.user)
 
 
-@router.post("/auth/callback", response_model=DemoLoginOut)
-def auth_callback(body: CallbackIn, conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
+@router.post("/auth/callback", response_model=SessionOut)
+def auth_callback(body: CallbackIn, request: Request, response: Response,
+                  conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
     try:
         account = supabase_auth.user_for_access_token(body.access_token)
     except supabase_auth.AuthError as exc:
         raise _auth_http_error(exc) from None
-    return _start_session(conn, account)
+    return _start_session(conn, request, response, account)
 
 
 @router.post("/auth/logout")
 def logout(
-    user: Dict[str, Any] = Depends(get_current_user),
+    request: Request,
+    response: Response,
     creds: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, bool]:
-    with transaction(conn):
-        service.delete_session(conn, creds.credentials)
+    """Ends the session (if any) and clears the cookie; always succeeds, so signing
+    out also works with an expired cookie."""
+    token = request_token(request, creds)
+    if token:
+        with transaction(conn):
+            service.delete_session(conn, token)
+    clear_session_cookie(response, request)
     return {"ok": True}
 
 
@@ -165,14 +179,14 @@ def demo_accounts(conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
     return {"accounts": [user_public(u) for u in service.list_demo_accounts(conn)]}
 
 
-@router.post("/auth/demo-login", response_model=DemoLoginOut, dependencies=[Depends(_require_demo_login)])
-def demo_login(body: DemoLoginIn, conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
+@router.post("/auth/demo-login", response_model=SessionOut, dependencies=[Depends(_require_demo_login)])
+def demo_login(body: DemoLoginIn, request: Request, response: Response,
+               conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
     user = service.get_demo_user(conn, body.user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    with transaction(conn):
-        token = service.create_session(conn, user["id"])
-    return {"token": token, "user": user_me(user)}
+    _issue_session(conn, request, response, user["id"])
+    return {"user": user_me(user)}
 
 
 @router.get("/me", response_model=UserMe)

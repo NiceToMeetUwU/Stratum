@@ -18,6 +18,8 @@ from backend.app.features.footprints import seed as footprints_seed
 from backend.app.features.users import role_service
 from backend.app.seed import SEED_CONTENT_VERSION, SEEDS, run_seed, seed_status
 from backend.app.seed.cli import main as seed_main
+from conftest import session_token
+from backend.app.core.security import hash_token
 
 API = "/api/v1"
 KICHIJOJI = (35.7030, 139.5795)  # An is local here only via the 'frequent' rule
@@ -117,7 +119,7 @@ def test_bbox_sql_near_a_pole_allows_every_longitude(empty_db, lat):
 def _fresh_token(client, user_id="u_leo"):
     res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
     assert res.status_code == 200, res.text
-    return res.json()["token"]
+    return session_token(client, res)
 
 
 def _days_ago_iso(days):
@@ -154,7 +156,7 @@ def test_expired_session_token_is_rejected(client, db):
     assert client.get(f"{API}/me", headers=headers).status_code == 200
 
     db.execute("UPDATE sessions SET created_at = ? WHERE token = ?",
-               (_days_ago_iso(config.SESSION_TTL_DAYS + 1), token))
+               (_days_ago_iso(config.SESSION_TTL_DAYS + 1), hash_token(token)))
     db.commit()
     res = client.get(f"{API}/me", headers=headers)
     assert res.status_code == 401, "a token older than SESSION_TTL_DAYS must not authenticate"
@@ -163,7 +165,7 @@ def test_expired_session_token_is_rejected(client, db):
 def test_recent_session_token_still_works(client, db):
     token = _fresh_token(client)
     db.execute("UPDATE sessions SET created_at = ? WHERE token = ?",
-               (_days_ago_iso(config.SESSION_TTL_DAYS - 1), token))
+               (_days_ago_iso(config.SESSION_TTL_DAYS - 1), hash_token(token)))
     db.commit()
     assert client.get(f"{API}/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
 
@@ -178,7 +180,8 @@ def test_login_prunes_expired_sessions(client, db):
         return db.execute("SELECT 1 FROM sessions WHERE token = ?", (tok,)).fetchone() is not None
 
     assert not exists("expired-token-for-pruning"), "login should delete expired session rows"
-    assert exists(token), "the new session must be committed by the router"
+    assert exists(hash_token(token)), "the new session must be committed by the router (hashed)"
+    assert not exists(token), "the raw token must never be stored"
 
 
 # ---- request body size limit -------------------------------------------------------

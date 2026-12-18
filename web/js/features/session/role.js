@@ -48,7 +48,7 @@ export function createRoleChip(ctx) {
   async function refresh() {
     timer = null;
     const s = ctx.store.get();
-    if (!s.token || !s.me || !s.position) return;
+    if (!s.me || !s.position) return;
     const seq = ++requestSeq;
     const meId = s.me.id;
     const position = s.position;

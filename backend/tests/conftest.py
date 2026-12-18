@@ -95,6 +95,15 @@ def client(_template_db):
         yield c
 
 
+def session_token(client, res) -> str:
+    """The session token a login response set as cookie. Clears the client's cookie jar,
+    so tests stay explicit about who they are (they send Bearer headers)."""
+    token = res.cookies.get("stratum_session")
+    assert token, f"no session cookie in {res.status_code} {res.text}"
+    client.cookies.clear()
+    return token
+
+
 @pytest.fixture(scope="session")
 def auth(client):
     tokens = {}
@@ -103,7 +112,7 @@ def auth(client):
         if user_id not in tokens:
             res = client.post("/api/v1/auth/demo-login", json={"user_id": user_id})
             assert res.status_code == 200, res.text
-            tokens[user_id] = res.json()["token"]
+            tokens[user_id] = session_token(client, res)
         return {"Authorization": f"Bearer {tokens[user_id]}"}
 
     return _auth

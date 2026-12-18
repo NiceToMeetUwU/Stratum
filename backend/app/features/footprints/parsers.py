@@ -3,6 +3,8 @@
     detect_format(data) -> 'google_semantic' | 'google_records' | 'google_device' | 'google_ios' | 'gpx'
     parse(data, date_from=None, date_to=None)
                         -> {"format": str, "points": [Point], "stats": {...}}
+    from_points(points, fmt) -> the same, for points a client already picked
+                        (POST /footprints/import "points" mode)
 
 `data` is what the client sent: parsed JSON (dict / list) or a string
 (GPX XML, or JSON text). Every Point is
@@ -462,6 +464,17 @@ _PARSERS: Dict[str, Callable[[Any, _Collector], None]] = {
 }
 
 
+def parse_client_time(value: Any) -> Optional[datetime]:
+    """An ISO 8601 time that states its offset ('Z' or +hh:mm) -> aware UTC, else None.
+    Points mode accepts only these: a naive time or an epoch number is ambiguous."""
+    if not isinstance(value, str):
+        return None
+    m = _ISO_RE.match(value)
+    if not m or not m.group(4) or not m.group(8):
+        return None
+    return parse_time(value)
+
+
 def _same_as_previous(prev: Optional[Point], p: Point) -> bool:
     """Consecutive duplicate: same coords/kind/name. A path sample that did not move
     is redundant at any time; a visit is only a duplicate at the same time
@@ -528,6 +541,28 @@ def mean_longitude(lngs: Iterable[float]) -> Optional[float]:
 def _in_range(when: datetime, lng: float, date_from: Optional[date], date_to: Optional[date]) -> bool:
     day = local_date(when, lng)
     return (date_from is None or day >= date_from) and (date_to is None or day <= date_to)
+
+
+def from_points(points: Iterable[Dict[str, Any]], fmt: str) -> Dict[str, Any]:
+    """Points a client already picked (validated by schemas.PointIn) -> the same
+    result as parse(): rounded, names cleaned, sorted, deduplicated, capped.
+    Raises ValueError (English message) for no points or more than MAX_POINTS."""
+    timed: List[Tuple[datetime, Point]] = []
+    for p in points:
+        when = parse_client_time(p["t"])
+        if when is None or not _valid(p["lat"], p["lng"]):
+            raise ValueError(f"Invalid point: {p!r}")  # schemas.PointIn rejects these first
+        timed.append((when, {
+            "lat": round(p["lat"], 6), "lng": round(p["lng"], 6), "t": to_iso(when), "kind": p["kind"],
+            "place_name": _clean_name(p.get("place_name")) if p["kind"] == "visit" else None,
+        }))
+    timed.sort(key=lambda tp: (tp[0], tp[1]["kind"] != "visit"))
+    result = _dedupe(p for _, p in timed)
+    if not result:
+        raise ValueError(NO_POINTS_MSG)
+    if len(result) > MAX_POINTS:
+        raise ValueError(TOO_MANY_MSG.format(max=MAX_POINTS, n=len(result)))
+    return {"format": fmt, "points": result, "stats": compute_stats(fmt, result, 0)}
 
 
 def parse(data: Any, date_from: Optional[date] = None, date_to: Optional[date] = None) -> Dict[str, Any]:

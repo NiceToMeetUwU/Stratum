@@ -7,7 +7,6 @@ from backend.app.core import config
 from backend.app.core.areas import preset_by_id
 from backend.app.core.db import get_conn, transaction
 from backend.app.core.geo import approximate_point, haversine_m, offset_point
-from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.discover import service
 from conftest import API, bearing, moved_home
@@ -482,31 +481,15 @@ def test_viewer_role_with_invalid_token_is_null(client):
     assert viewer_role(client, "plc_kamo_turtles", {"Authorization": "Bearer nope"}) is None
 
 
-def test_post_review_frequent_place_is_local(client, auth, db, cleanup_reviews):
+def test_post_review_frequent_place_is_local(client, auth, add_trip, cleanup_reviews):
     """Leo (home Osaka) has footprints on 4 distinct days in Onomichi -> local (reason=frequent)."""
-    imp_id = new_id("imp")
-    db.execute(
-        "INSERT INTO footprint_imports (id, user_id, title, source, point_count, visit_count,"
-        " visibility, created_at) VALUES (?, 'u_leo', 'onomichi', 'manual', 4, 4, 'private', ?)",
-        (imp_id, now_iso()),
-    )
-    db.executemany(
-        "INSERT INTO footprint_points (import_id, user_id, lat, lng, recorded_at, kind)"
-        " VALUES (?, 'u_leo', ?, ?, ?, 'visit')",
-        [(imp_id, ONOMICHI["lat"], ONOMICHI["lng"], f"2024-04-0{d}T03:00:00Z") for d in (1, 2, 3, 4)],
-    )
-    db.commit()
-    try:
-        assert viewer_role(client, "plc_ono_nami", auth("u_leo")) == "local"
-        # Posted from his Osaka home: still local, the place is in an area he frequents.
-        res = post_review(client, auth("u_leo"), "plc_ono_nami", lat=34.6937, lng=135.5023)
-        assert res.status_code == 201
-        cleanup_reviews.append(res.json()["review"]["id"])
-        assert res.json()["review"]["author_role"] == "local"
-    finally:
-        db.execute("DELETE FROM footprint_points WHERE import_id = ?", (imp_id,))
-        db.execute("DELETE FROM footprint_imports WHERE id = ?", (imp_id,))
-        db.commit()
+    add_trip("u_leo", ONOMICHI["lat"], ONOMICHI["lng"], [f"2024-04-0{d}T03:00:00Z" for d in (1, 2, 3, 4)])
+    assert viewer_role(client, "plc_ono_nami", auth("u_leo")) == "local"
+    # Posted from his Osaka home: still local, the place is in an area he frequents.
+    res = post_review(client, auth("u_leo"), "plc_ono_nami", lat=34.6937, lng=135.5023)
+    assert res.status_code == 201
+    cleanup_reviews.append(res.json()["review"]["id"])
+    assert res.json()["review"]["author_role"] == "local"
 
 
 def test_post_review_updates_summary(client, auth, make_place, cleanup_reviews):

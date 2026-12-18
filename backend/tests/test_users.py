@@ -135,51 +135,27 @@ def test_home_radius_boundary(client, auth):
     assert outside["role"] == "traveler"
 
 
-def _insert_trip(conn, user_id, lat, lng, timestamps):
-    """Insert one footprint import with a visit point per timestamp; returns import id."""
-    imp_id = new_id("imp")
-    conn.execute(
-        "INSERT INTO footprint_imports (id, user_id, title, source, started_at, ended_at,"
-        " point_count, visit_count, visibility, created_at)"
-        " VALUES (?, ?, 'test trip', 'manual', ?, ?, ?, ?, 'private', ?)",
-        (imp_id, user_id, timestamps[0], timestamps[-1], len(timestamps), len(timestamps), now_iso()),
-    )
-    conn.executemany(
-        "INSERT INTO footprint_points (import_id, user_id, lat, lng, recorded_at, kind, place_name)"
-        " VALUES (?, ?, ?, ?, ?, 'visit', NULL)",
-        [(imp_id, user_id, lat, lng, t) for t in timestamps],
-    )
-    conn.commit()
-    return imp_id
-
-
-def test_frequent_place_rule(client, auth, db):
+def test_frequent_place_rule(client, auth, add_trip):
     sapporo = (43.0618, 141.3545)   # far from Leo's home in Osaka
     hakodate = (41.7687, 140.7288)
     four_days = ["2024-05-0%dT03:00:00Z" % d for d in (1, 2, 3, 4)] + ["2024-05-01T09:00:00Z"]
     three_days = ["2024-06-0%dT03:00:00Z" % d for d in (1, 2, 3)] + ["2024-06-03T10:00:00Z"]
-    imports = [
-        _insert_trip(db, "u_leo", *sapporo, four_days),
-        _insert_trip(db, "u_leo", *hakodate, three_days),
-        # a 4th Hakodate day, but ~3 km away (outside FREQUENT_RADIUS_M) -> must not count
-        _insert_trip(db, "u_leo", hakodate[0] + 0.027, hakodate[1], ["2024-06-09T03:00:00Z"]),
-    ]
-    try:
-        # query ~500 m from the Sapporo points: still within FREQUENT_RADIUS_M
-        ctx = context(client, auth("u_leo"), sapporo[0] + 0.0045, sapporo[1])
-        assert ctx["role"] == "local" and ctx["reason"] == "frequent"
-        assert ctx["distance_from_home_m"] > config.HOME_RADIUS_M
+    add_trip("u_leo", *sapporo, four_days)
+    add_trip("u_leo", *hakodate, three_days)
+    # a 4th Hakodate day, but ~3 km away (outside FREQUENT_RADIUS_M) -> must not count
+    add_trip("u_leo", hakodate[0] + 0.027, hakodate[1], ["2024-06-09T03:00:00Z"])
 
-        ctx = context(client, auth("u_leo"), *hakodate)
-        assert ctx["role"] == "traveler" and ctx["reason"] == "away"
+    # query ~500 m from the Sapporo points: still within FREQUENT_RADIUS_M
+    ctx = context(client, auth("u_leo"), sapporo[0] + 0.0045, sapporo[1])
+    assert ctx["role"] == "local" and ctx["reason"] == "frequent"
+    assert ctx["distance_from_home_m"] > config.HOME_RADIUS_M
 
-        # another user's footprints never make you local
-        ctx = context(client, auth("u_an"), *sapporo)
-        assert ctx["role"] == "traveler"
-    finally:
-        for imp_id in imports:  # points cascade
-            db.execute("DELETE FROM footprint_imports WHERE id = ?", (imp_id,))
-        db.commit()
+    ctx = context(client, auth("u_leo"), *hakodate)
+    assert ctx["role"] == "traveler" and ctx["reason"] == "away"
+
+    # another user's footprints never make you local
+    ctx = context(client, auth("u_an"), *sapporo)
+    assert ctx["role"] == "traveler"
 
 
 def test_decide_role_pure():

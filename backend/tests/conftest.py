@@ -11,6 +11,7 @@ Fixtures:
   auth      - auth("u_an") -> {"Authorization": "Bearer ..."}; auth.token("u_an") -> the token
   db        - a connection to the app's test database (for direct inserts)
   make_capsule - make_capsule(user_id, expect=201, **fields): POST /capsules, cleaned up after
+  add_trip  - add_trip(user_id, lat, lng, timestamps): footprint visits, cleaned up after
   empty_db  - a connection to a fresh, migrated, unseeded database
   empty_db_url - the URL of a fresh, migrated, unseeded database
 
@@ -46,6 +47,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from backend.app.core import config  # noqa: E402
 from backend.app.core.areas import preset_by_id  # noqa: E402
 from backend.app.core.db import close_pool, connect, get_conn  # noqa: E402
+from backend.app.core.ids import new_id, now_iso  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
 from backend.app.seed import run_seed  # noqa: E402
 
@@ -203,6 +205,37 @@ def db(client):
         yield conn
     finally:
         conn.close()
+
+
+@pytest.fixture
+def add_trip(db):
+    """add_trip(user_id, lat, lng, timestamps) -> import id: a private footprint import
+    with one visit at (lat, lng) per timestamp (they feed the 'frequent' role rule).
+    Deleted after the test."""
+    created = []
+
+    def _add(user_id, lat, lng, timestamps):
+        imp_id = new_id("imp")
+        db.execute(
+            "INSERT INTO footprint_imports (id, user_id, title, source, started_at, ended_at,"
+            " point_count, visit_count, visibility, created_at)"
+            " VALUES (?, ?, 'test trip', 'manual', ?, ?, ?, ?, 'private', ?)",
+            (imp_id, user_id, min(timestamps), max(timestamps), len(timestamps), len(timestamps), now_iso()),
+        )
+        db.executemany(
+            "INSERT INTO footprint_points (import_id, user_id, lat, lng, recorded_at, kind)"
+            " VALUES (?, ?, ?, ?, ?, 'visit')",
+            [(imp_id, user_id, lat, lng, t) for t in timestamps],
+        )
+        db.commit()
+        created.append(imp_id)
+        return imp_id
+
+    yield _add
+    db.rollback()
+    for imp_id in created:  # points cascade
+        db.execute("DELETE FROM footprint_imports WHERE id = ?", (imp_id,))
+    db.commit()
 
 
 @pytest.fixture

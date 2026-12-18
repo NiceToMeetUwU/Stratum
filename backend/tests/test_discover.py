@@ -35,9 +35,12 @@ def _forget_unlocks(request):
     """Permanent unlocks are stored per account; clear them after every test that used
     the app database, so one test's walk never reveals a gem in another test.
     DB-free unit tests (no `client`) are left alone."""
+    # Take the connection before the test: pytest 9 refuses to set up a fixture
+    # during teardown.
+    conn = request.getfixturevalue("db") if "client" in request.fixturenames else None
     yield
-    if "client" in request.fixturenames:
-        conn = request.getfixturevalue("db")
+    if conn is not None:
+        conn.rollback()
         conn.execute("DELETE FROM place_unlocks")
         conn.commit()
 

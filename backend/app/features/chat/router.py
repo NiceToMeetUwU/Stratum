@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 
 from ...core.db import Connection, conn_dep, get_conn, transaction
-from ...core.schemas import Role, UserPublic, user_public
+from ...core.schemas import Lat, Lng, QLat, QLng, Role, UserPublic, user_public
 from ...core.areas import area_label_for
 from ...core.security import get_current_user, user_from_websocket
 from . import demo_autoreply, service
@@ -23,8 +23,6 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 MAX_BODY_CHARS = 500
 WS_CLOSE_UNAUTHORIZED = 4401
 
-Lat = Annotated[float, Query(ge=-90, le=90)]
-Lng = Annotated[float, Query(ge=-180, le=180)]
 
 
 # ---- request / response models (validation + OpenAPI docs) ------------------
@@ -49,8 +47,8 @@ class NearbyOut(BaseModel):
 
 class MessageIn(BaseModel):
     body: str = Field(..., min_length=1, max_length=MAX_BODY_CHARS)
-    lat: float = Field(..., ge=-90, le=90)
-    lng: float = Field(..., ge=-180, le=180)
+    lat: Lat
+    lng: Lng
 
     @field_validator("body")
     @classmethod
@@ -68,8 +66,8 @@ class MessageCreatedOut(BaseModel):
 # ---- HTTP ---------------------------------------------------------------------
 @router.get("/nearby", response_model=NearbyOut)
 def nearby(
-    lat: Lat,
-    lng: Lng,
+    lat: QLat,
+    lng: QLng,
     radius_m: Annotated[int, Query(ge=50, le=50_000)] = service.DEFAULT_RADIUS_M,
     limit: Annotated[int, Query(ge=1, le=200)] = service.DEFAULT_LIMIT,
     conn: Connection = Depends(conn_dep),

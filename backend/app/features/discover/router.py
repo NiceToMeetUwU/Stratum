@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ...core import config, unlocks
 from ...core.access import require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
+from ...core.schemas import OptQLat, OptQLng
 from ...core.security import get_current_user, get_optional_user
 from ..users import role_service
 from . import service
@@ -40,9 +41,6 @@ from .schemas import (
 router = APIRouter(tags=["discover"])
 
 MAX_RADIUS_M = 50_000
-
-OptLat = Query(None, ge=-90, le=90)
-OptLng = Query(None, ge=-180, le=180)
 
 LOCKED_GEM_DETAIL = (
     f"This hidden gem is still locked: get within {config.HIDDEN_GEM_REVEAL_RADIUS_M} m to reveal it"
@@ -121,8 +119,8 @@ def _require_own_place(conn: Connection, place_id: str, merchant: Dict[str, Any]
 # ---- public: places & reviews ---------------------------------------------------
 @router.get("/places", response_model=PlacesOut)
 def list_places(
-    lat: Optional[float] = OptLat,
-    lng: Optional[float] = OptLng,
+    lat: OptQLat = None,
+    lng: OptQLng = None,
     radius_m: float = Query(service.DEFAULT_RADIUS_M, gt=0, le=MAX_RADIUS_M),
     category: Optional[str] = Query(None),
     hidden_gem: Optional[bool] = Query(None),
@@ -142,8 +140,8 @@ def list_places(
 @router.get("/places/{place_id}", response_model=PlaceDetailOut)
 def get_place(
     place_id: str,
-    lat: Optional[float] = OptLat,
-    lng: Optional[float] = OptLng,
+    lat: OptQLat = None,
+    lng: OptQLng = None,
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
@@ -168,8 +166,8 @@ def get_place(
 def list_reviews(
     place_id: str,
     role: ReviewRoleFilter = Query("all"),
-    lat: Optional[float] = OptLat,
-    lng: Optional[float] = OptLng,
+    lat: OptQLat = None,
+    lng: OptQLng = None,
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
@@ -269,8 +267,8 @@ def delete_local_spot(
 @router.get("/merchants/{merchant_id}", response_model=MerchantPlacesOut)
 def get_merchant(
     merchant_id: str,
-    lat: Optional[float] = OptLat,
-    lng: Optional[float] = OptLng,
+    lat: OptQLat = None,
+    lng: OptQLng = None,
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:

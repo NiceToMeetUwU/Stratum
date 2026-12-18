@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ...core.access import are_friends, require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
+from ...core.schemas import QLat, QLng
 from ...core.security import get_current_user
 from . import parsers, service
 from .schemas import (ImportCreatedOut, ImportIn, ImportOut, ImportPatchIn, ImportsOut,
@@ -120,8 +121,8 @@ def delete_import(import_id: str, user: User, conn: Conn) -> Dict[str, bool]:
 def nearby_memories(
     user: User,
     conn: Conn,
-    lat: float = Query(..., ge=-90, le=90),
-    lng: float = Query(..., ge=-180, le=180),
+    lat: QLat,
+    lng: QLng,
     radius_m: float = Query(1500, gt=0, le=50000),
 ) -> Dict[str, Any]:
     return {"memories": service.nearby_memories(conn, user["id"], lat, lng, radius_m)}

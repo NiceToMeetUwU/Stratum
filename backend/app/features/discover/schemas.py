@@ -7,16 +7,13 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from ...core.schemas import Role, UserPublic
+from ...core.schemas import Lat, Lng, Role, UserPublic
 
 Category = Literal["food", "cafe", "nature", "culture", "shop", "nightlife", "stay", "other"]
 ReviewRoleFilter = Literal["all", "local", "traveler"]
 
 MAX_TAGS = 10
 MAX_TAG_LEN = 24
-
-LatField = Field(..., ge=-90, le=90)
-LngField = Field(..., ge=-180, le=180)
 
 
 # ---- responses -------------------------------------------------------------
@@ -150,8 +147,8 @@ class MerchantJoinIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     category: Category
     description: str = Field("", max_length=500)
-    lat: float = LatField
-    lng: float = LngField
+    lat: Lat
+    lng: Lng
 
     @field_validator("code", "name")
     @classmethod
@@ -171,8 +168,8 @@ class ReviewIn(BaseModel):
 
     rating: int = Field(..., ge=1, le=5)
     body: str = Field(..., min_length=1, max_length=1000)
-    lat: Optional[float] = Field(None, ge=-90, le=90)
-    lng: Optional[float] = Field(None, ge=-180, le=180)
+    lat: Optional[Lat] = None
+    lng: Optional[Lng] = None
 
     @field_validator("body")
     @classmethod
@@ -186,8 +183,8 @@ class LocalSpotIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     category: Category
     description: str = Field(..., min_length=1, max_length=2000)
-    lat: float = LatField
-    lng: float = LngField
+    lat: Lat
+    lng: Lng
     rating: int = Field(..., ge=1, le=5)
     review: str = Field(..., min_length=1, max_length=1000)
 
@@ -203,8 +200,8 @@ class LocalSpotPatch(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=80)
     category: Optional[Category] = None
     description: Optional[str] = Field(None, min_length=1, max_length=2000)
-    lat: Optional[float] = Field(None, ge=-90, le=90)
-    lng: Optional[float] = Field(None, ge=-180, le=180)
+    lat: Optional[Lat] = None
+    lng: Optional[Lng] = None
 
     @field_validator("name", "description")
     @classmethod
@@ -216,8 +213,8 @@ class PlaceIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     category: Category
     description: str = Field(..., min_length=1, max_length=2000)
-    lat: float = LatField
-    lng: float = LngField
+    lat: Lat
+    lng: Lng
     hidden_gem: bool = False
     tags: List[str] = Field(default_factory=list)
 
@@ -241,8 +238,8 @@ class PlacePatch(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=80)
     category: Optional[Category] = None
     description: Optional[str] = Field(None, min_length=1, max_length=2000)
-    lat: Optional[float] = Field(None, ge=-90, le=90)
-    lng: Optional[float] = Field(None, ge=-180, le=180)
+    lat: Optional[Lat] = None
+    lng: Optional[Lng] = None
     hidden_gem: Optional[bool] = None
     tags: Optional[List[str]] = None
 

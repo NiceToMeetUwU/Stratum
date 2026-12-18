@@ -1,10 +1,10 @@
 """capsules feature: request/response models (shapes follow docs/API.md "capsules")."""
-from typing import Annotated, Dict, List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ...core.ids import parse_iso, to_iso
-from ...core.schemas import UserPublic
+from ...core.schemas import Lat, Lng, UserPublic
 
 # Allowed reactions, in display order (docs/API.md).
 HEART = "\u2764\ufe0f"  # red heart + emoji variation selector
@@ -20,8 +20,6 @@ COMMENT_MAX = 500
 PLACE_LABEL_MAX = 80
 RADIUS_MIN, RADIUS_MAX, RADIUS_DEFAULT = 50, 1000, 150
 
-Lat = Annotated[float, Field(ge=-90, le=90)]
-Lng = Annotated[float, Field(ge=-180, le=180)]
 
 
 # ---- requests -------------------------------------------------------------

@@ -13,13 +13,14 @@ so a failed upload creates nothing; deleting a capsule also deletes its photo.
 import logging
 from typing import Any, Dict, Mapping, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from ...core import storage, unlocks
 from ...core.access import require_owner
 from ...core.config import CAPSULE_PHOTO_BUCKET
 from ...core.db import Connection, conn_dep, transaction
 from ...core.ids import parse_iso
+from ...core.schemas import QLat, QLng
 from ...core.security import get_current_user
 from . import photos, service
 from .schemas import (
@@ -39,9 +40,6 @@ OPEN_AT_NOT_FUTURE = (
     "open_at must be in the future. Leave it empty if the capsule should open "
     "as soon as someone is on site"
 )
-
-QLat = Query(..., ge=-90, le=90)
-QLng = Query(..., ge=-180, le=180)
 
 
 def _load_visible(conn: Connection, user: Mapping[str, Any], capsule_id: str) -> Dict[str, Any]:
@@ -74,8 +72,8 @@ def _require_unlocked(conn: Connection, user: Mapping[str, Any], row: Mapping[st
 
 @router.get("", response_model=CapsuleListOut)
 def list_capsules(
-    lat: float = QLat,
-    lng: float = QLng,
+    lat: QLat,
+    lng: QLng,
     include_public: bool = False,
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
@@ -131,8 +129,8 @@ def create_capsule(
 @router.get("/{capsule_id}", response_model=CapsuleOut)
 def get_capsule(
     capsule_id: str,
-    lat: float = QLat,
-    lng: float = QLng,
+    lat: QLat,
+    lng: QLng,
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:

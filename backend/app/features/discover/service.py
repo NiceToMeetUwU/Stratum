@@ -63,7 +63,13 @@ def is_revealed(
     """Whether the viewer may see this place's details (row needs id/lat/lng/hidden_gem/merchant_id).
 
     Regular places are always revealed. A hidden gem is revealed to the merchant
-    that owns it, and to anyone whose (lat, lng) is within HIDDEN_GEM_REVEAL_RADIUS_M.
+    that owns it, and to anyone whose (lat, lng) is within HIDDEN_GEM_REVEAL_RADIUS_M
+    of the place or inside the approximate circle a locked gem is shown with.
+
+    The circle check keeps the promise "walking into the circle reveals it": the
+    centre is up to 0.75 * APPROX_RADIUS_M from the real spot, so parts of the
+    circle lie up to ~700 m from it, outside the 500 m radius. The circle is
+    public already, so revealing inside it leaks nothing.
     """
     if not row["hidden_gem"]:
         return True
@@ -71,7 +77,10 @@ def is_revealed(
         return True
     if lat is None or lng is None:
         return False
-    return haversine_m(lat, lng, row["lat"], row["lng"]) <= config.HIDDEN_GEM_REVEAL_RADIUS_M
+    if haversine_m(lat, lng, row["lat"], row["lng"]) <= config.HIDDEN_GEM_REVEAL_RADIUS_M:
+        return True
+    a_lat, a_lng = _approx_centre(row)
+    return haversine_m(lat, lng, a_lat, a_lng) <= config.APPROX_RADIUS_M
 
 
 def _approx_centre(row: Mapping[str, Any]) -> Tuple[float, float]:

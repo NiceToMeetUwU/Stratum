@@ -207,15 +207,23 @@ export function init(ctx) {
   /**
    * Whether the position moved enough since the last load to need fresh places:
    * RELOAD_DISTANCE_M normally, LOCKED_RELOAD_M while a locked gem is close
-   * enough that a few hundred metres could reveal it.
+   * enough that a few hundred metres could reveal it, and at once when the
+   * position has just entered a locked gem's circle (the server reveals a gem
+   * anywhere inside the circle it is drawn with, ARCHITECTURE §1).
    */
   function movedFar() {
     const pos = store.get().position;
     if (!pos || !state.lastLoadPos) return true;
-    const moved = ctx.geo.distanceM(pos, state.lastLoadPos);
+    const last = state.lastLoadPos;
+    const moved = ctx.geo.distanceM(pos, last);
     if (moved > RELOAD_DISTANCE_M) return true;
-    return moved > LOCKED_RELOAD_M && state.places.some(function (p) {
-      return isLocked(p) && ctx.geo.distanceM(pos, p) <= LOCKED_WATCH_M;
+    return state.places.some(function (p) {
+      if (!isLocked(p)) return false;
+      const near = ctx.geo.distanceM(pos, p);
+      if (p.approx_radius_m && near <= p.approx_radius_m && ctx.geo.distanceM(last, p) > p.approx_radius_m) {
+        return true; // just walked into the circle
+      }
+      return moved > LOCKED_RELOAD_M && near <= LOCKED_WATCH_M;
     });
   }
 

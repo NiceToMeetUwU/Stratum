@@ -282,9 +282,11 @@ export function openImportModal(ctx, deps) {
       h('option', { value: 'friends', selected: true }, t('footprints.visibility.friends')),
       h('option', { value: 'private' }, t('footprints.visibility.private'))
     );
-    const where = trip.names && trip.names.length
-      ? trip.names.join(' · ')
-      : t('footprints.import.trip.far', { km: Math.round(trip.farthestKm) });
+    let where = null;
+    if (trip.names && trip.names.length) where = trip.names.join(' · ');
+    // No home known (no profile home, no nights): every point counts as away and the
+    // distance is Infinity. Then the card simply has no "where" line.
+    else if (isFinite(trip.farthestKm)) where = t('footprints.import.trip.far', { km: Math.round(trip.farthestKm) });
     const length = trip.kind === 'overnight'
       ? t('footprints.import.trip.nights', { n: trip.nights })
       : t('footprints.import.trip.hours', { n: Math.max(1, Math.round(trip.awayHours)) });
@@ -299,7 +301,7 @@ export function openImportModal(ctx, deps) {
         box,
         h('span', { class: 'fp-trip-main' },
           h('strong', { class: 'fp-trip-dates' }, formatRange(isoOf(trip.startMs), isoOf(trip.endMs), trip.offsetHours)),
-          h('span', { class: 'fp-trip-where' }, where),
+          where ? h('span', { class: 'fp-trip-where' }, where) : null,
           h('span', { class: 'fp-trip-meta' }, length + ' · ' + t('footprints.import.trip.stops', { n: trip.visits }) + ' · ' + t('footprints.import.trip.points', { n: trip.points.length })),
           h('span', { class: 'fp-trip-badges' }, badges))),
       h('div', { class: 'fp-trip-fields' }, title, vis)
@@ -363,13 +365,13 @@ export function openImportModal(ctx, deps) {
     );
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      uploadTrips(format, picked(), form, submitBtn, errorEl);
+      uploadTrips(format, picked(), cards, form, submitBtn, errorEl);
     });
     show(form);
   }
 
   // ---- step 4: upload the picked trips, one import each ----------------------------------
-  async function uploadTrips(format, chosen, form, submitBtn, errorEl) {
+  async function uploadTrips(format, chosen, cards, form, submitBtn, errorEl) {
     if (!chosen.length) return;
     errorEl.hidden = true;
     const guard = sessionGuard();
@@ -390,7 +392,7 @@ export function openImportModal(ctx, deps) {
         c.el.classList.add('is-done');
       } catch (err) {
         controls.forEach(function (el) { el.disabled = false; });
-        chosen.forEach(function (c) { c.sync(); });
+        cards.forEach(function (c) { c.sync(); }); // unticked trips' fields stay disabled
         submitBtn.textContent = t('footprints.import.importN', { n: chosen.length - done.length });
         if (done.length) ctx.events.emit('data:changed', { kind: 'footprints' });
         showError(errorEl, (done.length ? t('footprints.import.partly', { n: done.length }) + ' ' : '') + importErrorText(err));

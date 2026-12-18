@@ -569,7 +569,7 @@ def test_autoreply_posts_local_answer(client, auth, db, monkeypatch, question):
     assert db.execute("SELECT 1 FROM chat_messages WHERE id = ?", (reply["id"],)).fetchone()
 
 
-def test_autoreply_skips_merchants_statements_and_lonely_places(client, auth, monkeypatch):
+def test_autoreply_skips_merchants_statements_and_lonely_places(client, monkeypatch, caplog):
     monkeypatch.setenv("STRATUM_DEMO_AUTOREPLY", "1")
     message = {"body": "Anyone around?", "lat": SAPPORO["lat"], "lng": SAPPORO["lng"],
                "area_label": "Sapporo", "user": {"id": "u_an"}}
@@ -580,6 +580,7 @@ def test_autoreply_skips_merchants_statements_and_lonely_places(client, auth, mo
         return await demo_autoreply.reply_to(message, delay_s=0)  # nobody local near Sapporo
 
     assert asyncio.run(run()) is None
+    assert "demo auto-reply failed" not in caplog.text  # None because nobody answered, not an error
 
 
 # ---- privacy: chat is public, so positions are approximate ------------------------------

@@ -246,15 +246,13 @@ def test_author_opens_on_site_then_keeps_it(client, auth):
     assert c["is_unlocked"] is True and c["lock_reason"] is None and c["body"]
 
 
-def test_seeded_future_capsule_respects_open_at(client, auth):
+def test_seeded_future_capsule_respects_open_at(client, auth, monkeypatch):
+    monkeypatch.setattr(service, "utcnow", lambda: datetime(2027, 3, 1, tzinfo=timezone.utc))
     c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_an_future"]
     assert c["title"] == "To me, one year from now"
     assert c["visibility"] == "private" and c["open_at"].startswith("2027-03-14T11:00")
     assert c["distance_m"] <= c["unlock_radius_m"]
-    if service.utcnow() < datetime(2027, 3, 14, 11, tzinfo=timezone.utc):
-        assert c["lock_reason"] == "not_yet" and c["body"] is None
-    else:
-        assert c["is_unlocked"] is True
+    assert c["lock_reason"] == "not_yet" and c["body"] is None  # opening: test_time_travel_opens_future_capsule
 
 
 def test_time_travel_opens_future_capsule(client, auth, monkeypatch, db):
@@ -809,7 +807,17 @@ def test_strangers_public_capsules_follow_unlock_on_site(client, auth):
     assert "cap_leo_demachi" not in {c["id"] for c in list_with_public(client, auth("u_an"), DEMACHI)}
 
 
-def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth):
+@pytest.fixture
+def noor_fushimi_untouched(db):
+    """Undo what An does to the seeded public capsule in the next test (tests share one DB;
+    the seed has no rows of An's on it)."""
+    yield
+    for table in ("capsule_comments", "capsule_reactions", "capsule_unlocks"):
+        db.execute(f"DELETE FROM {table} WHERE capsule_id = 'cap_noor_fushimi' AND user_id = 'u_an'")
+    db.commit()
+
+
+def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth, noor_fushimi_untouched):
     an = auth("u_an")
     far = get_capsule(client, an, "cap_noor_fushimi", HOME)
     assert far.status_code == 200 and far.json()["capsule"]["approx_radius_m"] == APPROX_RADIUS_M
@@ -835,11 +843,8 @@ def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth):
     assert client.delete(f"{API}/capsules/cap_noor_fushimi", headers=an).status_code == 403
 
 
-def test_friends_public_capsule_is_listed_without_the_switch(client, auth):
-    res = client.post(f"{API}/capsules", headers=auth("u_jay"), json={
-        "title": "Open to all", "body": "b", "visibility": "public", **at(HOME)})
-    assert res.status_code == 201, res.text
-    cid = res.json()["capsule"]["id"]
+def test_friends_public_capsule_is_listed_without_the_switch(client, auth, make_capsule):
+    cid = make_capsule("u_jay", title="Open to all", body="b", visibility="public", **at(HOME))["id"]
     caps = {c["id"]: c for c in list_capsules(client, auth("u_an"), HOME)}
     assert caps[cid]["relation"] == "friend" and caps[cid]["visibility"] == "public"
     # Anyone near it sees it with the switch on, as a stranger.

@@ -381,14 +381,16 @@ def test_numeric_results_are_floats(db):
     assert isinstance(value, float) and value == 4.67
 
 
-def test_text_ordering_is_bytewise(db):
-    """COLLATE "C" on text columns: ISO timestamps / ids sort like SQLite did."""
+def test_every_text_column_sorts_bytewise(db):
+    """Every text column is COLLATE "C" (init_schema.sql), so ids and ISO timestamps sort
+    byte by byte, whatever the server's default collation is."""
     rows = db.execute(
-        "SELECT v FROM (VALUES ('2026-01-01T00:00:00.000Z' COLLATE \"C\"),"
-        " ('2026-01-01T00:00:00Z'), ('a_b'), ('aB')) t(v) ORDER BY v"
+        "SELECT table_name, column_name, collation_name FROM information_schema.columns"
+        " WHERE table_schema = 'public' AND data_type IN ('text', 'character varying')"
     ).fetchall()
-    assert [r["v"] for r in rows] == sorted(["2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00Z", "a_b", "aB"])
     db.rollback()
+    assert rows
+    assert [f"{r['table_name']}.{r['column_name']}" for r in rows if r["collation_name"] != "C"] == []
 
 
 # ---- connections -------------------------------------------------------------------

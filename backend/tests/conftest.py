@@ -12,6 +12,9 @@ Fixtures:
   db        - a connection to the app's test database (for direct inserts)
   empty_db  - a connection to a fresh, migrated, unseeded database
   empty_db_url - the URL of a fresh, migrated, unseeded database
+
+After each test that used `client`, its cookie jar is cleared (see
+`_signed_out_after_each_test`), and STRATUM_LOCATION_SECRET is fixed for the session.
 """
 import os
 import sys
@@ -26,6 +29,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 os.environ["STRATUM_DEMO_AUTOREPLY"] = "0"
+# A fixed key for the approximate circles (core.config.location_secret). Without it every
+# run draws a random key and moves the circles, so a failure might not reproduce.
+# test_core.py covers the env and the random fallback.
+os.environ["STRATUM_LOCATION_SECRET"] = "stratum-tests"
 # Never let a test session reach a real database by accident: the app's
 # DATABASE_URL is replaced by a scratch database before anything connects.
 os.environ.pop("DATABASE_URL", None)
@@ -102,6 +109,17 @@ def session_token(client, res) -> str:
     assert token, f"no session cookie in {res.status_code} {res.text}"
     client.cookies.clear()
     return token
+
+
+@pytest.fixture(autouse=True)
+def _signed_out_after_each_test(request):
+    """Login responses set the session cookie on the shared client. Clear it after each
+    test, so no later test runs signed in by accident: an unsafe request that carries the
+    cookie but no X-Requested-With header gets 403 (core/security.py)."""
+    client = request.getfixturevalue("client") if "client" in request.fixturenames else None
+    yield
+    if client is not None:
+        client.cookies.clear()
 
 
 @pytest.fixture(scope="session")

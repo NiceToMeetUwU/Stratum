@@ -107,6 +107,7 @@ export function createSpotForm(app) {
         const res = await ctx.api.post('/places', payload);
         ui.toast(t('discover.spot.added', { name: res.place.name }), { type: 'success' });
         ctx.events.emit('data:changed', { kind: 'places' });
+        if (view !== v) return; // closed meanwhile: don't open panels over what the user opened since
         close();
         app.openPlace(res.place.id);
       } catch (err) {
@@ -128,6 +129,7 @@ export function createSpotForm(app) {
         const res = await ctx.api.patch('/places/' + encodeURIComponent(editing.id), payload);
         ui.toast(t('discover.console.updated', { name: res.place.name }), { type: 'success' });
         ctx.events.emit('data:changed', { kind: 'places' });
+        if (view !== v) return; // closed meanwhile (see saveNew)
         close();
         app.openPlace(res.place.id);
       } catch (err) {

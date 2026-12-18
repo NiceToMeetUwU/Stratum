@@ -10,7 +10,7 @@ services:
     region: singapore          # same region as the Supabase database (ap-southeast-1)
     plan: free                 # sleeps after 15 min without traffic; ~1 min to wake
     branch: main
-    autoDeployTrigger: "off"   # deploys come from .github/workflows/deploy.yml (deploy hook)
+    autoDeployTrigger: "off"   # deploys come from .github/workflows/ci.yml (deploy hook)
     buildCommand: pip install -r requirements.txt
     # Not run.py: that binds 127.0.0.1 and reloads on file changes (development only).
     # --proxy-headers: Render terminates TLS, so request URLs (e.g. the sign-up

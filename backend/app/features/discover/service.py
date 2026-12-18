@@ -4,14 +4,16 @@ Places are returned as API-shaped dicts (docs/API.md "Place"); the review
 summary (overall / local / traveler counts and averages) is aggregated in SQL.
 
 Unlock on site (docs/ARCHITECTURE.md §1): a hidden gem is only revealed to a
-viewer within HIDDEN_GEM_REVEAL_RADIUS_M of it (or to the merchant that owns it).
+viewer within HIDDEN_GEM_REVEAL_RADIUS_M of it or inside its approximate circle
+(or to the merchant that owns it). A signed-in account keeps every gem it has
+revealed that way (place_unlocks), so it stays revealed from anywhere.
 Every place-returning function applies that gate; a locked gem has no name,
 description, tags, photo or merchant, and its lat/lng is an approximate centre.
 
 Services never commit: the router wraps every write in `with transaction(conn):`.
 """
 import json
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import AbstractSet, Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple
 
 from ...core import config
 from ...core.areas import area_label_for
@@ -59,12 +61,15 @@ def is_revealed(
     lat: Optional[float],
     lng: Optional[float],
     viewer_merchant_id: Optional[str] = None,
+    unlocked: AbstractSet[str] = frozenset(),
 ) -> bool:
     """Whether the viewer may see this place's details (row needs id/lat/lng/hidden_gem/merchant_id).
 
     Regular places are always revealed. A hidden gem is revealed to the merchant
     that owns it, and to anyone whose (lat, lng) is within HIDDEN_GEM_REVEAL_RADIUS_M
     of the place or inside the approximate circle a locked gem is shown with.
+    Once an account has revealed a gem that way it stays revealed for that account
+    from anywhere (`unlocked`: the viewer's place_unlocks, see record_unlocks).
 
     The circle check keeps the promise "walking into the circle reveals it": the
     centre is up to 0.75 * APPROX_RADIUS_M from the real spot, so parts of the
@@ -74,6 +79,8 @@ def is_revealed(
     if not row["hidden_gem"]:
         return True
     if viewer_merchant_id is not None and row["merchant_id"] == viewer_merchant_id:
+        return True
+    if row["id"] in unlocked:
         return True
     if lat is None or lng is None:
         return False
@@ -88,12 +95,43 @@ def _approx_centre(row: Mapping[str, Any]) -> Tuple[float, float]:
                              config.location_secret())
 
 
+def unlocked_place_ids(conn: Connection, user_id: str) -> FrozenSet[str]:
+    """Hidden gems this account has revealed on site before (permanent unlocks)."""
+    rows = conn.execute("SELECT place_id FROM place_unlocks WHERE user_id = ?", (user_id,))
+    return frozenset(r["place_id"] for r in rows)
+
+
+def newly_unlocked(
+    places: Iterable[Mapping[str, Any]],
+    unlocked: AbstractSet[str],
+    viewer_merchant_id: Optional[str] = None,
+) -> List[str]:
+    """Ids of hidden gems these API places show revealed for the first time: not in
+    `unlocked` already and not the viewer's own merchant's (those are always open)."""
+    return [
+        p["id"] for p in places
+        if p["hidden_gem"] and not p["locked"] and p["id"] not in unlocked
+        and (viewer_merchant_id is None or p["merchant"]["id"] != viewer_merchant_id)
+    ]
+
+
+def record_unlocks(conn: Connection, user_id: str, place_ids: Iterable[str]) -> None:
+    """Remember that this account revealed these gems (idempotent; caller commits)."""
+    when = now_iso()
+    conn.executemany(
+        "INSERT INTO place_unlocks (user_id, place_id, unlocked_at) VALUES (?, ?, ?)"
+        " ON CONFLICT (user_id, place_id) DO NOTHING",
+        [(user_id, pid, when) for pid in place_ids],
+    )
+
+
 # ---- row -> API dict ---------------------------------------------------------
 def place_from_row(
     row: Mapping[str, Any],
     lat: Optional[float] = None,
     lng: Optional[float] = None,
     viewer_merchant_id: Optional[str] = None,
+    unlocked: AbstractSet[str] = frozenset(),
 ) -> Dict[str, Any]:
     """Build an API Place from a _PLACE_SELECT row, as seen by a viewer at (lat, lng).
 
@@ -101,7 +139,7 @@ def place_from_row(
     revealed (is_revealed) is returned locked: details nulled, lat/lng moved to
     the approximate centre, and distance_m measured to that centre.
     """
-    locked = not is_revealed(row, lat, lng, viewer_merchant_id)
+    locked = not is_revealed(row, lat, lng, viewer_merchant_id, unlocked)
     if locked:
         p_lat, p_lng = _approx_centre(row)
     else:
@@ -163,6 +201,7 @@ def list_places(
     category: Optional[str] = None,
     hidden_gem: Optional[bool] = None,
     viewer_merchant_id: Optional[str] = None,
+    unlocked: AbstractSet[str] = frozenset(),
 ) -> List[Dict[str, Any]]:
     """All places, or (with lat/lng) those within radius_m sorted by distance.
 
@@ -189,7 +228,7 @@ def list_places(
     if where:
         sql += " WHERE " + " AND ".join(where)
     sql += " ORDER BY p.created_at DESC, p.id"
-    places = [place_from_row(r, lat, lng, viewer_merchant_id) for r in conn.execute(sql, params)]
+    places = [place_from_row(r, lat, lng, viewer_merchant_id, unlocked) for r in conn.execute(sql, params)]
     if not near:
         return places
     places = [p for p in places if p["distance_m"] <= radius_m]
@@ -203,10 +242,11 @@ def get_place(
     lat: Optional[float] = None,
     lng: Optional[float] = None,
     viewer_merchant_id: Optional[str] = None,
+    unlocked: AbstractSet[str] = frozenset(),
 ) -> Optional[Dict[str, Any]]:
     """One place as seen by a viewer at (lat, lng) (see place_from_row), or None."""
     row = conn.execute(_PLACE_SELECT + " WHERE p.id = ?", (place_id,)).fetchone()
-    return place_from_row(row, lat, lng, viewer_merchant_id) if row else None
+    return place_from_row(row, lat, lng, viewer_merchant_id, unlocked) if row else None
 
 
 def list_merchant_places(
@@ -215,6 +255,7 @@ def list_merchant_places(
     lat: Optional[float] = None,
     lng: Optional[float] = None,
     viewer_merchant_id: Optional[str] = None,
+    unlocked: AbstractSet[str] = frozenset(),
 ) -> List[Dict[str, Any]]:
     """A merchant's places, newest first, as seen by a viewer at (lat, lng).
 
@@ -224,7 +265,7 @@ def list_merchant_places(
         _PLACE_SELECT + " WHERE p.merchant_id = ? ORDER BY p.created_at DESC, p.id",
         (merchant_id,),
     )
-    return [place_from_row(r, lat, lng, viewer_merchant_id) for r in rows]
+    return [place_from_row(r, lat, lng, viewer_merchant_id, unlocked) for r in rows]
 
 
 def create_place(conn: Connection, merchant_id: str, data: Mapping[str, Any]) -> Dict[str, Any]:

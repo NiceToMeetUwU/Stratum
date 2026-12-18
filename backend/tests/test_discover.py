@@ -30,6 +30,18 @@ SEEDED = {p["id"]: p for p in discover_seed.PLACES}
 LOCKED_DETAIL = "This hidden gem is still locked: get within 500 m to reveal it"
 
 
+@pytest.fixture(autouse=True)
+def _forget_unlocks(request):
+    """Permanent unlocks are stored per account; clear them after every test that used
+    the app database, so one test's walk never reveals a gem in another test.
+    DB-free unit tests (no `client`) are left alone."""
+    yield
+    if "client" in request.fixturenames:
+        conn = request.getfixturevalue("db")
+        conn.execute("DELETE FROM place_unlocks")
+        conn.commit()
+
+
 def at(place_id):
     """Query params that put the viewer right at a seeded place (reveals a hidden gem)."""
     return {"lat": SEEDED[place_id]["lat"], "lng": SEEDED[place_id]["lng"]}
@@ -886,6 +898,64 @@ def test_is_revealed_keeps_the_other_rules():
     assert service.is_revealed(row, *far, viewer_merchant_id="m_unit") is True
     assert service.is_revealed(row, None, None) is False
     assert service.is_revealed(dict(row, hidden_gem=0), *far) is True
+
+
+def test_unlocked_gem_stays_revealed_for_that_account_only(client, auth):
+    """Permanent unlocks: once revealed on site, a gem stays revealed for that account from anywhere."""
+    an, jay = auth("u_an"), auth("u_jay")
+    far = {"lat": HOME["lat"], "lng": HOME["lng"]}  # Shimokitazawa, ~370 km from the turtles
+    url = f"{API}/places/plc_kamo_turtles"
+    assert client.get(url, params=far, headers=an).json()["place"]["locked"] is True
+    assert client.get(url, params=at("plc_kamo_turtles"), headers=an).json()["place"]["locked"] is False  # on site
+    # From afar, and with no position at all: still revealed for An...
+    assert_revealed(client.get(url, params=far, headers=an).json()["place"], "plc_kamo_turtles")
+    assert_revealed(client.get(url, headers=an).json()["place"], "plc_kamo_turtles")
+    assert client.get(f"{url}/reviews", params=far, headers=an).status_code == 200
+    listed = {p["id"]: p for p in get_places_as(client, an)}
+    assert_revealed(listed["plc_kamo_turtles"], "plc_kamo_turtles")
+    merchant_page = {p["id"]: p for p in client.get(f"{API}/merchants/m_kamo", headers=an).json()["places"]}
+    assert_revealed(merchant_page["plc_kamo_turtles"], "plc_kamo_turtles")
+    # ...but not for anyone else.
+    assert_locked(client.get(url, params=far, headers=jay).json()["place"], "plc_kamo_turtles")
+    assert_locked(client.get(url, params=far).json()["place"], "plc_kamo_turtles")
+    assert client.get(f"{url}/reviews", params=far, headers=jay).status_code == 403
+
+
+def test_unlock_is_recorded_once_from_any_read_endpoint(client, auth, db):
+    an = auth("u_an")
+    # The list endpoint records it too (not only the detail).
+    get_places_as(client, an, **at("plc_kamo_turtles"))
+    get_places_as(client, an, **at("plc_kamo_turtles"))  # again: still one row
+    rows = db.execute("SELECT user_id, unlocked_at FROM place_unlocks WHERE place_id = ?",
+                      ("plc_kamo_turtles",)).fetchall()
+    db.rollback()
+    assert [r["user_id"] for r in rows] == ["u_an"] and rows[0]["unlocked_at"].endswith("Z")
+
+
+def test_anonymous_and_owner_views_record_nothing(client, auth, db):
+    client.get(f"{API}/places/plc_kamo_turtles", params=at("plc_kamo_turtles"))  # anonymous, on site
+    client.get(f"{API}/places/plc_kamo_turtles", headers=auth("u_m_kamo"))       # owner, always open
+    assert db.execute("SELECT COUNT(*) FROM place_unlocks").fetchone()[0] == 0
+    db.rollback()
+
+
+def test_is_revealed_honours_permanent_unlocks():
+    """Unit test (no database): an unlocked id is revealed from anywhere, or with no position."""
+    row = _gem_row()
+    far = offset_point(row["lat"], row["lng"], 50_000, 0.5)
+    assert service.is_revealed(row, *far) is False
+    assert service.is_revealed(row, *far, unlocked=frozenset({row["id"]})) is True
+    assert service.is_revealed(row, None, None, unlocked=frozenset({row["id"]})) is True
+    assert service.is_revealed(row, *far, unlocked=frozenset({"plc_other"})) is False
+
+
+def test_newly_unlocked_picks_first_time_position_reveals_only():
+    """Unit test (no database): which revealed gems get stored."""
+    def place(pid, gem=True, locked=False, merchant="m_x"):
+        return {"id": pid, "hidden_gem": gem, "locked": locked, "merchant": None if locked else {"id": merchant}}
+    places = [place("a"), place("b", locked=True), place("c", gem=False), place("d"), place("e", merchant="m_own")]
+    assert service.newly_unlocked(places, frozenset({"d"}), viewer_merchant_id="m_own") == ["a"]
+    assert service.newly_unlocked(places, frozenset()) == ["a", "d", "e"]
 
 
 def test_approximate_centre_is_near_stable_and_not_exact(client):

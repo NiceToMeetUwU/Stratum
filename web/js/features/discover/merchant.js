@@ -4,7 +4,7 @@
 
 import { backLink, categoryIcon, categoryLabel, errorState, loadingState, placeCard } from './shared.js';
 
-export const MERCHANT_PANEL = 'discover-merchant';
+const MERCHANT_PANEL = 'discover-merchant';
 
 export function createMerchantPanel(app) {
   const ctx = app.ctx;

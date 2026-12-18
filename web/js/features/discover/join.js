@@ -6,11 +6,10 @@
 // emitted (ARCHITECTURE §5), so every feature sees the new merchant account and the merchant
 // console FAB replaces this one. Demo (seed) accounts are refused by the server.
 
-import { CATEGORIES, categoryLabel } from './shared.js';
-import { PIN_ANCHOR, PIN_SIZE } from './markers.js';
+import { categorySelect, field, setPanelBody } from './shared.js';
+import { createLocationField, resetLocationPick } from './location.js';
 
-export const JOIN_PANEL = 'discover-join';
-const PREVIEW_LAYER = 'discover.joinPick';
+const JOIN_PANEL = 'discover-join';
 
 /** Known refusals of POST /merchant/join → i18n key (the server's detail strings are English). */
 function refusalKey(err) {
@@ -29,7 +28,6 @@ export function createJoin(app) {
   const h = ctx.dom.h;
   const t = ctx.t;
   const ui = ctx.ui;
-  const previewLayer = ctx.map.layer(PREVIEW_LAYER);
   let view = null; // { panel, seq }
 
   function open() {
@@ -42,8 +40,7 @@ export function createJoin(app) {
         if (view !== v) return;
         view = null;
         v.seq++; // a sign-up still in flight must not touch a closed panel
-        clearPreview();
-        ctx.map.cancelPick();
+        resetLocationPick(ctx);
         app.setJoinActive(false);
       },
     });
@@ -66,12 +63,6 @@ export function createJoin(app) {
     else render(view);
   }
 
-  function setBody(v, node) {
-    ctx.dom.clear(v.panel.body);
-    v.panel.body.appendChild(node);
-    v.panel.body.scrollTop = 0;
-  }
-
   function introBlock() {
     return h(
       'div',
@@ -88,11 +79,10 @@ export function createJoin(app) {
   }
 
   function render(v) {
-    clearPreview();
-    ctx.map.cancelPick();
+    resetLocationPick(ctx);
     const me = ctx.store.get().me;
     if (!me) {
-      setBody(v, h('div', null, introBlock(), h('p', { class: 'discover-join-note' }, t('discover.join.signInFirst'))));
+      setPanelBody(ctx, v.panel, h('div', null, introBlock(), h('p', { class: 'discover-join-note' }, t('discover.join.signInFirst'))), true);
       return;
     }
     renderForm(v);
@@ -101,35 +91,22 @@ export function createJoin(app) {
   // ---- sign-up form -------------------------------------------------------------
   function renderForm(v) {
     const start = ctx.store.get().position || ctx.map.leaflet.getCenter();
-    let loc = { lat: start.lat, lng: start.lng };
 
     const code = h('input', {
       class: 'input', id: 'discover-j-code', maxlength: 64, required: true, autocomplete: 'off',
       autocapitalize: 'characters', spellcheck: 'false', placeholder: t('discover.join.codePlaceholder'),
     });
     const name = h('input', { class: 'input', id: 'discover-j-name', maxlength: 80, required: true, placeholder: t('discover.join.namePlaceholder') });
-    const category = h('select', { class: 'select', id: 'discover-j-category' }, CATEGORIES.map(function (c) {
-      return h('option', { value: c.id, selected: c.id === 'cafe' }, c.emoji + ' ' + categoryLabel(t, c.id));
-    }));
+    const category = categorySelect(ctx, 'discover-j-category', 'cafe');
     const description = h('textarea', { class: 'textarea', id: 'discover-j-desc', rows: 3, maxlength: 500, placeholder: t('discover.join.descriptionPlaceholder') });
-    const locText = h('span', { class: 'discover-loc-coords' });
-    const locArea = h('span', { class: 'discover-loc-area muted' });
+    const location = createLocationField(ctx, {
+      label: t('discover.join.location'),
+      pickPrompt: t('discover.join.pickPrompt'),
+      pin: '🏪',
+      isOpen: function () { return view === v; },
+      onChange: function () {},
+    });
     const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, t('discover.join.submit'));
-
-    function setLocation(next) {
-      loc = { lat: next.lat, lng: next.lng };
-      locText.textContent = loc.lat.toFixed(5) + ', ' + loc.lng.toFixed(5);
-      locArea.textContent = '';
-      showPreview(loc, setLocation);
-      ctx.api.get('/areas/label', { lat: loc.lat, lng: loc.lng })
-        .then(function (res) { if (loc.lat === next.lat && loc.lng === next.lng) locArea.textContent = res.area_label; })
-        .catch(function () { /* the label is only a hint */ });
-    }
-
-    async function pickOnMap() {
-      const picked = await ctx.map.startPick(t('discover.join.pickPrompt'));
-      if (picked && view === v) setLocation(picked);
-    }
 
     function resetSubmit() {
       submit.disabled = false;
@@ -138,6 +115,7 @@ export function createJoin(app) {
 
     async function onSubmit(e) {
       e.preventDefault();
+      const loc = location.get();
       const payload = {
         code: code.value.trim(),
         name: name.value.trim(),
@@ -173,68 +151,21 @@ export function createJoin(app) {
       }
     }
 
-    function field(id, label, control, hint) {
-      return h('label', { class: 'field', for: id },
-        h('span', { class: 'field-label' }, label),
-        control,
-        hint ? h('span', { class: 'field-hint muted' }, hint) : null);
-    }
-
-    setBody(v, h(
+    setPanelBody(ctx, v.panel, h(
       'form',
       { class: 'discover-place-form discover-join-form', 'on:submit': onSubmit },
       introBlock(),
       h('p', { class: 'discover-join-note' }, t('discover.join.ownAccount')),
-      field('discover-j-code', t('discover.join.code'), code, t('discover.join.codeHint')),
-      field('discover-j-name', t('discover.join.name'), name),
-      field('discover-j-category', t('discover.join.category'), category),
-      field('discover-j-desc', t('discover.join.description'), description),
-      h(
-        'div',
-        { class: 'field discover-loc' },
-        h('span', { class: 'field-label' }, t('discover.join.location')),
-        h('p', { class: 'discover-loc-value' }, '📍 ', locText, ' ', locArea),
-        h(
-          'div',
-          { class: 'discover-loc-actions' },
-          h('button', { type: 'button', class: 'btn btn--sm', 'on:click': pickOnMap }, t('discover.form.pickOnMap')),
-          h('button', {
-            type: 'button',
-            class: 'btn btn--sm btn--ghost',
-            'on:click': function () {
-              const p = ctx.store.get().position;
-              if (p) setLocation(p);
-            },
-          }, t('discover.form.useCurrent'))
-        )
-      ),
+      field(ctx, 'discover-j-code', t('discover.join.code'), code, t('discover.join.codeHint')),
+      field(ctx, 'discover-j-name', t('discover.join.name'), name),
+      field(ctx, 'discover-j-category', t('discover.join.category'), category),
+      field(ctx, 'discover-j-desc', t('discover.join.description'), description),
+      location.el,
       h('p', { class: 'discover-join-note' }, t('discover.join.reviewNote')),
       h('div', { class: 'discover-form-actions' }, submit)
-    ));
-    setLocation(loc);
+    ), true);
+    location.set(start);
     code.focus();
-  }
-
-  // ---- preview pin (draggable) -------------------------------------------------
-  function showPreview(loc, onMove) {
-    clearPreview();
-    const el = h('div', { class: 'discover-pin discover-pin--preview' }, h('span', { class: 'discover-pin-emoji' }, '🏪'));
-    const marker = L.marker([loc.lat, loc.lng], {
-      icon: L.divIcon({ className: 'discover-pin-wrap', html: el, iconSize: PIN_SIZE, iconAnchor: PIN_ANCHOR }),
-      draggable: true,
-      zIndexOffset: 900,
-    });
-    marker.on('dragend', function () {
-      const ll = marker.getLatLng();
-      onMove({ lat: ll.lat, lng: ll.lng });
-    });
-    marker.addTo(previewLayer);
-    if (ctx.map.leaflet && !ctx.map.leaflet.hasLayer(previewLayer)) previewLayer.addTo(ctx.map.leaflet);
-    if (ctx.map.leaflet && !ctx.map.leaflet.getBounds().contains([loc.lat, loc.lng])) ctx.map.flyTo(loc.lat, loc.lng);
-  }
-
-  function clearPreview() {
-    previewLayer.clearLayers();
   }
 
   return { open: open, toggle: toggle, onSessionChanged: onSessionChanged };

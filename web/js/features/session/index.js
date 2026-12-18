@@ -8,6 +8,7 @@
 //         simulator.js location simulator dock (dev tool)
 //         role.js     /me/context polling + role chip in the top bar
 //         account.js  avatar button + account panel (switch user, language)
+//         profile.js  signed-in parts of the account panel (profile, home area, friends)
 
 import { registerSessionMessages } from './i18n.js';
 import { createUserMarker, createFollow } from './position.js';
@@ -35,15 +36,10 @@ function sessionRequest(ctx, path, body) {
   return run;
 }
 
-/** Load /me and /me/friends (the cookie's account) into the store. */
-async function loadProfile(ctx) {
-  const results = await Promise.all([ctx.api.get('/me'), ctx.api.get('/me/friends')]);
-  ctx.store.set({ me: results[0], friends: results[1].friends || [], context: null });
-}
-
 /**
- * After a login response (the server has set the new cookie): load the profile in
- * one store update. Resolves true when applied, false when a newer login superseded it.
+ * Load /me and /me/friends (the cookie's account) in one store update, e.g. after a
+ * login response set the new cookie. Resolves true when applied, false when a newer
+ * login superseded it.
  */
 async function applySession(ctx, seq) {
   if (seq !== loginSeq) return false;
@@ -118,7 +114,7 @@ async function ensureLogin(ctx) {
   forgetLegacyToken();
   if (await consumeAuthRedirect(ctx)) return;
   try {
-    await loadProfile(ctx);
+    await applySession(ctx, ++loginSeq); // false: a login the user started meanwhile won
     return;
   } catch (err) {
     // 401 = no cookie, or an expired / unknown session; 404 = user gone.

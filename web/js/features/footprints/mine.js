@@ -8,8 +8,8 @@ import { formatRange } from './format.js';
 const PANEL_ID = 'footprints-mine';
 
 /**
- * deps: { showTrail(importId) → bool, openImport() }
- * → { open(), toggle(), close() }
+ * deps: { showTrail(importId), openImport() }
+ * → { toggle(), close() }
  */
 export function createMinePanel(ctx, deps) {
   const h = ctx.dom.h;
@@ -93,7 +93,7 @@ export function createMinePanel(ctx, deps) {
   function show(imp) {
     const desktop = window.matchMedia && window.matchMedia('(min-width: 900px)').matches;
     if (!desktop) ctx.ui.closePanel(PANEL_ID); // the bottom sheet would cover the trail
-    if (!deps.showTrail(imp.id)) ctx.ui.toast(t('footprints.mine.notOnMap'), { type: 'warning' });
+    deps.showTrail(imp.id); // reports a trail that is not on the map itself
   }
 
   // ---- rendering ---------------------------------------------------------------
@@ -197,5 +197,5 @@ export function createMinePanel(ctx, deps) {
     if (payload && payload.kind === 'footprints' && isOpen()) load(true);
   });
 
-  return { open: open, toggle: toggle, close: close };
+  return { toggle: toggle, close: close };
 }

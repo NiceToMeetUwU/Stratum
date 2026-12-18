@@ -206,14 +206,6 @@ body[data-mode="footprints"] .stratum-tiles {
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
-.mode-switch-btn[data-mode="discover"] {
-  --mode-accent: var(--accent-discover);
-}
-
-.mode-switch-btn[data-mode="footprints"] {
-  --mode-accent: var(--accent-footprints);
-}
-
 .mode-switch-btn:hover:not(.is-active) {
   background: rgba(255, 255, 255, 0.75);
   color: var(--text);

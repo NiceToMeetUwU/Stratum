@@ -28,7 +28,7 @@ const messages = {
     'capsules.list.here': "You're here",
     'capsules.list.hasPhoto': 'Has a photo',
 
-    // unlock on site: someone else's capsule more than 1 km away (approximate circle)
+    // unlock on site: someone else's capsule before the user reaches it (approximate circle)
     'capsules.approx.around': 'Somewhere around here',
     'capsules.approx.away': 'about {distance} away',
     'capsules.approx.where': 'Somewhere around here · {away}',
@@ -64,7 +64,6 @@ const messages = {
     'capsules.locked.explain': 'Time capsules only open on the spot. Even the author has to come back here to read it.',
     'capsules.locked.showOnMap': '📍 Show on map',
     'capsules.reactions.label': 'React',
-    'capsules.reactions.toggle': '{emoji} {n}',
     'capsules.reactionFailed': "Couldn't send your reaction",
     'capsules.lockedAction': 'This capsule is locked: you need to be on the spot (within {radius} m) after its opening time to interact with it',
     'capsules.comments.title': 'Comments ({n})',
@@ -102,9 +101,6 @@ const messages = {
     'capsules.form.fieldRadius': 'Unlock radius: {radius} m',
     'capsules.form.radiusHint': 'Whoever opens it has to step inside this circle',
     'capsules.form.fieldVisibility': 'Who can see it',
-    'capsules.form.visFriends': '👥 Friends',
-    'capsules.form.visPrivate': '🔒 Only me',
-    'capsules.form.visPublic': '🌐 Public',
     'capsules.form.visHint.friends': 'Your friends can find it on the map. They still have to come here to open it.',
     'capsules.form.visHint.private': 'Only you. Come back here to open it.',
     'capsules.form.visHint.public': 'Anyone nearby who turns on "Strangers" in Footprints can find it, open it here and comment. They will see your name and avatar.',
@@ -157,7 +153,7 @@ const messages = {
     'capsules.list.here': '就在這裡',
     'capsules.list.hasPhoto': '附有照片',
 
-    // unlock on site: someone else's capsule more than 1 km away (approximate circle)
+    // unlock on site: someone else's capsule before the user reaches it (approximate circle)
     'capsules.approx.around': '大概在這一帶',
     'capsules.approx.away': '距離約 {distance}',
     'capsules.approx.where': '大概在這一帶 · {away}',
@@ -193,7 +189,6 @@ const messages = {
     'capsules.locked.explain': '時空膠囊只能在現場打開——就算是作者本人，也要回到這裡才看得到內容。',
     'capsules.locked.showOnMap': '📍 在地圖上看位置',
     'capsules.reactions.label': '留下心情',
-    'capsules.reactions.toggle': '{emoji} {n}',
     'capsules.reactionFailed': '無法送出心情',
     'capsules.lockedAction': '膠囊目前是鎖住的：要回到現場（{radius} 公尺內）、而且過了開啟時間才能互動',
     'capsules.comments.title': '留言（{n}）',
@@ -231,9 +226,6 @@ const messages = {
     'capsules.form.fieldRadius': '解鎖範圍：{radius} 公尺',
     'capsules.form.radiusHint': '要走進這個範圍內才能打開',
     'capsules.form.fieldVisibility': '誰看得到',
-    'capsules.form.visFriends': '👥 好友可見',
-    'capsules.form.visPrivate': '🔒 只有我',
-    'capsules.form.visPublic': '🌐 公開',
     'capsules.form.visHint.friends': '好友可以在地圖上找到它，但還是要親自來這裡才能打開。',
     'capsules.form.visHint.private': '只有你自己。回到這裡才能打開。',
     'capsules.form.visHint.public': '附近的人只要在足跡頁打開「陌生人」就能找到它、在這裡打開並留言，也會看到你的名字和頭像。',
@@ -318,7 +310,6 @@ const messages = {
     'capsules.locked.explain': 'タイムカプセルは、その場所でしか開けません。書いた本人も、読むにはここに戻ってくる必要があります。',
     'capsules.locked.showOnMap': '📍 地図で見る',
     'capsules.reactions.label': 'リアクション',
-    'capsules.reactions.toggle': '{emoji} {n}',
     'capsules.reactionFailed': 'リアクションを送れませんでした',
     'capsules.lockedAction': 'このカプセルはロックされています。開く時間を過ぎてから、その場所（{radius} m以内）に行くと操作できます',
     'capsules.comments.title': 'コメント（{n}）',
@@ -355,9 +346,6 @@ const messages = {
     'capsules.form.fieldRadius': '開けられる範囲：{radius} m',
     'capsules.form.radiusHint': '開ける人は、この円の中に入る必要があります',
     'capsules.form.fieldVisibility': '公開範囲',
-    'capsules.form.visFriends': '👥 友だち',
-    'capsules.form.visPrivate': '🔒 自分だけ',
-    'capsules.form.visPublic': '🌐 公開',
     'capsules.form.visHint.friends': '友だちが地図で見つけられます。開けるには、ここに来る必要があります。',
     'capsules.form.visHint.private': 'あなただけが見られます。開けるには、ここに戻ってきてください。',
     'capsules.form.visHint.public': '足あとで「ほかの人」をオンにした近くの人なら誰でも、見つけて、ここで開けて、コメントできます。あなたの名前とアイコンが表示されます。',

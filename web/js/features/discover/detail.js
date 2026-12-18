@@ -23,12 +23,11 @@ import {
   formatAvg,
   isLocked,
   loadingState,
-  lockedIcon,
   placeHero,
   placeName,
 } from './shared.js';
 
-export const PLACE_PANEL = 'discover-place';
+const PLACE_PANEL = 'discover-place';
 
 const INSIGHT_GAP = 0.3; // min avg difference to call one group "more enthusiastic"
 const REVIEW_MAX = 1000;
@@ -44,7 +43,7 @@ export function createPlaceDetail(app) {
   // ---- open / load ----------------------------------------------------------
   function open(placeId, opts) {
     const options = opts || {};
-    const v = { placeId: placeId, back: options.back || null, tab: 'all', formOpen: false, roleSlot: null, viewerRole: null, loadSeq: 0 };
+    const v = { placeId: placeId, back: options.back || null, tab: 'all', formOpen: false, viewerRole: null, loadSeq: 0 };
     v.panel = ui.openPanel({
       id: PLACE_PANEL,
       title: t('core.loading'),
@@ -122,7 +121,6 @@ export function createPlaceDetail(app) {
   }
 
   function render(v) {
-    v.roleSlot = null; // re-created by renderCompose for members
     if (isLocked(v.place)) {
       renderLocked(v);
       return;
@@ -178,7 +176,7 @@ export function createPlaceDetail(app) {
     return h(
       'header',
       { class: 'discover-detail-head' },
-      locked ? lockedIcon(ctx, place.category, 'lg') : categoryIcon(ctx, place.category, 'lg'),
+      categoryIcon(ctx, place.category, 'lg', locked),
       h(
         'div',
         { class: 'discover-detail-meta' },
@@ -359,8 +357,9 @@ export function createPlaceDetail(app) {
       'aria-label': t('discover.review.placeholder'),
       'on:input': function () { counter.textContent = t('discover.review.counter', { n: textarea.value.length }); },
     });
-    v.roleSlot = h('span', { class: 'discover-role-slot' });
-    fillRoleSlot(v);
+    // The role the review will be posted as: the server's viewer_role for this place.
+    const roleSlot = h('span', { class: 'discover-role-slot' },
+      v.viewerRole ? ui.roleBadge(v.viewerRole) : h('span', { class: 'muted' }, t('discover.review.roleUnknown')));
 
     const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, t('discover.review.submit'));
     // Handle returned to renderCompose (which wires expand / cancel).
@@ -401,19 +400,12 @@ export function createPlaceDetail(app) {
       stars.el,
       textarea,
       h('div', { class: 'discover-review-form-meta' },
-        h('p', { class: 'discover-role-line' }, t('discover.review.asPrefix'), ' ', v.roleSlot, ' ', t('discover.review.asSuffix')),
+        h('p', { class: 'discover-role-line' }, t('discover.review.asPrefix'), ' ', roleSlot, ' ', t('discover.review.asSuffix')),
         counter
       ),
       h('div', { class: 'discover-form-actions' }, cancel, submit)
     );
     return handle;
-  }
-
-  /** Show the role the next review will be posted as: the server's viewer_role for this place. */
-  function fillRoleSlot(v) {
-    const role = v.viewerRole;
-    ctx.dom.clear(v.roleSlot);
-    v.roleSlot.appendChild(role ? ui.roleBadge(role) : h('span', { class: 'muted' }, t('discover.review.roleUnknown')));
   }
 
   // ---- reviews list -------------------------------------------------------------------

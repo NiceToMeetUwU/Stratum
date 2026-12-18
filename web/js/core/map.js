@@ -244,4 +244,3 @@ export const map = {
   startPick,
   cancelPick,
 };
-export default map;

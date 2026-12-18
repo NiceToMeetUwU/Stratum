@@ -1,5 +1,5 @@
 // features/session/role.js — keeps store.context fresh and renders the role chip.
-// On position:changed / session:changed / data:changed{kind:'footprints'}
+// On position:changed / session:changed / data:changed{kind:'footprints'|'profile'}
 // (debounced 250 ms) → GET /me/context
 // → store.context + context:changed. Toasts when local ⇄ traveler flips.
 //
@@ -9,7 +9,6 @@
 // trigger a role-change toast.
 
 const DEBOUNCE_MS = 250;
-const ROLE_ICONS = { local: '🏠', traveler: '🧳', merchant: '🏪' };
 
 export function createRoleChip(ctx) {
   const h = ctx.dom.h;
@@ -34,7 +33,7 @@ export function createRoleChip(ctx) {
     }
     const roleLabel = t('core.role.' + c.role);
     chip.setAttribute('aria-label', t('session.role.chipLabel', { role: roleLabel, area: c.area_label || '' }));
-    chip.appendChild(h('span', { class: 'role-chip-icon', 'aria-hidden': 'true' }, ROLE_ICONS[c.role] || '❔'));
+    chip.appendChild(h('span', { class: 'role-chip-icon', 'aria-hidden': 'true' }, ctx.ui.roleIcon(c.role)));
     chip.appendChild(h('span', { class: 'role-chip-label' }, roleLabel));
     if (c.area_label) chip.appendChild(h('span', { class: 'role-chip-area' }, c.area_label));
   }
@@ -75,7 +74,7 @@ export function createRoleChip(ctx) {
       (context.role === 'local' || context.role === 'traveler');
     if (!flips) return;
     const key = context.role === 'local' ? 'session.role.becameLocal' : 'session.role.becameTraveler';
-    ctx.ui.toast(t(key, { area: context.area_label || '' }), { icon: ROLE_ICONS[context.role] });
+    ctx.ui.toast(t(key, { area: context.area_label || '' }), { icon: ctx.ui.roleIcon(context.role) });
   }
 
   function openExplanation() {

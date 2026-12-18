@@ -5,7 +5,6 @@
 
 export const coreMessages = {
   en: {
-    'core.brand': 'Stratum',
     'core.map.label': 'Map',
     'core.mode.switchLabel': 'Switch map mode',
 
@@ -20,7 +19,6 @@ export const coreMessages = {
     'core.delete': 'Delete',
     'core.retry': 'Retry',
     'core.loading': 'Loading…',
-    'core.empty': 'Nothing here yet',
     'core.confirm.title': 'Confirm',
 
     'core.pick.default': 'Tap the map to choose a location',
@@ -62,7 +60,6 @@ export const coreMessages = {
     'core.stars.input': 'Rating',
   },
   'zh-TW': {
-    'core.brand': 'Stratum',
     'core.map.label': '地圖',
     'core.mode.switchLabel': '切換地圖模式',
 
@@ -77,7 +74,6 @@ export const coreMessages = {
     'core.delete': '刪除',
     'core.retry': '重試',
     'core.loading': '載入中…',
-    'core.empty': '目前沒有資料',
     'core.confirm.title': '確認',
 
     'core.pick.default': '點地圖選擇位置',
@@ -108,7 +104,6 @@ export const coreMessages = {
     'core.stars.input': '評分',
   },
   ja: {
-    'core.brand': 'Stratum',
     'core.map.label': '地図',
     'core.mode.switchLabel': '地図のモードを切り替え',
 
@@ -123,7 +118,6 @@ export const coreMessages = {
     'core.delete': '削除',
     'core.retry': '再試行',
     'core.loading': '読み込み中…',
-    'core.empty': 'まだ何もありません',
     'core.confirm.title': '確認',
 
     'core.pick.default': '地図をタップして場所を選んでください',
@@ -155,4 +149,3 @@ export const coreMessages = {
   },
 };
 
-export default coreMessages;

@@ -360,13 +360,18 @@ function addFab(opts) {
 
 const ROLE_ICONS = { local: '🏠', traveler: '🧳', merchant: '🏪' };
 
+/** Emoji for local / traveler / merchant; '❔' for anything else. */
+function roleIcon(role) {
+  return Object.prototype.hasOwnProperty.call(ROLE_ICONS, role) ? ROLE_ICONS[role] : '❔';
+}
+
 /** Chip for local / traveler / merchant. */
 function roleBadge(role) {
   const known = Object.prototype.hasOwnProperty.call(ROLE_ICONS, role);
   return h(
     'span',
     { class: 'role-badge role-badge--' + (known ? role : 'unknown'), dataset: { role: role || '' } },
-    h('span', { class: 'role-badge-icon', 'aria-hidden': 'true' }, known ? ROLE_ICONS[role] : '❔'),
+    h('span', { class: 'role-badge-icon', 'aria-hidden': 'true' }, roleIcon(role)),
     h('span', { class: 'role-badge-label' }, known ? t('core.role.' + role) : String(role || '?'))
   );
 }
@@ -495,6 +500,7 @@ export const ui = {
   closeModal,
   confirm,
   addFab,
+  roleIcon,
   roleBadge,
   avatar,
   timeAgo,
@@ -502,4 +508,3 @@ export const ui = {
   stars,
   starInput,
 };
-export default ui;

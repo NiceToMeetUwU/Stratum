@@ -3,7 +3,7 @@
 
 import { RADIUS_M, categoryLabel, distanceFromMe, errorState, loadingState, placeCard } from './shared.js';
 
-export const NEARBY_PANEL = 'discover-nearby';
+const NEARBY_PANEL = 'discover-nearby';
 
 export function createNearbyPanel(app) {
   const ctx = app.ctx;
@@ -60,7 +60,7 @@ export function createNearbyPanel(app) {
         }))
         : h('div', { class: 'empty-state discover-nearby-empty' },
           h('p', { class: 'discover-empty-icon', 'aria-hidden': 'true' }, '🧭'),
-          h('p', null, t('discover.nearby.empty')),
+          h('p', null, t('discover.status.empty', { km: RADIUS_M / 1000 })),
           h('p', { class: 'muted' }, t('discover.nearby.emptyHint')))
     );
   }

@@ -10,7 +10,7 @@ import pytest
 from backend.app.core import config
 from backend.app.core.areas import preset_by_id
 from backend.app.features.users import service as users_service
-from conftest import API
+from conftest import API, bearer
 
 DEMACHI = preset_by_id("kyoto_demachi")
 CODE = "STRATUM-TEST-SHOP"
@@ -44,7 +44,7 @@ def real_account(client, db):
         token = users_service.create_session(db, user["id"])
         db.commit()
         created.append(user["id"])
-        return user, {"Authorization": f"Bearer {token}"}
+        return user, bearer(token)
 
     yield make
     for user_id in created:  # merchants, places and sessions cascade with the user

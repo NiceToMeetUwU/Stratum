@@ -55,7 +55,7 @@ def post(client, headers, body, point):
 
 def ws_connect(client, auth, user_id, origin=None):
     """Open the chat socket as user_id: browsers authenticate it with the session cookie."""
-    token = auth(user_id)["Authorization"].split(" ", 1)[1]
+    token = auth.token(user_id)
     headers = {"cookie": f"stratum_session={token}"}
     if origin:
         headers["origin"] = origin
@@ -265,7 +265,7 @@ def test_ws_rejects_missing_or_bad_session(client, headers):
 
 def test_ws_ignores_token_in_url(client, auth):
     """Tokens must not travel in URLs (logs, history): ?token= no longer authenticates."""
-    token = auth("u_an")["Authorization"].split(" ", 1)[1]
+    token = auth.token("u_an")
     with client.websocket_connect(f"{API}/chat/ws?token={token}") as ws:
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()

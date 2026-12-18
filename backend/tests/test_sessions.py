@@ -1,18 +1,12 @@
 """core.security: cookie sessions, hashed tokens and cross-site protection (docs/API.md intro)."""
 from backend.app.core.security import hash_token
-from conftest import API, session_token
+from conftest import API, bearer, demo_login, session_token
 
 CSRF = {"X-Requested-With": "stratum"}
 
 
-def login_cookie(client, user_id="u_an"):
-    res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
-    assert res.status_code == 200, res.text
-    return res
-
-
 def test_login_sets_httponly_lax_cookie_and_no_token_in_body(client):
-    res = login_cookie(client)
+    res = demo_login(client, "u_an")
     header = res.headers["set-cookie"].lower()
     assert "stratum_session=" in header and "httponly" in header and "samesite=lax" in header
     assert "max-age=" in header and "path=/" in header
@@ -22,7 +16,7 @@ def test_login_sets_httponly_lax_cookie_and_no_token_in_body(client):
 
 
 def test_cookie_authenticates_reads(client):
-    token = session_token(client, login_cookie(client))
+    token = session_token(client, demo_login(client, "u_an"))
     client.cookies.set("stratum_session", token)
     try:
         assert client.get(f"{API}/me").json()["id"] == "u_an"
@@ -31,7 +25,7 @@ def test_cookie_authenticates_reads(client):
 
 
 def test_cookie_writes_need_the_csrf_header(client):
-    token = session_token(client, login_cookie(client))
+    token = session_token(client, demo_login(client, "u_an"))
     client.cookies.set("stratum_session", token)
     try:
         res = client.patch(f"{API}/me", json={"bio": "x"})
@@ -51,14 +45,14 @@ def test_bearer_writes_need_no_csrf_header(client, auth):
 
 
 def test_only_the_hash_is_stored(client, db):
-    token = session_token(client, login_cookie(client, "u_mika"))
+    token = session_token(client, demo_login(client, "u_mika"))
     db.rollback()
     assert db.execute("SELECT 1 FROM sessions WHERE token = ?", (token,)).fetchone() is None
     assert db.execute("SELECT user_id FROM sessions WHERE token = ?", (hash_token(token),)).fetchone()["user_id"] == "u_mika"
 
 
 def test_logout_with_cookie_ends_session_and_clears_cookie(client):
-    token = session_token(client, login_cookie(client))
+    token = session_token(client, demo_login(client, "u_an"))
     client.cookies.set("stratum_session", token)
     try:
         assert client.post(f"{API}/auth/logout").status_code == 403  # cookie write without the header
@@ -67,7 +61,7 @@ def test_logout_with_cookie_ends_session_and_clears_cookie(client):
         assert 'stratum_session=""' in res.headers["set-cookie"] or "max-age=0" in res.headers["set-cookie"].lower()
     finally:
         client.cookies.clear()
-    assert client.get(f"{API}/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert client.get(f"{API}/me", headers=bearer(token)).status_code == 401
 
 
 def test_logout_without_session_succeeds(client):

@@ -20,7 +20,7 @@ from backend.app.features.footprints import seed as footprints_seed
 from backend.app.features.users import role_service
 from backend.app.seed import SEED_CONTENT_VERSION, SEEDS, run_seed, seed_status
 from backend.app.seed.cli import main as seed_main
-from conftest import API, session_token
+from conftest import API, bearer, demo_login, session_token
 
 KICHIJOJI = (35.7030, 139.5795)  # An is local here only via the 'frequent' rule
 
@@ -116,12 +116,6 @@ def test_bbox_sql_near_a_pole_allows_every_longitude(empty_db, lat):
 
 
 # ---- session expiry --------------------------------------------------------------
-def _fresh_token(client, user_id="u_leo"):
-    res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
-    assert res.status_code == 200, res.text
-    return session_token(client, res)
-
-
 def _days_ago_iso(days):
     return to_iso(datetime.now(timezone.utc) - timedelta(days=days))
 
@@ -151,8 +145,8 @@ def test_location_secret_prefers_env(monkeypatch):
 
 
 def test_expired_session_token_is_rejected(client, db):
-    token = _fresh_token(client)
-    headers = {"Authorization": f"Bearer {token}"}
+    token = session_token(client, demo_login(client, "u_leo"))
+    headers = bearer(token)
     assert client.get(f"{API}/me", headers=headers).status_code == 200
 
     db.execute("UPDATE sessions SET created_at = ? WHERE token = ?",
@@ -163,18 +157,18 @@ def test_expired_session_token_is_rejected(client, db):
 
 
 def test_recent_session_token_still_works(client, db):
-    token = _fresh_token(client)
+    token = session_token(client, demo_login(client, "u_leo"))
     db.execute("UPDATE sessions SET created_at = ? WHERE token = ?",
                (_days_ago_iso(config.SESSION_TTL_DAYS - 1), hash_token(token)))
     db.commit()
-    assert client.get(f"{API}/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert client.get(f"{API}/me", headers=bearer(token)).status_code == 200
 
 
 def test_login_prunes_expired_sessions(client, db):
     db.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
                ("expired-token-for-pruning", "u_leo", _days_ago_iso(config.SESSION_TTL_DAYS + 5)))
     db.commit()
-    token = _fresh_token(client, "u_jay")
+    token = session_token(client, demo_login(client, "u_jay"))
 
     def exists(tok):
         return db.execute("SELECT 1 FROM sessions WHERE token = ?", (tok,)).fetchone() is not None

@@ -8,7 +8,7 @@ from supabase/migrations/*.sql, then clones it for the app under test and for ea
 
 Fixtures:
   client    - session-wide TestClient on a seeded database (lifespan: schema check only)
-  auth      - auth("u_an") -> {"Authorization": "Bearer ..."}
+  auth      - auth("u_an") -> {"Authorization": "Bearer ..."}; auth.token("u_an") -> the token
   db        - a connection to the app's test database (for direct inserts)
   empty_db  - a connection to a fresh, migrated, unseeded database
   empty_db_url - the URL of a fresh, migrated, unseeded database
@@ -117,6 +117,18 @@ def context(client, headers, lat, lng) -> dict:
     return res.json()
 
 
+def bearer(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def demo_login(client, user_id: str):
+    """POST /auth/demo-login: a new session for user_id. The response sets its cookie;
+    session_token() reads it."""
+    res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
+    assert res.status_code == 200, res.text
+    return res
+
+
 def session_token(client, res) -> str:
     """The session token a login response set as cookie. Clears the client's cookie jar,
     so tests stay explicit about who they are (they send Bearer headers)."""
@@ -139,15 +151,20 @@ def _signed_out_after_each_test(request):
 
 @pytest.fixture(scope="session")
 def auth(client):
+    """auth(user_id) -> Bearer headers of one demo session per user, shared by the whole
+    run; auth.token(user_id) is its raw token. A test that expires, logs out or deletes a
+    session uses a fresh one instead: session_token(client, demo_login(client, user_id))."""
     tokens = {}
 
-    def _auth(user_id: str) -> dict:
+    def token(user_id: str) -> str:
         if user_id not in tokens:
-            res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
-            assert res.status_code == 200, res.text
-            tokens[user_id] = session_token(client, res)
-        return {"Authorization": f"Bearer {tokens[user_id]}"}
+            tokens[user_id] = session_token(client, demo_login(client, user_id))
+        return tokens[user_id]
 
+    def _auth(user_id: str) -> dict:
+        return bearer(token(user_id))
+
+    _auth.token = token
     return _auth
 
 

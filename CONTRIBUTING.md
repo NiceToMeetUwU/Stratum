@@ -75,7 +75,7 @@ Using `photos` as an example:
 - **Never edit a merged or applied migration.**
 - Create one with `npx supabase migration new <desc>` and write PostgreSQL in `supabase/migrations/<timestamp>_<desc>.sql`. New tables: `text collate "C"` for text, `double precision` for coordinates, and `alter table ... enable row level security;` (no policies; only the backend reads the data).
 - Local testing: `npx supabase db reset` (re-applies every migration to the local stack), then start the server; the tests build their scratch databases from the same files.
-- The shared Supabase project is changed **only** by applying these files (`npx supabase db push` from a linked checkout, or CI), never by hand-editing tables in the dashboard. Applying to it is a deliberate step: say so in the PR.
+- The shared Supabase project is changed **only** by applying these files (`npx supabase db push` from a linked checkout), never by hand-editing tables in the dashboard. Applying to it is a deliberate step: say so in the PR.
 - Update `docs/ARCHITECTURE.md` if other features are affected.
 
 ## 6. Code style

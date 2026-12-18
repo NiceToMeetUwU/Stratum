@@ -14,9 +14,7 @@ BASE_DIR = Path(__file__).resolve().parents[3]
 BACKEND_DIR = BASE_DIR / "backend"
 APP_DIR = BACKEND_DIR / "app"
 MIGRATIONS_DIR = BASE_DIR / "supabase" / "migrations"   # Postgres schema (Supabase CLI)
-LEGACY_SQLITE_MIGRATIONS_DIR = APP_DIR / "db" / "migrations"  # old SQLite schema, kept for reference
 WEB_DIR = BASE_DIR / "web"
-DEFAULT_DB_PATH = BACKEND_DIR / "stratum.db"   # old SQLite file (scripts/copy_sqlite_to_postgres.py)
 
 # Local Supabase stack (`supabase start`) default; override with DATABASE_URL in .env.
 DEFAULT_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
@@ -76,12 +74,6 @@ def location_secret() -> bytes:
     if _LOCATION_SECRET is None:
         _LOCATION_SECRET = os.urandom(32)
     return _LOCATION_SECRET
-
-
-def db_path() -> Path:
-    """Old SQLite file path (STRATUM_DB_PATH or backend/stratum.db); only the copy script uses it."""
-    value = os.environ.get("STRATUM_DB_PATH")
-    return Path(value) if value else DEFAULT_DB_PATH
 
 
 def reset_db() -> bool:

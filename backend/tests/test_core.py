@@ -1,7 +1,6 @@
 """core: geo prefilters, session expiry, request body limit, seed order."""
 import math
 import random
-import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -35,17 +34,16 @@ def destination(lat, lng, bearing_deg, dist_m):
     return math.degrees(p2), lng2
 
 
-def prefilter_hits(points, lat, lng, radius_m):
-    """Indexes of `points` that pass the bbox_sql prefilter, evaluated by sqlite."""
-    conn = sqlite3.connect(":memory:")
+def prefilter_hits(conn, points, lat, lng, radius_m):
+    """Indexes of `points` that pass the bbox_sql prefilter, evaluated by Postgres."""
     try:
-        conn.execute("CREATE TABLE pts (i INTEGER, lat REAL, lng REAL)")
+        conn.execute("CREATE TEMP TABLE pts (i integer, lat double precision, lng double precision)")
         conn.executemany("INSERT INTO pts VALUES (?, ?, ?)",
                          [(i, p[0], p[1]) for i, p in enumerate(points)])
         sql, params = bbox_sql(lat, lng, radius_m)
-        return {r[0] for r in conn.execute("SELECT i FROM pts WHERE " + sql, params)}
+        return {r["i"] for r in conn.execute("SELECT i FROM pts WHERE " + sql, params)}
     finally:
-        conn.close()
+        conn.rollback()  # drops the temp table again
 
 
 def near_boundary_points(rng, lat, lng, radius_m, n):
@@ -64,14 +62,14 @@ RADII = [25.0, 1500.0, 5000.0, 50_000.0, 400_000.0]
 
 
 @pytest.mark.parametrize("lat", LATITUDES)
-def test_bbox_sql_never_drops_points_inside_circle(lat):
+def test_bbox_sql_never_drops_points_inside_circle(empty_db, lat):
     rng = random.Random(f"bbox-{lat}")
     for radius in RADII:
         for lng in (0.0, 135.77, -122.4, rng.uniform(-180, 180), 179.9, -179.9):
             points = [p for p in near_boundary_points(rng, lat, lng, radius, 120)
                       if haversine_m(lat, lng, p[0], p[1]) <= radius]
             assert len(points) > 60, "test generator produced too few inside points"
-            hits = prefilter_hits(points, lat, lng, radius)
+            hits = prefilter_hits(empty_db, points, lat, lng, radius)
             missing = [points[i] for i in range(len(points)) if i not in hits]
             assert not missing, (
                 f"bbox_sql dropped {len(missing)} in-circle points for center "
@@ -79,18 +77,18 @@ def test_bbox_sql_never_drops_points_inside_circle(lat):
             )
 
 
-def test_bbox_around_contains_circle_and_stays_tight_at_mid_latitudes():
+def test_bbox_around_contains_circle_and_stays_tight_at_mid_latitudes(empty_db):
     min_lat, min_lng, max_lat, max_lng = bbox_around(35.0, 135.0, 5000)
     assert min_lat < 35.0 < max_lat and min_lng < 135.0 < max_lng
     # Conservative, but not absurdly so: about 2 * 5 km tall.
     assert haversine_m(min_lat, 135.0, max_lat, 135.0) < 10_100
     # A point 2 r away is excluded by the prefilter itself.
     far = destination(35.0, 135.0, 90.0, 10_000)
-    assert prefilter_hits([far], 35.0, 135.0, 5000) == set()
+    assert prefilter_hits(empty_db, [far], 35.0, 135.0, 5000) == set()
 
 
 @pytest.mark.parametrize("lng", [179.9, -179.9])
-def test_bbox_sql_wraps_the_antimeridian(lng):
+def test_bbox_sql_wraps_the_antimeridian(empty_db, lng):
     lat, radius = 51.0, 30_000.0
     sql, params = bbox_sql(lat, lng, radius)
     assert " OR " in sql, "a box crossing +/-180 must be split in two longitude ranges"
@@ -99,19 +97,19 @@ def test_bbox_sql_wraps_the_antimeridian(lng):
     west = destination(lat, lng, 270.0, radius * 0.9)
     assert (east[1] < 0) != (west[1] < 0), "test points should sit on both sides of 180"
     opposite = (lat, lng - 180.0 if lng > 0 else lng + 180.0)  # other side of the world
-    hits = prefilter_hits([east, west, (lat, lng), opposite], lat, lng, radius)
+    hits = prefilter_hits(empty_db, [east, west, (lat, lng), opposite], lat, lng, radius)
     assert hits == {0, 1, 2}
 
 
 @pytest.mark.parametrize("lat", [90.0, 89.99, -89.99, -90.0])
-def test_bbox_sql_near_a_pole_allows_every_longitude(lat):
+def test_bbox_sql_near_a_pole_allows_every_longitude(empty_db, lat):
     radius = 5000.0
     sql, params = bbox_sql(lat, 10.0, radius)
     min_lat, _, max_lat, _ = bbox_around(lat, 10.0, radius)
     assert -90.0 <= min_lat <= max_lat <= 90.0
     across = destination(lat, 10.0, 0.0 if lat > 0 else 180.0, 2000.0)  # over the pole
     assert haversine_m(lat, 10.0, across[0], across[1]) <= radius
-    assert prefilter_hits([across, (lat, -170.0)], lat, 10.0, radius) == {0, 1}
+    assert prefilter_hits(empty_db, [across, (lat, -170.0)], lat, 10.0, radius) == {0, 1}
 
 
 # ---- session expiry --------------------------------------------------------------

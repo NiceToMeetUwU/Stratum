@@ -83,7 +83,6 @@ stratum/
 │  │  │  ├─ middleware.py        # BodySizeLimitMiddleware (413 for oversized bodies)
 │  │  │  ├─ security.py          # get_current_user / get_optional_user (Bearer token), session TTL
 │  │  │  └─ schemas.py           # shared pydantic models (UserPublic, UserMe, Context) + user_public(row)
-│  │  ├─ db/migrations/001_init.sql   # old SQLite schema, kept for reference (not applied)
 │  │  ├─ seed/
 │  │  │  ├─ __init__.py          # run_seed(conn): calls each feature's seed in order, commits once
 │  │  │  └─ users.py             # users, friendships, merchant owner accounts (fixed IDs, see §6)

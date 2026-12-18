@@ -1,6 +1,7 @@
 // features/discover/detail.js — place detail panel: header, merchant credit,
 // insider tip, tags, directions, the local-vs-traveler review summary (our key
-// differentiator), the review form and the review list with role tabs.
+// differentiator), the review form and the review list with role tabs. A hero
+// image (photo_url) sits on top when the place has one.
 //
 // The review form previews `viewer_role` from GET /places/{id}: the role the
 // signed-in user reviews THIS place with (relative to the place's location, not
@@ -23,6 +24,7 @@ import {
   isLocked,
   loadingState,
   lockedIcon,
+  placeHero,
   placeName,
 } from './shared.js';
 
@@ -130,6 +132,7 @@ export function createPlaceDetail(app) {
       'article',
       { class: 'discover-detail' },
       backLink(ctx, v.back),
+      placeHero(ctx, v.place),
       renderHeader(v.place),
       renderMerchantLink(v),
       renderTip(v.place, v.merchant),

@@ -27,6 +27,8 @@ USERS = [
      "Onomichi", 34.4093, 133.2046, "A used bookshop on the hillside. More cats than customers."),
     ("u_m_shimokita", "merchant", "Shimokita Vintage & Vinyl (owner)", "💿", "#be123c",
      "Tokyo · Shimokitazawa", 35.6612, 139.6680, "Vintage clothing and records, down a Shimokitazawa lane."),
+    ("u_m_fushimi", "merchant", "Inari Lane Sake Kitchen (owner)", "🍶", "#9a3412",
+     "Kyoto · Fushimi Inari", 34.9668, 135.7703, "A counter kitchen pouring Fushimi sake, one lane from the shrine."),
 ]
 
 # Stored in both directions.

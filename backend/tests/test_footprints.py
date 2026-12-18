@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from backend.app.core.areas import preset_by_id
 from backend.app.core.geo import haversine_m
+from backend.app.core.ids import parse_iso
 from backend.app.features.footprints import parsers, seed as fp_seed, service
 
 API = "/api/v1/footprints"
@@ -516,6 +518,58 @@ def test_seed_makes_an_a_frequent_local_in_kichijoji(client, auth):
     assert res.json()["role"] == "local" and res.json()["reason"] == "frequent"
 
 
+def test_seed_friends_trips(client, db):
+    expected = {
+        fp_seed.JAY_TOKYO: ("u_jay", "Tokyo layover, winter 2024", {"2024-12-14", "2024-12-15"}),
+        fp_seed.MIKA_TOKYO: ("u_mika", "Cherry blossoms in Tokyo with An, 2025", {"2025-04-05", "2025-04-06"}),
+        fp_seed.AN_KYOTO: ("u_an", "Kyoto with Mika, autumn 2025", {"2025-10-25", "2025-10-26", "2025-10-27"}),
+    }
+    for imp_id, (user_id, title, days) in expected.items():
+        row = db.execute("SELECT user_id, title, visibility FROM footprint_imports WHERE id = ?",
+                         (imp_id,)).fetchone()
+        assert tuple(row) == (user_id, title, "friends")
+        local_days = {parsers.local_date(parse_iso(p["recorded_at"]), offset_hours=9).isoformat()
+                      for p in service.list_points(db, imp_id)}
+        assert local_days == days
+    names = {p["place_name"] for p in service.list_points(db, fp_seed.AN_KYOTO)}
+    assert {"Demachiyanagi Station", "Nishijin Textile Center", "Shimogamo Shrine (Tadasu no Mori)"} <= names
+
+
+def test_an_never_made_it_to_fushimi(db):
+    """Story rule: An's 2025 trip skipped Fushimi, so Jay's capsule is her first find in the demo."""
+    fushimi = preset_by_id("kyoto_fushimi")
+    rows = db.execute("SELECT lat, lng FROM footprint_points WHERE user_id = 'u_an'").fetchall()
+    assert not [r for r in rows if haversine_m(fushimi["lat"], fushimi["lng"], r["lat"], r["lng"]) <= 1500]
+
+
+@pytest.mark.parametrize("preset", ["kyoto_demachi", "kyoto_fushimi", "kyoto_nishijin"])
+def test_an_kyoto_trip_keeps_her_a_traveler_in_kyoto(client, auth, preset):
+    p = preset_by_id(preset)
+    res = client.get("/api/v1/me/context", params={"lat": p["lat"], "lng": p["lng"]}, headers=auth("u_an"))
+    assert (res.json()["role"], res.json()["reason"]) == ("traveler", "away")
+
+
+@pytest.mark.parametrize("user_id", ["u_jay", "u_mika"])
+def test_friends_tokyo_trips_keep_them_travelers_in_tokyo(client, auth, user_id):
+    for lat, lng in (SHIMOKITA, (35.6689, 139.6795), (35.6717, 139.6949), (35.6930, 139.6997)):
+        res = client.get("/api/v1/me/context", params={"lat": lat, "lng": lng}, headers=auth(user_id))
+        assert res.json()["role"] == "traveler", (user_id, lat, lng)
+
+
+def test_friends_memories_and_trails_at_an_home(client, auth):
+    result = memories(client, auth("u_an"), *SHIMOKITA)
+    by_user = {}
+    for m in result:
+        by_user.setdefault(m["user"]["id"], set()).add(m["import_id"])
+    assert by_user.get("u_jay") == {fp_seed.JAY_TOKYO} and by_user.get("u_mika") == {fp_seed.MIKA_TOKYO}
+    names = {m["place_name"] for m in result}
+    assert {"Yoyogi-Uehara Station", "Kitazawagawa Ryokudo (cherry blossom path)"} <= names
+    drawn = {t["id"]: t for t in trails(client, auth("u_an"), **at(SHIMOKITA))}
+    for imp_id in (fp_seed.JAY_TOKYO, fp_seed.MIKA_TOKYO):
+        assert drawn[imp_id]["points"], imp_id  # within 5 km of home
+    assert drawn[fp_seed.JAY_KYOTO]["points"] == []  # Kyoto is still only a hint from Tokyo
+
+
 # ---- GET /footprints ------------------------------------------------------------
 def test_trails_default_me_and_friends(client, auth):
     result = trails(client, auth("u_an"), **at(GION))
@@ -559,7 +613,7 @@ def test_trails_hide_friends_private_imports(client, auth, make_import):
 def test_trails_bbox(client, auth):
     kyoto = "34.90,135.60,35.10,135.85"
     result = trails(client, auth("u_an"), bbox=kyoto, **at(GION))
-    assert {t["user"]["id"] for t in result} == {"u_jay", "u_mika"}
+    assert {t["user"]["id"] for t in result} == {"u_an", "u_jay", "u_mika"}  # An's own Kyoto trip too
     for t in result:
         assert all(34.90 <= p["lat"] <= 35.10 and 135.60 <= p["lng"] <= 135.85 for p in t["points"])
     assert trails(client, auth("u_an"), bbox="-10,-10,-5,-5") == []
@@ -605,7 +659,7 @@ def _on_grid(value):
 def test_own_trails_are_never_gated(client, auth):
     for params in ({}, at(GION), at(ONOMICHI)):
         own = [t for t in trails(client, auth("u_an"), **params) if t["user"]["id"] == "u_an"]
-        assert {t["id"] for t in own} == {fp_seed.AN_TOKYO, fp_seed.AN_ONOMICHI}
+        assert {t["id"] for t in own} == {fp_seed.AN_TOKYO, fp_seed.AN_KYOTO, fp_seed.AN_ONOMICHI}
         for t in own:
             assert t["hidden_point_count"] == 0 and t["hint"] is None
             assert len(t["points"]) > 0
@@ -706,7 +760,8 @@ def test_trail_omitted_when_bbox_excludes_everything(client, auth):
     tokyo = "35.60,139.50,35.75,139.80"
     for params in ({}, at(SHIMOKITA), at(GION)):
         ids = {t["id"] for t in trails(client, auth("u_an"), bbox=tokyo, **params)}
-        assert ids == {fp_seed.AN_TOKYO}  # friends have nothing in Tokyo: no trail, no hint
+        # Kyoto / Onomichi trips have nothing in this box (no point, no hint): omitted
+        assert ids == {fp_seed.AN_TOKYO, fp_seed.JAY_TOKYO, fp_seed.MIKA_TOKYO}
 
 
 def test_hint_across_the_antimeridian(client, auth, make_import):
@@ -724,7 +779,7 @@ def test_hint_across_the_antimeridian(client, auth, make_import):
 # ---- GET /footprints/imports ------------------------------------------------------
 def test_my_imports_only_mine(client, auth):
     imports = client.get(f"{API}/imports", headers=auth("u_an")).json()["imports"]
-    assert [i["id"] for i in imports] == [fp_seed.AN_TOKYO, fp_seed.AN_ONOMICHI]  # newest trip first
+    assert [i["id"] for i in imports] == [fp_seed.AN_TOKYO, fp_seed.AN_KYOTO, fp_seed.AN_ONOMICHI]  # newest first
     assert all(set(i) == IMPORT_KEYS and i["user"]["id"] == "u_an" for i in imports)
     leo = client.get(f"{API}/imports", headers=auth("u_leo")).json()["imports"]
     assert [i["id"] for i in leo] == [fp_seed.LEO_PRIVATE]
@@ -733,7 +788,8 @@ def test_my_imports_only_mine(client, auth):
 
 def test_imports_carry_the_trip_utc_offset(client, auth):
     imports = client.get(f"{API}/imports", headers=auth("u_an")).json()["imports"]
-    assert {i["id"]: i["utc_offset_hours"] for i in imports} == {fp_seed.AN_TOKYO: 9, fp_seed.AN_ONOMICHI: 9}
+    assert {i["id"]: i["utc_offset_hours"] for i in imports} == \
+        {fp_seed.AN_TOKYO: 9, fp_seed.AN_KYOTO: 9, fp_seed.AN_ONOMICHI: 9}
     for trail in trails(client, auth("u_an")):
         assert trail["utc_offset_hours"] == 9  # every seed trip is in Japan
 
@@ -937,7 +993,8 @@ def test_patch_permissions_and_validation(client, auth, jay_trip):
     assert client.patch(f"{API}/imports/imp_missing", json={"title": "x"}, headers=auth("u_jay")).status_code == 404
     for body in ({"title": "   "}, {"title": "x" * 81}, {"visibility": "everyone"}, {"title": 5}):
         assert client.patch(url, json=body, headers=auth("u_jay")).status_code == 422
-    assert client.get(f"{API}/imports", headers=auth("u_jay")).json()["imports"][0]["title"] == "Original title"
+    mine = client.get(f"{API}/imports", headers=auth("u_jay")).json()["imports"]
+    assert next(i for i in mine if i["id"] == jay_trip["id"])["title"] == "Original title"
 
 
 def test_delete_import(client, auth, db, jay_trip):
@@ -976,8 +1033,8 @@ def test_memories_friends_only_never_self(client, auth):
     assert memories(client, auth("u_an"), *ONOMICHI) == []
     jay_view = memories(client, auth("u_jay"), *ONOMICHI)
     assert jay_view and {m["user"]["id"] for m in jay_view} == {"u_an"}
-    # Jay sees Mika (friend) in Kyoto but never himself
-    assert {m["user"]["id"] for m in memories(client, auth("u_jay"), *DEMACHI)} == {"u_mika"}
+    # Jay sees Mika and An (friends, An's 2025 trip) in Kyoto but never himself
+    assert {m["user"]["id"] for m in memories(client, auth("u_jay"), *DEMACHI)} == {"u_mika", "u_an"}
     # Leo has no friends
     assert memories(client, auth("u_leo"), *DEMACHI) == []
 

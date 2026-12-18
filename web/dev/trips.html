@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trip finder (dev)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/dev/trips.css">
+</head>
+<body>
+  <!-- Developer tool (docs/design/trip-import.md): finds trips in a location-history
+       file entirely in this browser. Nothing is uploaded. Not linked from the app. -->
+  <header class="dev-head">
+    <h1>Trip finder <small>dev tool · runs on this device, nothing is uploaded</small></h1>
+    <div class="dev-controls">
+      <label class="dev-file">Timeline file(s)
+        <input id="files" type="file" accept=".json,.gpx,application/json" multiple>
+      </label>
+      <label>Profile home (lat, lng), optional
+        <input id="home" type="text" placeholder="35.6618, 139.6675" autocomplete="off">
+      </label>
+      <button id="run" type="button" disabled>Find trips</button>
+      <label>Route
+        <select id="route-style">
+          <option value="hops" selected>On foot and by bike; rides as arcs</option>
+          <option value="all">Everything as recorded</option>
+        </select>
+      </label>
+      <fieldset class="dev-checks dev-dayctl">
+        <legend>Explain a day</legend>
+        <button id="day-prev" type="button" aria-label="Previous day" disabled>‹</button>
+        <input id="day" type="text" inputmode="numeric" placeholder="2026-10-08" size="11" aria-label="Date (year-month-day)" disabled>
+        <button id="day-next" type="button" aria-label="Next day" disabled>›</button>
+        <button id="day-show" type="button" class="dev-show" disabled>Show</button>
+      </fieldset>
+      <fieldset class="dev-checks">
+        <legend>Selected trip</legend>
+        <label><input id="show-points" type="checkbox"> Show every point</label>
+        <label><input id="show-removed" type="checkbox"> Also points left out</label>
+      </fieldset>
+    </div>
+    <p class="dev-legend" id="legend" hidden>
+      <span><i class="dot is-path"></i>GPS point (hover: time, speed, travel mode)</span>
+      <span><i class="dot is-visit"></i>stop</span>
+      <span><i class="dash"></i>jump (line not drawn in the app)</span>
+      <span class="removed-only"><i class="dot is-near"></i>within 5 km of home / everyday place</span>
+      <span class="removed-only"><i class="dot is-spike"></i>GPS spike</span>
+      <span class="removed-only"><i class="dot is-flight"></i>in flight</span>
+      <span class="removed-only"><i class="dot is-jitter"></i>jitter / repeat</span>
+    </p>
+    <p id="status" class="dev-status" role="status">Choose a Timeline.json / Records.json / iOS export / GPX file. Add sample_year_expected_trips.json too to compare.</p>
+  </header>
+  <main class="dev-main">
+    <section class="dev-side">
+      <div id="day-view"></div>
+      <div id="summary"></div>
+      <ol id="trips" class="dev-trips"></ol>
+      <div id="compare"></div>
+      <div id="dropped"></div>
+    </section>
+    <div id="map" class="dev-map"></div>
+  </main>
+  <script type="module" src="/dev/trips.js"></script>
+</body>
+</html>

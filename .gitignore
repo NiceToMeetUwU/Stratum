@@ -25,6 +25,7 @@ build/
 
 # Claude Code: share launch.json, keep personal settings local
 .claude/settings.local.json
+.claude/worktrees/
 
 # Editors / OS
 .vscode/

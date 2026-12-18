@@ -42,6 +42,7 @@ router = APIRouter(tags=["discover"])
 
 MAX_RADIUS_M = 50_000
 
+PLACE_NOT_FOUND = "Place not found"
 LOCKED_GEM_DETAIL = (
     f"This hidden gem is still locked: get within {config.HIDDEN_GEM_REVEAL_RADIUS_M} m to reveal it"
 )
@@ -92,11 +93,6 @@ class _Viewer:
                 unlocks.record_unlocks(conn, "place", self.user["id"], new)
 
 
-def _require_place(conn: Connection, place_id: str) -> None:
-    if not service.place_exists(conn, place_id):
-        raise HTTPException(status_code=404, detail="Place not found")
-
-
 def require_merchant(
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
@@ -111,11 +107,23 @@ def require_merchant(
 
 
 def _require_own_place(conn: Connection, place_id: str, merchant: Dict[str, Any]) -> None:
-    source = require_found(service.place_source(conn, place_id), "Place not found")
+    source = require_found(service.place_source(conn, place_id), PLACE_NOT_FOUND)
     # A local spot (merchant_id NULL) is public, so it is "not yours" (403) too, not missing.
     # The owner is a merchant, not a user: require_owner compares user ids.
     if source["merchant_id"] != merchant["id"]:
         raise HTTPException(status_code=403, detail="You can only change your own places")
+
+
+def _viewed_place(conn: Connection, place_id: str, lat: Optional[float], lng: Optional[float],
+                  user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The place as this viewer sees it (404 if unknown); remembers a gem it reveals."""
+    _check_latlng_pair(lat, lng)
+    viewer = _Viewer(conn, user)
+    place = require_found(
+        service.get_place(conn, place_id, lat, lng, viewer.merchant_id, viewer.unlocked), PLACE_NOT_FOUND
+    )
+    viewer.remember(conn, [place])
+    return place
 
 
 # ---- public: places & reviews ---------------------------------------------------
@@ -147,12 +155,7 @@ def get_place(
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    _check_latlng_pair(lat, lng)
-    viewer = _Viewer(conn, user)
-    place = service.get_place(conn, place_id, lat, lng, viewer.merchant_id, viewer.unlocked)
-    if place is None:
-        raise HTTPException(status_code=404, detail="Place not found")
-    viewer.remember(conn, [place])
+    place = _viewed_place(conn, place_id, lat, lng, user)
     return {
         "place": place,
         # A locked hidden gem does not reveal who runs it.
@@ -173,12 +176,7 @@ def list_reviews(
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    _check_latlng_pair(lat, lng)
-    viewer = _Viewer(conn, user)
-    place = service.get_place(conn, place_id, lat, lng, viewer.merchant_id, viewer.unlocked)
-    if place is None:
-        raise HTTPException(status_code=404, detail="Place not found")
-    viewer.remember(conn, [place])
+    place = _viewed_place(conn, place_id, lat, lng, user)
     if place["locked"]:
         raise HTTPException(status_code=403, detail=LOCKED_GEM_DETAIL)
     return {"reviews": service.list_reviews(conn, place_id, role)}
@@ -193,11 +191,11 @@ def create_review(
 ) -> Dict[str, Any]:
     if user["account_type"] == "merchant":
         raise HTTPException(status_code=403, detail="Merchant accounts cannot write reviews")
-    _require_place(conn, place_id)
     # body.lat / body.lng are accepted for backward compatibility but ignored:
     # the author's role is computed relative to the place's location.
     with transaction(conn):
-        review = service.create_review(conn, place_id, user, body.rating, body.body)
+        review = require_found(service.create_review(conn, place_id, user, body.rating, body.body),
+                               PLACE_NOT_FOUND)
     return {"review": review}
 
 
@@ -228,7 +226,7 @@ def add_local_spot(
 
 
 def _require_own_spot(conn: Connection, place_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
-    source = require_found(service.place_source(conn, place_id), "Place not found")
+    source = require_found(service.place_source(conn, place_id), PLACE_NOT_FOUND)
     require_owner(source["added_by_user_id"], user, "You can only change local spots you added")
     return source
 
@@ -250,8 +248,8 @@ def update_local_spot(
         if role_service.role_for(conn, user, lat, lng) != "local":
             raise HTTPException(status_code=403, detail=NOT_LOCAL_DETAIL)
     with transaction(conn):
-        service.update_place(conn, place_id, updates)
-    return {"place": service.get_place(conn, place_id)}
+        place = service.update_place(conn, place_id, updates)
+    return {"place": place}
 
 
 @router.delete("/places/{place_id}")
@@ -275,9 +273,7 @@ def get_merchant(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
-    merchant = service.get_merchant(conn, merchant_id)
-    if merchant is None:
-        raise HTTPException(status_code=404, detail="Merchant not found")
+    merchant = require_found(service.get_merchant(conn, merchant_id), "Merchant not found")
     viewer = _Viewer(conn, user)
     places = service.list_merchant_places(conn, merchant_id, lat, lng, viewer.merchant_id, viewer.unlocked)
     viewer.remember(conn, places)

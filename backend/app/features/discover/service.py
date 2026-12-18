@@ -273,7 +273,7 @@ _PATCHABLE = ("name", "category", "description", "lat", "lng", "hidden_gem", "ta
 def update_place(conn: Connection, place_id: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
     """Apply a partial update; area_label is recomputed when the location moves.
 
-    Returns the owner's view of the place (never locked).
+    Returns the owner's view of the place: never locked (a local spot never is).
     """
     values = {k: v for k, v in updates.items() if k in _PATCHABLE}
     if "hidden_gem" in values:
@@ -290,8 +290,8 @@ def update_place(conn: Connection, place_id: str, updates: Mapping[str, Any]) ->
         conn.execute(
             f"UPDATE places SET {assignments} WHERE id = ?", (*values.values(), place_id)
         )
-    owner = place_merchant_id(conn, place_id)
-    return get_place(conn, place_id, viewer_merchant_id=owner)
+    row = conn.execute(_PLACE_SELECT + " WHERE p.id = ?", (place_id,)).fetchone()
+    return place_from_row(row, viewer_merchant_id=row["merchant_id"])
 
 
 def delete_place(conn: Connection, place_id: str) -> None:
@@ -333,12 +333,6 @@ def get_merchant_by_owner(conn: Connection, user_id: str) -> Optional[Dict[str, 
     return merchant_from_row(row) if row else None
 
 
-def place_merchant_id(conn: Connection, place_id: str) -> Optional[str]:
-    """Owner merchant id of a place, or None if the place does not exist."""
-    row = conn.execute("SELECT merchant_id FROM places WHERE id = ?", (place_id,)).fetchone()
-    return row["merchant_id"] if row else None
-
-
 # ---- reviews -----------------------------------------------------------------
 _REVIEW_SELECT = (
     "SELECT r.*, " + user_columns("u", "u_")
@@ -370,7 +364,7 @@ def review_role(conn: Connection, place_id: str, user: Mapping[str, Any]) -> Opt
     So a Kyoto local can review Kyoto spots from anywhere, and a Tokyo resident
     reviewing a Kyoto spot from home is a traveler there.
     """
-    place = conn.execute("SELECT lat, lng FROM places WHERE id = ?", (place_id,)).fetchone()
+    place = place_source(conn, place_id)
     if place is None:
         return None
     return role_service.role_for(conn, user, place["lat"], place["lng"])
@@ -382,11 +376,12 @@ def create_review(
     user: Mapping[str, Any],
     rating: int,
     body: str,
-) -> Dict[str, Any]:
-    """Insert a review; author_role is snapshotted from review_role() (place-relative)."""
+) -> Optional[Dict[str, Any]]:
+    """Insert a review, or return None if the place does not exist. author_role is
+    snapshotted from review_role() (place-relative)."""
     author_role = review_role(conn, place_id, user)
     if author_role is None:
-        raise ValueError(f"unknown place {place_id}")
+        return None
     review_id = new_id("rev")
     conn.execute(
         "INSERT INTO reviews (id, place_id, user_id, rating, body, author_role, created_at)"
@@ -434,6 +429,3 @@ def place_source(conn: Connection, place_id: str) -> Optional[Dict[str, Any]]:
     ).fetchone()
     return dict(row) if row else None
 
-
-def place_exists(conn: Connection, place_id: str) -> bool:
-    return conn.execute("SELECT 1 FROM places WHERE id = ?", (place_id,)).fetchone() is not None

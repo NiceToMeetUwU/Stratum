@@ -16,7 +16,7 @@ from typing import Any, Dict, Mapping, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from ...core import storage, unlocks
-from ...core.access import require_owner
+from ...core.access import require_found, require_owner
 from ...core.config import CAPSULE_PHOTO_BUCKET
 from ...core.db import Connection, conn_dep, transaction
 from ...core.ids import parse_iso
@@ -43,10 +43,7 @@ OPEN_AT_NOT_FUTURE = (
 
 
 def _load_visible(conn: Connection, user: Mapping[str, Any], capsule_id: str) -> Dict[str, Any]:
-    row = service.get_visible_capsule(conn, user["id"], capsule_id)
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
-    return row
+    return require_found(service.get_visible_capsule(conn, user["id"], capsule_id), NOT_FOUND)
 
 
 def _remember(conn: Connection, user_id: str, capsules, unlocked) -> None:

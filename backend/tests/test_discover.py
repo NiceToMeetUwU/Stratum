@@ -362,6 +362,8 @@ def test_post_review_merchant_forbidden(client, auth):
 
 def test_post_review_unknown_place(client, auth):
     assert post_review(client, auth("u_an"), "plc_nope").status_code == 404
+    # The account check comes first: a merchant learns nothing about unknown ids.
+    assert post_review(client, auth("u_m_kamo"), "plc_nope").status_code == 403
 
 
 @pytest.mark.parametrize("payload", [

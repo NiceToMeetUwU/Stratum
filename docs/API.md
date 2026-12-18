@@ -147,7 +147,7 @@ WebSocket protocol:
 - No session, an invalid or expired one, or a foreign `Origin`: close code 4401 (the server accepts first and then closes, so browsers see the code instead of 1006).
 
 Implementation details (chat):
-- `GET /chat/nearby`: lat/lng are required; `50 ≤ radius_m ≤ 50000`, `1 ≤ limit ≤ 200`, otherwise 422.
+- `GET /chat/nearby`: lat/lng are required; `50 ≤ radius_m ≤ 50000`, `1 ≤ limit ≤ 200`, otherwise 422. The radius is compared with each message's approximate (published) position, as for the WebSocket fan-out, so `distance_m ≤ radius_m` always holds.
 - `POST /chat/messages`: the body is trimmed, all whitespace → 422; merchants can post (`author_role="merchant"`). Only the snapped position is stored (`chat.service.coarse_position`); `author_role` and `area_label` are computed from the exact one. The author's own `distance_m` is therefore 0 to ~106 m, not exactly 0.
 - WS: malformed or unknown client frames are ignored; `position.radius_m` is optional (default 3000, clamped to 50..50000).
 - `online_count` = distinct users who have sent a position over WS and are within the radius.

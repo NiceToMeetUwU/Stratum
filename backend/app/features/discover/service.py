@@ -328,6 +328,27 @@ def get_merchant(conn: Connection, merchant_id: str) -> Optional[Dict[str, Any]]
     return merchant_from_row(row) if row else None
 
 
+def create_merchant_for_user(conn: Connection, user_id: str, data: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """Turn a member account into a shop: account_type becomes 'merchant' and its merchants row is
+    created. Returns the new Merchant, or None when the account is no longer a member (a second,
+    concurrent join: the conditional UPDATE waits for the first and then matches no row). No commit."""
+    updated = conn.execute(
+        "UPDATE users SET account_type = 'merchant' WHERE id = ? AND account_type = 'member'", (user_id,)
+    )
+    if updated.rowcount != 1:
+        return None
+    merchant_id = new_id("m")
+    conn.execute(
+        "INSERT INTO merchants (id, owner_user_id, name, category, description, lat, lng,"
+        " address, area_label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?)",
+        (
+            merchant_id, user_id, data["name"], data["category"], data.get("description") or "",
+            data["lat"], data["lng"], area_label_for(data["lat"], data["lng"]), now_iso(),
+        ),
+    )
+    return get_merchant(conn, merchant_id)
+
+
 def get_merchant_by_owner(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
     row = conn.execute(_MERCHANT_SELECT + " WHERE m.owner_user_id = ?", (user_id,)).fetchone()
     return merchant_from_row(row) if row else None

@@ -1,12 +1,12 @@
 """chat feature: SQL + business logic for nearby group chat (docs/API.md "chat").
 
-All functions take an open sqlite3 connection; none of them know about HTTP or
+All functions take an open database connection (core.db.Connection); none of them know about HTTP or
 WebSockets, and none of them commit (callers wrap writes in core.db.transaction).
 Messages are returned as API-shaped dicts (ChatMessage).
 """
-import sqlite3
 from typing import Any, Dict, List, Mapping, Optional
 
+from ...core.db import Connection
 from ...core.areas import area_label_for
 from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso
@@ -50,7 +50,7 @@ def _to_api(row: Mapping[str, Any], viewer_lat: float, viewer_lng: float) -> Dic
 
 
 def list_nearby(
-    conn: sqlite3.Connection,
+    conn: Connection,
     lat: float,
     lng: float,
     radius_m: float = DEFAULT_RADIUS_M,
@@ -59,7 +59,7 @@ def list_nearby(
     """The newest `limit` messages within radius_m of (lat, lng), returned oldest -> newest."""
     box_sql, box_params = bbox_sql(lat, lng, radius_m, "m.lat", "m.lng")
     rows = conn.execute(
-        _SELECT_MESSAGES + " WHERE " + box_sql + " ORDER BY m.created_at DESC, m.rowid DESC",
+        _SELECT_MESSAGES + " WHERE " + box_sql + " ORDER BY m.created_at DESC, m.seq DESC",
         box_params,
     )
     newest_first: List[Dict[str, Any]] = []
@@ -74,14 +74,14 @@ def list_nearby(
 
 
 def get_message(
-    conn: sqlite3.Connection, message_id: str, viewer_lat: float, viewer_lng: float
+    conn: Connection, message_id: str, viewer_lat: float, viewer_lng: float
 ) -> Optional[Dict[str, Any]]:
     row = conn.execute(_SELECT_MESSAGES + " WHERE m.id = ?", (message_id,)).fetchone()
     return _to_api(row, viewer_lat, viewer_lng) if row else None
 
 
 def create_message(
-    conn: sqlite3.Connection, user: Mapping[str, Any], body: str, lat: float, lng: float
+    conn: Connection, user: Mapping[str, Any], body: str, lat: float, lng: float
 ) -> Dict[str, Any]:
     """Insert a message; author_role is snapshotted from the author's role at (lat, lng).
 
@@ -99,7 +99,7 @@ def create_message(
 
 
 def find_demo_responders(
-    conn: sqlite3.Connection,
+    conn: Connection,
     lat: float,
     lng: float,
     radius_m: float,

@@ -7,10 +7,10 @@ Unlock on site (ARCHITECTURE §1): someone else's capsule farther than
 CAPSULE_REVEAL_RADIUS_M only shows an approximate circle (see `visible_spot`).
 Writes never commit: the router wraps them in `with transaction(conn):`.
 """
-import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
+from ...core.db import Connection
 from ...core.areas import area_label_for
 from ...core.config import APPROX_RADIUS_M, CAPSULE_REVEAL_RADIUS_M, location_secret
 from ...core.geo import approximate_point, haversine_m
@@ -78,7 +78,7 @@ def visible_spot(capsule: Mapping[str, Any], viewer_id: str, lat: float, lng: fl
 
 
 # ---- reads -------------------------------------------------------------------
-def get_visible_capsule(conn: sqlite3.Connection, viewer_id: str, capsule_id: str) -> Optional[Dict[str, Any]]:
+def get_visible_capsule(conn: Connection, viewer_id: str, capsule_id: str) -> Optional[Dict[str, Any]]:
     row = conn.execute(
         _SELECT_CAPSULE + _VISIBLE_WHERE + " AND c.id = :id",
         {"viewer": viewer_id, "id": capsule_id},
@@ -86,7 +86,7 @@ def get_visible_capsule(conn: sqlite3.Connection, viewer_id: str, capsule_id: st
     return dict(row) if row else None
 
 
-def list_visible_capsules(conn: sqlite3.Connection, viewer_id: str) -> List[Dict[str, Any]]:
+def list_visible_capsules(conn: Connection, viewer_id: str) -> List[Dict[str, Any]]:
     rows = conn.execute(_SELECT_CAPSULE + _VISIBLE_WHERE, {"viewer": viewer_id})
     return [dict(r) for r in rows]
 
@@ -95,7 +95,7 @@ def _placeholders(ids: List[str]) -> str:
     return ",".join("?" for _ in ids)
 
 
-def comment_counts(conn: sqlite3.Connection, ids: List[str]) -> Dict[str, int]:
+def comment_counts(conn: Connection, ids: List[str]) -> Dict[str, int]:
     if not ids:
         return {}
     rows = conn.execute(
@@ -106,7 +106,7 @@ def comment_counts(conn: sqlite3.Connection, ids: List[str]) -> Dict[str, int]:
     return {r["capsule_id"]: r["n"] for r in rows}
 
 
-def reaction_counts(conn: sqlite3.Connection, ids: List[str]) -> Dict[str, Dict[str, int]]:
+def reaction_counts(conn: Connection, ids: List[str]) -> Dict[str, Dict[str, int]]:
     """{capsule_id: {emoji: count}}, emoji keys in ALLOWED_EMOJI order, zeros omitted."""
     if not ids:
         return {}
@@ -125,7 +125,7 @@ def _ordered_counts(counts: Mapping[str, int]) -> Dict[str, int]:
     return {e: counts[e] for e in ALLOWED_EMOJI if counts.get(e)}
 
 
-def my_reactions(conn: sqlite3.Connection, capsule_id: str, user_id: str) -> List[str]:
+def my_reactions(conn: Connection, capsule_id: str, user_id: str) -> List[str]:
     mine = {r["emoji"] for r in conn.execute(
         "SELECT emoji FROM capsule_reactions WHERE capsule_id = ? AND user_id = ?",
         (capsule_id, user_id),
@@ -133,12 +133,12 @@ def my_reactions(conn: sqlite3.Connection, capsule_id: str, user_id: str) -> Lis
     return [e for e in ALLOWED_EMOJI if e in mine]
 
 
-def list_comments(conn: sqlite3.Connection, capsule_id: str) -> List[Dict[str, Any]]:
+def list_comments(conn: Connection, capsule_id: str) -> List[Dict[str, Any]]:
     """Comments old -> new."""
     rows = conn.execute(
         "SELECT cm.id, cm.body, cm.created_at, " + user_columns("u", "u_") +
         " FROM capsule_comments cm JOIN users u ON u.id = cm.user_id"
-        " WHERE cm.capsule_id = ? ORDER BY cm.created_at, cm.rowid",
+        " WHERE cm.capsule_id = ? ORDER BY cm.created_at, cm.seq",
         (capsule_id,),
     )
     return [_comment_dict(r) for r in rows]
@@ -187,7 +187,7 @@ def build_summary(
 
 
 def summaries_for(
-    conn: sqlite3.Connection, viewer_id: str, lat: float, lng: float, now: datetime,
+    conn: Connection, viewer_id: str, lat: float, lng: float, now: datetime,
 ) -> List[Dict[str, Any]]:
     """All capsules visible to the viewer, nearest first (by the distance shown, so the
     order of approximate capsules does not reveal their real distance)."""
@@ -206,7 +206,7 @@ def summaries_for(
 
 
 def detail_for(
-    conn: sqlite3.Connection, row: Mapping[str, Any], viewer_id: str,
+    conn: Connection, row: Mapping[str, Any], viewer_id: str,
     lat: float, lng: float, now: datetime,
 ) -> Dict[str, Any]:
     """CapsuleDetail dict; comments are [] while locked."""
@@ -223,7 +223,7 @@ def detail_for(
 
 
 # ---- writes ------------------------------------------------------------------
-def create_capsule(conn: sqlite3.Connection, user_id: str, data: Mapping[str, Any]) -> str:
+def create_capsule(conn: Connection, user_id: str, data: Mapping[str, Any]) -> str:
     """Insert a capsule; place_label defaults to the area label. Returns the new id."""
     capsule_id = new_id("cap")
     place_label = data.get("place_label") or area_label_for(data["lat"], data["lng"])
@@ -237,12 +237,12 @@ def create_capsule(conn: sqlite3.Connection, user_id: str, data: Mapping[str, An
     return capsule_id
 
 
-def delete_capsule(conn: sqlite3.Connection, capsule_id: str) -> None:
+def delete_capsule(conn: Connection, capsule_id: str) -> None:
     """Delete a capsule; comments and reactions cascade."""
     conn.execute("DELETE FROM capsules WHERE id = ?", (capsule_id,))
 
 
-def add_comment(conn: sqlite3.Connection, capsule_id: str, user: Mapping[str, Any], body: str) -> Dict[str, Any]:
+def add_comment(conn: Connection, capsule_id: str, user: Mapping[str, Any], body: str) -> Dict[str, Any]:
     comment = {"id": new_id("cmt"), "body": body, "created_at": now_iso()}
     conn.execute(
         "INSERT INTO capsule_comments (id, capsule_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -252,7 +252,7 @@ def add_comment(conn: sqlite3.Connection, capsule_id: str, user: Mapping[str, An
     return {k: comment[k] for k in ("id", "user", "body", "created_at")}
 
 
-def toggle_reaction(conn: sqlite3.Connection, capsule_id: str, user_id: str, emoji: str) -> bool:
+def toggle_reaction(conn: Connection, capsule_id: str, user_id: str, emoji: str) -> bool:
     """Add the reaction if absent, remove it if present. Returns True if it is now on."""
     cur = conn.execute(
         "DELETE FROM capsule_reactions WHERE capsule_id = ? AND user_id = ? AND emoji = ?",
@@ -267,7 +267,7 @@ def toggle_reaction(conn: sqlite3.Connection, capsule_id: str, user_id: str, emo
     return True
 
 
-def reaction_state(conn: sqlite3.Connection, capsule_id: str, user_id: str) -> Dict[str, Any]:
+def reaction_state(conn: Connection, capsule_id: str, user_id: str) -> Dict[str, Any]:
     """ReactionsOut dict: counts for the capsule + the viewer's own reactions."""
     return {
         "reaction_counts": reaction_counts(conn, [capsule_id]).get(capsule_id, {}),
@@ -276,7 +276,7 @@ def reaction_state(conn: sqlite3.Connection, capsule_id: str, user_id: str) -> D
 
 
 # ---- seed helper ---------------------------------------------------------------
-def insert_rows(conn: sqlite3.Connection, table: str, columns: Iterable[str], rows: Iterable[tuple]) -> None:
+def insert_rows(conn: Connection, table: str, columns: Iterable[str], rows: Iterable[tuple]) -> None:
     """Bulk insert used by seed.py (table/columns are trusted constants)."""
     cols = list(columns)
     conn.executemany(

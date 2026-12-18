@@ -18,8 +18,11 @@ Windows (PowerShell). On macOS/Linux use `.venv/bin/python` instead of `.\.venv\
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python run.py                         # http://127.0.0.1:8000
-$env:STRATUM_RESET_DB='1'; .\.venv\Scripts\python run.py   # rebuild + reseed the demo DB
+.\.venv\Scripts\python -m backend.app.seed              # fill empty tables with demo data (separate from the server)
+.\.venv\Scripts\python -m backend.app.seed --reset      # wipe + reseed the demo DB (local DB only)
 ```
+
+The database is Supabase Postgres. `DATABASE_URL` comes from `.env` (copy `.env.example`; never commit or print it). Local development and tests need a local Postgres: `npx supabase start` (Docker), then `npx supabase db reset` to apply `supabase/migrations/`.
 
 Run all three before every commit; they must pass:
 
@@ -34,10 +37,11 @@ Never claim that tests or checks pass unless you ran them in this session and sa
 ## Scope: stay in your lane
 
 - Work is split by feature folder (see CONTRIBUTING.md §1): `backend/app/features/<feature>/` plus `web/js/features/<feature>/` and `web/css/features/<feature>.css`. Change only what the task needs.
-- **Shared files** need an explicit callout in the PR description: `backend/app/core/`, `backend/app/main.py`, `backend/app/seed/__init__.py`, `backend/app/db/migrations/`, `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css`.
+- **Shared files** need an explicit callout in the PR description: `backend/app/core/`, `backend/app/main.py`, `backend/app/seed/__init__.py`, `supabase/`, `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css`.
 - Features never import each other. The frontend talks across features only through `ctx.events` and `ctx.store`.
 - Do not reformat, rename, or "tidy up" code unrelated to your task. Unrelated diffs cause merge conflicts for everyone else.
-- Never edit `legacy/v0/` (archived prototype) or an already-merged migration (add `00N_<desc>.sql` instead).
+- Never edit `legacy/v0/` (archived prototype) or an already-merged migration (add one with `npx supabase migration new <desc>` instead).
+- Never change the shared Supabase project's schema or data directly (dashboard, SQL editor, MCP `execute_sql` / `apply_migration`) unless the user explicitly asks; schema changes go through `supabase/migrations/`.
 - Never change existing seed IDs (`u_*`, `m_*`, `plc_*`, `imp_*`, `cap_*`, ...). Other features and tests depend on them.
 - An API change starts in `docs/API.md` (API-first, CONTRIBUTING.md §3).
 

@@ -5,28 +5,27 @@ Transactions: functions here never call conn.commit(). Callers that write
 """
 import math
 import secrets
-import sqlite3
 from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
-from ...core.db import row_to_dict, rows_to_dicts
+from ...core.db import Connection, row_to_dict, rows_to_dicts
 from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import now_iso, parse_iso
 from ...core.security import session_cutoff_iso
 
 
-def get_user(conn: sqlite3.Connection, user_id: str) -> Optional[Dict[str, Any]]:
+def get_user(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
     return row_to_dict(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
 
 
-def list_demo_accounts(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+def list_demo_accounts(conn: Connection) -> List[Dict[str, Any]]:
     """All users, members first, then in insertion (seed) order."""
     return rows_to_dicts(conn.execute(
-        "SELECT * FROM users ORDER BY account_type = 'merchant', rowid"
+        "SELECT * FROM users ORDER BY account_type = 'merchant', seq"
     ))
 
 
-def create_session(conn: sqlite3.Connection, user_id: str) -> str:
+def create_session(conn: Connection, user_id: str) -> str:
     """Insert a new opaque session token for user_id and return it (no commit)."""
     token = secrets.token_urlsafe(32)
     # Housekeeping: drop expired tokens so the table doesn't grow forever.
@@ -38,22 +37,22 @@ def create_session(conn: sqlite3.Connection, user_id: str) -> str:
     return token
 
 
-def list_friends(conn: sqlite3.Connection, user_id: str) -> List[Dict[str, Any]]:
+def list_friends(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
     return rows_to_dicts(conn.execute(
         "SELECT u.* FROM friendships f JOIN users u ON u.id = f.friend_id"
-        " WHERE f.user_id = ? ORDER BY f.rowid",
+        " WHERE f.user_id = ? ORDER BY f.seq",
         (user_id,),
     ))
 
 
-def friend_ids(conn: sqlite3.Connection, user_id: str) -> List[str]:
+def friend_ids(conn: Connection, user_id: str) -> List[str]:
     """IDs of a user's friends (handy for other features' visibility checks)."""
     rows = conn.execute("SELECT friend_id FROM friendships WHERE user_id = ?", (user_id,))
     return [r["friend_id"] for r in rows]
 
 
 def count_footprint_days_near(
-    conn: sqlite3.Connection, user_id: str, lat: float, lng: float, radius_m: float
+    conn: Connection, user_id: str, lat: float, lng: float, radius_m: float
 ) -> int:
     """Distinct local dates on which the user's own footprint points fall within radius_m.
 

@@ -54,7 +54,7 @@ Rules:
 
 ## 2. Tech stack (deliberately zero-build)
 
-- **Backend**: Python 3.10+, FastAPI, SQLite (standard library `sqlite3`), no ORM.
+- **Backend**: Python 3.10+, FastAPI, PostgreSQL on Supabase via `psycopg` 3 (connection pool), no ORM. Schema as code in `supabase/migrations/` (Supabase CLI). Only the backend talks to the database; the browser never gets database credentials or Supabase keys.
 - **Frontend**: native ES modules (`<script type="module">`), no Node or bundler; Leaflet 1.9 (CDN). The basemap is **Esri Light Gray Canvas** (base + reference-label tile sets, no API key): a deliberately quiet map with English/romanized labels and no POI icons, so the app's own pins stand out. Labels sit in their own Leaflet pane above route lines and below markers (`web/js/core/map.js`). Fine for prototype use; get an ArcGIS key or move to a keyed provider (MapTiler, Mapbox, ...) or self-hosted tiles before production (see `docs/ROADMAP.md`). On touch devices the +/- zoom buttons are hidden (pinch to zoom).
 - **Tests**: pytest + FastAPI TestClient. Dev scripts `scripts/check_js.py` and `scripts/check_i18n.py` use `esprima` (in `requirements-dev.txt`).
 - **UI language**: English (`en`) is the default; Traditional Chinese (`zh-TW`) is maintained as a complete secondary language (§5).
@@ -73,17 +73,16 @@ stratum/
 ├─ legacy/v0/                    # old prototype (reference only, not maintained)
 ├─ backend/
 │  ├─ app/
-│  │  ├─ main.py                 # create_app(): routers, body-size middleware, static files, migrate+seed on startup
+│  │  ├─ main.py                 # create_app(): routers, body-size middleware, static files, read-only schema check on startup
 │  │  ├─ core/                   # shared by all features (core owner only; announce changes)
 │  │  │  ├─ config.py            # paths, constants (radii, thresholds, SESSION_TTL_DAYS, MAX_REQUEST_BODY_BYTES)
-│  │  │  ├─ db.py                # get_conn(), conn_dep, migrate(), transaction(), row → dict
+│  │  │  ├─ db.py                # get_conn(), conn_dep, transaction(), schema check, row → dict
 │  │  │  ├─ ids.py               # new_id(prefix), now_iso(), parse_iso(), to_iso()
 │  │  │  ├─ geo.py               # haversine_m(), bbox_around(), bbox_sql(), downsample()
 │  │  │  ├─ areas.py             # known areas + area_label_for(lat, lng) + PRESETS
 │  │  │  ├─ middleware.py        # BodySizeLimitMiddleware (413 for oversized bodies)
 │  │  │  ├─ security.py          # get_current_user / get_optional_user (Bearer token), session TTL
 │  │  │  └─ schemas.py           # shared pydantic models (UserPublic, UserMe, Context) + user_public(row)
-│  │  ├─ db/migrations/001_init.sql
 │  │  ├─ seed/
 │  │  │  ├─ __init__.py          # run_seed(conn): calls each feature's seed in order, commits once
 │  │  │  └─ users.py             # users, friendships, merchant owner accounts (fixed IDs, see §6)
@@ -118,7 +117,7 @@ stratum/
 
 > Besides the required `index.js` (exports `init(ctx)`) and `i18n.js`, each feature owner splits their files as they see fit. Features use core only through `ctx` and never import another feature directly. The one exception: a feature's `i18n.js` (and session, which switches languages) may `import { registerMessages, getLang, setLang } from '../../core/i18n.js'` directly (the same functions are on `ctx.i18n`).
 
-**Ownership**: each feature folder (backend and frontend) usually has one owner. `core/`, `index.html`, `main.js` and `001_init.sql` are shared; call out changes to them in the PR description. Add new tables in a new `002_xxx.sql`; **never edit** a migration that has been merged.
+**Ownership**: each feature folder (backend and frontend) usually has one owner. `core/`, `index.html`, `main.js` and `supabase/migrations/` are shared; call out changes to them in the PR description. Add new tables in a new `002_xxx.sql`; **never edit** a migration that has been merged.
 
 ## 4. Backend conventions
 
@@ -130,13 +129,15 @@ stratum/
   - Any other caller of a write function (scripts, tests, the demo auto-reply) must also use `transaction(conn)`, or the write is lost when the connection closes.
   - Seed functions never commit either; `run_seed()` commits once after all seeds ran (rollback on failure).
 - Layers: `router.py` (HTTP, validation, permissions) → `service.py` (business logic + SQL). Pure functions (parsers, role rules) must be testable on their own.
-- DB: `core.db.get_conn()` returns a `sqlite3.Connection` (`row_factory=sqlite3.Row`, `PRAGMA foreign_keys=ON`). The FastAPI dependency `core.db.conn_dep` opens one connection per request and closes it afterwards.
+- DB: `core.db.get_conn()` returns a `core.db.Connection` borrowed from a psycopg pool (`DATABASE_URL`); `close()` rolls back anything uncommitted and returns it. The FastAPI dependency `core.db.conn_dep` does this once per request. Rows act as dicts (`row["col"]`) and also allow `row[0]`; `numeric` results (e.g. `ROUND(AVG(x), 2)`) come back as `float`.
+- SQL is PostgreSQL, written with sqlite3-style placeholders: `?` (positional) or `:name` (named). `core.db.translate_sql` turns them into psycopg's `%s` / `%(name)s` (skipping string literals, comments and `::` casts) and escapes literal `%`. Things that do not exist in Postgres: `rowid` (order by `seq` / `id` instead), `INSERT OR IGNORE` (use `ON CONFLICT DO NOTHING`), `SUM(bool)` (use `COUNT(*) FILTER (WHERE ...)`).
+- Schema: `supabase/migrations/<timestamp>_<desc>.sql`. Text columns use `COLLATE "C"` (byte order, as in SQLite), coordinates are `double precision`, and tables that need an insertion-order tie-breaker have a `seq` identity column. Every table has row level security enabled **with no policies**, so Supabase's Data API exposes nothing; the backend connects as the database owner. `public.schema_migrations` only holds seed-content markers (Supabase tracks migrations in `supabase_migrations`).
 - IDs: `core.ids.new_id("plc")` → `plc_` + 12 hex chars. Times are always UTC ISO 8601 strings ending in `Z` (`core.ids.now_iso()`).
 - Booleans are stored as 0/1 and returned as true/false; JSON array columns (such as `tags`) are stored as JSON TEXT.
 - **Geo prefilters**: for "within radius" queries, prefilter in SQL with `core.geo.bbox_sql(lat, lng, radius_m, lat_col, lng_col)` → `(sql_fragment, params)`, then re-check each candidate with `haversine_m`. `bbox_sql` handles the antimeridian (splits the longitude test into `lng >= a OR lng <= b`) and drops the longitude test when the circle touches a pole. The underlying `bbox_around()` is conservative (it always contains the full circle) and may return longitudes outside [-180, 180], so do not use its raw output as a SQL filter.
 - **Request body limit**: `core.middleware.BodySizeLimitMiddleware` (installed in `main.py`, `max_bytes = config.MAX_REQUEST_BODY_BYTES` = 100 MiB) answers 413 `{"detail": "Request body is too large (limit 100 MB)."}`. It checks `Content-Length` up front and also counts chunked / streamed bodies (raising `BodyTooLarge`, an `HTTPException(413)` subclass), so oversized uploads are cut off before they are parsed.
 - Locations are sent by the client during the prototype (location simulator). Production needs server-side verification / anti-spoofing; see ROADMAP.
-- Environment variables: `STRATUM_DB_PATH` (default `backend/stratum.db`), `STRATUM_RESET_DB=1` (delete and rebuild the DB + seed on startup), `STRATUM_DEMO_AUTOREPLY` (default on; `0` turns off the chat auto-reply). Tests use a temporary DB.
+- Environment variables (shell or `.env`, see `.env.example`): `DATABASE_URL` (secret for hosted projects; default is the local `supabase start` stack), `STRATUM_DB_POOL_SIZE` (default 10), `STRATUM_DEMO_AUTOREPLY` (default on; `0` turns off the chat auto-reply). Tests create scratch databases on `STRATUM_TEST_DATABASE_URL` (default: local stack).
 
 ### Authentication (prototype)
 
@@ -232,9 +233,9 @@ Location-simulator presets (`PRESETS` in `core/areas.py`):
 | `kyoto_nishijin` | Kyoto · Nishijin | 35.0335, 135.7475 |
 | `onomichi` | Onomichi · Senkoji slope | 34.4090, 133.2050 |
 
-Seed order (`SEEDS` in `backend/app/seed/__init__.py`): `users` → `footprints` → `discover` → `capsules` → `chat`. Footprints must run before discover, because seeded review roles use the "frequent place" rule, which reads `footprint_points`. Every seed must be idempotent (skip if its table already has rows) and must not commit (`run_seed` commits once). Because seeds skip non-empty tables, a database seeded by an older version keeps its old demo content: `run_seed` records `SEED_CONTENT_VERSION` (a `seed:…` row in `schema_migrations`) when it seeds a fresh database and logs a start-up warning when an existing database lacks it. Bump the constant when demo content changes, and restart with `STRATUM_RESET_DB=1` to pick it up.
+Seed order (`SEEDS` in `backend/app/seed/__init__.py`): `users` → `footprints` → `discover` → `capsules` → `chat`. Footprints must run before discover, because seeded review roles use the "frequent place" rule, which reads `footprint_points`. Every seed must be idempotent (skip if its table already has rows) and must not commit (`run_seed` commits once). Because seeds skip non-empty tables, a database seeded by an older version keeps its old demo content: `run_seed` records `SEED_CONTENT_VERSION` (a `seed:…` row in `schema_migrations`) when it seeds a fresh database and logs a warning when an existing database lacks it. Seeding is a separate command, `python -m backend.app.seed` (`--reset` wipes first; non-local databases also need `--allow-remote-reset`); the server never seeds, it only reads `seed_status()` on start-up and warns when the database is empty or outdated. Bump the constant when demo content changes, and run the seed with `--reset` to pick it up.
 
-Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, anything created at runtime uses `new_id()`). One exception: seeded chat messages get random `new_id("msg")` IDs and timestamps relative to start-up, so they change on every reset; tests must look them up by body or author, never by ID.
+Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, anything created at runtime uses `new_id()`). One exception: seeded chat messages get random `new_id("msg")` IDs and timestamps relative to when the seed ran, so they change on every reset; tests must look them up by body or author, never by ID.
 
 | Type | ID | Notes |
 |---|---|---|

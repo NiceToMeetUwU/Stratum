@@ -8,13 +8,12 @@ Hidden gems are gated by the viewer's position (unlock on site, docs/API.md):
 the public read endpoints take optional lat/lng and an optional token and pass
 the viewer's position and own merchant id to the service.
 """
-import sqlite3
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ...core import config
-from ...core.db import conn_dep, transaction
+from ...core.db import Connection, conn_dep, transaction
 from ...core.security import get_current_user, get_optional_user
 from . import service
 from .schemas import (
@@ -60,7 +59,7 @@ def _parse_category(category: Optional[str]) -> Optional[str]:
     return category
 
 
-def _viewer_merchant_id(conn: sqlite3.Connection, user: Optional[Dict[str, Any]]) -> Optional[str]:
+def _viewer_merchant_id(conn: Connection, user: Optional[Dict[str, Any]]) -> Optional[str]:
     """The merchant the (optional) viewer owns, so they always see their own places."""
     if user is None or user["account_type"] != "merchant":
         return None
@@ -68,14 +67,14 @@ def _viewer_merchant_id(conn: sqlite3.Connection, user: Optional[Dict[str, Any]]
     return merchant["id"] if merchant else None
 
 
-def _require_place(conn: sqlite3.Connection, place_id: str) -> None:
+def _require_place(conn: Connection, place_id: str) -> None:
     if not service.place_exists(conn, place_id):
         raise HTTPException(status_code=404, detail="Place not found")
 
 
 def require_merchant(
     user: Dict[str, Any] = Depends(get_current_user),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     """Dependency: the caller's Merchant dict. 403 for member accounts."""
     if user["account_type"] != "merchant":
@@ -86,7 +85,7 @@ def require_merchant(
     return merchant
 
 
-def _require_own_place(conn: sqlite3.Connection, place_id: str, merchant: Dict[str, Any]) -> None:
+def _require_own_place(conn: Connection, place_id: str, merchant: Dict[str, Any]) -> None:
     owner = service.place_merchant_id(conn, place_id)
     if owner is None:
         raise HTTPException(status_code=404, detail="Place not found")
@@ -103,7 +102,7 @@ def list_places(
     category: Optional[str] = Query(None),
     hidden_gem: Optional[bool] = Query(None),
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
     places = service.list_places(
@@ -119,7 +118,7 @@ def get_place(
     lat: Optional[float] = OptLat,
     lng: Optional[float] = OptLng,
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
     place = service.get_place(conn, place_id, lat, lng, _viewer_merchant_id(conn, user))
@@ -141,7 +140,7 @@ def list_reviews(
     lat: Optional[float] = OptLat,
     lng: Optional[float] = OptLng,
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
     place = service.get_place(conn, place_id, lat, lng, _viewer_merchant_id(conn, user))
@@ -157,7 +156,7 @@ def create_review(
     place_id: str,
     body: ReviewIn,
     user: Dict[str, Any] = Depends(get_current_user),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     if user["account_type"] == "merchant":
         raise HTTPException(status_code=403, detail="Merchant accounts cannot write reviews")
@@ -175,7 +174,7 @@ def get_merchant(
     lat: Optional[float] = OptLat,
     lng: Optional[float] = OptLng,
     user: Optional[Dict[str, Any]] = Depends(get_optional_user),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
     merchant = service.get_merchant(conn, merchant_id)
@@ -189,7 +188,7 @@ def get_merchant(
 @router.get("/merchant/me", response_model=MerchantPlacesOut)
 def merchant_me(
     merchant: Dict[str, Any] = Depends(require_merchant),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     places = service.list_merchant_places(conn, merchant["id"], viewer_merchant_id=merchant["id"])
     return {"merchant": merchant, "places": places}
@@ -199,7 +198,7 @@ def merchant_me(
 def create_place(
     body: PlaceIn,
     merchant: Dict[str, Any] = Depends(require_merchant),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     with transaction(conn):
         place = service.create_place(conn, merchant["id"], body.model_dump())
@@ -211,7 +210,7 @@ def update_place(
     place_id: str,
     body: PlacePatch,
     merchant: Dict[str, Any] = Depends(require_merchant),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _require_own_place(conn, place_id, merchant)
     updates = body.model_dump(exclude_unset=True)
@@ -227,7 +226,7 @@ def update_place(
 def delete_place(
     place_id: str,
     merchant: Dict[str, Any] = Depends(require_merchant),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, bool]:
     _require_own_place(conn, place_id, merchant)
     with transaction(conn):

@@ -24,10 +24,10 @@ Friends' memories around An's home (preset home_shimokita):
 """
 import logging
 import random
-import sqlite3
 from datetime import date
 from typing import Any, Optional
 
+from ...core.db import Connection
 from ...core import config
 from . import parsers, service
 from .routes import day_points
@@ -236,7 +236,7 @@ def _sample_points(filename: str) -> Optional[Any]:
     return parsers.parse(path.read_text(encoding="utf-8"))["points"]
 
 
-def seed(conn: sqlite3.Connection) -> None:
+def seed(conn: Connection) -> None:
     if service.count_imports(conn):
         return  # already seeded (or users imported their own)
 

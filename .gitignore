@@ -21,6 +21,7 @@ build/
 *.sqlite3
 .env
 .env.*
+!.env.example
 
 # Claude Code: share launch.json, keep personal settings local
 .claude/settings.local.json
@@ -34,3 +35,6 @@ Thumbs.db
 
 # JS (in case someone adds tooling later)
 node_modules/
+# Cloudflare Wrangler local secrets
+.dev.vars
+.dev.vars.*

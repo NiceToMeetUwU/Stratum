@@ -11,13 +11,12 @@ Place-local dates: every footprint date uses UTC + round(lng / 15) h
 longitude of its points, exposed as FootprintImport.utc_offset_hours so
 clients can format started_at..ended_at without loading points.
 """
-import sqlite3
 from datetime import date
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ...core import config
 from ...core.areas import area_label_for
-from ...core.db import rows_to_dicts
+from ...core.db import Connection, rows_to_dicts
 from ...core.geo import bbox_sql, downsample, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
@@ -45,7 +44,7 @@ def import_to_api(row: Any, utc_offset: int = 0) -> Dict[str, Any]:
     return data
 
 
-def import_offsets(conn: sqlite3.Connection, import_ids: Sequence[str]) -> Dict[str, int]:
+def import_offsets(conn: Connection, import_ids: Sequence[str]) -> Dict[str, int]:
     """{import_id: utc_offset_hours of the mean longitude of its points} (0 if no points).
 
     Same result as parsers.mean_longitude, computed in SQL (index on import_id):
@@ -69,7 +68,7 @@ def import_offsets(conn: sqlite3.Connection, import_ids: Sequence[str]) -> Dict[
     return {imp_id: offsets.get(imp_id, 0) for imp_id in import_ids}
 
 
-def _rows_to_api(conn: sqlite3.Connection, rows: Sequence[Any]) -> List[Dict[str, Any]]:
+def _rows_to_api(conn: Connection, rows: Sequence[Any]) -> List[Dict[str, Any]]:
     offsets = import_offsets(conn, [r["id"] for r in rows])
     return [import_to_api(r, offsets[r["id"]]) for r in rows]
 
@@ -111,7 +110,7 @@ def default_title(points: Sequence[Dict[str, Any]], utc_offset: Optional[int] = 
 
 # ---- imports CRUD -----------------------------------------------------------------
 def create_import(
-    conn: sqlite3.Connection,
+    conn: Connection,
     user_id: str,
     points: Sequence[Dict[str, Any]],
     *,
@@ -139,7 +138,7 @@ def create_import(
     return imp_id
 
 
-def get_import(conn: sqlite3.Connection, import_id: str) -> Optional[Dict[str, Any]]:
+def get_import(conn: Connection, import_id: str) -> Optional[Dict[str, Any]]:
     """FootprintImport dict + 'user_id' (owner), or None."""
     row = conn.execute(_IMPORT_SELECT + " WHERE i.id = ?", (import_id,)).fetchone()
     if row is None:
@@ -149,7 +148,7 @@ def get_import(conn: sqlite3.Connection, import_id: str) -> Optional[Dict[str, A
     return data
 
 
-def list_user_imports(conn: sqlite3.Connection, user_id: str) -> List[Dict[str, Any]]:
+def list_user_imports(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
     """A user's own imports, newest trip first."""
     rows = conn.execute(
         _IMPORT_SELECT + " WHERE i.user_id = ? ORDER BY i.started_at DESC, i.created_at DESC",
@@ -158,7 +157,7 @@ def list_user_imports(conn: sqlite3.Connection, user_id: str) -> List[Dict[str, 
     return _rows_to_api(conn, rows)
 
 
-def update_import(conn: sqlite3.Connection, import_id: str, changes: Dict[str, Any]) -> None:
+def update_import(conn: Connection, import_id: str, changes: Dict[str, Any]) -> None:
     """Apply {'title'?, 'visibility'?}; unknown keys are ignored."""
     allowed = {k: v for k, v in changes.items() if k in ("title", "visibility") and v is not None}
     if not allowed:
@@ -167,12 +166,12 @@ def update_import(conn: sqlite3.Connection, import_id: str, changes: Dict[str, A
     conn.execute(f"UPDATE footprint_imports SET {assignments} WHERE id = ?", (*allowed.values(), import_id))
 
 
-def delete_import(conn: sqlite3.Connection, import_id: str) -> None:
+def delete_import(conn: Connection, import_id: str) -> None:
     conn.execute("DELETE FROM footprint_imports WHERE id = ?", (import_id,))  # points cascade
 
 
 # ---- trails (GET /footprints) ----------------------------------------------------
-def visible_user_ids(conn: sqlite3.Connection, viewer_id: str,
+def visible_user_ids(conn: Connection, viewer_id: str,
                      requested: Optional[Iterable[str]] = None) -> List[str]:
     """Viewer + friends, optionally narrowed to `requested` (unknown ids silently dropped)."""
     allowed = [viewer_id] + users_service.friend_ids(conn, viewer_id)
@@ -201,7 +200,7 @@ def _point_to_api(r: Any) -> Dict[str, Any]:
             "kind": r["kind"], "place_name": r["place_name"]}
 
 
-def _points_by_import(conn: sqlite3.Connection, import_ids: List[str],
+def _points_by_import(conn: Connection, import_ids: List[str],
                       bbox: Optional[Bbox]) -> Dict[str, List[Dict[str, Any]]]:
     if not import_ids:
         return {}
@@ -269,7 +268,7 @@ def _in_bbox(bbox: Optional[Bbox], lat: float, lng: float) -> bool:
     return lng >= min_lng or lng <= max_lng
 
 
-def _friend_points(conn: sqlite3.Connection, import_ids: List[str], bbox: Optional[Bbox],
+def _friend_points(conn: Connection, import_ids: List[str], bbox: Optional[Bbox],
                    position: Optional[Position]) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, _Withheld]]:
     """Friends' points split into returned (within the reveal radius AND in bbox) and withheld.
 
@@ -314,7 +313,7 @@ def _friend_points(conn: sqlite3.Connection, import_ids: List[str], bbox: Option
 
 
 def list_trails(
-    conn: sqlite3.Connection,
+    conn: Connection,
     viewer_id: str,
     user_ids: Optional[Iterable[str]] = None,
     bbox: Optional[Bbox] = None,
@@ -360,7 +359,7 @@ def list_trails(
 
 
 # ---- nearby memories -----------------------------------------------------------
-def nearby_memories(conn: sqlite3.Connection, viewer_id: str, lat: float, lng: float,
+def nearby_memories(conn: Connection, viewer_id: str, lat: float, lng: float,
                     radius_m: float) -> List[Dict[str, Any]]:
     """Friends' (never own) visit points within radius_m, from 'friends' imports.
 
@@ -402,11 +401,11 @@ def nearby_memories(conn: sqlite3.Connection, viewer_id: str, lat: float, lng: f
     return memories[:MAX_MEMORIES]
 
 
-def count_imports(conn: sqlite3.Connection) -> int:
+def count_imports(conn: Connection) -> int:
     return conn.execute("SELECT COUNT(*) FROM footprint_imports").fetchone()[0]
 
 
-def list_points(conn: sqlite3.Connection, import_id: str) -> List[Dict[str, Any]]:
+def list_points(conn: Connection, import_id: str) -> List[Dict[str, Any]]:
     """All stored points of one import in time order (tests / tooling)."""
     return rows_to_dicts(conn.execute(
         "SELECT lat, lng, recorded_at, kind, place_name FROM footprint_points"

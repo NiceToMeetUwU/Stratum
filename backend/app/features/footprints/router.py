@@ -3,12 +3,11 @@
 Auth + validation + permission checks live here; SQL lives in service.py and
 format parsing in parsers.py.
 """
-import sqlite3
 from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from ...core.db import conn_dep, transaction
+from ...core.db import Connection, conn_dep, transaction
 from ...core.security import get_current_user
 from . import parsers, service
 from .schemas import (ImportCreatedOut, ImportIn, ImportOut, ImportPatchIn, ImportsOut,
@@ -17,7 +16,7 @@ from .schemas import (ImportCreatedOut, ImportIn, ImportOut, ImportPatchIn, Impo
 router = APIRouter(prefix="/footprints", tags=["footprints"])
 
 User = Annotated[Dict[str, Any], Depends(get_current_user)]
-Conn = Annotated[sqlite3.Connection, Depends(conn_dep)]
+Conn = Annotated[Connection, Depends(conn_dep)]
 
 
 def _parse_bbox(value: Optional[str]) -> Optional[service.Bbox]:
@@ -42,7 +41,7 @@ def _parse_user_ids(value: Optional[str]) -> Optional[List[str]]:
     return [x.strip() for x in value.split(",") if x.strip()]
 
 
-def _owned_import(conn: sqlite3.Connection, import_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
+def _owned_import(conn: Connection, import_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
     """The import if `user` owns it; 404 if missing, 403 otherwise."""
     imp = service.get_import(conn, import_id)
     if imp is None:

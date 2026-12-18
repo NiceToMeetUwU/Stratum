@@ -235,7 +235,7 @@ Unlock rule: a capsule opens **on site** when the user's current position is wit
 
 | Method | Path | Description |
 |---|---|---|
-| GET 🔒 | `/capsules?lat=&lng=&include_public=false` | `{"capsules": CapsuleSummary[]}` (nearest first). `include_public=true` adds strangers' `public` capsules within 10 km of lat/lng. |
+| GET 🔒 | `/capsules?lat=&lng=&include_public=false` | `{"capsules": CapsuleSummary[]}` (nearest first). `include_public=true` adds strangers' `public` capsules within 10 km of lat/lng, measured like `distance_m` (to the approximate centre while the spot is hidden). |
 | GET 🔒 | `/capsules/{id}?lat=&lng=` | `{"capsule": CapsuleDetail}`; while locked body=null and comments=[]; not visible to you 404. A stranger's `public` capsule is visible here at any distance (no `include_public` needed), with the usual approximate circle until you are on site. |
 | POST 🔒 | `/capsules` | body `{"title":"1-80","body":"1-2000","lat","lng","place_label"?,"unlock_radius_m":50-1000 (default 150),"visibility":"friends"\|"private"\|"public","open_at"?: ISO,"photo"?: {"data": "<base64 JPEG/PNG/WebP, or a data: URL>"}}` → 201 `{"capsule": CapsuleDetail}` (lock state computed for the creation position). `open_at` in the past or now → 422. Photo: at most 5 MB decoded, JPEG/PNG/WebP only (detected from the bytes) → 422 otherwise; photo storage not configured on the server → 503; upload to storage failed → 502 (no capsule is created in any of these cases). |
 | DELETE 🔒 | `/capsules/{id}` | Author only; `{"ok": true}`. Also deletes the capsule's photo from storage. |

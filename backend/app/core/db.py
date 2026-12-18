@@ -162,11 +162,12 @@ class Connection:
         if self._closed:
             return
         self._closed = True
-        if self._raw.closed:
-            return
         try:
-            self._raw.rollback()  # never leak an open (uncommitted) transaction
+            if not self._raw.closed:
+                self._raw.rollback()  # never leak an open (uncommitted) transaction
         finally:
+            # Always hand a pooled connection back, also one the server dropped: the pool
+            # discards and replaces it. Skipping it would take one pool slot for good.
             if self._release is not None:
                 self._release(self._raw)
             else:

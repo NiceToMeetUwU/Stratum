@@ -124,7 +124,7 @@ stratum/
 
 > Besides the required `index.js` (exports `init(ctx)`) and `i18n.js`, each feature owner splits their files as they see fit. Features use core only through `ctx` and never import another feature directly. The one exception: a feature's `i18n.js` (and session, which switches languages) may `import { registerMessages, getLang, setLang } from '../../core/i18n.js'` directly (the same functions are on `ctx.i18n`).
 
-**Ownership**: each feature folder (backend and frontend) usually has one owner. `core/`, `index.html`, `main.js` and `supabase/migrations/` are shared; call out changes to them in the PR description. Add new tables in a new `002_xxx.sql`; **never edit** a migration that has been merged.
+**Ownership**: each feature folder (backend and frontend) usually has one owner. CONTRIBUTING §1 lists the owners and the shared files; call out changes to shared files in the PR description. New tables go in a new migration (CONTRIBUTING §5); **never edit** a migration that has been merged.
 
 ## 4. Backend conventions
 

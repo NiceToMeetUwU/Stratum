@@ -9,12 +9,13 @@ Work is split by feature, with the same names on the backend and the frontend. U
 | Area | Backend | Frontend | Notes |
 |---|---|---|---|
 | Accounts / roles / location simulator | `backend/app/features/users/`, `backend/app/seed/users.py` | `web/js/features/session/`, `web/css/features/session.css` | Role rules in `role_service.py` |
-| Discover (recommendations, reviews, merchants) | `backend/app/features/discover/` | `web/js/features/discover/`, `web/css/features/discover.css` | |
+| Discover (recommendations, reviews, merchants) | `backend/app/features/discover/` | `web/js/features/discover/`, `web/css/features/discover.css`, `web/assets/places/` | Place illustrations (style guide in that folder's README) |
 | Nearby chat | `backend/app/features/chat/` | `web/js/features/chat/`, `web/css/features/chat.css` | WebSocket in `ws.py` |
-| Footprints | `backend/app/features/footprints/` | `web/js/features/footprints/`, `web/css/features/footprints.css` | Import formats in `parsers.py`, sample files in `samples/` |
+| Footprints | `backend/app/features/footprints/`, `samples/google-timeline/`, `scripts/gen_sample_*.py` | `web/js/features/footprints/`, `web/css/features/footprints.css`, `web/dev/` | Import formats in `parsers.py`. The seed and the tests load sample files by name: keep them. `web/dev/trips.html` is the trip finder's developer page |
 | Time capsules | `backend/app/features/capsules/` | `web/js/features/capsules/`, `web/css/features/capsules.css` | |
-| **Shared (core)** | `backend/app/core/`, `main.py`, `seed/__init__.py`, `supabase/migrations/` | `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css` | Call out changes in the PR description and tell everyone |
-| Docs and tooling | `docs/`, `README.md`, `CONTRIBUTING.md`, `scripts/` | | Update the docs first when a cross-module contract changes |
+| **Shared (core)** | `backend/app/core/`, `backend/app/main.py`, `backend/app/seed/__init__.py` and `cli.py`, `supabase/` (migrations and config) | `web/index.html`, `web/manifest.webmanifest`, `web/icons/`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css` | Call out changes in the PR description and tell everyone |
+| **Shared (project and deploy)** | `render.yaml`, `.github/workflows/`, `requirements*.txt`, `.env.example`, `CLAUDE.md` | | The same callout. Deploy settings change the public demo |
+| Docs and tooling | `docs/`, `README.md`, `CONTRIBUTING.md`, `scripts/check_*.py`, `.claude/launch.json` | | Update the docs first when a cross-module contract changes |
 
 Features **never import each other**. The backend depends only on `core/` (plus `role_service` exported by `users`); the frontend uses core only through the `ctx` passed to `init(ctx)`, and features talk to each other through `events` (standard events in ARCHITECTURE §5) and `store`.
 
@@ -44,7 +45,7 @@ Features **never import each other**. The backend depends only on `core/` (plus 
 - [ ] `python scripts/check_js.py` passes (ES2018)
 - [ ] `python scripts/check_i18n.py` passes (`en`, `zh-TW` and `ja` have the same keys; every `t('key')` exists)
 - [ ] API shape changed → `docs/API.md` updated
-- [ ] Shared files touched (core / index.html / main.js / migrations) → called out in the PR description
+- [ ] Shared files touched (the **Shared** rows in §1) → called out in the PR description
 - [ ] Every new UI string has `en`, `zh-TW` and `ja` translations
 - [ ] Code, comments, error messages, tests, seed content, commit messages and the PR description are in English
 - [ ] User-generated text is inserted only with `textContent` / `dom.h()`

@@ -11,12 +11,13 @@ from backend.app.core.geo import haversine_m, offset_point
 from backend.app.features.capsules import seed as capsules_seed
 from backend.app.features.capsules import service
 from backend.app.features.capsules.schemas import ALLOWED_EMOJI, HEART
+from conftest import API, at, bearing
 
-API = "/api/v1"
 HOME = preset_by_id("home_shimokita")
 FUSHIMI = preset_by_id("kyoto_fushimi")
 DEMACHI = preset_by_id("kyoto_demachi")
 ONOMICHI = preset_by_id("onomichi")
+NISHIJIN = preset_by_id("kyoto_nishijin")
 
 SUMMARY_KEYS = {
     "id", "user", "title", "place_label", "lat", "lng", "unlock_radius_m", "visibility",
@@ -25,10 +26,6 @@ SUMMARY_KEYS = {
 }
 DETAIL_KEYS = SUMMARY_KEYS | {"comments", "my_reactions", "photo_url"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
-
-
-def at(place):
-    return {"lat": place["lat"], "lng": place["lng"]}
 
 
 def list_capsules(client, headers, place):
@@ -64,30 +61,8 @@ def away_from_circle(capsule, dist_m):
     """A point dist_m from the capsule's real spot, on the side away from its approximate
     centre. The circle reaches at most 400 - 100 = 300 m on that side, so 350 m or more
     is always outside it (whatever the location secret)."""
-    a_lat, a_lng = service.approx_centre(capsule)
-    north = a_lat - capsule["lat"]
-    east = (a_lng - capsule["lng"]) * math.cos(math.radians(capsule["lat"]))
-    return offset_point(capsule["lat"], capsule["lng"], dist_m, math.atan2(east, north) + math.pi)
-
-
-@pytest.fixture
-def make_capsule(client, auth, db):
-    """POST a capsule as `user_id` (default: at FUSHIMI); deleted again after the test."""
-    created = []
-
-    def _make(user_id="u_an", **overrides):
-        payload = {"title": "Test capsule", "body": "Test message", **at(FUSHIMI)}
-        payload.update(overrides)
-        res = client.post(f"{API}/capsules", json=payload, headers=auth(user_id))
-        assert res.status_code == 201, res.text
-        capsule = res.json()["capsule"]
-        created.append(capsule["id"])
-        return capsule
-
-    yield _make
-    for capsule_id in created:
-        db.execute("DELETE FROM capsules WHERE id = ?", (capsule_id,))
-    db.commit()
+    spot = (capsule["lat"], capsule["lng"])
+    return offset_point(*spot, dist_m, bearing(*spot, *service.approx_centre(capsule)) + math.pi)
 
 
 # ---- evaluate_lock (pure) ------------------------------------------------------
@@ -157,22 +132,7 @@ def test_evaluate_lock_naive_now_is_utc():
     assert lock["is_unlocked"] is True
 
 
-# ---- auth + validation -----------------------------------------------------------
-@pytest.mark.parametrize("method,path,body", [
-    ("get", "/capsules?lat=35&lng=135", None),
-    ("get", "/capsules/cap_jay_fushimi?lat=35&lng=135", None),
-    ("post", "/capsules", {"title": "t", "body": "b", "lat": 35, "lng": 135}),
-    ("delete", "/capsules/cap_an_onomichi", None),
-    ("post", "/capsules/cap_jay_fushimi/comments", {"body": "hi", "lat": 35, "lng": 135}),
-    ("post", "/capsules/cap_jay_fushimi/reactions", {"emoji": HEART, "lat": 35, "lng": 135}),
-])
-def test_all_endpoints_require_auth(client, method, path, body):
-    kwargs = {"json": body} if body is not None else {}
-    assert getattr(client, method)(API + path, **kwargs).status_code == 401
-    bad = {"Authorization": "Bearer nope"}
-    assert getattr(client, method)(API + path, headers=bad, **kwargs).status_code == 401
-
-
+# ---- validation ------------------------------------------------------------------
 @pytest.mark.parametrize("params", [{}, {"lat": 35}, {"lat": 91, "lng": 135}, {"lat": 35, "lng": 181}])
 def test_list_requires_valid_position(client, auth, params):
     assert client.get(f"{API}/capsules", params=params, headers=auth("u_an")).status_code == 422
@@ -246,15 +206,13 @@ def test_author_opens_on_site_then_keeps_it(client, auth):
     assert c["is_unlocked"] is True and c["lock_reason"] is None and c["body"]
 
 
-def test_seeded_future_capsule_respects_open_at(client, auth):
+def test_seeded_future_capsule_respects_open_at(client, auth, monkeypatch):
+    monkeypatch.setattr(service, "utcnow", lambda: datetime(2027, 3, 1, tzinfo=timezone.utc))
     c = by_id(list_capsules(client, auth("u_an"), HOME))["cap_an_future"]
     assert c["title"] == "To me, one year from now"
     assert c["visibility"] == "private" and c["open_at"].startswith("2027-03-14T11:00")
     assert c["distance_m"] <= c["unlock_radius_m"]
-    if service.utcnow() < datetime(2027, 3, 14, 11, tzinfo=timezone.utc):
-        assert c["lock_reason"] == "not_yet" and c["body"] is None
-    else:
-        assert c["is_unlocked"] is True
+    assert c["lock_reason"] == "not_yet" and c["body"] is None  # opening: test_time_travel_opens_future_capsule
 
 
 def test_time_travel_opens_future_capsule(client, auth, monkeypatch, db):
@@ -318,6 +276,8 @@ def test_detail_is_gated_like_the_list(client, auth):
     assert_approximate(c, SEED_SPOTS["cap_jay_fushimi"], HOME)
     assert (c["lat"], c["lng"], c["distance_m"]) == (listed["lat"], listed["lng"], listed["distance_m"])
     assert c["body"] is None and c["comments"] == []
+    assert c["is_unlocked"] is False and c["lock_reason"] == "too_far"
+    assert c["comment_count"] >= 1  # the count stays public
     # on site: exact spot again
     c = get_capsule(client, auth("u_an"), "cap_jay_fushimi", FUSHIMI).json()["capsule"]
     assert (c["lat"], c["lng"]) == SEED_SPOTS["cap_jay_fushimi"] and c["approx_radius_m"] is None
@@ -382,12 +342,8 @@ def test_jays_ramen_capsule_is_approximate_from_home_and_opens_on_the_spot(clien
     assert c["is_unlocked"] is True and c["approx_radius_m"] is None and (c["lat"], c["lng"]) == real
 
 
-@pytest.mark.parametrize("capsule_id,preset", [
-    ("cap_mika_nishijin", "kyoto_nishijin"),
-    ("cap_jay_fushimi", "kyoto_fushimi"),
-])
-def test_kyoto_capsules_open_at_their_presets(client, auth, capsule_id, preset):
-    c = by_id(list_capsules(client, auth("u_an"), preset_by_id(preset)))[capsule_id]
+def test_mikas_nishijin_capsule_opens_at_its_preset(client, auth):
+    c = by_id(list_capsules(client, auth("u_an"), NISHIJIN))["cap_mika_nishijin"]
     assert c["is_unlocked"] is True and c["body"]
 
 
@@ -445,16 +401,8 @@ def test_detail_unlocked_has_comments_and_reactions(client, auth):
     assert HEART in mika["my_reactions"]
 
 
-def test_detail_locked_hides_body_and_comments(client, auth):
-    c = get_capsule(client, auth("u_an"), "cap_jay_fushimi", HOME).json()["capsule"]
-    assert c["is_unlocked"] is False and c["lock_reason"] == "too_far"
-    assert c["body"] is None and c["comments"] == []
-    assert c["comment_count"] >= 1  # count is still public
-
-
 @pytest.mark.parametrize("user_id,capsule_id", [
     ("u_an", "cap_leo_demachi"),   # not a friend
-    ("u_jay", "cap_an_future"),    # friend, but private
     ("u_an", "cap_does_not_exist"),
 ])
 def test_detail_invisible_is_404(client, auth, user_id, capsule_id):
@@ -580,11 +528,6 @@ def test_delete_only_author(client, auth, db, make_capsule):
         assert n == 0
 
 
-def test_author_can_delete_from_anywhere(client, auth, make_capsule):
-    c = make_capsule("u_an")
-    assert client.delete(f"{API}/capsules/{c['id']}", headers=auth("u_an")).status_code == 200
-
-
 # ---- comments ----------------------------------------------------------------------------
 def test_comment_when_unlocked(client, auth, make_capsule):
     c = make_capsule("u_an")
@@ -706,16 +649,6 @@ def test_reaction_invisible_is_404(client, auth):
 
 
 # ---- seed ----------------------------------------------------------------------------------
-def test_seed_is_idempotent(db):
-    def counts():
-        return [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                for t in ("capsules", "capsule_comments", "capsule_reactions")]
-    before = counts()
-    capsules_seed.seed(db)
-    db.commit()
-    assert counts() == before
-
-
 def test_seed_story_positions():
     rows = {c[0]: c for c in capsules_seed.CAPSULES}
     fushimi = rows["cap_jay_fushimi"]
@@ -734,17 +667,6 @@ def test_seed_future_capsule_stays_in_the_future_for_the_demo():
     assert open_at >= datetime(2027, 3, 1, tzinfo=timezone.utc)
 
 
-def test_seed_content_is_english():
-    """Seed text is shown to non-Chinese-speaking collaborators: no CJK / kana allowed."""
-    def has_cjk(text):
-        return any("\u3040" <= ch <= "\u30ff" or "\u3400" <= ch <= "\u9fff" or "\uff00" <= ch <= "\uffef"
-                   for ch in text)
-    texts = [v for row in capsules_seed.CAPSULES for v in row if isinstance(v, str)]
-    texts += [row[3] for row in capsules_seed.COMMENTS]
-    offenders = [t[:40] for t in texts if has_cjk(t)]
-    assert not offenders, f"non-English seed text: {offenders}"
-
-
 # ---- transactions ---------------------------------------------------------------------
 def test_service_writes_do_not_commit(db):
     """Services never commit; the router's `with transaction(conn):` does."""
@@ -761,7 +683,6 @@ def test_service_writes_do_not_commit(db):
 
 
 # ---- public capsules -----------------------------------------------------------------
-NISHIJIN = preset_by_id("kyoto_nishijin")
 STRANGER_PUBLIC_NEAR_HOME = {"cap_sora_daita", "cap_sora_hanegi", "cap_noor_ikenoue"}
 
 
@@ -809,7 +730,17 @@ def test_strangers_public_capsules_follow_unlock_on_site(client, auth):
     assert "cap_leo_demachi" not in {c["id"] for c in list_with_public(client, auth("u_an"), DEMACHI)}
 
 
-def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth):
+@pytest.fixture
+def noor_fushimi_untouched(db):
+    """Undo what An does to the seeded public capsule in the next test (tests share one DB;
+    the seed has no rows of An's on it)."""
+    yield
+    for table in ("capsule_comments", "capsule_reactions", "capsule_unlocks"):
+        db.execute(f"DELETE FROM {table} WHERE capsule_id = 'cap_noor_fushimi' AND user_id = 'u_an'")
+    db.commit()
+
+
+def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth, noor_fushimi_untouched):
     an = auth("u_an")
     far = get_capsule(client, an, "cap_noor_fushimi", HOME)
     assert far.status_code == 200 and far.json()["capsule"]["approx_radius_m"] == APPROX_RADIUS_M
@@ -835,11 +766,8 @@ def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth):
     assert client.delete(f"{API}/capsules/cap_noor_fushimi", headers=an).status_code == 403
 
 
-def test_friends_public_capsule_is_listed_without_the_switch(client, auth):
-    res = client.post(f"{API}/capsules", headers=auth("u_jay"), json={
-        "title": "Open to all", "body": "b", "visibility": "public", **at(HOME)})
-    assert res.status_code == 201, res.text
-    cid = res.json()["capsule"]["id"]
+def test_friends_public_capsule_is_listed_without_the_switch(client, auth, make_capsule):
+    cid = make_capsule("u_jay", title="Open to all", body="b", visibility="public", **at(HOME))["id"]
     caps = {c["id"]: c for c in list_capsules(client, auth("u_an"), HOME)}
     assert caps[cid]["relation"] == "friend" and caps[cid]["visibility"] == "public"
     # Anyone near it sees it with the switch on, as a stranger.
@@ -854,7 +782,7 @@ def test_stranger_radius_uses_the_distance_shown(client, auth, db):
     row = service.get_visible_capsule(db, "u_an", "cap_noor_ikenoue")  # a stranger's public capsule
     spot, centre = (row["lat"], row["lng"]), service.approx_centre(row)
     gap = haversine_m(*spot, *centre)  # 25-75 % of APPROX_RADIUS_M
-    towards_centre = math.atan2((centre[1] - spot[1]) * math.cos(math.radians(spot[0])), centre[0] - spot[0])
+    towards_centre = bearing(*spot, *centre)
     radius = STRANGER_CAPSULE_RADIUS_M
 
     def listed_from(lat, lng):

@@ -1,6 +1,5 @@
 """footprints feature: parsers (pure) + every endpoint in docs/API.md "footprints"."""
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -9,8 +8,9 @@ from backend.app.core.areas import preset_by_id
 from backend.app.core.geo import haversine_m
 from backend.app.core.ids import parse_iso
 from backend.app.features.footprints import parsers, seed as fp_seed, service
+from conftest import API, context
 
-API = "/api/v1/footprints"
+FOOTPRINTS = f"{API}/footprints"
 SAMPLES = Path(__file__).resolve().parents[2] / "samples" / "google-timeline"
 FUSHIMI = (34.9671, 135.7727)
 DEMACHI = (35.0300, 135.7720)
@@ -51,7 +51,7 @@ def records(*locs):
 
 
 def trails(client, headers, **params):
-    res = client.get(API, params=params, headers=headers)
+    res = client.get(FOOTPRINTS, params=params, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()["trails"]
 
@@ -66,7 +66,7 @@ def trail_by_id(result, import_id):
 
 
 def memories(client, headers, lat, lng, **params):
-    res = client.get(f"{API}/nearby-memories", params={"lat": lat, "lng": lng, **params}, headers=headers)
+    res = client.get(f"{FOOTPRINTS}/nearby-memories", params={"lat": lat, "lng": lng, **params}, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()["memories"]
 
@@ -78,7 +78,7 @@ def make_import(client, auth, db):
 
     def _make(user_id, data, expect=201, **body):
         payload = dict(body) if data is None else {"data": data, **body}  # None: points mode
-        res = client.post(f"{API}/import", json=payload, headers=auth(user_id))
+        res = client.post(f"{FOOTPRINTS}/import", json=payload, headers=auth(user_id))
         assert res.status_code == expect, res.text
         if expect == 201:
             created.append(res.json()["import"]["id"])
@@ -525,18 +525,6 @@ def test_mean_longitude(lngs, expected):
 # =============================================================================
 # endpoints
 # =============================================================================
-@pytest.mark.parametrize("method,path", [
-    ("get", API), ("get", f"{API}/imports"), ("post", f"{API}/import"),
-    ("patch", f"{API}/imports/{fp_seed.JAY_KYOTO}"), ("delete", f"{API}/imports/{fp_seed.JAY_KYOTO}"),
-    ("get", f"{API}/nearby-memories?lat=34.9671&lng=135.7727"),
-])
-def test_endpoints_require_auth(client, method, path):
-    kwargs = {"json": {"data": {}}} if method in ("post", "patch") else {}
-    assert getattr(client, method)(path, **kwargs).status_code == 401
-    bad = {"Authorization": "Bearer nope"}
-    assert getattr(client, method)(path, headers=bad, **kwargs).status_code == 401
-
-
 # ---- seed ---------------------------------------------------------------------
 def test_seed_imports(client, db):
     rows = {r["id"]: dict(r) for r in db.execute("SELECT * FROM footprint_imports")}
@@ -553,23 +541,15 @@ def test_seed_imports(client, db):
     assert len(tokyo_days) >= 20 and all(d.startswith("2026") for d in tokyo_days)
 
 
-def test_seed_content_is_english(client, db):
-    titles = [r[0] for r in db.execute("SELECT title FROM footprint_imports WHERE id LIKE 'imp_%'")]
+def test_seeded_trips_keep_their_place_names(db):
+    """The seed reads the sample files through the real parser, place names included."""
     names = [r[0] for r in db.execute("SELECT DISTINCT place_name FROM footprint_points WHERE place_name IS NOT NULL")]
-    cjk = re.compile("[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
-    assert titles and names and not [text for text in titles + names if cjk.search(text)]
     assert "Fushimi Inari Taisha" in names and "Onomichi Slope Books" in names
 
 
-def test_seed_is_idempotent(client, db):
-    before = service.count_imports(db)
-    fp_seed.seed(db)
-    assert service.count_imports(db) == before
-
-
 def test_seed_makes_an_a_frequent_local_in_kichijoji(client, auth):
-    res = client.get("/api/v1/me/context", params={"lat": 35.7030, "lng": 139.5798}, headers=auth("u_an"))
-    assert res.json()["role"] == "local" and res.json()["reason"] == "frequent"
+    ctx = context(client, auth("u_an"), 35.7030, 139.5798)
+    assert ctx["role"] == "local" and ctx["reason"] == "frequent"
 
 
 def test_seed_friends_trips(client, db):
@@ -599,15 +579,14 @@ def test_an_never_made_it_to_fushimi(db):
 @pytest.mark.parametrize("preset", ["kyoto_demachi", "kyoto_fushimi", "kyoto_nishijin"])
 def test_an_kyoto_trip_keeps_her_a_traveler_in_kyoto(client, auth, preset):
     p = preset_by_id(preset)
-    res = client.get("/api/v1/me/context", params={"lat": p["lat"], "lng": p["lng"]}, headers=auth("u_an"))
-    assert (res.json()["role"], res.json()["reason"]) == ("traveler", "away")
+    ctx = context(client, auth("u_an"), p["lat"], p["lng"])
+    assert (ctx["role"], ctx["reason"]) == ("traveler", "away")
 
 
 @pytest.mark.parametrize("user_id", ["u_jay", "u_mika"])
 def test_friends_tokyo_trips_keep_them_travelers_in_tokyo(client, auth, user_id):
     for lat, lng in (SHIMOKITA, (35.6689, 139.6795), (35.6717, 139.6949), (35.6930, 139.6997)):
-        res = client.get("/api/v1/me/context", params={"lat": lat, "lng": lng}, headers=auth(user_id))
-        assert res.json()["role"] == "traveler", (user_id, lat, lng)
+        assert context(client, auth(user_id), lat, lng)["role"] == "traveler", (user_id, lat, lng)
 
 
 def test_friends_memories_and_trails_at_an_home(client, auth):
@@ -677,7 +656,7 @@ def test_trails_bbox(client, auth):
 
 @pytest.mark.parametrize("bbox", ["1,2,3", "a,b,c,d", "35,135,34,136", "0,0,95,10", "0,-200,1,1"])
 def test_trails_bad_bbox_400(client, auth, bbox):
-    res = client.get(API, params={"bbox": bbox}, headers=auth("u_an"))
+    res = client.get(FOOTPRINTS, params={"bbox": bbox}, headers=auth("u_an"))
     assert res.status_code == 400 and "bbox" in res.json()["detail"]
 
 
@@ -694,7 +673,7 @@ def test_trails_max_points_keeps_visits(client, auth):
 
 @pytest.mark.parametrize("value", [0, 9, 20001, "many"])
 def test_trails_max_points_validation(client, auth, value):
-    assert client.get(API, params={"max_points": value}, headers=auth("u_an")).status_code == 422
+    assert client.get(FOOTPRINTS, params={"max_points": value}, headers=auth("u_an")).status_code == 422
 
 
 # ---- GET /footprints: unlock on site (ARCHITECTURE §1) ----------------------------
@@ -752,7 +731,7 @@ def test_friend_trail_nearby_returns_points_within_5_km(client, auth, db):
     ({"lat": 91, "lng": 0}, 422), ({"lat": 0, "lng": 181}, 422), ({"lat": "x", "lng": 0}, 422),
 ])
 def test_trails_position_validation(client, auth, params, code):
-    assert client.get(API, params=params, headers=auth("u_an")).status_code == code
+    assert client.get(FOOTPRINTS, params=params, headers=auth("u_an")).status_code == code
 
 
 def _box(lat, lng, half):
@@ -832,16 +811,16 @@ def test_hint_across_the_antimeridian(client, auth, make_import):
 
 # ---- GET /footprints/imports ------------------------------------------------------
 def test_my_imports_only_mine(client, auth):
-    imports = client.get(f"{API}/imports", headers=auth("u_an")).json()["imports"]
+    imports = client.get(f"{FOOTPRINTS}/imports", headers=auth("u_an")).json()["imports"]
     assert [i["id"] for i in imports] == [fp_seed.AN_TOKYO, fp_seed.AN_KYOTO, fp_seed.AN_ONOMICHI]  # newest first
     assert all(set(i) == IMPORT_KEYS and i["user"]["id"] == "u_an" for i in imports)
-    leo = client.get(f"{API}/imports", headers=auth("u_leo")).json()["imports"]
+    leo = client.get(f"{FOOTPRINTS}/imports", headers=auth("u_leo")).json()["imports"]
     assert [i["id"] for i in leo] == [fp_seed.LEO_PRIVATE]
-    assert client.get(f"{API}/imports", headers=auth("u_m_kamo")).json() == {"imports": []}
+    assert client.get(f"{FOOTPRINTS}/imports", headers=auth("u_m_kamo")).json() == {"imports": []}
 
 
 def test_imports_carry_the_trip_utc_offset(client, auth):
-    imports = client.get(f"{API}/imports", headers=auth("u_an")).json()["imports"]
+    imports = client.get(f"{FOOTPRINTS}/imports", headers=auth("u_an")).json()["imports"]
     assert {i["id"]: i["utc_offset_hours"] for i in imports} == \
         {fp_seed.AN_TOKYO: 9, fp_seed.AN_KYOTO: 9, fp_seed.AN_ONOMICHI: 9}
     for trail in trails(client, auth("u_an")):
@@ -855,7 +834,7 @@ def test_utc_offset_from_mean_longitude_and_across_antimeridian(client, auth, ma
     fiji = gpx(trkpts=[(-17.0, 179.5, "2024-06-01T00:00:00Z"), (-17.0, -179.5, "2024-06-01T01:00:00Z")])
     imp = make_import("u_leo", fiji, visibility="private")["import"]
     assert imp["utc_offset_hours"] == 12  # mean longitude 180, not 0
-    listed = {i["id"]: i for i in client.get(f"{API}/imports", headers=auth("u_leo")).json()["imports"]}
+    listed = {i["id"]: i for i in client.get(f"{FOOTPRINTS}/imports", headers=auth("u_leo")).json()["imports"]}
     assert listed[imp["id"]]["utc_offset_hours"] == 12
 
 
@@ -891,7 +870,7 @@ def test_import_semantic_sample_with_default_title(client, auth, make_import, db
     assert len(stored) == imp["point_count"]
     assert {r["recorded_at"] for r in stored} >= {"2023-11-19T05:25:00.000Z"}
     # shows up in "my imports" and in a friend's trails
-    assert imp["id"] in [i["id"] for i in client.get(f"{API}/imports", headers=auth("u_mika")).json()["imports"]]
+    assert imp["id"] in [i["id"] for i in client.get(f"{FOOTPRINTS}/imports", headers=auth("u_mika")).json()["imports"]]
     assert imp["id"] in {t["id"] for t in trails(client, auth("u_an"))}
 
 
@@ -983,7 +962,7 @@ def test_import_date_range_errors(make_import, client, auth):
     doc = gpx(trkpts=[(35.0, 135.7, "2024-01-01T03:00:00Z")])
     assert "selected date range" in make_import("u_leo", doc, expect=400, date_from="2025-01-01")["detail"]
     for bad in ({"date_from": "2024-02-01", "date_to": "2024-01-01"}, {"date_from": "not a date"}):
-        res = client.post(f"{API}/import", json={"data": doc, **bad}, headers=auth("u_leo"))
+        res = client.post(f"{FOOTPRINTS}/import", json={"data": doc, **bad}, headers=auth("u_leo"))
         assert res.status_code == 422
 
 
@@ -1001,7 +980,7 @@ def test_import_too_many_points_400(make_import, monkeypatch):
     {"data": {"locations": []}, "title": "x" * 81},
 ])
 def test_import_validation_422(client, auth, body):
-    assert client.post(f"{API}/import", json=body, headers=auth("u_leo")).status_code == 422
+    assert client.post(f"{FOOTPRINTS}/import", json=body, headers=auth("u_leo")).status_code == 422
 
 
 def test_import_points_mode(make_import, client, auth):
@@ -1019,7 +998,7 @@ def test_import_points_mode(make_import, client, auth):
     assert imp["started_at"] == "2025-08-12T06:00:00.000Z" and imp["ended_at"] == "2025-08-13T01:00:00.000Z"
     assert imp["title"] == "Footprints · Aug 12–13, 2025" and imp["utc_offset_hours"] == 9
     assert body["stats"] == {"detected_format": "google_device", "points": 3, "visits": 1, "paths": 2, "skipped": 0}
-    trail = next(tr for tr in client.get(API, params={"user_ids": "u_leo"}, headers=auth("u_leo")).json()["trails"]
+    trail = next(tr for tr in client.get(FOOTPRINTS, params={"user_ids": "u_leo"}, headers=auth("u_leo")).json()["trails"]
                  if tr["id"] == imp["id"])
     assert [p["place_name"] for p in trail["points"]] == ["Onomichi Station", None, None]
 
@@ -1049,17 +1028,17 @@ GOOD_POINT = {"lat": 35.0, "lng": 135.7, "t": "2024-01-01T00:00:00Z", "kind": "p
     {"points": [{k: v for k, v in GOOD_POINT.items() if k != "t"}], "source": "gpx"},
 ])
 def test_import_points_mode_validation_422(client, auth, body):
-    assert client.post(f"{API}/import", json=body, headers=auth("u_leo")).status_code == 422
+    assert client.post(f"{FOOTPRINTS}/import", json=body, headers=auth("u_leo")).status_code == 422
 
 
 def test_import_makes_owner_a_frequent_local(client, auth, make_import):
     """Imported footprints feed the role rule (ARCHITECTURE §1 rule 3)."""
     nagasaki = (32.7448, 129.8737)
-    ctx = client.get("/api/v1/me/context", params=dict(zip(("lat", "lng"), nagasaki)), headers=auth("u_leo")).json()
+    ctx = context(client, auth("u_leo"), *nagasaki)
     assert ctx["role"] == "traveler"
     wpts = [(nagasaki[0], nagasaki[1], f"2024-02-0{d}T03:00:00Z", "Megane Bridge") for d in (1, 2, 3, 4)]
     make_import("u_leo", gpx(wpts=wpts), visibility="private")
-    ctx = client.get("/api/v1/me/context", params=dict(zip(("lat", "lng"), nagasaki)), headers=auth("u_leo")).json()
+    ctx = context(client, auth("u_leo"), *nagasaki)
     assert ctx["role"] == "local" and ctx["reason"] == "frequent"
 
 
@@ -1072,7 +1051,7 @@ def jay_trip(make_import):
 
 
 def test_patch_rename_and_visibility(client, auth, jay_trip):
-    url = f"{API}/imports/{jay_trip['id']}"
+    url = f"{FOOTPRINTS}/imports/{jay_trip['id']}"
     res = client.patch(url, json={"title": "  New title  "}, headers=auth("u_jay"))
     assert res.status_code == 200
     imp = res.json()["import"]
@@ -1089,18 +1068,18 @@ def test_patch_rename_and_visibility(client, auth, jay_trip):
 
 
 def test_patch_permissions_and_validation(client, auth, jay_trip):
-    url = f"{API}/imports/{jay_trip['id']}"
+    url = f"{FOOTPRINTS}/imports/{jay_trip['id']}"
     assert client.patch(url, json={"title": "hack"}, headers=auth("u_an")).status_code == 403  # friend
     assert client.patch(url, json={"title": "hack"}, headers=auth("u_leo")).status_code == 404  # stranger: not visible
-    assert client.patch(f"{API}/imports/imp_missing", json={"title": "x"}, headers=auth("u_jay")).status_code == 404
+    assert client.patch(f"{FOOTPRINTS}/imports/imp_missing", json={"title": "x"}, headers=auth("u_jay")).status_code == 404
     for body in ({"title": "   "}, {"title": "x" * 81}, {"visibility": "everyone"}, {"title": 5}):
         assert client.patch(url, json=body, headers=auth("u_jay")).status_code == 422
-    mine = client.get(f"{API}/imports", headers=auth("u_jay")).json()["imports"]
+    mine = client.get(f"{FOOTPRINTS}/imports", headers=auth("u_jay")).json()["imports"]
     assert next(i for i in mine if i["id"] == jay_trip["id"])["title"] == "Original title"
 
 
 def test_delete_import(client, auth, db, jay_trip):
-    url = f"{API}/imports/{jay_trip['id']}"
+    url = f"{FOOTPRINTS}/imports/{jay_trip['id']}"
     assert client.delete(url, headers=auth("u_an")).status_code == 403
     assert client.delete(url, headers=auth("u_jay")).json() == {"ok": True}
     assert client.delete(url, headers=auth("u_jay")).status_code == 404
@@ -1187,4 +1166,4 @@ def test_memories_unnamed_visits_are_kept_per_place(client, auth, make_import):
     {"lat": 0, "lng": 0, "radius_m": 0}, {"lat": 0, "lng": 0, "radius_m": 60000}, {"lat": "x", "lng": 0},
 ])
 def test_memories_validation_422(client, auth, params):
-    assert client.get(f"{API}/nearby-memories", params=params, headers=auth("u_an")).status_code == 422
+    assert client.get(f"{FOOTPRINTS}/nearby-memories", params=params, headers=auth("u_an")).status_code == 422

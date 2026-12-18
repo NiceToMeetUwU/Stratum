@@ -12,9 +12,8 @@ from fastapi.routing import APIRoute
 
 from backend.app.core.security import get_current_user, get_optional_user
 from backend.app.features.capsules.schemas import HEART
-from backend.app.main import API_PREFIX, FEATURE_ROUTERS
-
-API = "/api/v1"
+from backend.app.main import FEATURE_ROUTERS
+from conftest import API
 
 PUBLIC = {
     ("GET", "/health"), ("GET", "/auth/config"), ("POST", "/auth/signup"), ("POST", "/auth/login"),
@@ -68,7 +67,7 @@ def test_every_route_is_classified():
 
 @pytest.mark.parametrize("method,path", SIGNED_IN, ids=[f"{m} {p}" for m, p in SIGNED_IN])
 def test_signed_in_routes_refuse_anonymous(client, method, path):
-    url = API_PREFIX + re.sub(r"\{[^}]+\}", "x_does_not_exist", path)
+    url = API + re.sub(r"\{[^}]+\}", "x_does_not_exist", path)
     res = client.request(method, url, json={})
     assert res.status_code == 401, f"{method} {path} answered {res.status_code} without a session"
 
@@ -139,7 +138,7 @@ def test_only_the_owning_merchant_changes_a_place(client, auth, viewer):
 
 
 @pytest.mark.parametrize("viewer", ["u_jay", "u_m_kamo"])
-def test_only_the_adder_changes_a_local_spot(client, auth, db, viewer):
+def test_only_the_adder_changes_a_local_spot(client, auth, viewer):
     body = {"name": "Access test spot", "category": "food", "description": "d", "rating": 4, "review": "r",
             "lat": 35.6630, "lng": 139.6660}  # near An's home
     spot = client.post(f"{API}/places", json=body, headers=auth("u_an")).json()["place"]

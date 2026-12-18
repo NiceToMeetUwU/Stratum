@@ -3,7 +3,6 @@ presence, seed data and the (prototype-only) demo auto-reply. See docs/API.md "c
 import asyncio
 import math
 import random
-import re
 import time
 
 import pytest
@@ -13,10 +12,10 @@ from backend.app.core.areas import preset_by_id
 from backend.app.core.db import get_conn
 from backend.app.core.geo import haversine_m
 from backend.app.core.ids import new_id, now_iso, parse_iso
-from backend.app.features.chat import demo_autoreply, seed as chat_seed, service
+from backend.app.features.chat import demo_autoreply, service
 from backend.app.features.chat.ws import manager, parse_position
+from conftest import API, CJK, moved_home
 
-API = "/api/v1"
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
 SHIMOKITA = preset_by_id("home_shimokita")
@@ -25,13 +24,16 @@ SAPPORO = {"lat": 43.0618, "lng": 141.3545}  # no seeded chat, no seeded locals
 NO_KNOWN_AREA = {"lat": 44.35, "lng": 143.35}  # eastern Hokkaido: >200 km from every known area
 MESSAGE_KEYS = {"id", "user", "body", "author_role", "area_label", "lat", "lng", "distance_m", "created_at"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
-# Kana, CJK ideographs and full-width forms: demo content must be English.
-CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
 
 
 @pytest.fixture(autouse=True)
-def _cleanup_messages(client, db):
-    """Delete messages created by a test so tests stay independent of each other."""
+def _cleanup_messages(request):
+    """Delete messages created by a test so tests stay independent of each other.
+    DB-free unit tests (no `client`) are left alone."""
+    if "client" not in request.fixturenames:
+        yield
+        return
+    db = request.getfixturevalue("db")  # before the test: pytest 9 refuses it in teardown
     before = {r["id"] for r in db.execute("SELECT id FROM chat_messages")}
     yield
     after = {r["id"] for r in db.execute("SELECT id FROM chat_messages")}
@@ -49,14 +51,13 @@ def nearby(client, point, **params):
     return res.json()
 
 
-def post(client, headers, body, point, north_m=0.0):
-    lat = point["lat"] + north_m / 111320.0
-    return client.post(f"{API}/chat/messages", json={"body": body, "lat": lat, "lng": point["lng"]}, headers=headers)
+def post(client, headers, body, point):
+    return client.post(f"{API}/chat/messages", json={"body": body, "lat": point["lat"], "lng": point["lng"]}, headers=headers)
 
 
 def ws_connect(client, auth, user_id, origin=None):
     """Open the chat socket as user_id: browsers authenticate it with the session cookie."""
-    token = auth(user_id)["Authorization"].split(" ", 1)[1]
+    token = auth.token(user_id)
     headers = {"cookie": f"stratum_session={token}"}
     if origin:
         headers["origin"] = origin
@@ -141,10 +142,6 @@ def test_nearby_areas_do_not_leak(client):
     assert demachi_ids and fushimi_ids and not (demachi_ids & fushimi_ids)
 
 
-def test_nearby_is_public(client):
-    assert client.get(f"{API}/chat/nearby", params={"lat": 35, "lng": 135}).status_code == 200
-
-
 @pytest.mark.parametrize("params", [
     {},
     {"lat": 35.0},
@@ -162,13 +159,6 @@ def test_nearby_validation(client, params):
 
 
 # ---- POST /chat/messages ------------------------------------------------------
-def test_post_requires_auth(client):
-    body = {"body": "hi", "lat": DEMACHI["lat"], "lng": DEMACHI["lng"]}
-    assert client.post(f"{API}/chat/messages", json=body).status_code == 401
-    bad = {"Authorization": "Bearer nope"}
-    assert client.post(f"{API}/chat/messages", json=body, headers=bad).status_code == 401
-
-
 def test_post_creates_message(client, auth):
     res = post(client, auth("u_leo"), "  Hello Demachiyanagi!  ", DEMACHI)
     assert res.status_code == 201, res.text
@@ -203,17 +193,11 @@ def test_post_author_role(client, auth, user_id, point, role):
 def test_author_role_is_a_snapshot(client, auth, db):
     msg = post(client, auth("u_leo"), "a traveler's view", DEMACHI).json()["message"]
     assert msg["author_role"] == "traveler"
-    home = db.execute("SELECT home_lat, home_lng FROM users WHERE id = 'u_leo'").fetchone()
-    db.execute("UPDATE users SET home_lat = ?, home_lng = ? WHERE id = 'u_leo'", (DEMACHI["lat"], DEMACHI["lng"]))
-    db.commit()
-    try:
+    with moved_home(db, "u_leo", DEMACHI["lat"], DEMACHI["lng"]):
         stored = [m for m in nearby(client, DEMACHI)["messages"] if m["id"] == msg["id"]][0]
         assert stored["author_role"] == "traveler"  # unchanged after "moving"
         newer = post(client, auth("u_leo"), "now a local", DEMACHI).json()["message"]
         assert newer["author_role"] == "local"
-    finally:
-        db.execute("UPDATE users SET home_lat = ?, home_lng = ? WHERE id = 'u_leo'", (home["home_lat"], home["home_lng"]))
-        db.commit()
 
 
 @pytest.mark.parametrize("payload", [
@@ -277,7 +261,7 @@ def test_ws_rejects_missing_or_bad_session(client, headers):
 
 def test_ws_ignores_token_in_url(client, auth):
     """Tokens must not travel in URLs (logs, history): ?token= no longer authenticates."""
-    token = auth("u_an")["Authorization"].split(" ", 1)[1]
+    token = auth.token("u_an")
     with client.websocket_connect(f"{API}/chat/ws?token={token}") as ws:
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()
@@ -433,19 +417,6 @@ def test_seed_roles(client):
 
 
 
-def test_seed_is_english(db):
-    bodies = [r["body"] for r in db.execute("SELECT body FROM chat_messages")]
-    assert bodies
-    for body in bodies:
-        assert not CJK.search(body), body
-
-def test_seed_is_idempotent(db):
-    count = db.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0]
-    chat_seed.seed(db)
-    db.commit()
-    assert db.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0] == count
-
-
 # ---- demo auto-reply (prototype-only) -----------------------------------------
 QUICK_PROMPTS = [  # the chat panel's quick questions, en, zh-TW and ja, with the expected topic
     ("Any breakfast recommendations?", "breakfast"),
@@ -569,7 +540,7 @@ def test_autoreply_posts_local_answer(client, auth, db, monkeypatch, question):
     assert db.execute("SELECT 1 FROM chat_messages WHERE id = ?", (reply["id"],)).fetchone()
 
 
-def test_autoreply_skips_merchants_statements_and_lonely_places(client, auth, monkeypatch):
+def test_autoreply_skips_merchants_statements_and_lonely_places(client, monkeypatch, caplog):
     monkeypatch.setenv("STRATUM_DEMO_AUTOREPLY", "1")
     message = {"body": "Anyone around?", "lat": SAPPORO["lat"], "lng": SAPPORO["lng"],
                "area_label": "Sapporo", "user": {"id": "u_an"}}
@@ -580,6 +551,7 @@ def test_autoreply_skips_merchants_statements_and_lonely_places(client, auth, mo
         return await demo_autoreply.reply_to(message, delay_s=0)  # nobody local near Sapporo
 
     assert asyncio.run(run()) is None
+    assert "demo auto-reply failed" not in caplog.text  # None because nobody answered, not an error
 
 
 # ---- privacy: chat is public, so positions are approximate ------------------------------

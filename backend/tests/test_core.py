@@ -1,4 +1,5 @@
-"""core: geo prefilters, session expiry, request body limit, seed order."""
+"""core: geo prefilters and helpers, location secret, session expiry, request body limit,
+seeding, and the database helpers."""
 import math
 import random
 from datetime import datetime, timedelta, timezone
@@ -10,36 +11,25 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from backend.app.core import config
-from backend.app.core.db import Connection, connect, translate_sql
-from backend.app.core.geo import EARTH_RADIUS_M, approximate_point, bbox_around, bbox_sql, haversine_m
-from backend.app.core.ids import to_iso
+from backend.app.core.db import APP_TABLES, Connection, connect, translate_sql
+from backend.app.core.geo import approximate_point, bbox_around, bbox_sql, downsample, haversine_m, offset_point
+from backend.app.core.ids import new_id, now_iso, parse_iso, to_iso
 from backend.app.core.middleware import BodySizeLimitMiddleware
+from backend.app.core.security import hash_token
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.footprints import seed as footprints_seed
 from backend.app.features.users import role_service
 from backend.app.seed import SEED_CONTENT_VERSION, SEEDS, run_seed, seed_status
 from backend.app.seed.cli import main as seed_main
-from conftest import session_token
-from backend.app.core.security import hash_token
+from conftest import API, CJK, bearer, demo_login, session_token
 
-API = "/api/v1"
 KICHIJOJI = (35.7030, 139.5795)  # An is local here only via the 'frequent' rule
 
 
 # ---- geo: bbox_around / bbox_sql ------------------------------------------------
-def destination(lat, lng, bearing_deg, dist_m):
-    """Point reached from (lat, lng) after dist_m along bearing_deg (same sphere as haversine_m)."""
-    d = dist_m / EARTH_RADIUS_M
-    p1, l1, b = math.radians(lat), math.radians(lng), math.radians(bearing_deg)
-    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b))
-    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1),
-                         math.cos(d) - math.sin(p1) * math.sin(p2))
-    lng2 = (math.degrees(l2) + 540.0) % 360.0 - 180.0  # normalise to [-180, 180)
-    return math.degrees(p2), lng2
-
-
 def prefilter_hits(conn, points, lat, lng, radius_m):
-    """Indexes of `points` that pass the bbox_sql prefilter, evaluated by Postgres."""
+    """Indexes of `points` that pass the bbox_sql prefilter, evaluated by Postgres in a
+    temp table on `conn` (any connection: the rollback leaves the database as it was)."""
     try:
         conn.execute("CREATE TEMP TABLE pts (i integer, lat double precision, lng double precision)")
         conn.executemany("INSERT INTO pts VALUES (?, ?, ?)",
@@ -56,7 +46,7 @@ def near_boundary_points(rng, lat, lng, radius_m, n):
     for k in range(n):
         bearing = rng.uniform(0.0, 360.0) if k % 4 else k * 90.0 / 4  # incl. N/E/S/W-ish
         frac = 1.0 - rng.random() * 0.001 if k % 5 else rng.random()
-        points.append(destination(lat, lng, bearing, radius_m * frac))
+        points.append(offset_point(lat, lng, radius_m * frac, math.radians(bearing)))
     return points
 
 
@@ -66,14 +56,14 @@ RADII = [25.0, 1500.0, 5000.0, 50_000.0, 400_000.0]
 
 
 @pytest.mark.parametrize("lat", LATITUDES)
-def test_bbox_sql_never_drops_points_inside_circle(empty_db, lat):
+def test_bbox_sql_never_drops_points_inside_circle(db, lat):
     rng = random.Random(f"bbox-{lat}")
     for radius in RADII:
         for lng in (0.0, 135.77, -122.4, rng.uniform(-180, 180), 179.9, -179.9):
             points = [p for p in near_boundary_points(rng, lat, lng, radius, 120)
                       if haversine_m(lat, lng, p[0], p[1]) <= radius]
             assert len(points) > 60, "test generator produced too few inside points"
-            hits = prefilter_hits(empty_db, points, lat, lng, radius)
+            hits = prefilter_hits(db, points, lat, lng, radius)
             missing = [points[i] for i in range(len(points)) if i not in hits]
             assert not missing, (
                 f"bbox_sql dropped {len(missing)} in-circle points for center "
@@ -81,52 +71,42 @@ def test_bbox_sql_never_drops_points_inside_circle(empty_db, lat):
             )
 
 
-def test_bbox_around_contains_circle_and_stays_tight_at_mid_latitudes(empty_db):
+def test_bbox_around_contains_circle_and_stays_tight_at_mid_latitudes(db):
     min_lat, min_lng, max_lat, max_lng = bbox_around(35.0, 135.0, 5000)
     assert min_lat < 35.0 < max_lat and min_lng < 135.0 < max_lng
     # Conservative, but not absurdly so: about 2 * 5 km tall.
     assert haversine_m(min_lat, 135.0, max_lat, 135.0) < 10_100
     # A point 2 r away is excluded by the prefilter itself.
-    far = destination(35.0, 135.0, 90.0, 10_000)
-    assert prefilter_hits(empty_db, [far], 35.0, 135.0, 5000) == set()
+    far = offset_point(35.0, 135.0, 10_000, math.radians(90))
+    assert prefilter_hits(db, [far], 35.0, 135.0, 5000) == set()
 
 
 @pytest.mark.parametrize("lng", [179.9, -179.9])
-def test_bbox_sql_wraps_the_antimeridian(empty_db, lng):
+def test_bbox_sql_wraps_the_antimeridian(db, lng):
     lat, radius = 51.0, 30_000.0
     sql, params = bbox_sql(lat, lng, radius)
     assert " OR " in sql, "a box crossing +/-180 must be split in two longitude ranges"
     assert all(-180.0 <= p <= 180.0 for p in params[2:])
-    east = destination(lat, lng, 90.0, radius * 0.9)
-    west = destination(lat, lng, 270.0, radius * 0.9)
+    east = offset_point(lat, lng, radius * 0.9, math.radians(90))
+    west = offset_point(lat, lng, radius * 0.9, math.radians(270))
     assert (east[1] < 0) != (west[1] < 0), "test points should sit on both sides of 180"
     opposite = (lat, lng - 180.0 if lng > 0 else lng + 180.0)  # other side of the world
-    hits = prefilter_hits(empty_db, [east, west, (lat, lng), opposite], lat, lng, radius)
+    hits = prefilter_hits(db, [east, west, (lat, lng), opposite], lat, lng, radius)
     assert hits == {0, 1, 2}
 
 
 @pytest.mark.parametrize("lat", [90.0, 89.99, -89.99, -90.0])
-def test_bbox_sql_near_a_pole_allows_every_longitude(empty_db, lat):
+def test_bbox_sql_near_a_pole_allows_every_longitude(db, lat):
     radius = 5000.0
     sql, params = bbox_sql(lat, 10.0, radius)
     min_lat, _, max_lat, _ = bbox_around(lat, 10.0, radius)
     assert -90.0 <= min_lat <= max_lat <= 90.0
-    across = destination(lat, 10.0, 0.0 if lat > 0 else 180.0, 2000.0)  # over the pole
+    across = offset_point(lat, 10.0, 2000.0, 0.0 if lat > 0 else math.pi)  # over the pole
     assert haversine_m(lat, 10.0, across[0], across[1]) <= radius
-    assert prefilter_hits(empty_db, [across, (lat, -170.0)], lat, 10.0, radius) == {0, 1}
+    assert prefilter_hits(db, [across, (lat, -170.0)], lat, 10.0, radius) == {0, 1}
 
 
-# ---- session expiry --------------------------------------------------------------
-def _fresh_token(client, user_id="u_leo"):
-    res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
-    assert res.status_code == 200, res.text
-    return session_token(client, res)
-
-
-def _days_ago_iso(days):
-    return to_iso(datetime.now(timezone.utc) - timedelta(days=days))
-
-
+# ---- geo: approximate_point, location secret, ids and small helpers --------------
 @pytest.mark.parametrize("lat,lng", [(35.0, 135.77), (-33.9, 151.2), (64.1, -21.9), (10.0, 179.999), (0.0, -179.999)])
 def test_approximate_point_contains_the_real_spot(lat, lng):
     for i in range(50):
@@ -151,9 +131,31 @@ def test_location_secret_prefers_env(monkeypatch):
     assert len(first) == 32 and config.location_secret() == first
 
 
+def test_ids_times_and_geo_helpers():
+    assert new_id("plc").startswith("plc_") and len(new_id("plc")) == 16
+    ts = now_iso()
+    assert ts.endswith("Z")
+    assert parse_iso(ts).tzinfo is not None
+    assert parse_iso("2023-11-18T09:00:00Z").hour == 9
+    assert haversine_m(35.0, 135.0, 35.0, 135.0) == 0
+    assert 110_000 < haversine_m(35.0, 135.0, 36.0, 135.0) < 112_000
+
+    pts = [{"kind": "path", "i": i} for i in range(100)]
+    pts[50]["kind"] = "visit"
+    thinned = downsample(pts, 10)
+    assert len(thinned) == 10
+    assert pts[50] in thinned and thinned[0] is pts[0] and thinned[-1] is pts[-1]
+    assert [p["i"] for p in thinned] == sorted(p["i"] for p in thinned)
+
+
+# ---- session expiry --------------------------------------------------------------
+def _days_ago_iso(days):
+    return to_iso(datetime.now(timezone.utc) - timedelta(days=days))
+
+
 def test_expired_session_token_is_rejected(client, db):
-    token = _fresh_token(client)
-    headers = {"Authorization": f"Bearer {token}"}
+    token = session_token(client, demo_login(client, "u_leo"))
+    headers = bearer(token)
     assert client.get(f"{API}/me", headers=headers).status_code == 200
 
     db.execute("UPDATE sessions SET created_at = ? WHERE token = ?",
@@ -164,18 +166,18 @@ def test_expired_session_token_is_rejected(client, db):
 
 
 def test_recent_session_token_still_works(client, db):
-    token = _fresh_token(client)
+    token = session_token(client, demo_login(client, "u_leo"))
     db.execute("UPDATE sessions SET created_at = ? WHERE token = ?",
                (_days_ago_iso(config.SESSION_TTL_DAYS - 1), hash_token(token)))
     db.commit()
-    assert client.get(f"{API}/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert client.get(f"{API}/me", headers=bearer(token)).status_code == 200
 
 
 def test_login_prunes_expired_sessions(client, db):
     db.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
                ("expired-token-for-pruning", "u_leo", _days_ago_iso(config.SESSION_TTL_DAYS + 5)))
     db.commit()
-    token = _fresh_token(client, "u_jay")
+    token = session_token(client, demo_login(client, "u_jay"))
 
     def exists(tok):
         return db.execute("SELECT 1 FROM sessions WHERE token = ?", (tok,)).fetchone() is not None
@@ -238,7 +240,7 @@ def test_app_installs_body_limit(client):
     assert entries[0].kwargs["max_bytes"] == config.MAX_REQUEST_BODY_BYTES
 
 
-# ---- seed order ---------------------------------------------------------------------
+# ---- seeding ------------------------------------------------------------------------
 def test_seed_order_footprints_before_discover():
     order = [m.__name__ for m in SEEDS]
     assert SEEDS.index(footprints_seed) < SEEDS.index(discover_seed), order
@@ -276,16 +278,6 @@ def test_seeded_review_roles_match_role_rules_at_the_place(empty_db):
         assert r["author_role"] == expected, f"{r['id']}: {r['author_role']} != {expected}"
 
 
-def test_seed_status_reports_empty_current_and_outdated(empty_db):
-    conn = empty_db
-    assert seed_status(conn) == "empty"
-    run_seed(conn)
-    assert seed_status(conn) == "current"
-    conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
-    conn.commit()
-    assert seed_status(conn) == "outdated"
-
-
 def _status_at(url):
     conn = connect(url)
     try:
@@ -320,38 +312,58 @@ def test_seed_command_refuses_to_reset_a_remote_database_without_opt_in():
     assert seed_main(["--reset"], url=remote) == 2
 
 
-def test_run_seed_is_idempotent(empty_db):
+def test_run_seed_is_idempotent_and_marks_the_database_current(caplog, empty_db):
+    """Seeding twice changes no table (each seed skips a non-empty table), and a freshly
+    seeded DB never asks for a reset."""
     conn = empty_db
-    run_seed(conn)
-    counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-              for t in ("users", "footprint_points", "places", "reviews")}
-    run_seed(conn)
-    again = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in counts}
-    assert again == counts
 
+    def counts():
+        return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in APP_TABLES}
 
-def test_run_seed_marks_a_fresh_database_as_current(caplog, empty_db):
-    conn = empty_db
     with caplog.at_level("WARNING", logger="stratum.seed"):
         assert run_seed(conn) is True
-        assert run_seed(conn) is True  # second start on the same DB: still current
+        before = counts()
+        assert run_seed(conn) is True  # a second run on the same DB: still current
+    assert counts() == before
     assert not caplog.records, "a freshly seeded DB must not ask for a reset"
 
 
-def test_run_seed_warns_when_the_database_has_old_seed_content(caplog, empty_db):
+def test_old_seed_content_is_reported_and_left_alone(caplog, empty_db):
     """A DB seeded before SEED_CONTENT_VERSION existed keeps its old demo rows
     (seeds skip non-empty tables), so the seed must say a reset is needed."""
-    from backend.app.seed import SEED_CONTENT_VERSION
-
     conn = empty_db
+    assert seed_status(conn) == "empty"
     run_seed(conn)
+    assert seed_status(conn) == "current"
     conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
     conn.commit()
+    assert seed_status(conn) == "outdated"
     with caplog.at_level("WARNING", logger="stratum.seed"):
         assert run_seed(conn) is False
     assert any("backend.app.seed --reset" in r.getMessage() for r in caplog.records)
     # Warning only: existing rows are never touched.
     assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
+
+
+def test_seeded_text_is_english(empty_db):
+    """Demo content is English (CLAUDE.md): no text column of a freshly seeded database
+    holds kana, CJK ideographs or full-width forms, whichever feature or cast wrote it."""
+    conn = empty_db
+    run_seed(conn)
+    columns = conn.execute(
+        "SELECT table_name, column_name FROM information_schema.columns"
+        " WHERE table_schema = 'public' AND data_type = 'text'"
+    ).fetchall()
+    multibyte, offenders = 0, []
+    for col in columns:
+        table, column = col["table_name"], col["column_name"]
+        rows = conn.execute(  # only values with a multibyte character can match CJK
+            f'SELECT "{column}" AS v FROM "{table}" WHERE octet_length("{column}") <> length("{column}")'
+        ).fetchall()
+        multibyte += len(rows)
+        offenders += [(table, column, r["v"][:40]) for r in rows if CJK.search(r["v"])]
+    assert multibyte, "the seeded emoji avatars must get through the multibyte filter"
+    assert offenders == []
 
 
 # ---- core.db: sqlite3-style placeholders -> psycopg -----------------------------------
@@ -381,14 +393,16 @@ def test_numeric_results_are_floats(db):
     assert isinstance(value, float) and value == 4.67
 
 
-def test_text_ordering_is_bytewise(db):
-    """COLLATE "C" on text columns: ISO timestamps / ids sort like SQLite did."""
+def test_every_text_column_sorts_bytewise(db):
+    """Every text column is COLLATE "C" (init_schema.sql), so ids and ISO timestamps sort
+    byte by byte, whatever the server's default collation is."""
     rows = db.execute(
-        "SELECT v FROM (VALUES ('2026-01-01T00:00:00.000Z' COLLATE \"C\"),"
-        " ('2026-01-01T00:00:00Z'), ('a_b'), ('aB')) t(v) ORDER BY v"
+        "SELECT table_name, column_name, collation_name FROM information_schema.columns"
+        " WHERE table_schema = 'public' AND data_type IN ('text', 'character varying')"
     ).fetchall()
-    assert [r["v"] for r in rows] == sorted(["2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00Z", "a_b", "aB"])
     db.rollback()
+    assert rows
+    assert [f"{r['table_name']}.{r['column_name']}" for r in rows if r["collation_name"] != "C"] == []
 
 
 # ---- connections -------------------------------------------------------------------

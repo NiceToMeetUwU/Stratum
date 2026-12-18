@@ -2,8 +2,8 @@
 import pytest
 
 from backend.app.core.areas import preset_by_id
+from conftest import API
 
-API = "/api/v1"
 # An lives in Shimokitazawa (35.6618, 139.6675); Fushimi is a Kyoto spot where An is a traveler.
 NEAR_AN_HOME = {"lat": 35.6630, "lng": 139.6660}
 FUSHIMI = preset_by_id("kyoto_fushimi")
@@ -73,10 +73,6 @@ def test_duplicate_nearby_is_409_with_existing_id(client, auth):
 ])
 def test_validation(client, auth, override):
     assert client.post(f"{API}/places", json=spot(**override), headers=auth("u_an")).status_code == 422
-
-
-def test_needs_sign_in(client):
-    assert client.post(f"{API}/places", json=spot()).status_code == 401
 
 
 def test_merchant_accounts_use_their_console(client, auth):

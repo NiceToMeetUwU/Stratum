@@ -1,4 +1,4 @@
-"""Shared pytest fixtures.
+"""Shared pytest fixtures and helpers.
 
 Tests run against throwaway Postgres databases, never against DATABASE_URL:
 STRATUM_TEST_DATABASE_URL names a server + admin database (default: the local
@@ -7,15 +7,26 @@ from supabase/migrations/*.sql, then clones it for the app under test and for ea
 `empty_db`. Every database created here is dropped at the end.
 
 Fixtures:
-  client    - session-wide TestClient on a seeded database (lifespan: schema check only)
-  auth      - auth("u_an") -> {"Authorization": "Bearer ..."}
-  db        - a connection to the app's test database (for direct inserts)
-  empty_db  - a connection to a fresh, migrated, unseeded database
+  client       - session-wide TestClient on a seeded database (lifespan: schema check only)
+  auth         - auth("u_an") -> {"Authorization": "Bearer ..."}; auth.token("u_an") -> the token
+  db           - a connection to the app's test database (for direct inserts)
+  make_capsule - make_capsule(user_id, expect=201, **fields): POST /capsules, cleaned up after
+  add_trip     - add_trip(user_id, lat, lng, timestamps): footprint visits, cleaned up after
+  empty_db     - a connection to a fresh, migrated, unseeded database
   empty_db_url - the URL of a fresh, migrated, unseeded database
+
+Helpers (`from conftest import ...`): API, CJK, at, bearing, bearer, context,
+demo_login, moved_home, session_token.
+
+After each test that used `client`, its cookie jar is cleared (see
+`_signed_out_after_each_test`), and STRATUM_LOCATION_SECRET is fixed for the session.
 """
+import math
 import os
+import re
 import sys
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
@@ -26,6 +37,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 os.environ["STRATUM_DEMO_AUTOREPLY"] = "0"
+# A fixed key for the approximate circles (core.config.location_secret). Without it every
+# run draws a random key and moves the circles, so a failure might not reproduce.
+# test_core.py covers the env and the random fallback.
+os.environ["STRATUM_LOCATION_SECRET"] = "stratum-tests"
 # Never let a test session reach a real database by accident: the app's
 # DATABASE_URL is replaced by a scratch database before anything connects.
 os.environ.pop("DATABASE_URL", None)
@@ -34,10 +49,17 @@ import psycopg  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from backend.app.core import config  # noqa: E402
+from backend.app.core.areas import preset_by_id  # noqa: E402
 from backend.app.core.db import close_pool, connect, get_conn  # noqa: E402
+from backend.app.core.ids import new_id, now_iso  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
 from backend.app.seed import run_seed  # noqa: E402
 
+# The documented prefix (docs/API.md). Tests pin it rather than read main.API_PREFIX,
+# so a changed prefix fails here as it would in the web client.
+API = "/api/v1"
+# Kana, CJK ideographs and full-width forms: demo content must be English.
+CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
 ADMIN_URL = os.environ.get("STRATUM_TEST_DATABASE_URL", config.DEFAULT_DATABASE_URL)
 _PREFIX = f"stratum_test_{uuid.uuid4().hex[:8]}"
 _created = []
@@ -95,6 +117,54 @@ def client(_template_db):
         yield c
 
 
+def at(place) -> dict:
+    """The lat/lng query fields of a preset or any {"lat", "lng"} dict."""
+    return {"lat": place["lat"], "lng": place["lng"]}
+
+
+def bearing(lat1, lng1, lat2, lng2) -> float:
+    """Compass bearing in radians (0 = north) from point 1 to point 2, as
+    core.geo.offset_point takes it. Flat-earth: fine over the few hundred metres
+    between a hidden spot and its approximate centre."""
+    north = lat2 - lat1
+    east = (lng2 - lng1) * math.cos(math.radians(lat1))
+    return math.atan2(east, north)
+
+
+def context(client, headers, lat, lng) -> dict:
+    """GET /me/context at (lat, lng): the caller's role there."""
+    res = client.get(f"{API}/me/context", params={"lat": lat, "lng": lng}, headers=headers)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def bearer(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def demo_login(client, user_id: str):
+    """POST /auth/demo-login: a new session for user_id. The response sets its cookie;
+    session_token() reads it."""
+    res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
+    assert res.status_code == 200, res.text
+    return res
+
+
+@contextmanager
+def moved_home(db, user_id, lat, lng):
+    """Inside the with-block, user_id lives at (lat, lng); the old home is put back after."""
+    old = db.execute("SELECT home_lat, home_lng FROM users WHERE id = ?", (user_id,)).fetchone()
+    db.execute("UPDATE users SET home_lat = ?, home_lng = ? WHERE id = ?", (lat, lng, user_id))
+    db.commit()
+    try:
+        yield
+    finally:
+        db.rollback()
+        db.execute("UPDATE users SET home_lat = ?, home_lng = ? WHERE id = ?",
+                   (old["home_lat"], old["home_lng"], user_id))
+        db.commit()
+
+
 def session_token(client, res) -> str:
     """The session token a login response set as cookie. Clears the client's cookie jar,
     so tests stay explicit about who they are (they send Bearer headers)."""
@@ -104,17 +174,33 @@ def session_token(client, res) -> str:
     return token
 
 
+@pytest.fixture(autouse=True)
+def _signed_out_after_each_test(request):
+    """Login responses set the session cookie on the shared client. Clear it after each
+    test, so no later test runs signed in by accident: an unsafe request that carries the
+    cookie but no X-Requested-With header gets 403 (core/security.py)."""
+    client = request.getfixturevalue("client") if "client" in request.fixturenames else None
+    yield
+    if client is not None:
+        client.cookies.clear()
+
+
 @pytest.fixture(scope="session")
 def auth(client):
+    """auth(user_id) -> Bearer headers of one demo session per user, shared by the whole
+    run; auth.token(user_id) is its raw token. A test that expires, logs out or deletes a
+    session uses a fresh one instead: session_token(client, demo_login(client, user_id))."""
     tokens = {}
 
-    def _auth(user_id: str) -> dict:
+    def token(user_id: str) -> str:
         if user_id not in tokens:
-            res = client.post("/api/v1/auth/demo-login", json={"user_id": user_id})
-            assert res.status_code == 200, res.text
-            tokens[user_id] = session_token(client, res)
-        return {"Authorization": f"Bearer {tokens[user_id]}"}
+            tokens[user_id] = session_token(client, demo_login(client, user_id))
+        return tokens[user_id]
 
+    def _auth(user_id: str) -> dict:
+        return bearer(token(user_id))
+
+    _auth.token = token
     return _auth
 
 
@@ -125,6 +211,61 @@ def db(client):
         yield conn
     finally:
         conn.close()
+
+
+@pytest.fixture
+def add_trip(db):
+    """add_trip(user_id, lat, lng, timestamps) -> import id: a private footprint import
+    with one visit at (lat, lng) per timestamp (they feed the 'frequent' role rule).
+    Deleted after the test."""
+    created = []
+
+    def _add(user_id, lat, lng, timestamps):
+        imp_id = new_id("imp")
+        db.execute(
+            "INSERT INTO footprint_imports (id, user_id, title, source, started_at, ended_at,"
+            " point_count, visit_count, visibility, created_at)"
+            " VALUES (?, ?, 'test trip', 'manual', ?, ?, ?, ?, 'private', ?)",
+            (imp_id, user_id, min(timestamps), max(timestamps), len(timestamps), len(timestamps), now_iso()),
+        )
+        db.executemany(
+            "INSERT INTO footprint_points (import_id, user_id, lat, lng, recorded_at, kind)"
+            " VALUES (?, ?, ?, ?, ?, 'visit')",
+            [(imp_id, user_id, lat, lng, t) for t in timestamps],
+        )
+        db.commit()
+        created.append(imp_id)
+        return imp_id
+
+    yield _add
+    db.rollback()
+    for imp_id in created:  # points cascade
+        db.execute("DELETE FROM footprint_imports WHERE id = ?", (imp_id,))
+    db.commit()
+
+
+@pytest.fixture
+def make_capsule(client, auth, db):
+    """make_capsule(user_id="u_an", expect=201, **fields) -> the new capsule, or the error
+    JSON when `expect` is an error status. Posted at Fushimi unless fields say otherwise;
+    every capsule it creates is deleted after the test."""
+    created = []
+    fushimi = preset_by_id("kyoto_fushimi")
+
+    def _make(user_id="u_an", expect=201, **fields):
+        payload = {"title": "Test capsule", "body": "Test message", **at(fushimi), **fields}
+        res = client.post(f"{API}/capsules", json=payload, headers=auth(user_id))
+        assert res.status_code == expect, res.text
+        if expect != 201:
+            return res.json()
+        created.append(res.json()["capsule"]["id"])
+        return res.json()["capsule"]
+
+    yield _make
+    db.rollback()
+    for capsule_id in created:
+        db.execute("DELETE FROM capsules WHERE id = ?", (capsule_id,))
+    db.commit()
 
 
 @pytest.fixture

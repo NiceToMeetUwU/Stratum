@@ -15,8 +15,8 @@ from backend.app.core import config, storage
 from backend.app.core.areas import preset_by_id
 from backend.app.core.config import CAPSULE_PHOTO_BUCKET, CAPSULE_PHOTO_MAX_BYTES
 from backend.app.features.capsules import photos, service
+from conftest import API, at
 
-API = "/api/v1"
 FUSHIMI = preset_by_id("kyoto_fushimi")
 HOME = preset_by_id("home_shimokita")
 
@@ -33,10 +33,6 @@ def _png() -> bytes:
 
 def b64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
-
-
-def at(place):
-    return {"lat": place["lat"], "lng": place["lng"]}
 
 
 # ---- photos.decode (pure) -----------------------------------------------------
@@ -132,32 +128,12 @@ def fake_storage(monkeypatch):
     return fake
 
 
-@pytest.fixture
-def post_capsule(client, auth, db):
-    created = []
-
-    def _post(user_id="u_an", **overrides):
-        payload = {"title": "Photo capsule", "body": "Look at this", **at(FUSHIMI)}
-        payload.update(overrides)
-        res = client.post(f"{API}/capsules", json=payload, headers=auth(user_id))
-        if res.status_code == 201:
-            created.append(res.json()["capsule"]["id"])
-        return res
-
-    yield _post
-    for capsule_id in created:
-        db.execute("DELETE FROM capsules WHERE id = ?", (capsule_id,))
-    db.commit()
-
-
 def _count_capsules(db):
     return db.execute("SELECT COUNT(*) AS n FROM capsules").fetchone()["n"]
 
 
-def test_create_with_photo_uploads_and_returns_signed_url(fake_storage, post_capsule, db):
-    res = post_capsule(photo={"data": "data:image/jpeg;base64," + b64(JPEG)})
-    assert res.status_code == 201, res.text
-    c = res.json()["capsule"]
+def test_create_with_photo_uploads_and_returns_signed_url(fake_storage, make_capsule, db):
+    c = make_capsule(photo={"data": "data:image/jpeg;base64," + b64(JPEG)})
     assert c["has_photo"] is True and c["is_unlocked"] is True
     [(bucket, path)] = fake_storage.objects
     assert bucket == CAPSULE_PHOTO_BUCKET and path.startswith(c["id"] + "/")
@@ -167,15 +143,15 @@ def test_create_with_photo_uploads_and_returns_signed_url(fake_storage, post_cap
     assert row["photo_path"] == path
 
 
-def test_create_without_photo(fake_storage, post_capsule):
-    c = post_capsule().json()["capsule"]
+def test_create_without_photo(fake_storage, make_capsule):
+    c = make_capsule()
     assert c["has_photo"] is False and c["photo_url"] is None
     assert fake_storage.objects == {}
 
 
-def test_photo_hidden_while_locked_but_flagged(fake_storage, post_capsule, client, auth):
+def test_photo_hidden_while_locked_but_flagged(fake_storage, make_capsule, client, auth):
     # u_mika is u_an's friend; a 'friends' capsule is visible to her.
-    c = post_capsule(photo={"data": b64(JPEG)}).json()["capsule"]
+    c = make_capsule(photo={"data": b64(JPEG)})
     far = client.get(f"{API}/capsules/{c['id']}", params=at(HOME), headers=auth("u_mika"))
     assert far.status_code == 200, far.text
     locked = far.json()["capsule"]
@@ -188,55 +164,51 @@ def test_photo_hidden_while_locked_but_flagged(fake_storage, post_capsule, clien
     assert near["is_unlocked"] is True and near["photo_url"].startswith("https://storage.test/")
 
 
-def test_photo_hidden_before_open_at(fake_storage, post_capsule, client, auth):
+def test_photo_hidden_before_open_at(fake_storage, make_capsule):
     open_at = (service.utcnow() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    c = post_capsule(photo={"data": b64(JPEG)}, open_at=open_at).json()["capsule"]
+    c = make_capsule(photo={"data": b64(JPEG)}, open_at=open_at)
     assert c["lock_reason"] == "not_yet" and c["photo_url"] is None and c["has_photo"] is True
 
 
-def test_list_shows_has_photo_only(fake_storage, post_capsule, client, auth):
-    c = post_capsule(photo={"data": b64(_png())}).json()["capsule"]
+def test_list_shows_has_photo_only(fake_storage, make_capsule, client, auth):
+    c = make_capsule(photo={"data": b64(_png())})
     listed = client.get(f"{API}/capsules", params=at(FUSHIMI), headers=auth("u_an")).json()["capsules"]
     mine = next(x for x in listed if x["id"] == c["id"])
     assert mine["has_photo"] is True and "photo_url" not in mine
 
 
 @pytest.mark.parametrize("data", [b64(b"GIF89a....."), "%%%"])
-def test_bad_photo_is_422_and_creates_nothing(fake_storage, post_capsule, db, data):
+def test_bad_photo_is_422_and_creates_nothing(fake_storage, make_capsule, db, data):
     before = _count_capsules(db)
-    res = post_capsule(photo={"data": data})
-    assert res.status_code == 422, res.text
+    make_capsule(expect=422, photo={"data": data})
     assert _count_capsules(db) == before and fake_storage.objects == {}
 
 
-def test_storage_not_configured_is_503(monkeypatch, post_capsule, db):
+def test_storage_not_configured_is_503(monkeypatch, make_capsule, db):
     monkeypatch.setattr(storage, "configured", lambda: False)
     before = _count_capsules(db)
-    res = post_capsule(photo={"data": b64(JPEG)})
-    assert res.status_code == 503, res.text
+    make_capsule(expect=503, photo={"data": b64(JPEG)})
     assert _count_capsules(db) == before
-    # Without a photo, creating still works on such a server.
-    assert post_capsule().status_code == 201
+    make_capsule()  # without a photo, creating still works (201) on such a server
 
 
-def test_upload_failure_is_502_and_rolls_back(fake_storage, post_capsule, db):
+def test_upload_failure_is_502_and_rolls_back(fake_storage, make_capsule, db):
     fake_storage.fail = True
     before = _count_capsules(db)
-    res = post_capsule(photo={"data": b64(JPEG)})
-    assert res.status_code == 502, res.text
+    make_capsule(expect=502, photo={"data": b64(JPEG)})
     assert _count_capsules(db) == before
 
 
-def test_signing_failure_still_opens_capsule(fake_storage, post_capsule, client, auth):
-    c = post_capsule(photo={"data": b64(JPEG)}).json()["capsule"]
+def test_signing_failure_still_opens_capsule(fake_storage, make_capsule, client, auth):
+    c = make_capsule(body="Look at this", photo={"data": b64(JPEG)})
     fake_storage.objects.clear()  # signing now fails
     got = client.get(f"{API}/capsules/{c['id']}", params=at(FUSHIMI), headers=auth("u_an")).json()["capsule"]
     assert got["is_unlocked"] is True and got["body"] == "Look at this"
     assert got["has_photo"] is True and got["photo_url"] is None
 
 
-def test_delete_removes_photo(fake_storage, post_capsule, client, auth):
-    c = post_capsule(photo={"data": b64(WEBP)}).json()["capsule"]
+def test_delete_removes_photo(fake_storage, make_capsule, client, auth):
+    c = make_capsule(photo={"data": b64(WEBP)})
     assert len(fake_storage.objects) == 1
     res = client.delete(f"{API}/capsules/{c['id']}", headers=auth("u_an"))
     assert res.status_code == 200, res.text

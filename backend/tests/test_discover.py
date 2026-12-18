@@ -7,11 +7,10 @@ from backend.app.core import config
 from backend.app.core.areas import preset_by_id
 from backend.app.core.db import get_conn, transaction
 from backend.app.core.geo import approximate_point, haversine_m, offset_point
-from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.discover import service
+from conftest import API, bearing, moved_home
 
-API = "/api/v1"
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
 HOME = preset_by_id("home_shimokita")
@@ -148,13 +147,6 @@ def test_seed_covers_every_merchant_with_enough_places_and_reviews(client):
     assert set(per_merchant) == {"m_kamo", "m_nishijin", "m_onomichi", "m_shimokita", "m_fushimi"}
     near_fushimi = get_places(client, lat=FUSHIMI["lat"], lng=FUSHIMI["lng"], radius_m=1500)
     assert 8 <= len([p for p in near_fushimi if p["area_label"] == "Kyoto · Fushimi Inari"]) <= 15
-
-
-def test_seed_is_idempotent(db):
-    before = db.execute("SELECT COUNT(*) FROM places").fetchone()[0]
-    with transaction(db):
-        discover_seed.seed(db)
-    assert db.execute("SELECT COUNT(*) FROM places").fetchone()[0] == before
 
 
 def test_radius_filter_sorted_by_distance(client):
@@ -347,13 +339,6 @@ def test_seeded_reviews_are_from_members_only(db):
 
 
 # ---- POST /places/{id}/reviews --------------------------------------------------------------
-def test_post_review_requires_auth(client):
-    payload = {"rating": 5, "body": "x", "lat": 35, "lng": 135}
-    assert client.post(f"{API}/places/plc_kamo_turtles/reviews", json=payload).status_code == 401
-    bad = {"Authorization": "Bearer nope"}
-    assert client.post(f"{API}/places/plc_kamo_turtles/reviews", json=payload, headers=bad).status_code == 401
-
-
 def test_post_review_merchant_forbidden(client, auth):
     res = post_review(client, auth("u_m_kamo"), "plc_kamo_turtles")
     assert res.status_code == 403
@@ -459,10 +444,6 @@ def test_place_8km_from_home_same_role_wherever_reviewer_stands(client, auth, ma
     assert viewer_role(client, place["id"], auth("u_mika")) == "traveler"
 
 
-def test_local_review_distance_rule_is_gone():
-    assert not hasattr(service, "LOCAL_REVIEW_MAX_M")
-
-
 # ---- viewer_role on GET /places/{id} ------------------------------------------------------
 def test_viewer_role_anonymous_is_null(client):
     assert viewer_role(client, "plc_kamo_turtles") is None
@@ -500,31 +481,15 @@ def test_viewer_role_with_invalid_token_is_null(client):
     assert viewer_role(client, "plc_kamo_turtles", {"Authorization": "Bearer nope"}) is None
 
 
-def test_post_review_frequent_place_is_local(client, auth, db, cleanup_reviews):
+def test_post_review_frequent_place_is_local(client, auth, add_trip, cleanup_reviews):
     """Leo (home Osaka) has footprints on 4 distinct days in Onomichi -> local (reason=frequent)."""
-    imp_id = new_id("imp")
-    db.execute(
-        "INSERT INTO footprint_imports (id, user_id, title, source, point_count, visit_count,"
-        " visibility, created_at) VALUES (?, 'u_leo', 'onomichi', 'manual', 4, 4, 'private', ?)",
-        (imp_id, now_iso()),
-    )
-    db.executemany(
-        "INSERT INTO footprint_points (import_id, user_id, lat, lng, recorded_at, kind)"
-        " VALUES (?, 'u_leo', ?, ?, ?, 'visit')",
-        [(imp_id, ONOMICHI["lat"], ONOMICHI["lng"], f"2024-04-0{d}T03:00:00Z") for d in (1, 2, 3, 4)],
-    )
-    db.commit()
-    try:
-        assert viewer_role(client, "plc_ono_nami", auth("u_leo")) == "local"
-        # Posted from his Osaka home: still local, the place is in an area he frequents.
-        res = post_review(client, auth("u_leo"), "plc_ono_nami", lat=34.6937, lng=135.5023)
-        assert res.status_code == 201
-        cleanup_reviews.append(res.json()["review"]["id"])
-        assert res.json()["review"]["author_role"] == "local"
-    finally:
-        db.execute("DELETE FROM footprint_points WHERE import_id = ?", (imp_id,))
-        db.execute("DELETE FROM footprint_imports WHERE id = ?", (imp_id,))
-        db.commit()
+    add_trip("u_leo", ONOMICHI["lat"], ONOMICHI["lng"], [f"2024-04-0{d}T03:00:00Z" for d in (1, 2, 3, 4)])
+    assert viewer_role(client, "plc_ono_nami", auth("u_leo")) == "local"
+    # Posted from his Osaka home: still local, the place is in an area he frequents.
+    res = post_review(client, auth("u_leo"), "plc_ono_nami", lat=34.6937, lng=135.5023)
+    assert res.status_code == 201
+    cleanup_reviews.append(res.json()["review"]["id"])
+    assert res.json()["review"]["author_role"] == "local"
 
 
 def test_post_review_updates_summary(client, auth, make_place, cleanup_reviews):
@@ -542,14 +507,9 @@ def test_review_snapshot_does_not_change_when_user_moves(client, auth, db, clean
     res = post_review(client, auth("u_mika"), "plc_kamo_turtles")
     review_id = res.json()["review"]["id"]
     cleanup_reviews.append(review_id)
-    db.execute("UPDATE users SET home_lat = 0, home_lng = 0 WHERE id = 'u_mika'")
-    db.commit()
-    try:
+    with moved_home(db, "u_mika", 0, 0):
         reviews = get_reviews(client, "plc_kamo_turtles")
         assert next(r for r in reviews if r["id"] == review_id)["author_role"] == "local"
-    finally:
-        db.execute("UPDATE users SET home_lat = 35.0300, home_lng = 135.7720 WHERE id = 'u_mika'")
-        db.commit()
 
 
 # ---- GET /merchants/{id} -----------------------------------------------------------------
@@ -596,11 +556,6 @@ def test_merchant_me(client, auth):
     assert {p["id"] for p in body["places"]} >= {"plc_shimo_bside", "plc_shimo_kozo"}
 
 
-def test_merchant_me_auth_and_permissions(client, auth):
-    assert client.get(f"{API}/merchant/me").status_code == 401
-    assert client.get(f"{API}/merchant/me", headers=auth("u_an")).status_code == 403
-
-
 # ---- POST /merchant/places --------------------------------------------------------------------
 def test_create_place(client, auth, make_place):
     before = client.get(f"{API}/merchant/me", headers=auth("u_m_kamo")).json()["merchant"]["place_count"]
@@ -635,11 +590,6 @@ def test_create_place_defaults(client, auth, db):
     finally:
         with transaction(db):
             service.delete_place(db, place["id"])
-
-
-def test_create_place_auth_and_permissions(client, auth):
-    assert client.post(f"{API}/merchant/places", json=place_body()).status_code == 401
-    assert client.post(f"{API}/merchant/places", json=place_body(), headers=auth("u_mika")).status_code == 403
 
 
 @pytest.mark.parametrize("overrides", [
@@ -712,7 +662,6 @@ def test_patch_empty_body_is_noop(client, auth, make_place):
 def test_patch_place_permissions(client, auth, make_place):
     place = make_place()
     url = f"{API}/merchant/places/{place['id']}"
-    assert client.patch(url, json={"name": "x"}).status_code == 401
     assert client.patch(url, json={"name": "x"}, headers=auth("u_an")).status_code == 403
     assert client.patch(url, json={"name": "x"}, headers=auth("u_m_onomichi")).status_code == 403
     seeded = f"{API}/merchant/places/plc_shimo_bside"
@@ -738,7 +687,6 @@ def test_delete_place_removes_reviews(client, auth, db, make_place):
     review_id = res.json()["review"]["id"]
     url = f"{API}/merchant/places/{place['id']}"
 
-    assert client.delete(url).status_code == 401
     assert client.delete(url, headers=auth("u_an")).status_code == 403
     assert client.delete(url, headers=auth("u_m_nishijin")).status_code == 403
 
@@ -760,12 +708,15 @@ def approx_of(place_id):
 
 
 def bearing_from_spot_to_centre(place_id):
-    """Compass bearing (radians) from a gem's real spot to its approximate centre (flat-earth, fine at 100s of m)."""
+    """Compass bearing (radians) from a gem's real spot to its approximate centre."""
     real = SEEDED[place_id]
-    a_lat, a_lng = approx_of(place_id)
-    north = a_lat - real["lat"]
-    east = (a_lng - real["lng"]) * math.cos(math.radians(real["lat"]))
-    return math.atan2(east, north)
+    return bearing(real["lat"], real["lng"], *approx_of(place_id))
+
+
+def behind_spot(place_id, dist_m):
+    """A point dist_m from a gem's real spot, on the far side from its approximate centre."""
+    real = SEEDED[place_id]
+    return offset_point(real["lat"], real["lng"], dist_m, bearing_from_spot_to_centre(place_id) + math.pi)
 
 
 def beyond_centre(place_id, dist_m):
@@ -834,8 +785,7 @@ def test_hidden_gem_locked_without_position(client):
 def test_hidden_gem_locked_from_afar(client):
     # 600 m from the turtles, on the far side from the approximate centre: outside
     # both the 500 m reveal radius and the 400 m circle (whatever the secret is).
-    real = SEEDED["plc_kamo_turtles"]
-    lat, lng = offset_point(real["lat"], real["lng"], 600, bearing_from_spot_to_centre("plc_kamo_turtles") + math.pi)
+    lat, lng = behind_spot("plc_kamo_turtles", 600)
     assert haversine_m(lat, lng, *approx_of("plc_kamo_turtles")) > config.APPROX_RADIUS_M
     body = client.get(f"{API}/places/plc_kamo_turtles", params={"lat": lat, "lng": lng}).json()
     place = body["place"]
@@ -891,8 +841,7 @@ def test_is_revealed_inside_circle_beyond_reveal_radius():
     """Unit test (no database): the circle check in service.is_revealed."""
     row = _gem_row()
     a_lat, a_lng = service.approx_centre(row)
-    north, east = a_lat - row["lat"], (a_lng - row["lng"]) * math.cos(math.radians(row["lat"]))
-    away = math.atan2(east, north)
+    away = bearing(row["lat"], row["lng"], a_lat, a_lng)  # from the spot through the centre
     offset = haversine_m(a_lat, a_lng, row["lat"], row["lng"])
     inside = offset_point(a_lat, a_lng, config.APPROX_RADIUS_M - 5, away)
     outside = offset_point(a_lat, a_lng, config.APPROX_RADIUS_M + 5, away)
@@ -990,12 +939,7 @@ def test_small_radius_probe_uses_the_approximate_centre(client):
     a_lat, a_lng = approx_of(place_id)
     # Stand 600 m from the real spot, on the far side from the approximate centre:
     # the real spot is then ~100-300 m closer than the centre.
-    k = 111320.0
-    cos_lat = math.cos(math.radians(real["lat"]))
-    dy, dx = (real["lat"] - a_lat) * k, (real["lng"] - a_lng) * k * cos_lat
-    norm = math.hypot(dx, dy)
-    lat = real["lat"] + 600 * dy / norm / k
-    lng = real["lng"] + 600 * dx / norm / (k * cos_lat)
+    lat, lng = behind_spot(place_id, 600)
     d_real = haversine_m(lat, lng, real["lat"], real["lng"])
     d_approx = haversine_m(lat, lng, a_lat, a_lng)
     assert d_real > config.HIDDEN_GEM_REVEAL_RADIUS_M and d_approx - d_real > 50

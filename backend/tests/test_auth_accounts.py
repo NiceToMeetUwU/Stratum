@@ -9,9 +9,7 @@ import pytest
 
 from backend.app.core import supabase_auth
 from backend.app.core.supabase_auth import AuthError, AuthResult, AuthUser
-from conftest import session_token
-
-API = "/api/v1"
+from conftest import API, bearer, session_token
 
 
 # ---- supabase_auth (no network) ----------------------------------------------
@@ -121,10 +119,6 @@ def fake_auth(monkeypatch, db):
     yield fake
     db.execute("DELETE FROM users WHERE auth_user_id IS NOT NULL")
     db.commit()
-
-
-def bearer(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 def test_auth_config(client, fake_auth):

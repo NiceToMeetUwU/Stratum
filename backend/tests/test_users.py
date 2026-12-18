@@ -3,20 +3,11 @@ import pytest
 
 from backend.app.core import config
 from backend.app.core.areas import PRESETS, preset_by_id
-from backend.app.core.geo import downsample, haversine_m
-from backend.app.core.ids import new_id, now_iso, parse_iso
 from backend.app.features.users.role_service import decide_role
-from conftest import session_token
+from conftest import API, context, session_token
 
-API = "/api/v1"
 HOME = preset_by_id("home_shimokita")
 DEMACHI = preset_by_id("kyoto_demachi")
-
-
-def context(client, headers, lat, lng):
-    res = client.get(f"{API}/me/context", params={"lat": lat, "lng": lng}, headers=headers)
-    assert res.status_code == 200, res.text
-    return res.json()
 
 
 # ---- public endpoints ------------------------------------------------------
@@ -44,7 +35,7 @@ def test_demo_login_sets_cookie_and_returns_user_me(client):
     res = client.post(f"{API}/auth/demo-login", json={"user_id": "u_an"})
     assert res.status_code == 200
     body = res.json()
-    assert "token" not in body and session_token(client, res)
+    assert session_token(client, res)  # cookie only; test_sessions checks the body has no token
     assert body["user"]["id"] == "u_an"
     assert body["user"]["home_label"] == "Tokyo · Shimokitazawa"
     assert body["user"]["home_lat"] == pytest.approx(35.6618)
@@ -79,14 +70,6 @@ def test_area_label_known_and_fallback(client):
 def test_area_label_validation(client):
     assert client.get(f"{API}/areas/label", params={"lat": 95, "lng": 0}).status_code == 422
     assert client.get(f"{API}/areas/label").status_code == 422
-
-
-# ---- auth-protected endpoints -----------------------------------------------
-@pytest.mark.parametrize("path", ["/me", "/me/friends", "/me/context?lat=35&lng=135"])
-def test_protected_endpoints_require_auth(client, path):
-    assert client.get(API + path).status_code == 401
-    bad = {"Authorization": "Bearer not-a-real-token"}
-    assert client.get(API + path, headers=bad).status_code == 401
 
 
 def test_me(client, auth):
@@ -150,51 +133,27 @@ def test_home_radius_boundary(client, auth):
     assert outside["role"] == "traveler"
 
 
-def _insert_trip(conn, user_id, lat, lng, timestamps):
-    """Insert one footprint import with a visit point per timestamp; returns import id."""
-    imp_id = new_id("imp")
-    conn.execute(
-        "INSERT INTO footprint_imports (id, user_id, title, source, started_at, ended_at,"
-        " point_count, visit_count, visibility, created_at)"
-        " VALUES (?, ?, 'test trip', 'manual', ?, ?, ?, ?, 'private', ?)",
-        (imp_id, user_id, timestamps[0], timestamps[-1], len(timestamps), len(timestamps), now_iso()),
-    )
-    conn.executemany(
-        "INSERT INTO footprint_points (import_id, user_id, lat, lng, recorded_at, kind, place_name)"
-        " VALUES (?, ?, ?, ?, ?, 'visit', NULL)",
-        [(imp_id, user_id, lat, lng, t) for t in timestamps],
-    )
-    conn.commit()
-    return imp_id
-
-
-def test_frequent_place_rule(client, auth, db):
+def test_frequent_place_rule(client, auth, add_trip):
     sapporo = (43.0618, 141.3545)   # far from Leo's home in Osaka
     hakodate = (41.7687, 140.7288)
     four_days = ["2024-05-0%dT03:00:00Z" % d for d in (1, 2, 3, 4)] + ["2024-05-01T09:00:00Z"]
     three_days = ["2024-06-0%dT03:00:00Z" % d for d in (1, 2, 3)] + ["2024-06-03T10:00:00Z"]
-    imports = [
-        _insert_trip(db, "u_leo", *sapporo, four_days),
-        _insert_trip(db, "u_leo", *hakodate, three_days),
-        # a 4th Hakodate day, but ~3 km away (outside FREQUENT_RADIUS_M) -> must not count
-        _insert_trip(db, "u_leo", hakodate[0] + 0.027, hakodate[1], ["2024-06-09T03:00:00Z"]),
-    ]
-    try:
-        # query ~500 m from the Sapporo points: still within FREQUENT_RADIUS_M
-        ctx = context(client, auth("u_leo"), sapporo[0] + 0.0045, sapporo[1])
-        assert ctx["role"] == "local" and ctx["reason"] == "frequent"
-        assert ctx["distance_from_home_m"] > config.HOME_RADIUS_M
+    add_trip("u_leo", *sapporo, four_days)
+    add_trip("u_leo", *hakodate, three_days)
+    # a 4th Hakodate day, but ~3 km away (outside FREQUENT_RADIUS_M) -> must not count
+    add_trip("u_leo", hakodate[0] + 0.027, hakodate[1], ["2024-06-09T03:00:00Z"])
 
-        ctx = context(client, auth("u_leo"), *hakodate)
-        assert ctx["role"] == "traveler" and ctx["reason"] == "away"
+    # query ~500 m from the Sapporo points: still within FREQUENT_RADIUS_M
+    ctx = context(client, auth("u_leo"), sapporo[0] + 0.0045, sapporo[1])
+    assert ctx["role"] == "local" and ctx["reason"] == "frequent"
+    assert ctx["distance_from_home_m"] > config.HOME_RADIUS_M
 
-        # another user's footprints never make you local
-        ctx = context(client, auth("u_an"), *sapporo)
-        assert ctx["role"] == "traveler"
-    finally:
-        for imp_id in imports:  # points cascade
-            db.execute("DELETE FROM footprint_imports WHERE id = ?", (imp_id,))
-        db.commit()
+    ctx = context(client, auth("u_leo"), *hakodate)
+    assert ctx["role"] == "traveler" and ctx["reason"] == "away"
+
+    # another user's footprints never make you local
+    ctx = context(client, auth("u_an"), *sapporo)
+    assert ctx["role"] == "traveler"
 
 
 def test_decide_role_pure():
@@ -202,21 +161,3 @@ def test_decide_role_pure():
     assert decide_role("member", 4999, 0) == ("local", "home")
     assert decide_role("member", None, 4) == ("local", "frequent")
     assert decide_role("member", 10_000, 3) == ("traveler", "away")
-
-
-# ---- core helpers this feature relies on --------------------------------------
-def test_core_helpers():
-    assert new_id("plc").startswith("plc_") and len(new_id("plc")) == 16
-    ts = now_iso()
-    assert ts.endswith("Z")
-    assert parse_iso(ts).tzinfo is not None
-    assert parse_iso("2023-11-18T09:00:00Z").hour == 9
-    assert haversine_m(35.0, 135.0, 35.0, 135.0) == 0
-    assert 110_000 < haversine_m(35.0, 135.0, 36.0, 135.0) < 112_000
-
-    pts = [{"kind": "path", "i": i} for i in range(100)]
-    pts[50]["kind"] = "visit"
-    thinned = downsample(pts, 10)
-    assert len(thinned) == 10
-    assert pts[50] in thinned and thinned[0] is pts[0] and thinned[-1] is pts[-1]
-    assert [p["i"] for p in thinned] == sorted(p["i"] for p in thinned)

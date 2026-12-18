@@ -10,8 +10,8 @@ import pytest
 from backend.app.core import config
 from backend.app.core.areas import preset_by_id
 from backend.app.features.users import service as users_service
+from conftest import API, bearer
 
-API = "/api/v1"
 DEMACHI = preset_by_id("kyoto_demachi")
 CODE = "STRATUM-TEST-SHOP"
 
@@ -44,7 +44,7 @@ def real_account(client, db):
         token = users_service.create_session(db, user["id"])
         db.commit()
         created.append(user["id"])
-        return user, {"Authorization": f"Bearer {token}"}
+        return user, bearer(token)
 
     yield make
     for user_id in created:  # merchants, places and sessions cascade with the user
@@ -64,7 +64,7 @@ def test_shop_codes_from_env(monkeypatch):
     assert config.shop_codes() == frozenset()
 
 
-def test_join_turns_a_member_into_a_shop(client, db, shop_codes, real_account):
+def test_join_turns_a_member_into_a_shop(client, shop_codes, real_account):
     user, headers = real_account()
     res = client.post(f"{API}/merchant/join", json=join_body(code="stratum-ｔｅｓｔ－ｓｈｏｐ"), headers=headers)
     assert res.status_code == 201, res.text

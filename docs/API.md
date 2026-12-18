@@ -124,7 +124,9 @@ Implementation details (discover):
 // ChatMessage
 { "id": "msg_…", "user": UserPublic, "body": "…", "author_role": "local"|"traveler"|"merchant",
   "area_label": "Kyoto · Demachiyanagi", "lat": 35.03, "lng": 135.77,
-  "distance_m": 230,            // relative to the position of the requester / recipient
+                                // approximate: snapped to a ~150 m grid (at most ~106 m from where
+                                // the author was), because anyone can read chat without signing in
+  "distance_m": 230,            // relative to the position of the requester / recipient, to that approximate point
   "created_at": "…Z" }
 ```
 
@@ -141,7 +143,7 @@ WebSocket protocol:
 
 Implementation details (chat):
 - `GET /chat/nearby`: lat/lng are required; `50 ≤ radius_m ≤ 50000`, `1 ≤ limit ≤ 200`, otherwise 422.
-- `POST /chat/messages`: the body is trimmed, all whitespace → 422; merchants can post (`author_role="merchant"`).
+- `POST /chat/messages`: the body is trimmed, all whitespace → 422; merchants can post (`author_role="merchant"`). Only the snapped position is stored (`chat.service.coarse_position`); `author_role` and `area_label` are computed from the exact one. The author's own `distance_m` is therefore 0 to ~106 m, not exactly 0.
 - WS: malformed or unknown client frames are ignored; `position.radius_m` is optional (default 3000, clamped to 50..50000).
 - `online_count` = distinct users who have sent a position over WS and are within the radius.
 - The ConnectionManager lives in memory and supports a single process only (see ROADMAP for scaling).

@@ -77,7 +77,8 @@ def make_import(client, auth, db):
     created = []
 
     def _make(user_id, data, expect=201, **body):
-        res = client.post(f"{API}/import", json={"data": data, **body}, headers=auth(user_id))
+        payload = dict(body) if data is None else {"data": data, **body}  # None: points mode
+        res = client.post(f"{API}/import", json=payload, headers=auth(user_id))
         assert res.status_code == expect, res.text
         if expect == 201:
             created.append(res.json()["import"]["id"])
@@ -423,6 +424,47 @@ def test_too_many_points_raises(monkeypatch):
              "timestamp": f"2024-01-01T00:0{i}:00Z"} for i in range(5)]
     with pytest.raises(ValueError, match="at most 3 points"):
         parsers.parse(records(*locs))
+
+
+def pt(lat, lng, t, kind="path", place_name=None):
+    """A point as the web client sends it in points mode."""
+    p = {"lat": lat, "lng": lng, "t": t, "kind": kind}
+    if place_name is not None:
+        p["place_name"] = place_name
+    return p
+
+
+def test_from_points_rounds_sorts_dedupes_and_cleans_names():
+    result = parsers.from_points([
+        pt(35.00000049, 135.7, "2024-03-01T12:00:00+09:00"),                       # 03:00Z
+        pt(35.01, 135.71, "2024-03-01T02:00:00Z", "visit", "  Kyoto   Station "),
+        pt(35.01, 135.71, "2024-03-01T02:00:00.000Z", "visit", "Kyoto Station"),    # exact duplicate
+        pt(35.02, 135.72, "2024-03-01T02:00:00Z", "path", "dropped for paths"),
+    ], "google_ios")
+    assert result["format"] == "google_ios"
+    assert [(p["t"], p["kind"], p["place_name"]) for p in result["points"]] == [
+        ("2024-03-01T02:00:00.000Z", "visit", "Kyoto Station"),  # a visit before a path at the same time
+        ("2024-03-01T02:00:00.000Z", "path", None),
+        ("2024-03-01T03:00:00.000Z", "path", None),
+    ]
+    assert result["points"][2]["lat"] == 35.0
+    assert result["stats"] == {"detected_format": "google_ios", "points": 3, "visits": 1, "paths": 2, "skipped": 0}
+
+
+def test_from_points_cap(monkeypatch):
+    monkeypatch.setattr(parsers, "MAX_POINTS", 2)
+    pts = [pt(35.0, 135.7 + i / 1000, f"2024-01-01T00:0{i}:00Z") for i in range(3)]
+    with pytest.raises(ValueError, match="at most 2 points"):
+        parsers.from_points(pts, "gpx")
+
+
+@pytest.mark.parametrize("value,ok", [
+    ("2024-03-01T02:00:00Z", True), ("2024-03-01T11:00:00.123+09:00", True), ("2024-03-01T11:00:00+0900", True),
+    ("2024-03-01T02:00:00", False), ("2024-03-01", False), ("1709258400000", False), (1709258400000, False),
+    ("2024-02-30T02:00:00Z", False), ("", False), (None, False),
+])
+def test_parse_client_time_needs_an_offset(value, ok):
+    assert (parsers.parse_client_time(value) is not None) is ok
 
 
 @pytest.mark.parametrize("points,expected", [
@@ -947,6 +989,54 @@ def test_import_too_many_points_400(make_import, monkeypatch):
     {"data": {"locations": []}, "title": "x" * 81},
 ])
 def test_import_validation_422(client, auth, body):
+    assert client.post(f"{API}/import", json=body, headers=auth("u_leo")).status_code == 422
+
+
+def test_import_points_mode(make_import, client, auth):
+    """One trip picked on the device: only its points are sent (docs/design/trip-import.md)."""
+    points = [
+        pt(34.4090, 133.2050, "2025-08-12T06:00:00Z", "visit", "Onomichi Station"),
+        pt(34.4095, 133.2060, "2025-08-12T06:10:00Z"),
+        pt(34.4100, 133.2070, "2025-08-13T01:00:00Z"),
+    ]
+    body = make_import("u_leo", None, points=points, source="google_device", visibility="private")
+    imp = body["import"]
+    assert set(imp) == IMPORT_KEYS
+    assert imp["source"] == "google_device" and imp["visibility"] == "private"
+    assert imp["point_count"] == 3 and imp["visit_count"] == 1
+    assert imp["started_at"] == "2025-08-12T06:00:00.000Z" and imp["ended_at"] == "2025-08-13T01:00:00.000Z"
+    assert imp["title"] == "Footprints · Aug 12–13, 2025" and imp["utc_offset_hours"] == 9
+    assert body["stats"] == {"detected_format": "google_device", "points": 3, "visits": 1, "paths": 2, "skipped": 0}
+    trail = next(tr for tr in client.get(API, params={"user_ids": "u_leo"}, headers=auth("u_leo")).json()["trails"]
+                 if tr["id"] == imp["id"])
+    assert [p["place_name"] for p in trail["points"]] == ["Onomichi Station", None, None]
+
+
+def test_import_points_mode_cap_400(make_import, monkeypatch):
+    monkeypatch.setattr(parsers, "MAX_POINTS", 2)
+    pts = [pt(35.0, 135.7 + i / 1000, f"2024-01-01T00:0{i}:00Z") for i in range(3)]
+    assert "at most 2 points" in make_import("u_leo", None, expect=400, points=pts, source="gpx")["detail"]
+
+
+GOOD_POINT = {"lat": 35.0, "lng": 135.7, "t": "2024-01-01T00:00:00Z", "kind": "path"}
+
+
+@pytest.mark.parametrize("body", [
+    {"points": [GOOD_POINT]},                                                  # source missing
+    {"points": [GOOD_POINT], "source": "seed"},                                # not a file format
+    {"points": [], "source": "gpx"},                                           # no points
+    {"points": [GOOD_POINT], "source": "gpx", "data": "<gpx></gpx>"},          # both modes
+    {"points": [GOOD_POINT], "source": "gpx", "date_from": "2024-01-01"},      # range is for data only
+    {"points": [{**GOOD_POINT, "lat": 91}], "source": "gpx"},
+    {"points": [{**GOOD_POINT, "lng": -181}], "source": "gpx"},
+    {"points": [{**GOOD_POINT, "lat": 0, "lng": 0}], "source": "gpx"},
+    {"points": [{**GOOD_POINT, "t": "2024-01-01T00:00:00"}], "source": "gpx"},  # no offset
+    {"points": [{**GOOD_POINT, "t": 1704067200000}], "source": "gpx"},
+    {"points": [{**GOOD_POINT, "kind": "stop"}], "source": "gpx"},
+    {"points": [{**GOOD_POINT, "place_name": "x" * 201}], "source": "gpx"},
+    {"points": [{k: v for k, v in GOOD_POINT.items() if k != "t"}], "source": "gpx"},
+])
+def test_import_points_mode_validation_422(client, auth, body):
     assert client.post(f"{API}/import", json=body, headers=auth("u_leo")).status_code == 422
 
 

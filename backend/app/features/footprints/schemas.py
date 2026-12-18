@@ -8,9 +8,12 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ...core.schemas import UserPublic
+from .parsers import parse_client_time
 
 Visibility = Literal["friends", "private"]
 Source = Literal["google_semantic", "google_records", "google_device", "google_ios", "gpx", "seed", "manual"]
+FileFormat = Literal["google_semantic", "google_records", "google_device", "google_ios", "gpx"]
+PLACE_NAME_MAX = 200
 TITLE_MAX = 80
 
 
@@ -81,12 +84,38 @@ class Memory(BaseModel):
 
 
 # ---- requests --------------------------------------------------------------------
+class PointIn(BaseModel):
+    """One point of a trip the client picked on the device (points mode)."""
+    lat: float = Field(..., ge=-90, le=90, allow_inf_nan=False)
+    lng: float = Field(..., ge=-180, le=180, allow_inf_nan=False)
+    t: str = Field(..., max_length=40)
+    kind: Literal["visit", "path"]
+    place_name: Optional[str] = Field(None, max_length=PLACE_NAME_MAX)
+
+    @field_validator("t")
+    @classmethod
+    def _time_with_offset(cls, value: str) -> str:
+        if parse_client_time(value) is None:
+            raise ValueError("t must be an ISO 8601 time with an offset or Z")
+        return value
+
+    @model_validator(mode="after")
+    def _not_null_island(self) -> "PointIn":
+        if self.lat == 0 and self.lng == 0:
+            raise ValueError("lat and lng must not both be 0")
+        return self
+
+
 class ImportIn(BaseModel):
     # Preferred: the raw file text (JSON or GPX) as one string; the web client
     # sends this so big exports are never re-parsed / re-serialised in the browser.
     # Already-parsed JSON (object or top-level array) is still accepted.
     # str is listed first: a large string is validated as-is, without copying.
-    data: Union[str, Dict[str, Any], List[Any]]
+    data: Optional[Union[str, Dict[str, Any], List[Any]]] = None
+    # Points mode: one trip picked on the device (docs/design/trip-import.md).
+    # Exactly one of data / points; source (the file's format) is required with points.
+    points: Optional[List[PointIn]] = Field(None, min_length=1)
+    source: Optional[FileFormat] = None
     filename: Optional[str] = Field(None, max_length=255)
     title: Optional[str] = Field(None, max_length=TITLE_MAX)
     visibility: Visibility = "friends"
@@ -101,7 +130,14 @@ class ImportIn(BaseModel):
         return _strip_or_none(value)  # blank -> None -> server picks a date-based title
 
     @model_validator(mode="after")
-    def _range_in_order(self) -> "ImportIn":
+    def _one_mode(self) -> "ImportIn":
+        if (self.data is None) == (self.points is None):
+            raise ValueError("send exactly one of data or points")
+        if self.points is not None:
+            if self.source is None:
+                raise ValueError("source is required with points")
+            if self.date_from is not None or self.date_to is not None:
+                raise ValueError("date_from / date_to are only allowed with data")
         if self.date_from and self.date_to and self.date_from > self.date_to:
             raise ValueError("date_from must not be after date_to")
         return self

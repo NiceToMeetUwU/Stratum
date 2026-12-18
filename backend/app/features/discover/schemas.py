@@ -115,6 +115,10 @@ class MerchantPlacesOut(BaseModel):
     places: List[Place]
 
 
+class MerchantOut(BaseModel):
+    merchant: Merchant
+
+
 # ---- requests --------------------------------------------------------------
 def _strip_required(value: str) -> str:
     text = value.strip()
@@ -137,6 +141,27 @@ def _clean_tags(tags: List[str]) -> List[str]:
     if len(out) > MAX_TAGS:
         raise ValueError(f"at most {MAX_TAGS} tags")
     return out
+
+
+class MerchantJoinIn(BaseModel):
+    """POST /merchant/join: a shop code from the Stratum team plus the shop's own profile."""
+
+    code: str = Field(..., min_length=1, max_length=64)
+    name: str = Field(..., min_length=1, max_length=80)
+    category: Category
+    description: str = Field("", max_length=500)
+    lat: float = LatField
+    lng: float = LngField
+
+    @field_validator("code", "name")
+    @classmethod
+    def _strip_required_text(cls, value: str) -> str:
+        return _strip_required(value)
+
+    @field_validator("description")
+    @classmethod
+    def _strip_description(cls, value: str) -> str:
+        return value.strip()
 
 
 class ReviewIn(BaseModel):

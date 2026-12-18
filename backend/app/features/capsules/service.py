@@ -7,20 +7,27 @@ Visibility: your own capsules, friends' 'friends' / 'public' capsules, and anyon
 (include_public) and within STRANGER_CAPSULE_RADIUS_M; a known id opens anywhere.
 Unlock on site (ARCHITECTURE §1): someone else's capsule farther than
 CAPSULE_REVEAL_RADIUS_M only shows an approximate circle (see `visible_spot`).
+Photos (photos.py): `has_photo` is always shown; the photo itself (a signed
+Storage link in `photo_url`) only while unlocked, like the body.
 Writes never commit: the router wraps them in `with transaction(conn):`.
 """
+import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core.db import Connection
 from ...core.areas import area_label_for
+from ...core import storage
 from ...core.config import (
-    APPROX_RADIUS_M, CAPSULE_REVEAL_RADIUS_M, STRANGER_CAPSULE_RADIUS_M, location_secret,
+    APPROX_RADIUS_M, CAPSULE_PHOTO_BUCKET, CAPSULE_REVEAL_RADIUS_M, PHOTO_URL_TTL_S,
+    STRANGER_CAPSULE_RADIUS_M, location_secret,
 )
 from ...core.geo import approximate_point, bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
 from .schemas import ALLOWED_EMOJI
+
+log = logging.getLogger("stratum.capsules")
 
 _FRIEND_IDS = "(SELECT friend_id FROM friendships WHERE user_id = :viewer)"
 _SELECT_CAPSULE = (
@@ -215,6 +222,7 @@ def build_summary(
         "comment_count": n_comments,
         "reaction_counts": dict(reactions),
         "body": row["body"] if lock["is_unlocked"] else None,
+        "has_photo": bool(row.get("photo_path")),
     }
 
 
@@ -255,7 +263,21 @@ def detail_for(
     )
     data["comments"] = list_comments(conn, cid) if lock["is_unlocked"] else []
     data["my_reactions"] = my_reactions(conn, cid, viewer_id)
+    data["photo_url"] = photo_url(row) if lock["is_unlocked"] else None
     return data
+
+
+def photo_url(row: Mapping[str, Any]) -> Optional[str]:
+    """Signed link to the capsule's photo, or None (no photo, or Storage unavailable:
+    the capsule still opens, just without its picture)."""
+    path = row.get("photo_path")
+    if not path:
+        return None
+    try:
+        return storage.signed_url(CAPSULE_PHOTO_BUCKET, path, PHOTO_URL_TTL_S)
+    except storage.StorageError as exc:
+        log.warning("Could not sign the photo of capsule %s: %s", row["id"], exc)
+        return None
 
 
 # ---- writes ------------------------------------------------------------------
@@ -271,6 +293,10 @@ def create_capsule(conn: Connection, user_id: str, data: Mapping[str, Any]) -> s
          place_label, data["unlock_radius_m"], data["visibility"], data.get("open_at"), now_iso()),
     )
     return capsule_id
+
+
+def set_photo_path(conn: Connection, capsule_id: str, path: str) -> None:
+    conn.execute("UPDATE capsules SET photo_path = ? WHERE id = ?", (path, capsule_id))
 
 
 def delete_capsule(conn: Connection, capsule_id: str) -> None:

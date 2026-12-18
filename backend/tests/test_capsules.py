@@ -19,9 +19,9 @@ ONOMICHI = preset_by_id("onomichi")
 SUMMARY_KEYS = {
     "id", "user", "title", "place_label", "lat", "lng", "unlock_radius_m", "visibility",
     "approx_radius_m", "open_at", "created_at", "distance_m", "is_unlocked", "lock_reason", "is_mine", "relation",
-    "comment_count", "reaction_counts", "body",
+    "comment_count", "reaction_counts", "body", "has_photo",
 }
-DETAIL_KEYS = SUMMARY_KEYS | {"comments", "my_reactions"}
+DETAIL_KEYS = SUMMARY_KEYS | {"comments", "my_reactions", "photo_url"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
 
 

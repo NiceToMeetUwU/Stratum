@@ -106,6 +106,9 @@ export function createList(feature) {
         c.visibility === 'public'
           ? h('span', { class: 'capsule-list-public', title: t('capsules.visibility.public') }, '🌐')
           : null,
+        c.has_photo
+          ? h('span', { class: 'capsule-list-photo', title: t('capsules.list.hasPhoto'), 'aria-label': t('capsules.list.hasPhoto') }, '📷')
+          : null,
         h('span', null, c.user.display_name + (c.place_label ? ' · ' + c.place_label : '')))),
     h('span', { class: 'capsule-list-dist' },
       near ? t('capsules.list.here') : formatAway(ctx, c))));

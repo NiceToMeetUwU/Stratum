@@ -189,9 +189,12 @@ Unlock rule: the user's current position is within `unlock_radius_m` of the caps
   "open_at": null, "created_at": "2023-11-19T…Z",
   "distance_m": 80, "is_unlocked": true, "lock_reason": null | "too_far" | "not_yet",
   "is_mine": false, "comment_count": 2, "reaction_counts": {"❤️": 2, "🥹": 1},
-  "body": "…" | null }        // null while locked
+  "body": "…" | null,         // null while locked
+  "has_photo": false }        // a photo is attached (shown even while locked; the photo itself is not)
 
-// CapsuleDetail = CapsuleSummary + { "comments": Comment[] | [], "my_reactions": ["❤️"] }
+// CapsuleDetail = CapsuleSummary + { "comments": Comment[] | [], "my_reactions": ["❤️"],
+//   "photo_url": "https://<project>.supabase.co/storage/v1/object/sign/capsule-photos/…?token=…" | null }
+//   photo_url: a signed link valid for 1 hour, only while unlocked (same rule as body); null otherwise
 // Comment
 { "id": "cmt_…", "user": UserPublic, "body": "…", "created_at": "…Z" }
 ```
@@ -200,8 +203,8 @@ Unlock rule: the user's current position is within `unlock_radius_m` of the caps
 |---|---|---|
 | GET 🔒 | `/capsules?lat=&lng=&include_public=false` | `{"capsules": CapsuleSummary[]}` (nearest first). `include_public=true` adds strangers' `public` capsules within 10 km of lat/lng. |
 | GET 🔒 | `/capsules/{id}?lat=&lng=` | `{"capsule": CapsuleDetail}`; while locked body=null and comments=[]; not visible to you 404. A stranger's `public` capsule is visible here at any distance (no `include_public` needed), with the usual approximate circle beyond 1 km. |
-| POST 🔒 | `/capsules` | body `{"title":"1-80","body":"1-2000","lat","lng","place_label"?,"unlock_radius_m":50-1000 (default 150),"visibility":"friends"\|"private"\|"public","open_at"?: ISO}` → 201 `{"capsule": CapsuleDetail}` (lock state computed for the creation position). `open_at` in the past or now → 422. |
-| DELETE 🔒 | `/capsules/{id}` | Author only; `{"ok": true}` |
+| POST 🔒 | `/capsules` | body `{"title":"1-80","body":"1-2000","lat","lng","place_label"?,"unlock_radius_m":50-1000 (default 150),"visibility":"friends"\|"private"\|"public","open_at"?: ISO,"photo"?: {"data": "<base64 JPEG/PNG/WebP, or a data: URL>"}}` → 201 `{"capsule": CapsuleDetail}` (lock state computed for the creation position). `open_at` in the past or now → 422. Photo: at most 5 MB decoded, JPEG/PNG/WebP only (detected from the bytes) → 422 otherwise; photo storage not configured on the server → 503; upload to storage failed → 502 (no capsule is created in any of these cases). |
+| DELETE 🔒 | `/capsules/{id}` | Author only; `{"ok": true}`. Also deletes the capsule's photo from storage. |
 | POST 🔒 | `/capsules/{id}/comments` | body `{"body":"1-500","lat","lng"}`; must be unlocked, otherwise 403 → 201 `{"comment": Comment}` |
 | POST 🔒 | `/capsules/{id}/reactions` | body `{"emoji":"❤️","lat","lng"}` (emoji ∈ ❤️ 🥹 😂 🙌 🌸) toggles the reaction; must be unlocked → `{"reaction_counts":{…},"my_reactions":[…]}` |
 
@@ -212,7 +215,8 @@ Implementation details (capsules):
 - Locked actions → 403: too far `"This capsule is still locked: go back to the spot (within {radius} m) to open it"`; before `open_at` `"This capsule hasn't reached its opening time yet. Come back once it opens"`.
 - When a capsule is both too far and not yet open, `lock_reason="too_far"`.
 - **Unlock on site** (ARCHITECTURE §1): for someone else's capsule more than `CAPSULE_REVEAL_RADIUS_M` (1000 m) from lat/lng, `lat`/`lng` are an approximate centre, `approx_radius_m = 400`, and `distance_m` is measured to that centre (`is_unlocked` and `lock_reason` still use the real spot). Within 1000 m the exact spot is returned (`approx_radius_m = null`). Your own capsules always have the exact spot. Applies to `GET /capsules` and `GET /capsules/{id}`.
-- While locked, `comment_count`, `reaction_counts` and `my_reactions` are still returned; only `body` and `comments` are hidden.
+- While locked, `comment_count`, `reaction_counts`, `my_reactions` and `has_photo` are still returned; only `body`, `comments` and `photo_url` are hidden.
+- Photos live in a private Supabase Storage bucket (`capsule-photos`); the backend uploads them with the project's service key and hands out short-lived signed links. The web client downscales a picked photo to at most 1600 px (JPEG) before sending it, which also drops its EXIF metadata (GPS position).
 - **`open_at`**: optional; omit it, or send `null` or `""`, for no time lock (the capsule opens as soon as someone is on site). When given it must be **strictly in the future at creation time**, otherwise 422 with `"open_at must be in the future. Leave it empty if the capsule should open as soon as someone is on site"`. Any ISO 8601 date or datetime is accepted and stored as UTC ISO (milliseconds + `Z`); a date-only value (`2099-01-01`) means UTC midnight, so today's date is rejected. The web client sends a full ISO UTC datetime (`Date.toISOString()`, e.g. `2027-03-14T11:00:00.000Z`) chosen from presets or a `datetime-local` input, and refreshes the list by itself when the earliest loaded `not_yet` capsule reaches its `open_at`. Seed rows bypass the future-only rule.
 - `place_label` is optional (≤ 80); it defaults to `area_label_for(lat, lng)`. Merchant accounts can create capsules too.
 - Capsules and comments have no `author_role` (roles only appear on reviews and chat).

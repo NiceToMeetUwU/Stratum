@@ -91,7 +91,8 @@ stratum/
 │  │  │  └─ schemas.py           # shared pydantic models (UserPublic, UserMe, Context) + user_public(row)
 │  │  ├─ seed/
 │  │  │  ├─ __init__.py          # run_seed(conn): calls each feature's seed in order, commits once
-│  │  │  └─ users.py             # users, friendships, merchant owner accounts (fixed IDs, see §6)
+│  │  │  ├─ users.py             # users, friendships, merchant owner accounts (fixed IDs, see §6)
+│  │  │  └─ kanto/               # second cast (Ookayama, Jiyugaoka, Funabashi): additive pack, see §6
 │  │  └─ features/
 │  │     ├─ users/   router.py role_service.py service.py   # auth, me, context, friends, presets
 │  │     ├─ discover/router.py schemas.py service.py seed.py   # recommended places, reviews, merchant console
@@ -256,8 +257,11 @@ Location-simulator presets (`PRESETS` in `core/areas.py`):
 | `kyoto_fushimi` | Kyoto · Fushimi Inari | 34.9671, 135.7727 |
 | `kyoto_nishijin` | Kyoto · Nishijin | 35.0335, 135.7475 |
 | `onomichi` | Onomichi · Senkoji slope | 34.4090, 133.2050 |
+| `tokyo_ookayama` | Tokyo · Ookayama | 35.6074, 139.6857 |
+| `tokyo_jiyugaoka` | Tokyo · Jiyugaoka | 35.6077, 139.6684 |
+| `funabashi` | Funabashi · station | 35.7013, 139.9854 |
 
-Seed order (`SEEDS` in `backend/app/seed/__init__.py`): `users` → `footprints` → `discover` → `capsules` → `chat`. Footprints must run before discover, because seeded review roles use the "frequent place" rule, which reads `footprint_points`. Every seed must be idempotent (skip if its table already has rows) and must not commit (`run_seed` commits once). Because seeds skip non-empty tables, a database seeded by an older version keeps its old demo content: `run_seed` records `SEED_CONTENT_VERSION` (a `seed:…` row in `schema_migrations`) when it seeds a fresh database and logs a warning when an existing database lacks it. Seeding is a separate command, `python -m backend.app.seed` (`--reset` wipes first; non-local databases also need `--allow-remote-reset`); the server never seeds, it only reads `seed_status()` on start-up and warns when the database is empty or outdated. Bump the constant when demo content changes, and run the seed with `--reset` to pick it up.
+Seed order (`SEEDS` in `backend/app/seed/__init__.py`): `users` → `footprints` → `discover` → `capsules` → `chat` → `kanto` (the second cast, below). Footprints must run before discover, because seeded review roles use the "frequent place" rule, which reads `footprint_points`. Every seed must be idempotent (skip if its table already has rows) and must not commit (`run_seed` commits once). Because seeds skip non-empty tables, a database seeded by an older version keeps its old demo content: `run_seed` records `SEED_CONTENT_VERSION` (a `seed:…` row in `schema_migrations`) when it seeds a fresh database and logs a warning when an existing database lacks it. Seeding is a separate command, `python -m backend.app.seed` (`--reset` wipes first; non-local databases also need `--allow-remote-reset`); the server never seeds, it only reads `seed_status()` on start-up and warns when the database is empty or outdated. Bump the constant when demo content changes, and run the seed with `--reset` to pick it up.
 
 Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, anything created at runtime uses `new_id()`). One exception: seeded chat messages get random `new_id("msg")` IDs and timestamps relative to when the seed ran, so they change on every reset; tests must look them up by body or author, never by ID.
 
@@ -289,3 +293,37 @@ Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, 
 | Place illustrations | `/assets/places/<place_id>.svg` | Every seeded place has `photo_url` pointing to its SVG illustration in `web/assets/places/` (style guide in that folder's README). Locked hidden gems still get `photo_url: null` from the API |
 
 Note: because of `imp_an_tokyo2026`, **An counts as a local in Tokyo · Kichijoji (reason=`frequent`)**; in Shibuya and elsewhere it depends on how many days her footprints cover. Do not assume in tests that she is a traveler everywhere in Tokyo.
+
+### Second cast: Ookayama, Jiyugaoka, Funabashi (`backend/app/seed/kanto/`)
+
+A second, self-contained cast whose content comes from the area research in `docs/research/areas/` (real public spots, paraphrased local knowledge; the three shops are fictional and no real business gets a review). Nobody in it is An's friend: the casts meet only as strangers, through public capsules (`cap_tomas_benzaiten` and `cap_yui_nekojarashi` are ~6 km from `home_shimokita`, so An sees them with the switch on) and the nearby chat. Log in as one of them to demo their side.
+
+Unlike the first cast's seeds, `kanto` is **additive**: it inserts its own fixed-ID rows unless `u_tomas` already exists, so a database seeded with the first cast picks it up from `python -m backend.app.seed` without `--reset` (`SEED_CONTENT_VERSION` is unchanged). Chat times are relative to when it runs.
+
+| id | Display name | Type | Home | Color | Notes |
+|---|---|---|---|---|---|
+| `u_tomas` | Tomás | member | Tokyo · Ookayama 35.6105, 139.6878 | #0d9488 | Exchange student at Science Tokyo; trips: Fushimi Inari (2025-11-22..23), clam digging in Funabashi with Megan (2026-05-03) |
+| `u_haru` | Haru | member | Tokyo · Senzoku-ike 35.6035, 139.6935 | #65a30d | Retiree, walks the pond every morning; trip: Kanazawa (2025-11-29..12-01) |
+| `u_yui` | Yui | member | Tokyo · Jiyugaoka (Okusawa) 35.6046, 139.6700 | #e11d48 | Parent of two; trip: Kamakura (2026-06-14) |
+| `u_kenji` | Kenji | member | Tokyo · Jiyugaoka 35.6098, 139.6702 | #a16207 | Family rice shop in the Hikari-gai arcade; trip: Kyoto's shopping streets (2026-02-24..25) |
+| `u_daichi` | Daichi | member | Funabashi · Nishi-Funabashi 35.7100, 139.9560 | #4f46e5 | Tozai Line commuter; trip: Hakone (2026-07-18..19) |
+| `u_aoi` | Aoi | member | Funabashi 35.6935, 139.9845 | #0284c7 | Nori-farming family at the port; trip: Sapporo Snow Festival (2026-02-05..07) |
+| `u_megan` | Megan | member | Funabashi 35.6995, 139.9880 | #c2410c | English teacher; trips: Onomichi and the Shimanami Kaido (2025-10-11..12), Ookayama (2026-05-09), Megami Matsuri in Jiyugaoka (2026-10-11) |
+| `u_sam` | Sam | member | Tokyo · Ochanomizu 35.6996, 139.7650 | #475569 | Weekend walker: a **traveler** in all three areas (one day in each) |
+| `u_m_ookayama` | Hillside Sourdough (owner) | merchant | Tokyo · Ookayama | #92400e | merchant id `m_ookayama` |
+| `u_m_jiyugaoka` | Sunset Lane Chestnut Atelier (owner) | merchant | Tokyo · Jiyugaoka | #78350f | merchant id `m_jiyugaoka` |
+| `u_m_funabashi` | Ebigawa Chowder Stand (owner) | merchant | Funabashi | #0e7490 | merchant id `m_funabashi` |
+
+Friendships (both directions): tomas–haru, yui–kenji, daichi–aoi, daichi–megan, aoi–megan, tomas–megan, tomas–kenji, sam–kenji, sam–daichi. Pending request: haru → yui.
+
+Role rules the data keeps: every trip lasts at most 3 days, and Sam visits each area on one day, so nobody becomes a `frequent` local away from home. Every capsule sits on its author's trail on the day it was written, and comments come from people who were there.
+
+| Type | ID | Notes |
+|---|---|---|
+| Footprint imports | `imp_tomas_ookayama`, `imp_haru_senzoku`, `imp_yui_okusawa`, `imp_kenji_jiyugaoka`, `imp_daichi_funabashi`, `imp_aoi_funabashi`, `imp_megan_funabashi` | Everyday walks at home (5 to 12 days each) |
+| | `imp_tomas_kyoto25`, `imp_tomas_clams26`, `imp_haru_kanazawa25`, `imp_yui_kamakura26`, `imp_kenji_sakura26`, `imp_kenji_kyoto26`, `imp_daichi_hakone26`, `imp_aoi_sapporo26`, `imp_megan_tokyo26`, `imp_megan_onomichi25`, `imp_sam_walks` | Trips and visits (all `friends`) |
+| Places | `plc_ooka_*`, `plc_jiyu_*`, `plc_funa_*` | 24 places: merchant-recommended (hidden gems possible, tags) and local-added (`added_by_user_id`; no gem, no tags). New places have **no illustration** (`photo_url` NULL) |
+| Reviews | `rev_<place>_<n>`, `rev_<place>_<user>` | The second form is a trip review on a first-cast place (Fushimi, Demachiyanagi, Nishijin, Onomichi); each of those places keeps 2 to 5 reviews |
+| Capsules | `cap_tomas_benzaiten`, `cap_yui_nekojarashi`, `cap_aoi_tomyodai`, `cap_megan_gyoda` | Public, at hidden gems in the three home areas |
+| | `cap_haru_ducklings`, `cap_kenji_future` | Friends-only at Senzoku-ike; private with `open_at` 2027-10-12 (`not_yet`) |
+| | `cap_haru_kanazawa`, `cap_yui_kamakura`, `cap_megan_ferry`, `cap_daichi_hakone`, `cap_aoi_sapporo` | Left on trips (first three public, last two friends-only) |

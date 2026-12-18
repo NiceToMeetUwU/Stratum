@@ -172,6 +172,21 @@ class LocalSpotIn(BaseModel):
         return _strip_required(value)
 
 
+class LocalSpotPatch(BaseModel):
+    """PATCH /places/{id}: partial edit of your own local spot (explicit nulls rejected in the router)."""
+
+    name: Optional[str] = Field(None, min_length=1, max_length=80)
+    category: Optional[Category] = None
+    description: Optional[str] = Field(None, min_length=1, max_length=2000)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lng: Optional[float] = Field(None, ge=-180, le=180)
+
+    @field_validator("name", "description")
+    @classmethod
+    def _strip_text(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else _strip_required(value)
+
+
 class PlaceIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     category: Category

@@ -84,6 +84,7 @@ export function init(ctx) {
   const nearby = createNearbyPanel(app);
   const merchantConsole = createConsole(app);
   const spotForm = createSpotForm(app);
+  app.editSpot = function (place) { spotForm.open({ place: place }); };
 
   app.reload = loadPlaces;
   /** The cached copy of a loaded place, or null. */

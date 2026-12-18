@@ -1,0 +1,68 @@
+# CLAUDE.md
+
+Guidance for Claude (and other AI coding agents) working in this repository. Several people collaborate here, mostly through their own Claude sessions, and **no session remembers another's conversation**. Everything shared lives in this repo, so follow the docs rather than your own guesses.
+
+## Read first
+
+1. `docs/ARCHITECTURE.md`: the single source of truth. It covers the product rules (local / traveler / merchant roles, §1), the directory layout (§3), backend conventions (§4), frontend core interfaces and async rules (§5), and fixed seed IDs (§6).
+2. `docs/API.md`: the API contract. The frontend relies only on fields documented there.
+3. `CONTRIBUTING.md`: ownership, workflow, PR checklist, code style.
+
+If code and docs disagree, **stop and say so** (to the user, or in the PR). Do not quietly pick one. Fix the docs in the same PR when the code is right.
+
+## Setup and commands
+
+Windows (PowerShell). On macOS/Linux use `.venv/bin/python` instead of `.\.venv\Scripts\python`.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python run.py                         # http://127.0.0.1:8000
+$env:STRATUM_RESET_DB='1'; .\.venv\Scripts\python run.py   # rebuild + reseed the demo DB
+```
+
+Run all three before every commit; they must pass:
+
+```powershell
+.\.venv\Scripts\python -m pytest backend/tests -q
+.\.venv\Scripts\python scripts\check_js.py
+.\.venv\Scripts\python scripts\check_i18n.py
+```
+
+Never claim that tests or checks pass unless you ran them in this session and saw the output. For UI changes, also open the app in a browser and walk through the affected flow, or say plainly that you didn't.
+
+## Scope: stay in your lane
+
+- Work is split by feature folder (see CONTRIBUTING.md §1): `backend/app/features/<feature>/` plus `web/js/features/<feature>/` and `web/css/features/<feature>.css`. Change only what the task needs.
+- **Shared files** need an explicit callout in the PR description: `backend/app/core/`, `backend/app/main.py`, `backend/app/seed/__init__.py`, `backend/app/db/migrations/`, `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css`.
+- Features never import each other. The frontend talks across features only through `ctx.events` and `ctx.store`.
+- Do not reformat, rename, or "tidy up" code unrelated to your task. Unrelated diffs cause merge conflicts for everyone else.
+- Never edit `legacy/v0/` (archived prototype) or an already-merged migration (add `00N_<desc>.sql` instead).
+- Never change existing seed IDs (`u_*`, `m_*`, `plc_*`, `imp_*`, `cap_*`, ...). Other features and tests depend on them.
+- An API change starts in `docs/API.md` (API-first, CONTRIBUTING.md §3).
+
+## Hard rules (the checks enforce some of these, not all)
+
+- **English everywhere**: code, comments, errors, tests, seed content, docs, commits, PRs. The only exception is the `zh-TW` blocks in i18n dictionaries.
+- **UI text goes through i18n**: `t('<feature>.<key>')` with both `en` and `zh-TW` entries.
+- **Frontend is zero-build ES2018**: no `?.`, `??`, class fields, frameworks or bundlers. Leaflet is the global `L`.
+- **No unescaped `innerHTML` for user content.** Use `dom.h()` or `textContent`, including in Leaflet popups.
+- **Backend layering**: SQL lives in `service.py`, which never calls `conn.commit()`; the router wraps writes in `with transaction(conn):`. Seeds never commit and must stay idempotent.
+- **Roles**: compute them with `users.role_service`, never by hand. A review's role is relative to the place's location, not to the reviewer's current position.
+- **Geo queries**: prefilter with `core.geo.bbox_sql(...)`, then re-check with `haversine_m`.
+- **Async UI**: guard every fetch that can be superseded with a sequence number, bumped as soon as its inputs change (ARCHITECTURE §5 "Async UI state").
+- **Times** are UTC ISO 8601 ending in `Z`; distances are in metres; IDs come from `core.ids.new_id()`.
+
+## Git workflow
+
+- Start from an up-to-date main: `git checkout main && git pull`.
+- Branch per task: `feature/<area>-<desc>`, `fix/<area>-<desc>` or `docs/<desc>`. Never commit directly to `main`.
+- Keep each PR to one topic. Write commit messages in the imperative, in English ("Add typing indicator to nearby chat").
+- Commit or push only when the user asks. Never `git push --force` to a shared branch, and never rewrite history someone else has pulled.
+- On a merge conflict in a file you don't own, stop and ask the user. Don't resolve it by discarding the other side.
+- Don't commit `backend/stratum.db`, `.venv/`, `.env*` or `.claude/settings.local.json` (all are gitignored).
+- Open PRs against `main` and fill in the checklist from CONTRIBUTING.md §3.
+
+## When you are unsure
+
+Ask the user instead of guessing on product rules (roles, privacy, who can see what), on anything that changes an API shape or shared file, and on anything destructive (deleting data, migrations, history rewrites).

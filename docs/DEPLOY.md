@@ -22,10 +22,10 @@ WebSocket. The settings live in [`render.yaml`](../render.yaml) (a Render Bluepr
 ## One-time setup (account owner)
 
 1. **Create the service from the Blueprint**: Render dashboard → **New** → **Blueprint**,
-   then connect the repository by its **public Git URL**,
-   `https://github.com/NiceToMeetUwU/Stratum`, branch `main` (as the demo does: no
-   GitHub app is needed, and Render never deploys on its own). Render reads
-   `render.yaml` and shows the `stratum` service.
+   with the repository's public URL (`https://github.com/NiceToMeetUwU/Stratum`),
+   branch `main`. The demo is connected this way, so Render never hears about
+   pushes: deploys come from the hook (step 5). Render reads `render.yaml` and shows
+   the `stratum` service.
 2. **Fill in the secrets** Render asks for (they are never in git):
    - `DATABASE_URL`: the Supabase session pooler string from your `.env`
    - `SUPABASE_URL`: `https://<project-ref>.supabase.co`

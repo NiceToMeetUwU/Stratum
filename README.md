@@ -43,8 +43,8 @@ The basemap uses Esri's Light Gray Canvas tiles (a quiet, English-labelled map),
 ```powershell
 .\.venv\Scripts\python -m pytest backend/tests -q                    # backend tests
 .\.venv\Scripts\python -m pytest backend/tests/test_capsules.py -q   # one feature
-.\.venv\Scripts\python scripts\check_js.py                           # frontend JS syntax check (must stay ES2018)
-.\.venv\Scripts\python scripts\check_i18n.py                         # en / zh-TW / ja keys match, every t('key') exists
+.\.venv\Scripts\python scripts/check_js.py                           # frontend JS syntax check (must stay ES2018)
+.\.venv\Scripts\python scripts/check_i18n.py                         # en / zh-TW / ja keys match, every t('key') exists
 ```
 
 The tests need a local Postgres (the local stack, or `STRATUM_TEST_DATABASE_URL`): they build scratch databases from `supabase/migrations/` and never touch `DATABASE_URL`. CI runs all three on every pull request.

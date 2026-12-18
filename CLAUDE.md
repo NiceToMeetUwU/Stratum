@@ -28,8 +28,8 @@ Run all three before every commit; they must pass:
 
 ```powershell
 .\.venv\Scripts\python -m pytest backend/tests -q
-.\.venv\Scripts\python scripts\check_js.py
-.\.venv\Scripts\python scripts\check_i18n.py
+.\.venv\Scripts\python scripts/check_js.py
+.\.venv\Scripts\python scripts/check_i18n.py
 ```
 
 Never claim that tests or checks pass unless you ran them in this session and saw the output. For UI changes, also open the app in a browser and walk through the affected flow, or say plainly that you didn't.

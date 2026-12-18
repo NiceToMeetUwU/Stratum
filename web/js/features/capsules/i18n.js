@@ -289,7 +289,7 @@ const messages = {
     'capsules.approx.away': '約{distance}先',
     'capsules.approx.where': 'このあたりのどこか・{away}',
     'capsules.approx.hint': '{name}のヒント：{place}',
-    'capsules.approx.getCloser': '{distance}以内に近づくと、正確な場所がわかります',
+    'capsules.approx.getCloser': '地図の円の中に入ると開けられます',
     'capsules.approx.revealed': '近くまで来ました！「{title}」の正確な場所が地図に表示されました',
 
     'capsules.status.unlocked': '開封済み',

@@ -94,8 +94,8 @@ def location_secret() -> bytes:
 
 
 def demo_login_enabled() -> bool:
-    """STRATUM_DEMO_LOGIN (default on for development): /auth/demo-login and
-    /auth/demo-accounts work for seed users. Production MUST set it to 0."""
+    """STRATUM_DEMO_LOGIN (default on): /auth/demo-login and /auth/demo-accounts work for
+    seed users. The public demo keeps it on; any other deployment sets 0 (ARCHITECTURE §4)."""
     return _flag("STRATUM_DEMO_LOGIN", "1")
 
 

@@ -17,19 +17,19 @@ Windows (PowerShell). On macOS/Linux use `.venv/bin/python` instead of `.\.venv\
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python run.py                         # http://127.0.0.1:8000
 .\.venv\Scripts\python -m backend.app.seed              # fill empty tables with demo data (separate from the server)
-.\.venv\Scripts\python -m backend.app.seed --reset      # wipe + reseed the demo DB (local DB only)
+.\.venv\Scripts\python -m backend.app.seed --reset      # wipe + reseed (a non-local DB also needs --allow-remote-reset: ask first)
+.\.venv\Scripts\python run.py                         # http://127.0.0.1:8000
 ```
 
-The database is Supabase Postgres. `DATABASE_URL` comes from `.env` (copy `.env.example`; never commit or print it). Local development and tests need a local Postgres: `npx supabase start` (Docker), then `npx supabase db reset` to apply `supabase/migrations/`.
+The database is Supabase Postgres. The app uses whatever `DATABASE_URL` in `.env` points at (copy `.env.example`, which lists every setting; never commit or print it): the local stack (`npx supabase start` with Docker, then `npx supabase db reset` applies `supabase/migrations/`) or the shared hosted project, which is also the public demo's database. Tests never use `DATABASE_URL`: they need a local Postgres (the local stack, or `STRATUM_TEST_DATABASE_URL`), and CI runs them on every pull request.
 
 Run all three before every commit; they must pass:
 
 ```powershell
 .\.venv\Scripts\python -m pytest backend/tests -q
-.\.venv\Scripts\python scripts\check_js.py
-.\.venv\Scripts\python scripts\check_i18n.py
+.\.venv\Scripts\python scripts/check_js.py
+.\.venv\Scripts\python scripts/check_i18n.py
 ```
 
 Never claim that tests or checks pass unless you ran them in this session and saw the output. For UI changes, also open the app in a browser and walk through the affected flow, or say plainly that you didn't.
@@ -37,7 +37,7 @@ Never claim that tests or checks pass unless you ran them in this session and sa
 ## Scope: stay in your lane
 
 - Work is split by feature folder (see CONTRIBUTING.md §1): `backend/app/features/<feature>/` plus `web/js/features/<feature>/` and `web/css/features/<feature>.css`. Change only what the task needs.
-- **Shared files** need an explicit callout in the PR description: `backend/app/core/`, `backend/app/main.py`, `backend/app/seed/__init__.py`, `supabase/`, `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css`.
+- **Shared files** (the **Shared** rows of CONTRIBUTING.md §1) need an explicit callout in the PR description: `backend/app/core/`, `backend/app/main.py`, `backend/app/seed/__init__.py` and `cli.py`, `supabase/`, `web/index.html`, `web/manifest.webmanifest`, `web/icons/`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css`, and the project files `render.yaml`, `.github/workflows/`, `requirements*.txt`, `.env.example` and `CLAUDE.md`.
 - Features never import each other. The frontend talks across features only through `ctx.events` and `ctx.store`.
 - Do not reformat, rename, or "tidy up" code unrelated to your task. Unrelated diffs cause merge conflicts for everyone else.
 - Never edit an already-merged migration (add one with `npx supabase migration new <desc>` instead).

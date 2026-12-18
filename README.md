@@ -23,51 +23,35 @@ The UI is in English by default (Japanese when the browser's first language is J
 
 The public demo is hosted on Render and deploys from `main`: see [docs/DEPLOY.md](docs/DEPLOY.md).
 
-You need Python 3.10+. No Node or bundler is required.
+You need Python 3.10+. The app needs no Node or bundler; only the optional local Supabase stack runs through `npx` (Node.js) and Docker. The commands are for Windows PowerShell; on macOS / Linux use `python3 -m venv .venv` and `.venv/bin/python` instead of `.\.venv\Scripts\python`.
 
-```powershell
-# Windows PowerShell
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python run.py
-```
+1. **Install**:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\python -m pip install -r requirements-dev.txt
+   ```
+2. **Database**: copy `.env.example` to `.env` (gitignored; it lists every setting) and set `DATABASE_URL` to either
+   - the **local stack**: run `npx supabase start`, then `npx supabase db reset` to apply `supabase/migrations/` (its URL is also the default when `DATABASE_URL` is unset), or
+   - the **shared hosted project**: its session-pooler connection string (ask the team). It is also the public demo's database, so what you write there shows up on the demo.
+3. **Demo data**: `.\.venv\Scripts\python -m backend.app.seed` fills empty tables and keeps existing rows (the shared project is usually seeded already). `--reset` wipes and reseeds; a non-local database also needs `--allow-remote-reset`, and then everyone's data is wiped. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §6.
+4. **Run**: `.\.venv\Scripts\python run.py`, then open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>). The server never creates tables or seeds: on start-up it checks the schema and logs a warning when the demo data is missing or outdated.
 
-```bash
-# macOS / Linux
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python run.py
-```
-
-Open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>).
-
-- The database is **Supabase Postgres**. Copy `.env.example` to `.env` (gitignored) and set `DATABASE_URL`: either the local stack (`npx supabase start`, needs Docker; then `npx supabase db reset` applies `supabase/migrations/`) or the shared project's session-pooler connection string. Without `DATABASE_URL` the server uses the local stack's default URL.
-- Demo data is loaded by a separate command, not by the server: `python -m backend.app.seed` fills empty tables and keeps existing rows. On start-up the server only checks that the schema exists and logs a warning if the database has no demo data yet. It never creates tables: schema changes are migrations in `supabase/migrations/` (see CONTRIBUTING §5).
-- To return to a clean demo state, run `python -m backend.app.seed --reset` (deletes every app row, then seeds; refused for a non-local database unless `--allow-remote-reset` is also given). Chat seed times are relative to when the seed ran, so reset once before a demo. A database created by an older version keeps its old demo content; the server and the seed command log a warning when that is the case, and one reset fixes it.
-- Other environment variables: `STRATUM_DB_POOL_SIZE` (default 10), `STRATUM_DEMO_AUTOREPLY=0` (turn off the chat's demo auto-replies), `STRATUM_LOCATION_SECRET` (key for the approximate circles of locked spots; random per process when unset).
-- The basemap uses Esri's Light Gray Canvas tiles (a quiet, English-labelled map), which are fine for prototype use. Switch to a keyed tile provider before any production or heavy use (see `docs/ROADMAP.md`).
+The basemap uses Esri's Light Gray Canvas tiles (a quiet, English-labelled map), which are fine for prototype use. Switch to a keyed tile provider before any production or heavy use (see `docs/ROADMAP.md`).
 
 ### Tests and checks
 
 ```powershell
-.\.venv\Scripts\python -m pytest backend/tests -q   # backend tests (scratch Postgres databases; never touch DATABASE_URL)
-.\.venv\Scripts\python scripts\check_js.py          # frontend JS syntax check (must stay ES2018)
-.\.venv\Scripts\python scripts\check_i18n.py        # en / zh-TW / ja keys match, every t('key') exists
+.\.venv\Scripts\python -m pytest backend/tests -q                    # backend tests
+.\.venv\Scripts\python -m pytest backend/tests/test_capsules.py -q   # one feature
+.\.venv\Scripts\python scripts/check_js.py                           # frontend JS syntax check (must stay ES2018)
+.\.venv\Scripts\python scripts/check_i18n.py                         # en / zh-TW / ja keys match, every t('key') exists
 ```
 
-## 5-minute demo tour
+The tests need a local Postgres (the local stack, or `STRATUM_TEST_DATABASE_URL`): they build scratch databases from `supabase/migrations/` and never touch `DATABASE_URL`. CI runs all three on every pull request.
 
-The avatar in the top-right corner opens the account panel (switch demo accounts, switch English / Chinese). The 📍 location simulator in the bottom-left jumps to presets, nudges you with the arrow keys, or turns on "Tap map to move" (in the prototype the client provides the position).
+## Demo tour
 
-1. **An at home = local**: you start signed in as "An" at 🏠 Shimokitazawa. The badge in the top-right says 🏠 Local (click it to see why).
-2. **Jump to Kyoto · Fushimi Inari = traveler**: pick "Kyoto · Fushimi Inari" in the simulator. The map flies there, the badge turns into 🧳 Traveler and a toast tells you.
-3. **Switch to 👣 Footprints**: the basemap takes on a nostalgic tint and you see the Kyoto route your friend Jay walked in **2023** ("Kyoto in autumn, 2023"). A "👣 Memories nearby" card appears (Jay was here three years ago). The avatar row at the top toggles each person's footprints.
-4. **Open Jay's time capsule**: the 💌 capsule beside Fushimi Inari ("For whoever comes to Fushimi next") is unlocked because you are within 150 m. Open it, read it, leave a comment, add a 🙌. Move somewhere else and it locks again.
-5. **Back to Shimokitazawa for your own capsule**: jump back to "Shimokitazawa". Your capsule "To me, one year from now" shows as ⏳ Not open yet (it opens on March 14, 2027). New capsules can use presets like "In 1 hour" or a custom date and time; if you stay on the spot, the capsule unlocks by itself when the time comes.
-6. **Back to 🧭 Discover**: jump to "Kyoto · Demachiyanagi" and tap a place on the map to compare local vs. traveler ratings and switch the review tabs. Write a review: the form tells you which role it will be recorded with. An's home is in Tokyo, so she reviews Kyoto places as a traveler. Switch to Mika (who lives here) and she reviews them as a local, even from Tokyo.
-7. **Nearby chat**: tap 💬 Nearby chat and filter by "Locals & shops" (your own messages always show). Ask "Is there a quiet café nearby?" and a few seconds later a nearby local or partner shop answers (demo auto-reply). Jump more than 10 km away and the chat starts fresh for the new area.
-8. **Merchants**: in the account panel, switch to "Kamo Pour-Over Coffee (owner)", open 🏪 Merchant console → "+ Add a recommendation" (you can pick the location on the map), then see it on the map.
-9. **Import footprints**: switch back to An → 👣 Footprints → ⬆ Import footprints, and pick any file in `samples/google-timeline/` (the format is detected automatically; see that folder's README). Phone timeline exports often cover years, so you can fill in "Only import these dates" to share just one trip. 🗂 My footprints lets you rename, change visibility or delete imports.
+[docs/DEMO.md](docs/DEMO.md) walks through the seeded story in 5 to 8 minutes: you start as An at home in Shimokitazawa, find your friends' trails and time capsules, walk to a friend's capsule, and visit Fushimi Inari as a traveler. The avatar in the top-right corner switches demo accounts and the language; the 📍 location simulator in the bottom-left moves you (in the prototype the client reports its own position).
 
 ## How the code is organized
 

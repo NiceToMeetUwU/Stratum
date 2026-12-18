@@ -68,7 +68,9 @@ jobs:
       - run: python -m pytest backend/tests -q
 
   deploy:
-    if: github.event_name != 'pull_request'
+    # Only for main: a manual run on another branch must not deploy (the hook always
+    # deploys main).
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     # Waits for the checks only, for now: `tests` joins `needs` once the suite is
     # green on main, so a red first run cannot block everyone's deploys.
     needs: checks

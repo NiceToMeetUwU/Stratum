@@ -569,7 +569,7 @@ def test_seed_friends_trips(client, db):
     for imp_id, (user_id, title, days) in expected.items():
         row = db.execute("SELECT user_id, title, visibility FROM footprint_imports WHERE id = ?",
                          (imp_id,)).fetchone()
-        assert tuple(row) == (user_id, title, "friends")
+        assert (row["user_id"], row["title"], row["visibility"]) == (user_id, title, "friends")
         local_days = {parsers.local_date(parse_iso(p["recorded_at"]), offset_hours=9).isoformat()
                       for p in service.list_points(db, imp_id)}
         assert local_days == days

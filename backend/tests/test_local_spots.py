@@ -12,9 +12,11 @@ FUSHIMI = preset_by_id("kyoto_fushimi")
 @pytest.fixture(autouse=True)
 def _forget_spots(request):
     """Remove spots (and, by cascade, their reviews) after each test that used the database."""
+    # Take the connection before the test: pytest 9 refuses to set up a fixture
+    # during teardown.
+    conn = request.getfixturevalue("db") if "client" in request.fixturenames else None
     yield
-    if "client" in request.fixturenames:
-        conn = request.getfixturevalue("db")
+    if conn is not None:
         conn.rollback()
         conn.execute("DELETE FROM places WHERE added_by_user_id IS NOT NULL")
         conn.commit()

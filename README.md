@@ -7,7 +7,7 @@ A travel app that opens straight onto a map (a web prototype for now, a native a
 | 🧭 **Discover** | Public | Recommendations and hidden gems from partner local merchants, reviews (locals vs. travelers), **nearby group chat** |
 | 👣 **Footprints** | Private (you + friends) | Google Maps Timeline trails imported by you and your friends, nearby memories, **time capsules** (open them only on the spot; comment and react; leave one public and turn on strangers' public capsules nearby if you like) |
 
-The UI is in English by default; Traditional Chinese (zh-TW) is available from the account menu.
+The UI is in English by default (Japanese when the browser's first language is Japanese); Traditional Chinese (zh-TW) and Japanese (ja) are available from the account menu.
 
 ## Accounts and roles
 
@@ -52,7 +52,7 @@ Open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>).
 ```powershell
 .\.venv\Scripts\python -m pytest backend/tests -q   # backend tests (scratch Postgres databases; never touch DATABASE_URL)
 .\.venv\Scripts\python scripts\check_js.py          # frontend JS syntax check (must stay ES2018)
-.\.venv\Scripts\python scripts\check_i18n.py        # en / zh-TW keys match, every t('key') exists
+.\.venv\Scripts\python scripts\check_i18n.py        # en / zh-TW / ja keys match, every t('key') exists
 ```
 
 ## 5-minute demo tour

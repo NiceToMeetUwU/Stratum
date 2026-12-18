@@ -10,6 +10,18 @@
 
 const STORAGE_PREFIX = 'stratum:';
 
+/** UI language before the user picks one: Japanese when the browser's first language is Japanese (a phone set to
+ *  Japanese), otherwise English. A language picked in the account menu is saved and always wins over this. */
+function initialLang() {
+  try {
+    const nav = window.navigator || {};
+    const first = (nav.languages && nav.languages.length ? nav.languages[0] : nav.language) || '';
+    return String(first).toLowerCase().indexOf('ja') === 0 ? 'ja' : 'en';
+  } catch (err) {
+    return 'en';
+  }
+}
+
 let state = {
   me: null, // the signed-in user (UserMe) or null; the session is an HttpOnly cookie
 
@@ -17,7 +29,7 @@ let state = {
   position: null,
   context: null,
   mode: 'discover',
-  lang: 'en', // UI language; 'zh-TW' is the secondary language
+  lang: initialLang(), // UI language: 'en' (default), 'zh-TW' or 'ja'
   pickingLocation: false,
 };
 

@@ -1,6 +1,6 @@
 // i18n/core.js — strings used by core modules and the app shell.
 // Keys are prefixed with "core.". Features register their own in features/<x>/i18n.js.
-// English ('en') is the default language; keep 'zh-TW' complete (same keys).
+// English ('en') is the default language; keep 'zh-TW' and 'ja' complete (same keys).
 // "<key>_one" variants are optional singular forms (used when vars.n === 1).
 
 export const coreMessages = {
@@ -106,6 +106,52 @@ export const coreMessages = {
     'core.stars.label': '{n} / 5 顆星',
     'core.stars.n': '{n} 顆星',
     'core.stars.input': '評分',
+  },
+  ja: {
+    'core.brand': 'Stratum',
+    'core.map.label': '地図',
+    'core.mode.switchLabel': '地図のモードを切り替え',
+
+    'core.role.local': '地元',
+    'core.role.traveler': '旅行者',
+    'core.role.merchant': 'お店',
+
+    'core.close': '閉じる',
+    'core.cancel': 'キャンセル',
+    'core.ok': 'OK',
+    'core.save': '保存',
+    'core.delete': '削除',
+    'core.retry': '再試行',
+    'core.loading': '読み込み中…',
+    'core.empty': 'まだ何もありません',
+    'core.confirm.title': '確認',
+
+    'core.pick.default': '地図をタップして場所を選んでください',
+
+    'core.error.network': 'サーバーに接続できません。しばらくしてから、もう一度お試しください。',
+    'core.error.generic': '問題が発生しました：{msg}',
+    'core.boot.sessionFailed': 'ログインに失敗しました。一部の機能が使えません',
+    'core.boot.featureFailed': '「{name}」を読み込めませんでした',
+
+    'core.time.justNow': 'たった今',
+    'core.time.soon': 'まもなく',
+    'core.time.minutesAgo': '{n}分前',
+    'core.time.hoursAgo': '{n}時間前',
+    'core.time.daysAgo': '{n}日前',
+    'core.time.monthsAgo': '{n}か月前',
+    'core.time.yearsAgo': '{n}年前',
+    'core.time.minutesLater': '{n}分後',
+    'core.time.hoursLater': '{n}時間後',
+    'core.time.daysLater': '{n}日後',
+    'core.time.monthsLater': '{n}か月後',
+    'core.time.yearsLater': '{n}年後',
+
+    'core.unit.m': '{n} m',
+    'core.unit.km': '{n} km',
+
+    'core.stars.label': '5段階中{n}',
+    'core.stars.n': '星{n}つ',
+    'core.stars.input': '評価',
   },
 };
 

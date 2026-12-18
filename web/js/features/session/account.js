@@ -11,6 +11,7 @@ const PANEL_ID = 'session-account';
 const LANG_OPTIONS = [
   { id: 'en', script: 'en' },
   { id: 'zh-TW', script: 'zh-Hant' },
+  { id: 'ja', script: 'ja' },
 ];
 
 /** The language's own name ("English", Traditional Chinese in its own script), or null. */

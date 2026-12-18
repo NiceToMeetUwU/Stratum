@@ -190,7 +190,7 @@ export function init(ctx) {
     unlocked
       .slice(0, MAX_UNLOCK_TOASTS)
       .forEach(function (c) { toastUnlock(c, previous[c.id].lock_reason === 'not_yet'); });
-    // Exact spot revealed (came within 1 km) but not opened yet: a softer nudge.
+    // On site (exact spot revealed) but not opened yet, i.e. still time-locked: a softer nudge.
     next
       .filter(function (c) { return !c.is_unlocked && previous[c.id] && isApprox(previous[c.id]) && !isApprox(c); })
       .slice(0, Math.max(0, MAX_UNLOCK_TOASTS - unlocked.length))

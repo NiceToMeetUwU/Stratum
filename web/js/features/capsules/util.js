@@ -6,11 +6,6 @@ export const EMOJI = ['❤️', '🥹', '😂', '🙌', '🌸'];
 // Map glyph per display status (+ 'approx': someone else's capsule whose exact spot is still hidden).
 export const GLYPHS = { unlocked: '💌', locked: '🔒', notyet: '⏳', approx: '✉️' };
 
-// Someone else's capsule shows its exact spot only within this distance (backend
-// core/config.py CAPSULE_REVEAL_RADIUS_M, docs/ARCHITECTURE.md §1 "Unlock on site").
-// Display only: the server decides what is revealed.
-export const REVEAL_RADIUS_M = 1000;
-
 export const PANEL_IDS = { detail: 'capsule-detail', list: 'capsule-list', create: 'capsule-create' };
 
 /** 'unlocked' | 'locked' (too far) | 'notyet' (on site, but before open_at). */

@@ -1,25 +1,27 @@
 """capsules feature: unlock rules, visibility, SQL.
 
-Unlock rule (docs/API.md): distance <= unlock_radius_m AND (open_at is null or
-now >= open_at). The author is no exception — capsules only open on site.
+Unlock rule (docs/API.md): on site, i.e. distance <= unlock_radius_m OR inside the
+capsule's approximate circle, AND (open_at is null or now >= open_at). Once a capsule
+has been shown unlocked to an account it stays open for that account from anywhere
+(capsule_unlocks, the author included); the router records new unlocks.
 Visibility: your own capsules, friends' 'friends' / 'public' capsules, and anyone's
 'public' capsule. Strangers' public capsules are only *listed* on request
 (include_public) and within STRANGER_CAPSULE_RADIUS_M; a known id opens anywhere.
-Unlock on site (ARCHITECTURE §1): someone else's capsule farther than
-CAPSULE_REVEAL_RADIUS_M only shows an approximate circle (see `visible_spot`).
+Unlock on site (ARCHITECTURE §1): someone else's capsule only shows an approximate
+circle until the viewer is on site or has opened it before (see `visible_spot`).
 Photos (photos.py): `has_photo` is always shown; the photo itself (a signed
 Storage link in `photo_url`) only while unlocked, like the body.
 Writes never commit: the router wraps them in `with transaction(conn):`.
 """
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from typing import AbstractSet, Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple
 
 from ...core.db import Connection
 from ...core.areas import area_label_for
 from ...core import storage
 from ...core.config import (
-    APPROX_RADIUS_M, CAPSULE_PHOTO_BUCKET, CAPSULE_REVEAL_RADIUS_M, PHOTO_URL_TTL_S,
+    APPROX_RADIUS_M, CAPSULE_PHOTO_BUCKET, PHOTO_URL_TTL_S,
     STRANGER_CAPSULE_RADIUS_M, location_secret,
 )
 from ...core.geo import approximate_point, bbox_sql, haversine_m
@@ -54,17 +56,45 @@ def utcnow() -> datetime:
 
 
 # ---- pure rule ---------------------------------------------------------------
-def evaluate_lock(capsule: Mapping[str, Any], lat: float, lng: float, now: datetime) -> Dict[str, Any]:
-    """Lock state of `capsule` (needs lat, lng, unlock_radius_m, open_at) for a viewer at (lat, lng).
+def approx_centre(capsule: Mapping[str, Any]) -> Tuple[float, float]:
+    """Centre of the approximate circle a far-away capsule is shown with (stable per id)."""
+    return approximate_point(capsule["id"], capsule["lat"], capsule["lng"],
+                             APPROX_RADIUS_M, location_secret())
+
+
+def is_on_site(capsule: Mapping[str, Any], lat: float, lng: float, distance: Optional[float] = None) -> bool:
+    """Within unlock_radius_m of the real spot, or inside the approximate circle.
+
+    The circle counts so that walking into the big circle shown on the map opens the
+    capsule right away, instead of revealing a second, smaller circle to look for.
+    The circle is public already, so this leaks nothing.
+    """
+    if distance is None:
+        distance = haversine_m(lat, lng, capsule["lat"], capsule["lng"])
+    if distance <= capsule["unlock_radius_m"]:
+        return True
+    a_lat, a_lng = approx_centre(capsule)
+    return haversine_m(lat, lng, a_lat, a_lng) <= APPROX_RADIUS_M
+
+
+def evaluate_lock(
+    capsule: Mapping[str, Any], lat: float, lng: float, now: datetime,
+    unlocked: AbstractSet[str] = frozenset(),
+) -> Dict[str, Any]:
+    """Lock state of `capsule` (needs id, lat, lng, unlock_radius_m, open_at) for a viewer at (lat, lng).
 
     Returns {"distance_m": int, "is_unlocked": bool, "lock_reason": None|"too_far"|"not_yet"}.
-    When both conditions fail, "too_far" wins (you have to get there first).
+    Capsules in `unlocked` (the viewer's capsule_unlocks) are open anywhere. Otherwise
+    the viewer must be on site (is_on_site) and past open_at; when both fail,
+    "too_far" wins (you have to get there first).
     """
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
     distance = haversine_m(lat, lng, capsule["lat"], capsule["lng"])
     open_at = parse_iso(capsule["open_at"])
-    if distance > capsule["unlock_radius_m"]:
+    if capsule["id"] in unlocked:
+        reason = None
+    elif not is_on_site(capsule, lat, lng, distance):
         reason = "too_far"
     elif open_at is not None and now < open_at:
         reason = "not_yet"
@@ -73,27 +103,51 @@ def evaluate_lock(capsule: Mapping[str, Any], lat: float, lng: float, now: datet
     return {"distance_m": round(distance), "is_unlocked": reason is None, "lock_reason": reason}
 
 
-def visible_spot(capsule: Mapping[str, Any], viewer_id: str, lat: float, lng: float) -> Dict[str, Any]:
-    """Where the viewer at (lat, lng) may see `capsule` (needs id, user_id, lat, lng).
+def visible_spot(
+    capsule: Mapping[str, Any], viewer_id: str, lat: float, lng: float,
+    unlocked: AbstractSet[str] = frozenset(),
+) -> Dict[str, Any]:
+    """Where the viewer at (lat, lng) may see `capsule` (needs id, user_id, lat, lng, unlock_radius_m).
 
     Returns {"lat", "lng", "approx_radius_m", "distance_m"}. Someone else's capsule
-    farther than CAPSULE_REVEAL_RADIUS_M gets an approximate centre (stable per id,
-    keyed by the server secret), approx_radius_m = APPROX_RADIUS_M and the distance
-    to that centre, so neither the position nor the distance reveals the real spot.
+    keeps its approximate circle (centre stable per id, keyed by the server secret;
+    approx_radius_m = APPROX_RADIUS_M; distance to that centre) until the viewer is on
+    site (is_on_site: inside that circle or within unlock_radius_m) or has opened it
+    before. So the map shows one circle, and walking into it opens the capsule.
     Otherwise the exact spot, approx_radius_m = None and distance_m = None (the
     caller uses the lock distance).
     """
-    real = haversine_m(lat, lng, capsule["lat"], capsule["lng"])
-    if capsule["user_id"] == viewer_id or real <= CAPSULE_REVEAL_RADIUS_M:
+    if capsule["user_id"] == viewer_id or capsule["id"] in unlocked or is_on_site(capsule, lat, lng):
         return {"lat": capsule["lat"], "lng": capsule["lng"], "approx_radius_m": None, "distance_m": None}
-    a_lat, a_lng = approximate_point(capsule["id"], capsule["lat"], capsule["lng"],
-                                     APPROX_RADIUS_M, location_secret())
+    a_lat, a_lng = approx_centre(capsule)
     return {
         "lat": a_lat,
         "lng": a_lng,
         "approx_radius_m": APPROX_RADIUS_M,
         "distance_m": round(haversine_m(lat, lng, a_lat, a_lng)),
     }
+
+
+# ---- permanent unlocks ---------------------------------------------------------
+def unlocked_capsule_ids(conn: Connection, user_id: str) -> FrozenSet[str]:
+    """Capsules this account has opened on site before (permanent unlocks)."""
+    rows = conn.execute("SELECT capsule_id FROM capsule_unlocks WHERE user_id = ?", (user_id,))
+    return frozenset(r["capsule_id"] for r in rows)
+
+
+def newly_unlocked(capsules: Iterable[Mapping[str, Any]], unlocked: AbstractSet[str]) -> List[str]:
+    """Ids of API capsules shown unlocked now that are not remembered yet."""
+    return [c["id"] for c in capsules if c["is_unlocked"] and c["id"] not in unlocked]
+
+
+def record_unlocks(conn: Connection, user_id: str, capsule_ids: Iterable[str]) -> None:
+    """Remember that this account opened these capsules (idempotent; caller commits)."""
+    when = now_iso()
+    conn.executemany(
+        "INSERT INTO capsule_unlocks (user_id, capsule_id, unlocked_at) VALUES (?, ?, ?)"
+        " ON CONFLICT (user_id, capsule_id) DO NOTHING",
+        [(user_id, cid, when) for cid in capsule_ids],
+    )
 
 
 # ---- reads -------------------------------------------------------------------
@@ -228,7 +282,7 @@ def build_summary(
 
 def summaries_for(
     conn: Connection, viewer_id: str, lat: float, lng: float, now: datetime,
-    include_public: bool = False,
+    include_public: bool = False, unlocked: AbstractSet[str] = frozenset(),
 ) -> List[Dict[str, Any]]:
     """Capsules listed for the viewer, nearest first (by the distance shown, so the
     order of approximate capsules does not reveal their real distance).
@@ -241,7 +295,8 @@ def summaries_for(
     reactions = reaction_counts(conn, ids)
     out = [
         build_summary(r, viewer_id,
-                      evaluate_lock(r, lat, lng, now), visible_spot(r, viewer_id, lat, lng),
+                      evaluate_lock(r, lat, lng, now, unlocked),
+                      visible_spot(r, viewer_id, lat, lng, unlocked),
                       n_comments.get(r["id"], 0), reactions.get(r["id"], {}))
         for r in rows
     ]
@@ -251,13 +306,13 @@ def summaries_for(
 
 def detail_for(
     conn: Connection, row: Mapping[str, Any], viewer_id: str,
-    lat: float, lng: float, now: datetime,
+    lat: float, lng: float, now: datetime, unlocked: AbstractSet[str] = frozenset(),
 ) -> Dict[str, Any]:
     """CapsuleDetail dict; comments are [] while locked."""
-    lock = evaluate_lock(row, lat, lng, now)
+    lock = evaluate_lock(row, lat, lng, now, unlocked)
     cid = row["id"]
     data = build_summary(
-        row, viewer_id, lock, visible_spot(row, viewer_id, lat, lng),
+        row, viewer_id, lock, visible_spot(row, viewer_id, lat, lng, unlocked),
         comment_counts(conn, [cid]).get(cid, 0),
         reaction_counts(conn, [cid]).get(cid, {}),
     )

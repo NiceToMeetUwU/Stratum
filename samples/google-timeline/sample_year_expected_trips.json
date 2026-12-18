@@ -1,0 +1,132 @@
+{
+ "about": "Expected result of finding trips in sample_year_device_timeline.json (docs/design/trip-import.md). Dates are local calendar dates.",
+ "home": {
+  "lat": 35.6618,
+  "lng": 139.6675,
+  "source": "Stratum profile of u_an"
+ },
+ "trips": [
+  {
+   "label": "Osaka business trip",
+   "kind": "overnight",
+   "recurring": true,
+   "start": "2025-02-13",
+   "end": "2025-02-14"
+  },
+  {
+   "label": "Hakone onsen weekend",
+   "kind": "overnight",
+   "recurring": false,
+   "start": "2025-02-22",
+   "end": "2025-02-23"
+  },
+  {
+   "label": "Osaka business trip",
+   "kind": "overnight",
+   "recurring": true,
+   "start": "2025-03-13",
+   "end": "2025-03-14"
+  },
+  {
+   "label": "Osaka business trip",
+   "kind": "overnight",
+   "recurring": true,
+   "start": "2025-04-10",
+   "end": "2025-04-11"
+  },
+  {
+   "label": "Osaka business trip",
+   "kind": "overnight",
+   "recurring": true,
+   "start": "2025-05-08",
+   "end": "2025-05-09"
+  },
+  {
+   "label": "Kamakura day trip",
+   "kind": "day_trip",
+   "recurring": false,
+   "start": "2025-05-17",
+   "end": "2025-05-17"
+  },
+  {
+   "label": "Osaka business trip",
+   "kind": "overnight",
+   "recurring": true,
+   "start": "2025-06-12",
+   "end": "2025-06-13"
+  },
+  {
+   "label": "Concert at Makuhari Messe",
+   "kind": "day_trip",
+   "recurring": false,
+   "note": "borderline: about 4.5 h beyond 30 km",
+   "start": "2025-06-14",
+   "end": "2025-06-14"
+  },
+  {
+   "label": "Osaka business trip",
+   "kind": "overnight",
+   "recurring": true,
+   "start": "2025-07-10",
+   "end": "2025-07-11"
+  },
+  {
+   "label": "Onomichi and the Shimanami Kaido",
+   "kind": "overnight",
+   "recurring": false,
+   "start": "2025-08-10",
+   "end": "2025-08-13"
+  },
+  {
+   "label": "Osaka business trip",
+   "kind": "overnight",
+   "recurring": true,
+   "start": "2025-09-11",
+   "end": "2025-09-12"
+  },
+  {
+   "label": "Kyoto with Mika",
+   "kind": "overnight",
+   "recurring": false,
+   "note": "no data from Oct 26 15:00 to Oct 27 09:30 (phone died)",
+   "start": "2025-10-25",
+   "end": "2025-10-27"
+  },
+  {
+   "label": "Osaka business trip",
+   "kind": "overnight",
+   "recurring": true,
+   "start": "2025-11-13",
+   "end": "2025-11-14"
+  },
+  {
+   "label": "Taipei with Jay",
+   "kind": "overnight",
+   "recurring": false,
+   "note": "two flights: the in-air points should be dropped",
+   "start": "2025-12-05",
+   "end": "2025-12-08"
+  }
+ ],
+ "not_trips": [
+  {
+   "label": "Weekday commute Shimokitazawa - Shibuya and the gym in Sangenjaya",
+   "why": "routine"
+  },
+  {
+   "label": "Saturdays in Kichijoji, Sundays in Shinjuku",
+   "why": "within 30 km of home"
+  },
+  {
+   "label": "Drive to Ebina service area",
+   "date": "2025-03-30",
+   "why": "only about 35 minutes beyond 30 km"
+  }
+ ],
+ "noise": {
+  "gps_spikes": 52,
+  "flights": 2,
+  "data_gap": "2025-10-26 15:00 to 2025-10-27 09:30 JST, during the Kyoto trip",
+  "night_wifi_jitter": "a few raw positions at home on about a quarter of nights"
+ }
+}

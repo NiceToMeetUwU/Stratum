@@ -50,7 +50,7 @@ Features **never import each other**. The backend depends only on `core/` (plus 
 - [ ] User-generated text is inserted only with `textContent` / `dom.h()`
 - [ ] Writes are wrapped in `with transaction(conn):` in the router; services and seeds never commit
 - [ ] Seeds are still idempotent; any new fixed seed ID is listed in ARCHITECTURE §6
-- [ ] You walked through the affected flow in a browser (`python -m backend.app.seed --reset`, then `python run.py`, against your local database)
+- [ ] You walked through the affected flow in a browser (`python run.py`, README "Quick start"), or the PR says that you didn't
 
 ## 4. Adding a feature (end to end)
 
@@ -61,7 +61,7 @@ Using `photos` as an example:
 2. Add the router to `FEATURE_ROUTERS` in `backend/app/main.py`; if there is a seed, add it to `SEEDS` in `backend/app/seed/__init__.py` (mind the order).
 3. In the router, wrap every write in `with core.db.transaction(conn):`.
 4. Need a new table → add a migration (see the next section).
-5. Write `backend/tests/test_photos.py` using the `client`, `auth` and `db` fixtures from `conftest.py`. Tests share one session DB, so clean up any data you change.
+5. Write `backend/tests/test_photos.py` with the fixtures and helpers listed at the top of `conftest.py` (`client`, `auth`, `db`, ...). Tests share one session DB, so clean up any data you change. Classify every new route in `test_access.py` (public, optional sign-in or signed-in only); an unclassified route fails the tests.
 
 **Frontend**
 1. Create `web/js/features/photos/index.js` (`export function init(ctx) {...}`) and `i18n.js` (`registerMessages({ en: {...}, 'zh-TW': {...}, ja: {...} })`, keys starting with `photos.`).
@@ -101,13 +101,9 @@ Using `photos` as an example:
 
 ## 7. Tests
 
-```powershell
-.\.venv\Scripts\python -m pytest backend/tests -q                 # everything
-.\.venv\Scripts\python -m pytest backend/tests/test_capsules.py -q  # one feature
-.\.venv\Scripts\python scripts\check_js.py                         # frontend syntax
-.\.venv\Scripts\python scripts\check_i18n.py                       # i18n keys
-```
+The commands are in README "Tests and checks"; CI runs them on every pull request.
 
-- Tests need a Postgres server (`npx supabase start`, or `STRATUM_TEST_DATABASE_URL`). `conftest.py` builds scratch databases from `supabase/migrations/`, drops them afterwards, turns off the chat auto-reply, and **never touches** `DATABASE_URL`.
+- Tests need a Postgres server (the local stack from `npx supabase start`, or `STRATUM_TEST_DATABASE_URL`). `conftest.py` builds scratch databases from `supabase/migrations/`, drops them afterwards, turns off the chat auto-reply, and **never touches** `DATABASE_URL`.
+- Use the fixtures and helpers listed in `conftest.py`'s docstring instead of writing local copies.
 - For time-dependent logic (for example capsule `open_at`), monkeypatch the clock instead of depending on today's date.
-- A new feature needs at least: the happy path, permissions (401/403/404), and response field names that match API.md.
+- A new feature needs at least: the happy path, permissions (401/403/404), and response field names that match API.md. New routes are classified in `test_access.py`.

@@ -17,12 +17,12 @@ Windows (PowerShell). On macOS/Linux use `.venv/bin/python` instead of `.\.venv\
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python run.py                         # http://127.0.0.1:8000
 .\.venv\Scripts\python -m backend.app.seed              # fill empty tables with demo data (separate from the server)
-.\.venv\Scripts\python -m backend.app.seed --reset      # wipe + reseed the demo DB (local DB only)
+.\.venv\Scripts\python -m backend.app.seed --reset      # wipe + reseed (a non-local DB also needs --allow-remote-reset: ask first)
+.\.venv\Scripts\python run.py                         # http://127.0.0.1:8000
 ```
 
-The database is Supabase Postgres. `DATABASE_URL` comes from `.env` (copy `.env.example`; never commit or print it). Local development and tests need a local Postgres: `npx supabase start` (Docker), then `npx supabase db reset` to apply `supabase/migrations/`.
+The database is Supabase Postgres. The app uses whatever `DATABASE_URL` in `.env` points at (copy `.env.example`, which lists every setting; never commit or print it): the local stack (`npx supabase start` with Docker, then `npx supabase db reset` applies `supabase/migrations/`) or the shared hosted project, which is also the public demo's database. Tests never use `DATABASE_URL`: they need a local Postgres (the local stack, or `STRATUM_TEST_DATABASE_URL`), and CI runs them on every pull request.
 
 Run all three before every commit; they must pass:
 

@@ -23,37 +23,31 @@ The UI is in English by default (Japanese when the browser's first language is J
 
 The public demo is hosted on Render and deploys from `main`: see [docs/DEPLOY.md](docs/DEPLOY.md).
 
-You need Python 3.10+. No Node or bundler is required.
+You need Python 3.10+. The app needs no Node or bundler; only the optional local Supabase stack runs through `npx` (Node.js) and Docker. The commands are for Windows PowerShell; on macOS / Linux use `python3 -m venv .venv` and `.venv/bin/python` instead of `.\.venv\Scripts\python`.
 
-```powershell
-# Windows PowerShell
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python run.py
-```
+1. **Install**:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\python -m pip install -r requirements-dev.txt
+   ```
+2. **Database**: copy `.env.example` to `.env` (gitignored; it lists every setting) and set `DATABASE_URL` to either
+   - the **local stack**: run `npx supabase start`, then `npx supabase db reset` to apply `supabase/migrations/` (its URL is also the default when `DATABASE_URL` is unset), or
+   - the **shared hosted project**: its session-pooler connection string (ask the team). It is also the public demo's database, so what you write there shows up on the demo.
+3. **Demo data**: `.\.venv\Scripts\python -m backend.app.seed` fills empty tables and keeps existing rows (the shared project is usually seeded already). `--reset` wipes and reseeds; a non-local database also needs `--allow-remote-reset`, and then everyone's data is wiped. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §6.
+4. **Run**: `.\.venv\Scripts\python run.py`, then open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>). The server never creates tables or seeds: on start-up it checks the schema and logs a warning when the demo data is missing or outdated.
 
-```bash
-# macOS / Linux
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python run.py
-```
-
-Open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>).
-
-- The database is **Supabase Postgres**. Copy `.env.example` to `.env` (gitignored) and set `DATABASE_URL`: either the local stack (`npx supabase start`, needs Docker; then `npx supabase db reset` applies `supabase/migrations/`) or the shared project's session-pooler connection string. Without `DATABASE_URL` the server uses the local stack's default URL.
-- Demo data is loaded by a separate command, not by the server: `python -m backend.app.seed` fills empty tables and keeps existing rows. On start-up the server only checks that the schema exists and logs a warning if the database has no demo data yet. It never creates tables: schema changes are migrations in `supabase/migrations/` (see CONTRIBUTING §5).
-- To return to a clean demo state, run `python -m backend.app.seed --reset` (deletes every app row, then seeds; refused for a non-local database unless `--allow-remote-reset` is also given). Chat seed times are relative to when the seed ran, so reset once before a demo. A database created by an older version keeps its old demo content; the server and the seed command log a warning when that is the case, and one reset fixes it.
-- Other environment variables: `STRATUM_DB_POOL_SIZE` (default 10), `STRATUM_DEMO_AUTOREPLY=0` (turn off the chat's demo auto-replies), `STRATUM_LOCATION_SECRET` (key for the approximate circles of locked spots; random per process when unset).
-- The basemap uses Esri's Light Gray Canvas tiles (a quiet, English-labelled map), which are fine for prototype use. Switch to a keyed tile provider before any production or heavy use (see `docs/ROADMAP.md`).
+The basemap uses Esri's Light Gray Canvas tiles (a quiet, English-labelled map), which are fine for prototype use. Switch to a keyed tile provider before any production or heavy use (see `docs/ROADMAP.md`).
 
 ### Tests and checks
 
 ```powershell
-.\.venv\Scripts\python -m pytest backend/tests -q   # backend tests (scratch Postgres databases; never touch DATABASE_URL)
-.\.venv\Scripts\python scripts\check_js.py          # frontend JS syntax check (must stay ES2018)
-.\.venv\Scripts\python scripts\check_i18n.py        # en / zh-TW / ja keys match, every t('key') exists
+.\.venv\Scripts\python -m pytest backend/tests -q                    # backend tests
+.\.venv\Scripts\python -m pytest backend/tests/test_capsules.py -q   # one feature
+.\.venv\Scripts\python scripts\check_js.py                           # frontend JS syntax check (must stay ES2018)
+.\.venv\Scripts\python scripts\check_i18n.py                         # en / zh-TW / ja keys match, every t('key') exists
 ```
+
+The tests need a local Postgres (the local stack, or `STRATUM_TEST_DATABASE_URL`): they build scratch databases from `supabase/migrations/` and never touch `DATABASE_URL`. CI runs all three on every pull request.
 
 ## Demo tour
 

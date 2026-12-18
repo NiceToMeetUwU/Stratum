@@ -4,7 +4,14 @@ The demo runs as **one Render web service** (free plan, Singapore, next to the
 Supabase database). It serves the API, the static `web/` app and the chat
 WebSocket. The settings live in [`render.yaml`](../render.yaml) (a Render Blueprint).
 
-- **Deploys**: every push to `main` deploys automatically. Nothing else to do.
+- **Deploys**: every push to `main` deploys automatically through
+  [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml): it runs the JS and
+  i18n checks, then calls the service's **deploy hook**. (Render's own auto-deploy is
+  off: the repo is connected by public URL, so Render never hears about pushes.)
+  The hook URL is a secret (anyone with it can start deploys). It is stored only as
+  the repository secret `RENDER_DEPLOY_HOOK`, which only the repo owner can set
+  (GitHub → Settings → Secrets and variables → Actions). If it leaks, regenerate it
+  in Render (service → Settings → Deploy Hook) and update the secret.
 - **Database**: the shared Supabase project. Deploys never run migrations or seeds;
   apply migrations with `supabase db push` as before (see CLAUDE.md), *before*
   merging code that needs them.

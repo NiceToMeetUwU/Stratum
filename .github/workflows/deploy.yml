@@ -1,0 +1,48 @@
+# Deploy to Render after every push to main (Render's own auto-deploy does not
+# fire for this repo: it is connected by public URL, not via the Render GitHub App).
+#
+# The deploy hook URL is a secret: anyone who has it can trigger deploys. It lives
+# only in the repository secret RENDER_DEPLOY_HOOK (Settings -> Secrets and
+# variables -> Actions), never in a file. GitHub masks it in logs, and workflows
+# triggered from forks never receive it. This workflow runs only on push to main
+# and on manual dispatch, never on pull requests.
+name: Deploy to Render
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-render
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install esprima
+      - run: python scripts/check_js.py
+      - run: python scripts/check_i18n.py
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK secret is not set; skipping deploy."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK" -o /dev/null
+          echo "Render deploy triggered for ${GITHUB_SHA::7}."

@@ -1,6 +1,6 @@
 # Design: find trips in a whole Google Timeline (draft)
 
-Status: **prototype**. The browser-side detector exists and passes the sample year (see "Prototype results"); the import UI, API and migration below are not built yet. Product decisions were made by the project owner; thresholds are tuned on the sample data only, not on real exports yet.
+Status: **trip picking is built** (import dialog + the API's points mode). The routine summary (switch, `routine-areas` endpoints, migration, role rule) is **not built yet**: it comes in its own PR. Product decisions were made by the project owner; thresholds are tuned on the sample data only, not on real exports yet.
 
 ## Problem
 
@@ -26,10 +26,11 @@ Goal: the user drops in their whole Timeline export, and Stratum **finds the tri
    - Each card shows the dates (place-local), duration, a destination hint and the distance from home.
    - Destination hint: visit names when the export has them; otherwise a known area label or "about 450 km from home".
    - It also shows the number of stops and a small static preview.
-   - Badges: `overnight`, `day trip`, `recurring` (unticked), `already imported` (unticked; overlaps an existing import of mine).
+   - Badges: `overnight`, `day trip`, `recurring` (unticked), `already imported` (unticked). A trip counts as already imported when one of my imports covers at least half of the shorter of the two time spans and is at most 2 days longer than the trip; a long "everyday" import spanning months does not count.
    - Per-card title (prefilled) and visibility (default `friends`, as today).
-   - A switch, **on by default with clear text**: "Use my everyday places to decide where I'm a local (kept private, never shown)". It uploads the routine summary.
-   - A link, "Import a date range instead", opens the current manual mode as a fallback.
+   - A switch, **on by default with clear text**: "Use my everyday places to decide where I'm a local (kept private, never shown)". It uploads the routine summary. *(Not built yet, see Status.)*
+   - A link, "Import a date range instead", opens the current manual mode as a fallback. It is also offered when no trip is found ("Import the whole file") and when the browser cannot run a module worker.
+   - Not built yet: the destination label from a known area and the small static preview. The card shows visit names when the export has them, otherwise "About N km from home".
 4. **Import N trips**: uploads the selected trips one by one, then a summary ("3 trips imported, 214 stops").
 
 ## Detection pipeline (browser)
@@ -71,7 +72,7 @@ Heavy work runs in a **Web Worker**, so the page stays responsive on a 60 MB fil
 
 | Method | Path | Change |
 |---|---|---|
-| POST 🔒 | `/footprints/import` | Also accepts **already-normalized points**: `{"points": [Point], "source": "google_device", "title"?, "visibility"}`. Exactly one of `data` / `points` is allowed. The server re-validates the points (ranges, times, the 200,000 cap), sorts, dedupes, stores, and returns the same response as today. The raw `data` mode stays for GPX, the seed and older clients. |
+| POST 🔒 | `/footprints/import` | **Built.** Also accepts **already-normalized points**: `{"points": [Point], "source": "google_device", "title"?, "visibility"}`. Exactly one of `data` / `points` is allowed. The server re-validates the points (ranges, times with an offset, the 200,000 cap), sorts, dedupes, stores, and returns the same response as today. The raw `data` mode stays for GPX, the seed, older clients and the dialog's fallback. |
 | PUT 🔒 | `/footprints/routine-areas` | `{"cells": [{"lat", "lng", "days"}]}` **replaces** my routine summary. At most 2,000 cells; `days` 1..3660; centres snapped to the cell grid on the server. Response: `{"count": n}`. |
 | GET 🔒 | `/footprints/routine-areas` | My own summary only (for a "what we keep" screen). Never other users'. |
 | DELETE 🔒 | `/footprints/routine-areas` | Forget it. |
@@ -147,6 +148,8 @@ The generator also writes `sample_year_expected_trips.json`, so the detector can
    - the migration (`supabase/`, shared);
    - the role rule (`users`, shared via role_service).
 4. **Frontend**: the review step in the import dialog (`web/js/features/footprints/importer.js`, i18n), plus the automatic parity page.
+
+Done so far: 1, and the points mode of 2–4 (branch `feature/footprints-trip-import`). Left: the routine summary (switch, endpoints, migration, role rule) and the parity page.
 
 ## Open questions
 

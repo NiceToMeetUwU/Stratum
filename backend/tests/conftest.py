@@ -21,6 +21,7 @@ import math
 import os
 import sys
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
@@ -139,6 +140,21 @@ def demo_login(client, user_id: str):
     res = client.post(f"{API}/auth/demo-login", json={"user_id": user_id})
     assert res.status_code == 200, res.text
     return res
+
+
+@contextmanager
+def moved_home(db, user_id, lat, lng):
+    """Inside the with-block, user_id lives at (lat, lng); the old home is put back after."""
+    old = db.execute("SELECT home_lat, home_lng FROM users WHERE id = ?", (user_id,)).fetchone()
+    db.execute("UPDATE users SET home_lat = ?, home_lng = ? WHERE id = ?", (lat, lng, user_id))
+    db.commit()
+    try:
+        yield
+    finally:
+        db.rollback()
+        db.execute("UPDATE users SET home_lat = ?, home_lng = ? WHERE id = ?",
+                   (old["home_lat"], old["home_lng"], user_id))
+        db.commit()
 
 
 def session_token(client, res) -> str:

@@ -10,7 +10,7 @@ from backend.app.core.geo import approximate_point, haversine_m, offset_point
 from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.discover import service
-from conftest import API, bearing
+from conftest import API, bearing, moved_home
 
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
@@ -524,14 +524,9 @@ def test_review_snapshot_does_not_change_when_user_moves(client, auth, db, clean
     res = post_review(client, auth("u_mika"), "plc_kamo_turtles")
     review_id = res.json()["review"]["id"]
     cleanup_reviews.append(review_id)
-    db.execute("UPDATE users SET home_lat = 0, home_lng = 0 WHERE id = 'u_mika'")
-    db.commit()
-    try:
+    with moved_home(db, "u_mika", 0, 0):
         reviews = get_reviews(client, "plc_kamo_turtles")
         assert next(r for r in reviews if r["id"] == review_id)["author_role"] == "local"
-    finally:
-        db.execute("UPDATE users SET home_lat = 35.0300, home_lng = 135.7720 WHERE id = 'u_mika'")
-        db.commit()
 
 
 # ---- GET /merchants/{id} -----------------------------------------------------------------

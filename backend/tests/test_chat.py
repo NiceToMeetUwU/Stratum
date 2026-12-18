@@ -15,7 +15,7 @@ from backend.app.core.geo import haversine_m
 from backend.app.core.ids import new_id, now_iso, parse_iso
 from backend.app.features.chat import demo_autoreply, service
 from backend.app.features.chat.ws import manager, parse_position
-from conftest import API
+from conftest import API, moved_home
 
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
@@ -191,17 +191,11 @@ def test_post_author_role(client, auth, user_id, point, role):
 def test_author_role_is_a_snapshot(client, auth, db):
     msg = post(client, auth("u_leo"), "a traveler's view", DEMACHI).json()["message"]
     assert msg["author_role"] == "traveler"
-    home = db.execute("SELECT home_lat, home_lng FROM users WHERE id = 'u_leo'").fetchone()
-    db.execute("UPDATE users SET home_lat = ?, home_lng = ? WHERE id = 'u_leo'", (DEMACHI["lat"], DEMACHI["lng"]))
-    db.commit()
-    try:
+    with moved_home(db, "u_leo", DEMACHI["lat"], DEMACHI["lng"]):
         stored = [m for m in nearby(client, DEMACHI)["messages"] if m["id"] == msg["id"]][0]
         assert stored["author_role"] == "traveler"  # unchanged after "moving"
         newer = post(client, auth("u_leo"), "now a local", DEMACHI).json()["message"]
         assert newer["author_role"] == "local"
-    finally:
-        db.execute("UPDATE users SET home_lat = ?, home_lng = ? WHERE id = 'u_leo'", (home["home_lat"], home["home_lng"]))
-        db.commit()
 
 
 @pytest.mark.parametrize("payload", [

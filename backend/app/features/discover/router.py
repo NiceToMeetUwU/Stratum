@@ -8,7 +8,7 @@ Hidden gems are gated by the viewer's position (unlock on site, docs/API.md):
 the public read endpoints take optional lat/lng and an optional token and pass
 the viewer's position and own merchant id to the service.
 """
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -67,6 +67,25 @@ def _viewer_merchant_id(conn: Connection, user: Optional[Dict[str, Any]]) -> Opt
     return merchant["id"] if merchant else None
 
 
+class _Viewer:
+    """Who is looking: the merchant they own (always sees its places) and the gems
+    they unlocked before (permanent unlocks, ARCHITECTURE §1). Anonymous: neither."""
+
+    def __init__(self, conn: Connection, user: Optional[Dict[str, Any]]) -> None:
+        self.user = user
+        self.merchant_id = _viewer_merchant_id(conn, user)
+        self.unlocked = service.unlocked_place_ids(conn, user["id"]) if user else frozenset()
+
+    def remember(self, conn: Connection, places: List[Dict[str, Any]]) -> None:
+        """Store the gems these places show revealed for the first time (signed-in only)."""
+        if self.user is None:
+            return
+        new = service.newly_unlocked(places, self.unlocked, self.merchant_id)
+        if new:
+            with transaction(conn):
+                service.record_unlocks(conn, self.user["id"], new)
+
+
 def _require_place(conn: Connection, place_id: str) -> None:
     if not service.place_exists(conn, place_id):
         raise HTTPException(status_code=404, detail="Place not found")
@@ -105,10 +124,12 @@ def list_places(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
+    viewer = _Viewer(conn, user)
     places = service.list_places(
         conn, lat, lng, radius_m, category=_parse_category(category), hidden_gem=hidden_gem,
-        viewer_merchant_id=_viewer_merchant_id(conn, user),
+        viewer_merchant_id=viewer.merchant_id, unlocked=viewer.unlocked,
     )
+    viewer.remember(conn, places)
     return {"places": places}
 
 
@@ -121,9 +142,11 @@ def get_place(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
-    place = service.get_place(conn, place_id, lat, lng, _viewer_merchant_id(conn, user))
+    viewer = _Viewer(conn, user)
+    place = service.get_place(conn, place_id, lat, lng, viewer.merchant_id, viewer.unlocked)
     if place is None:
         raise HTTPException(status_code=404, detail="Place not found")
+    viewer.remember(conn, [place])
     return {
         "place": place,
         # A locked hidden gem does not reveal who runs it.
@@ -143,9 +166,11 @@ def list_reviews(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
-    place = service.get_place(conn, place_id, lat, lng, _viewer_merchant_id(conn, user))
+    viewer = _Viewer(conn, user)
+    place = service.get_place(conn, place_id, lat, lng, viewer.merchant_id, viewer.unlocked)
     if place is None:
         raise HTTPException(status_code=404, detail="Place not found")
+    viewer.remember(conn, [place])
     if place["locked"]:
         raise HTTPException(status_code=403, detail=LOCKED_GEM_DETAIL)
     return {"reviews": service.list_reviews(conn, place_id, role)}
@@ -180,7 +205,9 @@ def get_merchant(
     merchant = service.get_merchant(conn, merchant_id)
     if merchant is None:
         raise HTTPException(status_code=404, detail="Merchant not found")
-    places = service.list_merchant_places(conn, merchant_id, lat, lng, _viewer_merchant_id(conn, user))
+    viewer = _Viewer(conn, user)
+    places = service.list_merchant_places(conn, merchant_id, lat, lng, viewer.merchant_id, viewer.unlocked)
+    viewer.remember(conn, places)
     return {"merchant": merchant, "places": places}
 
 

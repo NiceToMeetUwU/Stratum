@@ -164,14 +164,15 @@ async function signup(ctx, email, password, displayName) {
 
 /** End this session on the server, then clear it locally. */
 async function logout(ctx) {
-  const seq = ++loginSeq;
+  ++loginSeq; // a login still on its way must not apply after this
   try {
     await sessionRequest(ctx, '/auth/logout', {});
   } catch (err) {
     // Still clear locally: the session expires anyway.
     console.error(err);
   }
-  if (seq !== loginSeq) return; // a login started meanwhile: the store is its now
+  // Always clear, also when a login was started meanwhile: the queue sends that login
+  // only after this logout, so it applies (or fails) on top of the signed-out state.
   ctx.store.set({ me: null, friends: [], context: null });
   ctx.events.emit('session:changed', { me: null });
   ctx.ui.toast(ctx.t('session.auth.signedOut'), { type: 'success' });

@@ -9,6 +9,7 @@
 import {
   OPEN_PRESETS, PANEL_IDS, formatOpenAt, isDesktop, parseLocalInputValue, presetOpenAt, toLocalInputValue,
 } from './util.js';
+import { pinIcon } from './markers.js';
 
 const TITLE_MAX = 80;
 const BODY_MAX = 2000;
@@ -71,12 +72,7 @@ export function createForm(feature) {
       interactive: false,
     }).addTo(previewLayer);
     L.marker(ll, {
-      icon: L.divIcon({
-        className: 'capsule-marker capsule-marker--preview',
-        html: '<span class="capsule-pin"><span class="capsule-pin-glyph">✉️</span></span>',
-        iconSize: [40, 46],
-        iconAnchor: [20, 44],
-      }),
+      icon: pinIcon('capsule-marker--preview', '<span class="capsule-pin-glyph">✉️</span>'),
       interactive: false,
       keyboard: false,
       zIndexOffset: 900,
@@ -116,9 +112,9 @@ export function createForm(feature) {
 
   function visibilityControl() {
     const options = [
-      ['friends', t('capsules.form.visFriends')],
-      ['public', t('capsules.form.visPublic')],
-      ['private', t('capsules.form.visPrivate')],
+      ['friends', t('capsules.visibility.friends')],
+      ['public', t('capsules.visibility.public')],
+      ['private', t('capsules.visibility.private')],
     ];
     const hint = h('span', { class: 'capsule-form-hint capsule-form-vis-hint', 'aria-live': 'polite' });
     const buttons = options.map(function (opt) {

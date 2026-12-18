@@ -7,6 +7,8 @@ export const EMOJI = ['❤️', '🥹', '😂', '🙌', '🌸'];
 export const GLYPHS = { unlocked: '💌', locked: '🔒', notyet: '⏳', approx: '✉️' };
 
 export const PANEL_IDS = { detail: 'capsule-detail', list: 'capsule-list', create: 'capsule-create' };
+// Shared store key (ARCHITECTURE §5), set by the Footprints "Strangers" chip.
+export const STRANGERS_KEY = 'showStrangerCapsules';
 
 /** 'unlocked' | 'locked' (too far) | 'notyet' (on site, but before open_at). */
 export function capsuleStatus(c) {
@@ -61,14 +63,14 @@ export function reactionTotal(counts) {
 export const OPEN_PRESETS = ['none', 'hour', 'morning', 'week', 'month', 'year', 'custom'];
 
 /** Hour (local time) used by the "Tomorrow morning" preset. */
-export const MORNING_HOUR = 9;
+const MORNING_HOUR = 9;
 
 function pad2(n) {
   return (n < 10 ? '0' : '') + n;
 }
 
 /** Add calendar months, clamping the day (Jan 31 + 1 month = Feb 28/29, not Mar 3). */
-export function addMonths(date, months) {
+function addMonths(date, months) {
   const d = new Date(date.getTime());
   const day = d.getDate();
   d.setDate(1);

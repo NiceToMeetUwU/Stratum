@@ -1,7 +1,7 @@
 // features/capsules/detail.js — the capsule panel (GET /capsules/{id}).
 //   locked   → friendly lock message, "show on map", on-site explanation
-//   approx   → someone else's capsule > 1 km away: "somewhere around here", the author's
-//              place label as a hint, "get within 1 km to see the exact spot"
+//   approx   → someone else's capsule before the user reaches it: "somewhere around here",
+//              the author's place label as a hint, "walk into the circle to open it"
 //   unlocked → letter body, reactions bar, comments + composer
 //   author   → delete button
 // All user text goes through h()/textContent.
@@ -355,6 +355,5 @@ export function createDetail(feature) {
     close: close,
     syncWith: syncWith,
     onPositionChanged: onPositionChanged,
-    isOpen: function () { return !!current; },
   };
 }

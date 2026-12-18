@@ -8,7 +8,7 @@
 //         list.js    "💌 n" toolbar chip + list panel
 //         form.js    create form with live radius preview + map pick
 //         util.js    shared helpers / constants
-//         i18n.js    en + zh-TW strings ("capsules." keys)
+//         i18n.js    en, zh-TW and ja strings ("capsules." keys)
 //
 // Async rules: every list load carries a sequence number (state.seq). Anything that
 // changes the inputs (position, account, mode) bumps it IMMEDIATELY, so a response for
@@ -16,21 +16,20 @@
 // When a loaded capsule is on site but still time-locked (lock_reason 'not_yet'), a
 // timer reloads the list right after its open_at, so it unlocks in front of the user.
 //
-// Unlock on site (ARCHITECTURE §1): someone else's capsule more than 1 km away only comes
-// with an approximate circle (approx_radius_m). Every position change reloads the list
-// (debounced), so the exact spot appears as soon as the user comes within 1 km. Do not add
-// a minimum-move threshold: unlock radii can be as small as 50 m.
+// Unlock on site (ARCHITECTURE §1): someone else's capsule comes with an approximate circle
+// (approx_radius_m) until the user is on site (inside that circle or its unlock radius) or
+// has opened it before. Every position change reloads the list (debounced), so it opens as
+// soon as the user walks into the circle. Do not add a minimum-move threshold: unlock radii
+// can be as small as 50 m.
 
 import { registerCapsuleMessages } from './i18n.js';
 import { createMarkers } from './markers.js';
 import { createDetail } from './detail.js';
 import { createList } from './list.js';
 import { createForm } from './form.js';
-import { PANEL_IDS, isApprox } from './util.js';
+import { PANEL_IDS, STRANGERS_KEY, isApprox } from './util.js';
 
 const MODE = 'footprints';
-// Shared store key (ARCHITECTURE §5), set by the Footprints "Strangers" chip.
-const STRANGERS_KEY = 'showStrangerCapsules';
 const POSITION_DEBOUNCE_MS = 400;
 const MAX_UNLOCK_TOASTS = 3;
 const SPOT_ZOOM = 16;               // "show on map": exact spot
@@ -223,10 +222,15 @@ export function init(ctx) {
     el.addEventListener('click', function () { detail.open(c.id); }); // tap the toast to read it
   }
 
-  function resetData() {
-    invalidate(); // drop in-flight responses
+  /** Drop in-flight responses and stop the pending reload and open-time timers. */
+  function stopPending() {
+    invalidate();
     window.clearTimeout(state.timer);
     clearOpenTimer();
+  }
+
+  function resetData() {
+    stopPending();
     state.capsules = [];
     state.loadedFor = null;
     state.failed = false;
@@ -246,9 +250,7 @@ export function init(ctx) {
   function deactivate() {
     if (!state.active) return;
     state.active = false;
-    invalidate(); // a response landing after we left the mode must not render
-    window.clearTimeout(state.timer);
-    clearOpenTimer();
+    stopPending(); // a response landing after we left the mode must not render
     markers.hide();
     list.unmount();
     ctx.ui.closePanel(PANEL_IDS.detail);

@@ -110,8 +110,10 @@ def require_merchant(
 
 
 def _require_own_place(conn: Connection, place_id: str, merchant: Dict[str, Any]) -> None:
-    owner = require_found(service.place_merchant_id(conn, place_id), "Place not found")
-    if owner != merchant["id"]:  # owner is the merchant, not the user (require_owner compares user ids)
+    source = require_found(service.place_source(conn, place_id), "Place not found")
+    # A local spot (merchant_id NULL) is public, so it is "not yours" (403) too, not missing.
+    # The owner is a merchant, not a user: require_owner compares user ids.
+    if source["merchant_id"] != merchant["id"]:
         raise HTTPException(status_code=403, detail="You can only change your own places")
 
 

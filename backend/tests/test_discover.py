@@ -742,6 +742,27 @@ def approx_of(place_id):
     return approximate_point(place_id, real["lat"], real["lng"], config.APPROX_RADIUS_M, config.location_secret())
 
 
+def bearing_from_spot_to_centre(place_id):
+    """Compass bearing (radians) from a gem's real spot to its approximate centre (flat-earth, fine at 100s of m)."""
+    real = SEEDED[place_id]
+    a_lat, a_lng = approx_of(place_id)
+    north = a_lat - real["lat"]
+    east = (a_lng - real["lng"]) * math.cos(math.radians(real["lat"]))
+    return math.atan2(east, north)
+
+
+def beyond_centre(place_id, dist_m):
+    """A point dist_m from the approximate centre, on the side away from the real spot."""
+    a_lat, a_lng = approx_of(place_id)
+    return offset_point(a_lat, a_lng, dist_m, bearing_from_spot_to_centre(place_id))
+
+
+def gem_with_farthest_centre():
+    """The seeded hidden gem whose approximate centre is farthest from its real spot (secret-dependent)."""
+    gems = [pid for pid, p in SEEDED.items() if p.get("hidden_gem")]
+    return max(gems, key=lambda pid: haversine_m(*approx_of(pid), SEEDED[pid]["lat"], SEEDED[pid]["lng"]))
+
+
 def assert_locked(place, place_id):
     seeded = SEEDED[place_id]
     assert set(place) == PLACE_KEYS
@@ -784,8 +805,11 @@ def test_hidden_gem_locked_without_position(client):
 
 
 def test_hidden_gem_locked_from_afar(client):
-    # ~600 m north of the turtles: outside the 500 m reveal radius.
-    lat, lng = offset_point(SEEDED["plc_kamo_turtles"]["lat"], SEEDED["plc_kamo_turtles"]["lng"], 600, 0.0)
+    # 600 m from the turtles, on the far side from the approximate centre: outside
+    # both the 500 m reveal radius and the 400 m circle (whatever the secret is).
+    real = SEEDED["plc_kamo_turtles"]
+    lat, lng = offset_point(real["lat"], real["lng"], 600, bearing_from_spot_to_centre("plc_kamo_turtles") + math.pi)
+    assert haversine_m(lat, lng, *approx_of("plc_kamo_turtles")) > config.APPROX_RADIUS_M
     body = client.get(f"{API}/places/plc_kamo_turtles", params={"lat": lat, "lng": lng}).json()
     place = body["place"]
     assert_locked(place, "plc_kamo_turtles")
@@ -805,6 +829,63 @@ def test_hidden_gem_revealed_within_500_m(client):
     assert body["merchant"]["id"] == "m_kamo"
     listed = next(p for p in get_places(client, lat=lat, lng=lng) if p["id"] == "plc_kamo_turtles")
     assert_revealed(listed, "plc_kamo_turtles")
+
+
+def test_hidden_gem_revealed_anywhere_inside_its_circle(client):
+    """Walking into the drawn circle reveals the gem, even where the circle reaches
+    beyond HIDDEN_GEM_REVEAL_RADIUS_M of the real spot (ARCHITECTURE §1)."""
+    place_id = gem_with_farthest_centre()
+    real = SEEDED[place_id]
+    lat, lng = beyond_centre(place_id, config.APPROX_RADIUS_M - 10)  # just inside the circle
+    assert haversine_m(lat, lng, real["lat"], real["lng"]) > config.HIDDEN_GEM_REVEAL_RADIUS_M
+    body = client.get(f"{API}/places/{place_id}", params={"lat": lat, "lng": lng}).json()
+    assert_revealed(body["place"], place_id)
+    listed = next(p for p in get_places(client, lat=lat, lng=lng) if p["id"] == place_id)
+    assert_revealed(listed, place_id)
+    assert client.get(f"{API}/places/{place_id}/reviews", params={"lat": lat, "lng": lng}).status_code == 200
+
+
+def test_hidden_gem_just_outside_its_circle_and_beyond_500_m_stays_locked(client):
+    place_id = gem_with_farthest_centre()
+    real = SEEDED[place_id]
+    lat, lng = beyond_centre(place_id, config.APPROX_RADIUS_M + 10)  # just outside the circle
+    assert haversine_m(lat, lng, real["lat"], real["lng"]) > config.HIDDEN_GEM_REVEAL_RADIUS_M
+    body = client.get(f"{API}/places/{place_id}", params={"lat": lat, "lng": lng}).json()
+    assert_locked(body["place"], place_id)
+    res = client.get(f"{API}/places/{place_id}/reviews", params={"lat": lat, "lng": lng})
+    assert res.status_code == 403 and res.json()["detail"] == LOCKED_DETAIL
+
+
+def _gem_row(place_id="plc_unit_gem", lat=35.0, lng=135.0):
+    return {"id": place_id, "lat": lat, "lng": lng, "hidden_gem": 1, "merchant_id": "m_unit"}
+
+
+def test_is_revealed_inside_circle_beyond_reveal_radius():
+    """Unit test (no database): the circle check in service.is_revealed."""
+    row = _gem_row()
+    a_lat, a_lng = service._approx_centre(row)
+    north, east = a_lat - row["lat"], (a_lng - row["lng"]) * math.cos(math.radians(row["lat"]))
+    away = math.atan2(east, north)
+    offset = haversine_m(a_lat, a_lng, row["lat"], row["lng"])
+    inside = offset_point(a_lat, a_lng, config.APPROX_RADIUS_M - 5, away)
+    outside = offset_point(a_lat, a_lng, config.APPROX_RADIUS_M + 5, away)
+    assert haversine_m(*outside, row["lat"], row["lng"]) > config.HIDDEN_GEM_REVEAL_RADIUS_M
+    assert service.is_revealed(row, *inside) is True
+    assert service.is_revealed(row, *outside) is False
+    if offset + config.APPROX_RADIUS_M - 5 > config.HIDDEN_GEM_REVEAL_RADIUS_M:
+        assert haversine_m(*inside, row["lat"], row["lng"]) > config.HIDDEN_GEM_REVEAL_RADIUS_M
+
+
+def test_is_revealed_keeps_the_other_rules():
+    """Unit test (no database): reveal radius, owner bypass and no-position stay as before."""
+    row = _gem_row()
+    near = offset_point(row["lat"], row["lng"], config.HIDDEN_GEM_REVEAL_RADIUS_M - 5, 1.0)
+    far = offset_point(row["lat"], row["lng"], 2000, 1.0)
+    assert service.is_revealed(row, *near) is True
+    assert service.is_revealed(row, *far) is False
+    assert service.is_revealed(row, *far, viewer_merchant_id="m_unit") is True
+    assert service.is_revealed(row, None, None) is False
+    assert service.is_revealed(dict(row, hidden_gem=0), *far) is True
 
 
 def test_approximate_centre_is_near_stable_and_not_exact(client):

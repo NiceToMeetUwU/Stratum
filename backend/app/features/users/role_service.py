@@ -3,9 +3,9 @@
 Other features call compute_context() / role_for() when they need to snapshot
 `author_role` on a review or chat message. decide_role() is the pure rule.
 """
-import sqlite3
 from typing import Any, Dict, Mapping, Optional, Tuple
 
+from ...core.db import Connection
 from ...core import config
 from ...core.areas import area_label_for
 from ...core.geo import haversine_m
@@ -32,7 +32,7 @@ def _distance_from_home(user: Mapping[str, Any], lat: float, lng: float) -> Opti
 
 
 def compute_context(
-    conn: sqlite3.Connection, user: Mapping[str, Any], lat: float, lng: float
+    conn: Connection, user: Mapping[str, Any], lat: float, lng: float
 ) -> Dict[str, Any]:
     """Context dict (see docs/API.md) for `user` (a users row) at (lat, lng)."""
     is_merchant = user["account_type"] == "merchant"
@@ -55,6 +55,6 @@ def compute_context(
     }
 
 
-def role_for(conn: sqlite3.Connection, user: Mapping[str, Any], lat: float, lng: float) -> str:
+def role_for(conn: Connection, user: Mapping[str, Any], lat: float, lng: float) -> str:
     """Just the role string: 'local' | 'traveler' | 'merchant'."""
     return compute_context(conn, user, lat, lng)["role"]

@@ -11,11 +11,11 @@ description, tags, photo or merchant, and its lat/lng is an approximate centre.
 Services never commit: the router wraps every write in `with transaction(conn):`.
 """
 import json
-import sqlite3
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from ...core import config
 from ...core.areas import area_label_for
+from ...core.db import Connection
 from ...core.geo import approximate_point, bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso
 from ...core.schemas import user_columns, user_public
@@ -29,9 +29,9 @@ _REVIEW_STATS_SQL = """
     SELECT place_id,
            COUNT(*)                                                         AS rs_count,
            ROUND(AVG(rating), 2)                                            AS rs_avg,
-           SUM(author_role = 'local')                                       AS rs_local_count,
+           COUNT(*) FILTER (WHERE author_role = 'local')                    AS rs_local_count,
            ROUND(AVG(CASE WHEN author_role = 'local' THEN rating END), 2)   AS rs_local_avg,
-           SUM(author_role = 'traveler')                                    AS rs_traveler_count,
+           COUNT(*) FILTER (WHERE author_role = 'traveler')                 AS rs_traveler_count,
            ROUND(AVG(CASE WHEN author_role = 'traveler' THEN rating END), 2) AS rs_traveler_avg
       FROM reviews
      GROUP BY place_id
@@ -147,7 +147,7 @@ def review_from_row(row: Mapping[str, Any]) -> Dict[str, Any]:
 
 # ---- places ------------------------------------------------------------------
 def list_places(
-    conn: sqlite3.Connection,
+    conn: Connection,
     lat: Optional[float] = None,
     lng: Optional[float] = None,
     radius_m: float = DEFAULT_RADIUS_M,
@@ -189,7 +189,7 @@ def list_places(
 
 
 def get_place(
-    conn: sqlite3.Connection,
+    conn: Connection,
     place_id: str,
     lat: Optional[float] = None,
     lng: Optional[float] = None,
@@ -201,7 +201,7 @@ def get_place(
 
 
 def list_merchant_places(
-    conn: sqlite3.Connection,
+    conn: Connection,
     merchant_id: str,
     lat: Optional[float] = None,
     lng: Optional[float] = None,
@@ -218,7 +218,7 @@ def list_merchant_places(
     return [place_from_row(r, lat, lng, viewer_merchant_id) for r in rows]
 
 
-def create_place(conn: sqlite3.Connection, merchant_id: str, data: Mapping[str, Any]) -> Dict[str, Any]:
+def create_place(conn: Connection, merchant_id: str, data: Mapping[str, Any]) -> Dict[str, Any]:
     place_id = new_id("plc")
     conn.execute(
         "INSERT INTO places (id, merchant_id, name, category, description, lat, lng,"
@@ -239,7 +239,7 @@ def create_place(conn: sqlite3.Connection, merchant_id: str, data: Mapping[str, 
 _PATCHABLE = ("name", "category", "description", "lat", "lng", "hidden_gem", "tags")
 
 
-def update_place(conn: sqlite3.Connection, place_id: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
+def update_place(conn: Connection, place_id: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
     """Apply a partial update; area_label is recomputed when the location moves.
 
     Returns the owner's view of the place (never locked).
@@ -263,25 +263,25 @@ def update_place(conn: sqlite3.Connection, place_id: str, updates: Mapping[str, 
     return get_place(conn, place_id, viewer_merchant_id=owner)
 
 
-def delete_place(conn: sqlite3.Connection, place_id: str) -> None:
+def delete_place(conn: Connection, place_id: str) -> None:
     # Reviews would cascade via the FK too; deleting them explicitly keeps the
-    # behaviour obvious and independent of PRAGMA foreign_keys.
+    # behaviour obvious and independent of the schema's cascade rules.
     conn.execute("DELETE FROM reviews WHERE place_id = ?", (place_id,))
     conn.execute("DELETE FROM places WHERE id = ?", (place_id,))
 
 
 # ---- merchants ---------------------------------------------------------------
-def get_merchant(conn: sqlite3.Connection, merchant_id: str) -> Optional[Dict[str, Any]]:
+def get_merchant(conn: Connection, merchant_id: str) -> Optional[Dict[str, Any]]:
     row = conn.execute(_MERCHANT_SELECT + " WHERE m.id = ?", (merchant_id,)).fetchone()
     return merchant_from_row(row) if row else None
 
 
-def get_merchant_by_owner(conn: sqlite3.Connection, user_id: str) -> Optional[Dict[str, Any]]:
+def get_merchant_by_owner(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
     row = conn.execute(_MERCHANT_SELECT + " WHERE m.owner_user_id = ?", (user_id,)).fetchone()
     return merchant_from_row(row) if row else None
 
 
-def place_merchant_id(conn: sqlite3.Connection, place_id: str) -> Optional[str]:
+def place_merchant_id(conn: Connection, place_id: str) -> Optional[str]:
     """Owner merchant id of a place, or None if the place does not exist."""
     row = conn.execute("SELECT merchant_id FROM places WHERE id = ?", (place_id,)).fetchone()
     return row["merchant_id"] if row else None
@@ -294,22 +294,22 @@ _REVIEW_SELECT = (
 )
 
 
-def list_reviews(conn: sqlite3.Connection, place_id: str, role: str = "all") -> List[Dict[str, Any]]:
+def list_reviews(conn: Connection, place_id: str, role: str = "all") -> List[Dict[str, Any]]:
     """Reviews of a place, newest first; role = all | local | traveler."""
     sql, params = _REVIEW_SELECT + " WHERE r.place_id = ?", [place_id]
     if role != "all":
         sql += " AND r.author_role = ?"
         params.append(role)
-    sql += " ORDER BY r.created_at DESC, r.rowid DESC"
+    sql += " ORDER BY r.created_at DESC, r.seq DESC"
     return [review_from_row(r) for r in conn.execute(sql, params)]
 
 
-def get_review(conn: sqlite3.Connection, review_id: str) -> Optional[Dict[str, Any]]:
+def get_review(conn: Connection, review_id: str) -> Optional[Dict[str, Any]]:
     row = conn.execute(_REVIEW_SELECT + " WHERE r.id = ?", (review_id,)).fetchone()
     return review_from_row(row) if row else None
 
 
-def review_role(conn: sqlite3.Connection, place_id: str, user: Mapping[str, Any]) -> Optional[str]:
+def review_role(conn: Connection, place_id: str, user: Mapping[str, Any]) -> Optional[str]:
     """The role `user` reviews this place with, or None if the place does not exist.
 
     The role is relative to the PLACE's location, not to where the reviewer stands:
@@ -325,7 +325,7 @@ def review_role(conn: sqlite3.Connection, place_id: str, user: Mapping[str, Any]
 
 
 def create_review(
-    conn: sqlite3.Connection,
+    conn: Connection,
     place_id: str,
     user: Mapping[str, Any],
     rating: int,
@@ -344,5 +344,5 @@ def create_review(
     return get_review(conn, review_id)
 
 
-def place_exists(conn: sqlite3.Connection, place_id: str) -> bool:
+def place_exists(conn: Connection, place_id: str) -> bool:
     return conn.execute("SELECT 1 FROM places WHERE id = ?", (place_id,)).fetchone() is not None

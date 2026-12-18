@@ -3,7 +3,7 @@
 The `merchants` rows (m_kamo, ...) are seeded by the discover feature; here we
 only create the owner user accounts (u_m_*), homed at their shop's area.
 """
-import sqlite3
+from ..core.db import Connection
 
 SEED_CREATED_AT = "2023-01-01T00:00:00Z"
 
@@ -35,7 +35,7 @@ USERS = [
 FRIEND_PAIRS = [("u_an", "u_jay"), ("u_an", "u_mika"), ("u_jay", "u_mika")]
 
 
-def seed(conn: sqlite3.Connection) -> None:
+def seed(conn: Connection) -> None:
     if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
         return  # already seeded
     conn.executemany(
@@ -46,6 +46,7 @@ def seed(conn: sqlite3.Connection) -> None:
     )
     pairs = FRIEND_PAIRS + [(b, a) for a, b in FRIEND_PAIRS]
     conn.executemany(
-        "INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)",
+        "INSERT INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)"
+        " ON CONFLICT DO NOTHING",
         [(a, b, SEED_CREATED_AT) for a, b in pairs],
     )

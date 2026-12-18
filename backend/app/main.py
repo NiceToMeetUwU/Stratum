@@ -1,13 +1,14 @@
 """FastAPI entrypoint: `uvicorn backend.app.main:app` (or `python run.py`)."""
 import logging
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 
 from .core import config
-from .core.db import delete_database, get_conn, migrate
+from .core.db import close_pool, connect, get_conn, is_local_url, missing_tables, reset_database
 from .core.middleware import BodySizeLimitMiddleware
 from .features.capsules.router import router as capsules_router
 from .features.chat.router import router as chat_router
@@ -32,14 +33,43 @@ class NoCacheStaticFiles(StaticFiles):
         return response
 
 
+class DatabaseNotReady(RuntimeError):
+    pass
+
+
 def init_database() -> None:
-    """Reset (if STRATUM_RESET_DB=1), migrate and seed the database."""
-    if config.reset_db():
-        log.warning("STRATUM_RESET_DB=1: deleting %s", config.db_path())
-        delete_database()
+    """Check the schema, reset (if STRATUM_RESET_DB=1) and seed the database.
+
+    The schema itself comes from supabase/migrations/ (Supabase CLI), not from here.
+    """
+    url = config.database_url()
+    try:
+        connect(url).close()  # fail fast with a clear message instead of a pool timeout
+    except Exception as exc:
+        host = urlparse(url).hostname or "?"
+        raise DatabaseNotReady(
+            f"Cannot connect to the database at host {host!r}: {exc.__class__.__name__}. "
+            "Set DATABASE_URL in .env (see .env.example), or start the local stack "
+            "with `npx supabase start`."
+        ) from None
     conn = get_conn()
     try:
-        migrate(conn)
+        missing = missing_tables(conn)
+        if missing:
+            raise DatabaseNotReady(
+                "Database schema is missing tables (%s). Apply supabase/migrations/ first: "
+                "`supabase db reset` (local) or `supabase db push` (linked project)."
+                % ", ".join(missing)
+            )
+        if config.reset_db():
+            url = config.database_url()
+            if not is_local_url(url) and not config.allow_remote_reset():
+                raise DatabaseNotReady(
+                    "STRATUM_RESET_DB=1 refuses to wipe a non-local database. "
+                    "Set STRATUM_ALLOW_REMOTE_RESET=1 as well if you really mean it."
+                )
+            log.warning("STRATUM_RESET_DB=1: deleting every row in the app tables")
+            reset_database(conn)
         run_seed(conn)
     finally:
         conn.close()
@@ -48,7 +78,10 @@ def init_database() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_database()
-    yield
+    try:
+        yield
+    finally:
+        close_pool()
 
 
 def create_app() -> FastAPI:

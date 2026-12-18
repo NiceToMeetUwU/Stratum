@@ -9,9 +9,9 @@ Each review's author_role is computed with the same rule as live reviews
 Every seeded place gets an illustration at photo_url() (web/assets/places/<id>.svg).
 """
 import json
-import sqlite3
 from typing import Any, Dict, List
 
+from ...core.db import Connection
 from ...core.areas import area_label_for
 from ..users import role_service
 
@@ -1173,7 +1173,7 @@ PLACES: List[Dict[str, Any]] = [
 ]
 
 
-def _insert_merchants(conn: sqlite3.Connection) -> None:
+def _insert_merchants(conn: Connection) -> None:
     conn.executemany(
         "INSERT INTO merchants (id, owner_user_id, name, category, description, lat, lng,"
         " address, area_label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1181,7 +1181,7 @@ def _insert_merchants(conn: sqlite3.Connection) -> None:
     )
 
 
-def _insert_place(conn: sqlite3.Connection, place: Dict[str, Any]) -> None:
+def _insert_place(conn: Connection, place: Dict[str, Any]) -> None:
     conn.execute(
         "INSERT INTO places (id, merchant_id, name, category, description, lat, lng,"
         " area_label, hidden_gem, tags, photo_url, created_at)"
@@ -1198,7 +1198,7 @@ def _insert_place(conn: sqlite3.Connection, place: Dict[str, Any]) -> None:
     )
 
 
-def _insert_reviews(conn: sqlite3.Connection, place: Dict[str, Any], users: Dict[str, Any]) -> None:
+def _insert_reviews(conn: Connection, place: Dict[str, Any], users: Dict[str, Any]) -> None:
     for i, (user_id, rating, created_at, body) in enumerate(place["reviews"], start=1):
         # Same rule as live reviews (service.review_role): the author's role
         # relative to the place's location, wherever they happened to be.
@@ -1210,7 +1210,7 @@ def _insert_reviews(conn: sqlite3.Connection, place: Dict[str, Any], users: Dict
         )
 
 
-def seed(conn: sqlite3.Connection) -> None:
+def seed(conn: Connection) -> None:
     if conn.execute("SELECT 1 FROM merchants LIMIT 1").fetchone():
         return  # already seeded
     users = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM users")}

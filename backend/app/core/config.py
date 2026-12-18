@@ -13,9 +13,13 @@ APP_VERSION = "0.2.0"
 BASE_DIR = Path(__file__).resolve().parents[3]
 BACKEND_DIR = BASE_DIR / "backend"
 APP_DIR = BACKEND_DIR / "app"
-MIGRATIONS_DIR = APP_DIR / "db" / "migrations"
+MIGRATIONS_DIR = BASE_DIR / "supabase" / "migrations"   # Postgres schema (Supabase CLI)
+LEGACY_SQLITE_MIGRATIONS_DIR = APP_DIR / "db" / "migrations"  # old SQLite schema, kept for reference
 WEB_DIR = BASE_DIR / "web"
-DEFAULT_DB_PATH = BACKEND_DIR / "stratum.db"
+DEFAULT_DB_PATH = BACKEND_DIR / "stratum.db"   # old SQLite file (scripts/copy_sqlite_to_postgres.py)
+
+# Local Supabase stack (`supabase start`) default; override with DATABASE_URL in .env.
+DEFAULT_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 
 # ---- role rules (docs/ARCHITECTURE.md §1) ----------------------------------
 HOME_RADIUS_M = 5000        # within this distance of home -> local (reason=home)
@@ -39,6 +43,23 @@ def _flag(name: str, default: str = "0") -> bool:
     return os.environ.get(name, default).strip().lower() in ("1", "true", "yes", "on")
 
 
+def database_url() -> str:
+    """Postgres connection string: DATABASE_URL, else the local Supabase stack.
+
+    Secret when it points at a hosted project: keep it in .env (gitignored) or the
+    host's secret store, never in web/ or git.
+    """
+    return os.environ.get("DATABASE_URL", "").strip() or DEFAULT_DATABASE_URL
+
+
+def db_pool_size() -> int:
+    """STRATUM_DB_POOL_SIZE: max pooled connections per server process (default 10)."""
+    try:
+        return max(2, int(os.environ.get("STRATUM_DB_POOL_SIZE", "10")))
+    except ValueError:
+        return 10
+
+
 _LOCATION_SECRET = None
 
 
@@ -58,14 +79,21 @@ def location_secret() -> bytes:
 
 
 def db_path() -> Path:
-    """SQLite file path: STRATUM_DB_PATH or backend/stratum.db."""
+    """Old SQLite file path (STRATUM_DB_PATH or backend/stratum.db); only the copy script uses it."""
     value = os.environ.get("STRATUM_DB_PATH")
     return Path(value) if value else DEFAULT_DB_PATH
 
 
 def reset_db() -> bool:
-    """STRATUM_RESET_DB=1 -> delete the DB on startup, then migrate + seed again."""
+    """STRATUM_RESET_DB=1 -> delete every app row on startup, then seed again.
+
+    Refused for a non-local DATABASE_URL unless STRATUM_ALLOW_REMOTE_RESET=1.
+    """
     return _flag("STRATUM_RESET_DB", "0")
+
+
+def allow_remote_reset() -> bool:
+    return _flag("STRATUM_ALLOW_REMOTE_RESET", "0")
 
 
 def demo_autoreply() -> bool:

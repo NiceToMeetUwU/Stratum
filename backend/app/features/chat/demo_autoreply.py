@@ -245,7 +245,7 @@ async def reply_to(question: Dict[str, Any], delay_s: Optional[float] = None) ->
     """
     await asyncio.sleep(REPLY_DELAY_S if delay_s is None else delay_s)
     try:
-        # Blocking sqlite3 work runs in a worker thread, not on the event loop.
+        # Blocking database work runs in a worker thread, not on the event loop.
         reply = await run_in_threadpool(_create_reply, question)
     except Exception:  # never let a demo nicety crash anything
         log.exception("demo auto-reply failed")

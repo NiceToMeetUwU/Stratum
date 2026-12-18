@@ -1,18 +1,22 @@
 """Shared pytest fixtures.
 
-The environment is configured at import time, BEFORE the app is imported, so
-tests always run against a throwaway SQLite file (never backend/stratum.db).
+Tests run against throwaway Postgres databases, never against DATABASE_URL:
+STRATUM_TEST_DATABASE_URL names a server + admin database (default: the local
+Supabase stack from `npx supabase start`). The session builds a template database
+from supabase/migrations/*.sql, then clones it for the app under test and for each
+`empty_db`. Every database created here is dropped at the end.
 
 Fixtures:
-  client  - session-wide TestClient (lifespan runs: migrate + seed)
-  auth    - auth("u_an") -> {"Authorization": "Bearer ..."}
-  db      - a raw sqlite3 connection to the test DB (for direct inserts)
+  client    - session-wide TestClient (lifespan runs: schema check + seed)
+  auth      - auth("u_an") -> {"Authorization": "Bearer ..."}
+  db        - a connection to the app's test database (for direct inserts)
+  empty_db  - a connection to a fresh, migrated, unseeded database
 """
 import os
-import shutil
 import sys
-import tempfile
+import uuid
 from pathlib import Path
+from urllib.parse import urlparse, urlunparse
 
 import pytest
 
@@ -20,22 +24,68 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-_TMP_DIR = tempfile.mkdtemp(prefix="stratum-test-")
-os.environ["STRATUM_DB_PATH"] = os.path.join(_TMP_DIR, "test.db")
 os.environ["STRATUM_DEMO_AUTOREPLY"] = "0"
 os.environ["STRATUM_RESET_DB"] = "0"
+# Never let a test session reach a real database by accident: the app's
+# DATABASE_URL is replaced by a scratch database before anything connects.
+os.environ.pop("DATABASE_URL", None)
 
+import psycopg  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from backend.app.core.db import get_conn  # noqa: E402
+from backend.app.core import config  # noqa: E402
+from backend.app.core.db import close_pool, connect, get_conn  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
+
+ADMIN_URL = os.environ.get("STRATUM_TEST_DATABASE_URL", config.DEFAULT_DATABASE_URL)
+_PREFIX = f"stratum_test_{uuid.uuid4().hex[:8]}"
+_created = []
+
+
+def _url_for(dbname: str) -> str:
+    parts = urlparse(ADMIN_URL)
+    return urlunparse(parts._replace(path="/" + dbname))
+
+
+def _admin(sql: str) -> None:
+    with psycopg.connect(ADMIN_URL, autocommit=True) as conn:
+        conn.execute(sql)
+
+
+def _create_from(template: str) -> str:
+    name = f"{_PREFIX}_{len(_created)}"
+    _admin(f'CREATE DATABASE "{name}" TEMPLATE "{template}"')
+    _created.append(name)
+    return name
 
 
 @pytest.fixture(scope="session")
-def client():
+def _template_db():
+    try:
+        _admin(f'CREATE DATABASE "{_PREFIX}_tpl"')
+    except psycopg.OperationalError as exc:
+        pytest.exit(
+            f"Tests need a Postgres server at STRATUM_TEST_DATABASE_URL ({ADMIN_URL}). "
+            f"Start one with `npx supabase start`. ({exc})",
+            returncode=2,
+        )
+    _created.append(f"{_PREFIX}_tpl")
+    migrations = sorted(config.MIGRATIONS_DIR.glob("*.sql"))
+    assert migrations, f"no migrations in {config.MIGRATIONS_DIR}"
+    with psycopg.connect(_url_for(f"{_PREFIX}_tpl"), autocommit=True) as conn:
+        for path in migrations:
+            conn.execute(path.read_text(encoding="utf-8"))
+    yield f"{_PREFIX}_tpl"
+    close_pool()
+    for name in reversed(_created):
+        _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+@pytest.fixture(scope="session")
+def client(_template_db):
+    os.environ["DATABASE_URL"] = _url_for(_create_from(_template_db))
     with TestClient(create_app()) as c:  # context manager -> lifespan startup runs
         yield c
-    shutil.rmtree(_TMP_DIR, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
@@ -55,6 +105,15 @@ def auth(client):
 @pytest.fixture
 def db(client):
     conn = get_conn()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def empty_db(_template_db):
+    conn = connect(_url_for(_create_from(_template_db)))
     try:
         yield conn
     finally:

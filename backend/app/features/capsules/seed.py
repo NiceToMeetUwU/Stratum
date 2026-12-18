@@ -23,8 +23,8 @@ Comments and reactions only come from people who could be on site at that time
 Seed rows bypass the API, so they may carry any open_at (the API only accepts future ones).
 Never call conn.commit() here: run_seed() commits once for all seeds.
 """
-import sqlite3
 
+from ...core.db import Connection
 from . import service
 from .schemas import HEART
 
@@ -174,7 +174,7 @@ REACTIONS = [
 ]
 
 
-def seed(conn: sqlite3.Connection) -> None:
+def seed(conn: Connection) -> None:
     if conn.execute("SELECT 1 FROM capsules LIMIT 1").fetchone():
         return  # already seeded (or users created their own capsules)
     service.insert_rows(conn, "capsules", CAPSULE_COLUMNS, CAPSULES)

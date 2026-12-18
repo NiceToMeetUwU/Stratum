@@ -7,9 +7,9 @@ like a real post (u_mika in Demachiyanagi -> local, u_an in Shimokitazawa ->
 local, u_leo in Kyoto -> traveler, ...).
 """
 import math
-import sqlite3
 from datetime import datetime, timedelta, timezone
 
+from ...core.db import Connection
 from ...core.areas import area_label_for, preset_by_id
 from ...core.ids import new_id, to_iso
 from ..users import role_service
@@ -127,7 +127,7 @@ def _offset(lat: float, lng: float, north_m: float, east_m: float):
     return round(lat + dlat, 6), round(lng + dlng, 6)
 
 
-def seed(conn: sqlite3.Connection) -> None:
+def seed(conn: Connection) -> None:
     if conn.execute("SELECT 1 FROM chat_messages LIMIT 1").fetchone():
         return  # already seeded
     users = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM users")}

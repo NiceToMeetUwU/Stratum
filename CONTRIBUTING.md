@@ -13,7 +13,7 @@ Work is split by feature, with the same names on the backend and the frontend. U
 | Nearby chat | `backend/app/features/chat/` | `web/js/features/chat/`, `web/css/features/chat.css` | WebSocket in `ws.py` |
 | Footprints | `backend/app/features/footprints/` | `web/js/features/footprints/`, `web/css/features/footprints.css` | Import formats in `parsers.py`, sample files in `samples/` |
 | Time capsules | `backend/app/features/capsules/` | `web/js/features/capsules/`, `web/css/features/capsules.css` | |
-| **Shared (core)** | `backend/app/core/`, `main.py`, `seed/__init__.py`, `db/migrations/` | `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css` | Call out changes in the PR description and tell everyone |
+| **Shared (core)** | `backend/app/core/`, `main.py`, `seed/__init__.py`, `supabase/migrations/` | `web/index.html`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css` | Call out changes in the PR description and tell everyone |
 | Docs and tooling | `docs/`, `README.md`, `CONTRIBUTING.md`, `scripts/` | | Update the docs first when a cross-module contract changes |
 
 Features **never import each other**. The backend depends only on `core/` (plus `role_service` and `service.friend_ids()` exported by `users`); the frontend uses core only through the `ctx` passed to `init(ctx)`, and features talk to each other through `events` (standard events in ARCHITECTURE §5) and `store`.
@@ -50,7 +50,7 @@ Features **never import each other**. The backend depends only on `core/` (plus 
 - [ ] User-generated text is inserted only with `textContent` / `dom.h()`
 - [ ] Writes are wrapped in `with transaction(conn):` in the router; services and seeds never commit
 - [ ] Seeds are still idempotent; any new fixed seed ID is listed in ARCHITECTURE §6
-- [ ] You walked through the affected flow in a browser (`STRATUM_RESET_DB=1 python run.py`)
+- [ ] You walked through the affected flow in a browser (`STRATUM_RESET_DB=1 python run.py` against your local database)
 
 ## 4. Adding a feature (end to end)
 
@@ -72,10 +72,10 @@ Using `photos` as an example:
 
 ## 5. Adding a migration
 
-- **Never edit a merged migration** (including `001_init.sql`).
-- Add `backend/app/db/migrations/00N_<desc>.sql` (increasing number), using `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN`.
-- `core/db.migrate()` runs files in filename order and records them in the `schema_migrations` table, so each file runs once.
-- Local testing: rebuild with `STRATUM_RESET_DB=1`, and also check that starting on an **existing** DB upgrades it.
+- **Never edit a merged or applied migration.** `backend/app/db/migrations/` is the old SQLite schema and is no longer applied.
+- Create one with `npx supabase migration new <desc>` and write PostgreSQL in `supabase/migrations/<timestamp>_<desc>.sql`. New tables: `text collate "C"` for text, `double precision` for coordinates, and `alter table ... enable row level security;` (no policies; only the backend reads the data).
+- Local testing: `npx supabase db reset` (re-applies every migration to the local stack), then start the server; the tests build their scratch databases from the same files.
+- The shared Supabase project is changed **only** by applying these files (`npx supabase db push` from a linked checkout, or CI), never by hand-editing tables in the dashboard. Applying to it is a deliberate step: say so in the PR.
 - Update `docs/ARCHITECTURE.md` if other features are affected.
 
 ## 6. Code style
@@ -108,6 +108,6 @@ Using `photos` as an example:
 .\.venv\Scripts\python scripts\check_i18n.py                       # i18n keys
 ```
 
-- Tests use a temporary DB created by `conftest.py` and turn off the chat auto-reply automatically; they **never touch** `backend/stratum.db`.
+- Tests need a Postgres server (`npx supabase start`, or `STRATUM_TEST_DATABASE_URL`). `conftest.py` builds scratch databases from `supabase/migrations/`, drops them afterwards, turns off the chat auto-reply, and **never touches** `DATABASE_URL`.
 - For time-dependent logic (for example capsule `open_at`), monkeypatch the clock instead of depending on today's date.
 - A new feature needs at least: the happy path, permissions (401/403/404), and response field names that match API.md.

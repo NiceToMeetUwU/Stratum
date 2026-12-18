@@ -39,15 +39,16 @@ python3 -m venv .venv
 
 Open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>).
 
-- The first start creates `backend/stratum.db` and fills it with demo data (seed).
-- To return to a clean demo state, set `STRATUM_RESET_DB=1` and start again (PowerShell: `$env:STRATUM_RESET_DB='1'; .\.venv\Scripts\python run.py`, bash: `STRATUM_RESET_DB=1 python run.py`). Chat seed times are relative to the start time, so reset once before a demo. A database created by an older version keeps its old demo content; the server logs a warning on start-up when that is the case, and one reset fixes it.
-- Other environment variables: `STRATUM_DB_PATH` (use another DB file), `STRATUM_DEMO_AUTOREPLY=0` (turn off the chat's demo auto-replies), `STRATUM_LOCATION_SECRET` (key for the approximate circles of locked spots; random per process when unset).
+- The database is **Supabase Postgres**. Copy `.env.example` to `.env` (gitignored) and set `DATABASE_URL`: either the local stack (`npx supabase start`, needs Docker; then `npx supabase db reset` applies `supabase/migrations/`) or the shared project's session-pooler connection string. Without `DATABASE_URL` the server uses the local stack's default URL.
+- On start-up the server checks the schema exists and fills empty tables with demo data (seed). It never creates tables: schema changes are migrations in `supabase/migrations/` (see CONTRIBUTING §5).
+- To return to a clean demo state, set `STRATUM_RESET_DB=1` and start again (deletes every app row; refused for a non-local database unless `STRATUM_ALLOW_REMOTE_RESET=1` is also set) (PowerShell: `$env:STRATUM_RESET_DB='1'; .\.venv\Scripts\python run.py`, bash: `STRATUM_RESET_DB=1 python run.py`). Chat seed times are relative to the start time, so reset once before a demo. A database created by an older version keeps its old demo content; the server logs a warning on start-up when that is the case, and one reset fixes it.
+- Other environment variables: `STRATUM_DB_POOL_SIZE` (default 10), `STRATUM_DEMO_AUTOREPLY=0` (turn off the chat's demo auto-replies), `STRATUM_LOCATION_SECRET` (key for the approximate circles of locked spots; random per process when unset).
 - The basemap uses Esri's Light Gray Canvas tiles (a quiet, English-labelled map), which are fine for prototype use. Switch to a keyed tile provider before any production or heavy use (see `docs/ROADMAP.md`).
 
 ### Tests and checks
 
 ```powershell
-.\.venv\Scripts\python -m pytest backend/tests -q   # backend tests (temporary DB; never touches stratum.db)
+.\.venv\Scripts\python -m pytest backend/tests -q   # backend tests (scratch Postgres databases; never touch DATABASE_URL)
 .\.venv\Scripts\python scripts\check_js.py          # frontend JS syntax check (must stay ES2018)
 .\.venv\Scripts\python scripts\check_i18n.py        # en / zh-TW keys match, every t('key') exists
 ```
@@ -68,7 +69,7 @@ The avatar in the top-right corner opens the account panel (switch demo accounts
 
 ## How the code is organized
 
-- `backend/app/`: FastAPI + SQLite. `core/` is the shared foundation; each `features/<feature>/` has `router.py` (HTTP, owns transactions) → `service.py` (business logic + SQL) + `seed.py`.
+- `backend/app/`: FastAPI + Postgres (Supabase). Schema: `supabase/migrations/`. `core/` is the shared foundation; each `features/<feature>/` has `router.py` (HTTP, owns transactions) → `service.py` (business logic + SQL) + `seed.py`.
 - `web/`: zero-build native ES modules + Leaflet. `js/core/` holds the shared interfaces; each `js/features/<feature>/` exports `init(ctx)`.
 - Feature folders: `users`/`session` (accounts, roles, location simulator), `discover`, `chat`, `footprints`, `capsules`, named the same on the backend and the frontend so work divides cleanly.
 

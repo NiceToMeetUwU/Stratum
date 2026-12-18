@@ -5,14 +5,13 @@
   WS   /chat/ws?token=  live messages + presence for the connection's circle
 """
 import json
-import sqlite3
 from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query, WebSocket
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 
-from ...core.db import conn_dep, get_conn, transaction
+from ...core.db import Connection, conn_dep, get_conn, transaction
 from ...core.schemas import Role, UserPublic, user_public
 from ...core.areas import area_label_for
 from ...core.security import get_current_user, user_from_token
@@ -73,7 +72,7 @@ def nearby(
     lng: Lng,
     radius_m: Annotated[int, Query(ge=50, le=50_000)] = service.DEFAULT_RADIUS_M,
     limit: Annotated[int, Query(ge=1, le=200)] = service.DEFAULT_LIMIT,
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     return {
         "area_label": area_label_for(lat, lng),
@@ -87,9 +86,9 @@ def nearby(
 async def post_message(
     payload: MessageIn,
     user: Dict[str, Any] = Depends(get_current_user),
-    conn: sqlite3.Connection = Depends(conn_dep),
+    conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    # sqlite3 blocks (up to the 10 s lock timeout): keep it off the event loop
+    # database calls block: keep them off the event loop
     # so WebSockets stay responsive while another request holds the write lock.
     message = await run_in_threadpool(
         _create_message_tx, conn, user, payload.body, payload.lat, payload.lng
@@ -102,7 +101,7 @@ async def post_message(
 
 
 def _create_message_tx(
-    conn: sqlite3.Connection, user: Dict[str, Any], body: str, lat: float, lng: float
+    conn: Connection, user: Dict[str, Any], body: str, lat: float, lng: float
 ) -> Dict[str, Any]:
     """One unit of work: insert the message and commit (rolled back on error)."""
     with transaction(conn):

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from backend.app.core import config
-from backend.app.core.db import migrate
+from backend.app.core.db import translate_sql
 from backend.app.core.geo import EARTH_RADIUS_M, approximate_point, bbox_around, bbox_sql, haversine_m
 from backend.app.core.ids import to_iso
 from backend.app.core.middleware import BodySizeLimitMiddleware
@@ -236,20 +236,12 @@ def test_app_installs_body_limit(client):
 
 
 # ---- seed order ---------------------------------------------------------------------
-def _memory_db():
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    migrate(conn)
-    return conn
-
-
 def test_seed_order_footprints_before_discover():
     order = [m.__name__ for m in SEEDS]
     assert SEEDS.index(footprints_seed) < SEEDS.index(discover_seed), order
 
 
-def test_discover_seed_sees_footprints(monkeypatch):
+def test_discover_seed_sees_footprints(monkeypatch, empty_db):
     """When discover seeds reviews, the 'frequent place' rule must already have data."""
     seen = {}
     original = discover_seed.seed
@@ -261,71 +253,92 @@ def test_discover_seed_sees_footprints(monkeypatch):
         original(conn)
 
     monkeypatch.setattr(discover_seed, "seed", spy)
-    conn = _memory_db()
-    try:
-        run_seed(conn)
-    finally:
-        conn.close()
+    run_seed(empty_db)
     assert seen["points"] > 0, "footprints must be seeded before discover"
     assert seen["an_kichijoji"]["role"] == "local"
     assert seen["an_kichijoji"]["reason"] == "frequent"
 
 
-def test_seeded_review_roles_match_role_rules_at_the_place():
-    conn = _memory_db()
-    try:
-        run_seed(conn)
-        rows = conn.execute(
-            "SELECT r.id, r.user_id, r.author_role, p.lat, p.lng FROM reviews r"
-            " JOIN places p ON p.id = r.place_id"
-        ).fetchall()
-        assert rows, "the demo seed should contain reviews"
-        for r in rows:
-            user = dict(conn.execute("SELECT * FROM users WHERE id = ?", (r["user_id"],)).fetchone())
-            expected = role_service.role_for(conn, user, r["lat"], r["lng"])
-            assert r["author_role"] == expected, f"{r['id']}: {r['author_role']} != {expected}"
-    finally:
-        conn.close()
+def test_seeded_review_roles_match_role_rules_at_the_place(empty_db):
+    conn = empty_db
+    run_seed(conn)
+    rows = conn.execute(
+        "SELECT r.id, r.user_id, r.author_role, p.lat, p.lng FROM reviews r"
+        " JOIN places p ON p.id = r.place_id"
+    ).fetchall()
+    assert rows, "the demo seed should contain reviews"
+    for r in rows:
+        user = dict(conn.execute("SELECT * FROM users WHERE id = ?", (r["user_id"],)).fetchone())
+        expected = role_service.role_for(conn, user, r["lat"], r["lng"])
+        assert r["author_role"] == expected, f"{r['id']}: {r['author_role']} != {expected}"
 
 
-def test_run_seed_is_idempotent():
-    conn = _memory_db()
-    try:
-        run_seed(conn)
-        counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                  for t in ("users", "footprint_points", "places", "reviews")}
-        run_seed(conn)
-        again = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in counts}
-        assert again == counts
-    finally:
-        conn.close()
+def test_run_seed_is_idempotent(empty_db):
+    conn = empty_db
+    run_seed(conn)
+    counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+              for t in ("users", "footprint_points", "places", "reviews")}
+    run_seed(conn)
+    again = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in counts}
+    assert again == counts
 
 
-def test_run_seed_marks_a_fresh_database_as_current(caplog):
-    conn = _memory_db()
-    try:
-        with caplog.at_level("WARNING", logger="stratum.seed"):
-            assert run_seed(conn) is True
-            assert run_seed(conn) is True  # second start on the same DB: still current
-        assert not caplog.records, "a freshly seeded DB must not ask for a reset"
-    finally:
-        conn.close()
+def test_run_seed_marks_a_fresh_database_as_current(caplog, empty_db):
+    conn = empty_db
+    with caplog.at_level("WARNING", logger="stratum.seed"):
+        assert run_seed(conn) is True
+        assert run_seed(conn) is True  # second start on the same DB: still current
+    assert not caplog.records, "a freshly seeded DB must not ask for a reset"
 
 
-def test_run_seed_warns_when_the_database_has_old_seed_content(caplog):
+def test_run_seed_warns_when_the_database_has_old_seed_content(caplog, empty_db):
     """A DB seeded before SEED_CONTENT_VERSION existed keeps its old demo rows
     (seeds skip non-empty tables), so start-up must say a reset is needed."""
     from backend.app.seed import SEED_CONTENT_VERSION
 
-    conn = _memory_db()
-    try:
-        run_seed(conn)
-        conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
-        conn.commit()
-        with caplog.at_level("WARNING", logger="stratum.seed"):
-            assert run_seed(conn) is False
-        assert any("STRATUM_RESET_DB=1" in r.getMessage() for r in caplog.records)
-        # Warning only: existing rows are never touched.
-        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
-    finally:
-        conn.close()
+    conn = empty_db
+    run_seed(conn)
+    conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
+    conn.commit()
+    with caplog.at_level("WARNING", logger="stratum.seed"):
+        assert run_seed(conn) is False
+    assert any("STRATUM_RESET_DB=1" in r.getMessage() for r in caplog.records)
+    # Warning only: existing rows are never touched.
+    assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
+
+
+# ---- core.db: sqlite3-style placeholders -> psycopg -----------------------------------
+@pytest.mark.parametrize("sql, expected", [
+    ("SELECT * FROM t WHERE a = ? AND b = ?", "SELECT * FROM t WHERE a = %s AND b = %s"),
+    ("WHERE c.user_id = :viewer AND c.id = :id", "WHERE c.user_id = %(viewer)s AND c.id = %(id)s"),
+    ("SELECT '?' , ':x', \"a?b\" FROM t WHERE x = ?", "SELECT '?' , ':x', \"a?b\" FROM t WHERE x = %s"),
+    ("SELECT 'it''s ?' WHERE y = ?", "SELECT 'it''s ?' WHERE y = %s"),
+    ("SELECT x::text FROM t WHERE y = :v", "SELECT x::text FROM t WHERE y = %(v)s"),
+    ("SELECT '20% off' WHERE z LIKE '%a' AND w = ?", "SELECT '20%% off' WHERE z LIKE '%%a' AND w = %s"),
+    ("SELECT 1 -- what? :no\nWHERE a = ?", "SELECT 1 -- what? :no\nWHERE a = %s"),
+    ("SELECT /* ? */ 1 WHERE a = ?", "SELECT /* ? */ 1 WHERE a = %s"),
+    ("SELECT a % 2 FROM t", "SELECT a %% 2 FROM t"),
+])
+def test_translate_sql(sql, expected):
+    assert translate_sql(sql) == expected
+
+
+def test_rows_allow_name_and_index_access(db):
+    row = db.execute("SELECT 7 AS n, 'x' AS s").fetchone()
+    assert row["n"] == 7 and row[0] == 7 and row[1] == "x"
+    assert dict(row) == {"n": 7, "s": "x"}
+
+
+def test_numeric_results_are_floats(db):
+    value = db.execute("SELECT ROUND(AVG(v), 2) AS a FROM (VALUES (4), (5), (5)) t(v)").fetchone()["a"]
+    assert isinstance(value, float) and value == 4.67
+
+
+def test_text_ordering_is_bytewise(db):
+    """COLLATE "C" on text columns: ISO timestamps / ids sort like SQLite did."""
+    rows = db.execute(
+        "SELECT v FROM (VALUES ('2026-01-01T00:00:00.000Z' COLLATE \"C\"),"
+        " ('2026-01-01T00:00:00Z'), ('a_b'), ('aB')) t(v) ORDER BY v"
+    ).fetchall()
+    assert [r["v"] for r in rows] == sorted(["2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00Z", "a_b", "aB"])
+    db.rollback()

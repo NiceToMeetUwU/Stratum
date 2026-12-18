@@ -2,7 +2,9 @@
 
 Unlock rule (docs/API.md): distance <= unlock_radius_m AND (open_at is null or
 now >= open_at). The author is no exception — capsules only open on site.
-Visibility: your own capsules + friends' capsules with visibility='friends'.
+Visibility: your own capsules, friends' 'friends' / 'public' capsules, and anyone's
+'public' capsule. Strangers' public capsules are only *listed* on request
+(include_public) and within STRANGER_CAPSULE_RADIUS_M; a known id opens anywhere.
 Unlock on site (ARCHITECTURE §1): someone else's capsule farther than
 CAPSULE_REVEAL_RADIUS_M only shows an approximate circle (see `visible_spot`).
 Writes never commit: the router wraps them in `with transaction(conn):`.
@@ -12,20 +14,30 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core.db import Connection
 from ...core.areas import area_label_for
-from ...core.config import APPROX_RADIUS_M, CAPSULE_REVEAL_RADIUS_M, location_secret
-from ...core.geo import approximate_point, haversine_m
+from ...core.config import (
+    APPROX_RADIUS_M, CAPSULE_REVEAL_RADIUS_M, STRANGER_CAPSULE_RADIUS_M, location_secret,
+)
+from ...core.geo import approximate_point, bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
 from .schemas import ALLOWED_EMOJI
 
+_FRIEND_IDS = "(SELECT friend_id FROM friendships WHERE user_id = :viewer)"
 _SELECT_CAPSULE = (
-    "SELECT c.*, " + user_columns("u", "u_") +
+    "SELECT c.*, " + user_columns("u", "u_") + ","
+    " CASE WHEN c.user_id = :viewer THEN 'mine'"
+    " WHEN c.user_id IN " + _FRIEND_IDS + " THEN 'friend' ELSE 'stranger' END AS relation"
     " FROM capsules c JOIN users u ON u.id = c.user_id"
 )
-# Rows the viewer may see: own, or a friend's 'friends' capsule.
+# Rows the viewer may open: own, a friend's non-private capsule, or anyone's public one.
 _VISIBLE_WHERE = (
-    " WHERE (c.user_id = :viewer OR (c.visibility = 'friends' AND c.user_id IN"
-    " (SELECT friend_id FROM friendships WHERE user_id = :viewer)))"
+    " WHERE (c.user_id = :viewer OR c.visibility = 'public'"
+    " OR (c.visibility = 'friends' AND c.user_id IN " + _FRIEND_IDS + "))"
+)
+# Rows listed by default: own + friends' non-private capsules (no strangers).
+_LISTED_WHERE = (
+    " WHERE (c.user_id = :viewer OR (c.visibility IN ('friends', 'public')"
+    " AND c.user_id IN " + _FRIEND_IDS + "))"
 )
 
 
@@ -87,8 +99,27 @@ def get_visible_capsule(conn: Connection, viewer_id: str, capsule_id: str) -> Op
 
 
 def list_visible_capsules(conn: Connection, viewer_id: str) -> List[Dict[str, Any]]:
-    rows = conn.execute(_SELECT_CAPSULE + _VISIBLE_WHERE, {"viewer": viewer_id})
+    """Own capsules + friends' 'friends' / 'public' capsules (no strangers)."""
+    rows = conn.execute(_SELECT_CAPSULE + _LISTED_WHERE, {"viewer": viewer_id})
     return [dict(r) for r in rows]
+
+
+def list_stranger_public_capsules(
+    conn: Connection, viewer_id: str, lat: float, lng: float,
+    radius_m: float = STRANGER_CAPSULE_RADIUS_M,
+) -> List[Dict[str, Any]]:
+    """Strangers' 'public' capsules within radius_m of (lat, lng)."""
+    box_sql, box_params = bbox_sql(lat, lng, radius_m, "c.lat", "c.lng")
+    rows = conn.execute(
+        "SELECT c.*, " + user_columns("u", "u_") + ", 'stranger' AS relation"
+        " FROM capsules c JOIN users u ON u.id = c.user_id"
+        " WHERE c.visibility = 'public' AND c.user_id != ?"
+        " AND c.user_id NOT IN (SELECT friend_id FROM friendships WHERE user_id = ?)"
+        " AND " + box_sql,
+        [viewer_id, viewer_id] + box_params,
+    )
+    return [dict(r) for r in rows
+            if haversine_m(lat, lng, r["lat"], r["lng"]) <= radius_m]
 
 
 def _placeholders(ids: List[str]) -> str:
@@ -180,6 +211,7 @@ def build_summary(
         "is_unlocked": lock["is_unlocked"],
         "lock_reason": lock["lock_reason"],
         "is_mine": row["user_id"] == viewer_id,
+        "relation": row["relation"],
         "comment_count": n_comments,
         "reaction_counts": dict(reactions),
         "body": row["body"] if lock["is_unlocked"] else None,
@@ -188,10 +220,14 @@ def build_summary(
 
 def summaries_for(
     conn: Connection, viewer_id: str, lat: float, lng: float, now: datetime,
+    include_public: bool = False,
 ) -> List[Dict[str, Any]]:
-    """All capsules visible to the viewer, nearest first (by the distance shown, so the
-    order of approximate capsules does not reveal their real distance)."""
+    """Capsules listed for the viewer, nearest first (by the distance shown, so the
+    order of approximate capsules does not reveal their real distance).
+    include_public adds strangers' public capsules near (lat, lng)."""
     rows = list_visible_capsules(conn, viewer_id)
+    if include_public:
+        rows += list_stranger_public_capsules(conn, viewer_id, lat, lng)
     ids = [r["id"] for r in rows]
     n_comments = comment_counts(conn, ids)
     reactions = reaction_counts(conn, ids)

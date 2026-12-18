@@ -10,7 +10,8 @@ from ...core.schemas import UserPublic
 HEART = "\u2764\ufe0f"  # red heart + emoji variation selector
 ALLOWED_EMOJI = (HEART, "🥹", "😂", "🙌", "🌸")
 Emoji = Literal["❤️", "🥹", "😂", "🙌", "🌸"]
-Visibility = Literal["friends", "private"]
+Visibility = Literal["friends", "private", "public"]
+Relation = Literal["mine", "friend", "stranger"]
 LockReason = Literal["too_far", "not_yet"]
 
 TITLE_MAX = 80
@@ -97,6 +98,7 @@ class CapsuleSummary(BaseModel):
     is_unlocked: bool
     lock_reason: Optional[LockReason]
     is_mine: bool
+    relation: Relation
     comment_count: int
     reaction_counts: Dict[str, int]
     body: Optional[str]

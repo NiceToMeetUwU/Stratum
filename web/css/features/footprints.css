@@ -49,6 +49,22 @@
   text-overflow: ellipsis;
 }
 
+.fp-strangers {
+  --fp-color: var(--accent-discover);
+  flex: none;
+  padding: 0 var(--space-3);
+}
+
+.fp-strangers-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.fp-strangers.is-off .fp-strangers-icon {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
 .fp-filter-status {
   display: inline-flex;
   align-items: center;

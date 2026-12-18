@@ -9,6 +9,7 @@ const messages = {
     'capsules.fab': 'Leave a capsule',
     'capsules.chip': '💌 {n}',
     'capsules.chipLabel': 'Time capsules from you and your friends: {n}. Open the list',
+    'capsules.chipLabelPublic': 'Time capsules from you, your friends and strangers nearby: {n}. Open the list',
     'capsules.loadFailed': "Couldn't load time capsules",
 
     'capsules.unlocked': 'You unlocked "{title}", a capsule {name} left here',
@@ -20,6 +21,7 @@ const messages = {
     // list panel
     'capsules.list.title': '💌 Time capsules',
     'capsules.list.intro': 'Capsules you and your friends left around the world. Each one only opens on the spot where it was left.',
+    'capsules.list.introPublic': 'Capsules you and your friends left around the world, plus strangers\' public ones (🌐) within 10 km. Each one only opens on the spot where it was left.',
     'capsules.list.empty': 'No capsules yet. Go somewhere you love and leave one for a friend, or for your future self!',
     'capsules.list.create': '✉️ Leave a capsule here',
     'capsules.list.away': '{distance} away',
@@ -39,6 +41,9 @@ const messages = {
     'capsules.status.not_yet': 'Not open yet',
     'capsules.visibility.friends': '👥 Friends',
     'capsules.visibility.private': '🔒 Only me',
+    'capsules.visibility.public': '🌐 Public',
+    'capsules.strangers.found': "Showing {n} public capsules from strangers nearby",
+    'capsules.strangers.none': 'No public capsules from strangers within 10 km',
     'capsules.mine': 'My capsule',
 
     // detail panel
@@ -81,10 +86,14 @@ const messages = {
     'capsules.form.fieldPlace': 'Place name',
     'capsules.form.placePlaceholder': 'e.g. The side path by the Senbon Torii',
     'capsules.form.fieldRadius': 'Unlock radius: {radius} m',
-    'capsules.form.radiusHint': 'Friends have to step inside this circle to open it',
+    'capsules.form.radiusHint': 'Whoever opens it has to step inside this circle',
     'capsules.form.fieldVisibility': 'Who can see it',
     'capsules.form.visFriends': '👥 Friends',
     'capsules.form.visPrivate': '🔒 Only me',
+    'capsules.form.visPublic': '🌐 Public',
+    'capsules.form.visHint.friends': 'Your friends can find it on the map. They still have to come here to open it.',
+    'capsules.form.visHint.private': 'Only you. Come back here to open it.',
+    'capsules.form.visHint.public': 'Anyone nearby who turns on "Strangers" in Footprints can find it, open it here and comment. They will see your name and avatar.',
     'capsules.form.fieldOpenAt': 'When can it be opened?',
     'capsules.form.openAt.none': 'Anytime on site',
     'capsules.form.openAt.hour': 'In 1 hour',
@@ -115,6 +124,7 @@ const messages = {
     'capsules.fab': '留下膠囊',
     'capsules.chip': '💌 {n}',
     'capsules.chipLabel': '附近與朋友的時空膠囊：{n} 個，點擊查看列表',
+    'capsules.chipLabelPublic': '你、朋友和附近陌生人的時空膠囊：{n} 個，點擊查看列表',
     'capsules.loadFailed': '無法載入時空膠囊',
 
     'capsules.unlocked': '你解鎖了{name}留下的膠囊「{title}」',
@@ -126,6 +136,7 @@ const messages = {
     // list panel
     'capsules.list.title': '💌 時空膠囊',
     'capsules.list.intro': '你和朋友留在各地的膠囊，要走到現場才打得開。',
+    'capsules.list.introPublic': '你和朋友留在各地的膠囊，加上 10 公里內陌生人的公開膠囊（🌐），都要走到現場才打得開。',
     'capsules.list.empty': '還沒有膠囊。走到喜歡的地方，留一個給朋友或未來的自己吧！',
     'capsules.list.create': '✉️ 在這裡留下膠囊',
     'capsules.list.away': '距離 {distance}',
@@ -145,6 +156,9 @@ const messages = {
     'capsules.status.not_yet': '尚未到開啟時間',
     'capsules.visibility.friends': '👥 好友可見',
     'capsules.visibility.private': '🔒 只有我',
+    'capsules.visibility.public': '🌐 公開',
+    'capsules.strangers.found': '顯示附近 {n} 個陌生人的公開膠囊',
+    'capsules.strangers.none': '10 公里內沒有陌生人的公開膠囊',
     'capsules.mine': '我的膠囊',
 
     // detail panel
@@ -187,10 +201,14 @@ const messages = {
     'capsules.form.fieldPlace': '地點名稱',
     'capsules.form.placePlaceholder': '例如：千本鳥居旁的小路',
     'capsules.form.fieldRadius': '解鎖範圍：{radius} 公尺',
-    'capsules.form.radiusHint': '朋友要走進這個範圍內才能打開',
+    'capsules.form.radiusHint': '要走進這個範圍內才能打開',
     'capsules.form.fieldVisibility': '誰看得到',
     'capsules.form.visFriends': '👥 好友可見',
     'capsules.form.visPrivate': '🔒 只有我',
+    'capsules.form.visPublic': '🌐 公開',
+    'capsules.form.visHint.friends': '好友可以在地圖上找到它，但還是要親自來這裡才能打開。',
+    'capsules.form.visHint.private': '只有你自己。回到這裡才能打開。',
+    'capsules.form.visHint.public': '附近的人只要在足跡頁打開「陌生人」就能找到它、在這裡打開並留言，也會看到你的名字和頭像。',
     'capsules.form.fieldOpenAt': '什麼時候可以打開？',
     'capsules.form.openAt.none': '到現場隨時可開',
     'capsules.form.openAt.hour': '1 小時後',

@@ -18,7 +18,7 @@ ONOMICHI = preset_by_id("onomichi")
 
 SUMMARY_KEYS = {
     "id", "user", "title", "place_label", "lat", "lng", "unlock_radius_m", "visibility",
-    "approx_radius_m", "open_at", "created_at", "distance_m", "is_unlocked", "lock_reason", "is_mine",
+    "approx_radius_m", "open_at", "created_at", "distance_m", "is_unlocked", "lock_reason", "is_mine", "relation",
     "comment_count", "reaction_counts", "body",
 }
 DETAIL_KEYS = SUMMARY_KEYS | {"comments", "my_reactions"}
@@ -343,7 +343,8 @@ def test_seeded_comments_and_reactions_are_consistent(client, db):
     for _, capsule_id, user_id, body, created_at in capsules_seed.COMMENTS:
         cap_row = capsules[capsule_id]
         assert created_at > cap_row[10] and created_at < "2026-12-01", capsule_id
-        assert user_id == cap_row[1] or (user_id, cap_row[1]) in friends
+        # Friends' capsules: only the author and friends comment. Public ones are guestbooks.
+        assert cap_row[8] == "public" or user_id == cap_row[1] or (user_id, cap_row[1]) in friends
         assert 0 < len(body) <= 500
     for capsule_id, user_id, emoji, created_at in capsules_seed.REACTIONS:
         assert emoji in ALLOWED_EMOJI and created_at >= capsules[capsule_id][10]
@@ -470,7 +471,7 @@ def test_create_without_open_at_is_unrestricted(make_capsule, open_at):
     {"title": ""}, {"title": "   "}, {"title": "x" * 81},
     {"body": ""}, {"body": "x" * 2001},
     {"unlock_radius_m": 49}, {"unlock_radius_m": 1001},
-    {"visibility": "public"}, {"lat": 91}, {"lng": -181},
+    {"visibility": "everyone"}, {"lat": 91}, {"lng": -181},
     {"open_at": "next tuesday"}, {"place_label": "x" * 81},
     # valid ISO but outside year 1..9999 once converted to UTC (used to be a 500)
     {"open_at": "9999-12-31T23:59:59-01:00"}, {"open_at": "0001-01-01T00:00:00+01:00"},
@@ -664,3 +665,85 @@ def test_service_writes_do_not_commit(db):
     assert db.in_transaction
     db.rollback()
     assert db.execute("SELECT 1 FROM capsules WHERE id = ?", (capsule_id,)).fetchone() is None
+
+
+# ---- public capsules -----------------------------------------------------------------
+NISHIJIN = preset_by_id("kyoto_nishijin")
+STRANGER_PUBLIC_NEAR_HOME = {"cap_sora_daita", "cap_sora_hanegi", "cap_noor_ikenoue"}
+
+
+def list_with_public(client, headers, place):
+    res = client.get(f"{API}/capsules", params={**at(place), "include_public": "true"}, headers=headers)
+    assert res.status_code == 200, res.text
+    return res.json()["capsules"]
+
+
+def test_strangers_public_capsules_are_opt_in(client, auth):
+    default = {c["id"]: c for c in list_capsules(client, auth("u_an"), HOME)}
+    assert not STRANGER_PUBLIC_NEAR_HOME & set(default)
+    assert {c["relation"] for c in default.values()} <= {"mine", "friend"}
+    # An's own public capsule is listed like any of her own.
+    assert default["cap_an_station"]["visibility"] == "public"
+    assert default["cap_an_station"]["relation"] == "mine"
+
+
+def test_include_public_adds_nearby_strangers_only(client, auth):
+    caps = {c["id"]: c for c in list_with_public(client, auth("u_an"), HOME)}
+    assert STRANGER_PUBLIC_NEAR_HOME <= set(caps)
+    for cid in STRANGER_PUBLIC_NEAR_HOME:
+        assert caps[cid]["relation"] == "stranger" and caps[cid]["visibility"] == "public"
+    # A stranger's 'friends' capsule never shows; Kyoto is beyond 10 km.
+    assert "cap_sora_crew" not in caps
+    assert "cap_noor_fushimi" not in caps and "cap_elena_nishijin" not in caps
+    # Friends' and own capsules are still there.
+    assert {"cap_mika_shimokita", "cap_an_future", "cap_an_station"} <= set(caps)
+
+
+def test_strangers_public_capsules_follow_unlock_on_site(client, auth):
+    caps = {c["id"]: c for c in list_with_public(client, auth("u_an"), HOME)}
+    daita, hanegi = caps["cap_sora_daita"], caps["cap_sora_hanegi"]
+    assert daita["approx_radius_m"] is None and daita["is_unlocked"] is False and daita["body"] is None
+    assert hanegi["approx_radius_m"] == APPROX_RADIUS_M  # beyond 1 km: approximate circle
+    fushimi = {c["id"]: c for c in list_with_public(client, auth("u_an"), FUSHIMI)}
+    assert fushimi["cap_noor_fushimi"]["is_unlocked"] is True and fushimi["cap_noor_fushimi"]["body"]
+    assert fushimi["cap_elena_yotsutsuji"]["approx_radius_m"] == APPROX_RADIUS_M
+    assert "cap_leo_demachi" not in {c["id"] for c in list_with_public(client, auth("u_an"), DEMACHI)}
+
+
+def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, auth):
+    an = auth("u_an")
+    far = get_capsule(client, an, "cap_noor_fushimi", HOME)
+    assert far.status_code == 200 and far.json()["capsule"]["approx_radius_m"] == APPROX_RADIUS_M
+    on_site = get_capsule(client, an, "cap_noor_fushimi", FUSHIMI).json()["capsule"]
+    assert on_site["relation"] == "stranger" and on_site["comments"]
+    res = client.post(f"{API}/capsules/cap_noor_fushimi/comments",
+                      json={"body": "Found a key on the third fox!", **at(FUSHIMI)}, headers=an)
+    assert res.status_code == 201, res.text
+    res = client.post(f"{API}/capsules/cap_noor_fushimi/reactions",
+                      json={"emoji": "🙌", **at(FUSHIMI)}, headers=an)
+    assert res.status_code == 200 and "🙌" in res.json()["my_reactions"]
+    # Still locked from far away.
+    res = client.post(f"{API}/capsules/cap_noor_fushimi/comments",
+                      json={"body": "hi", **at(HOME)}, headers=an)
+    assert res.status_code == 403
+    # Strangers' non-public capsules stay hidden.
+    assert get_capsule(client, an, "cap_sora_crew", HOME).status_code == 404
+    assert client.delete(f"{API}/capsules/cap_noor_fushimi", headers=an).status_code == 403
+
+
+def test_friends_public_capsule_is_listed_without_the_switch(client, auth):
+    res = client.post(f"{API}/capsules", headers=auth("u_jay"), json={
+        "title": "Open to all", "body": "b", "visibility": "public", **at(HOME)})
+    assert res.status_code == 201, res.text
+    cid = res.json()["capsule"]["id"]
+    caps = {c["id"]: c for c in list_capsules(client, auth("u_an"), HOME)}
+    assert caps[cid]["relation"] == "friend" and caps[cid]["visibility"] == "public"
+    # Anyone near it sees it with the switch on, as a stranger.
+    near = {c["id"]: c for c in list_with_public(client, auth("u_leo"), HOME)}
+    assert near[cid]["relation"] == "stranger"
+
+
+def test_stranger_listing_uses_a_radius(client, auth, db):
+    rows = service.list_stranger_public_capsules(db, "u_an", HOME["lat"], HOME["lng"], radius_m=600)
+    ids = {r["id"] for r in rows}
+    assert "cap_noor_ikenoue" in ids and "cap_sora_daita" not in ids  # 529 m vs 676 m

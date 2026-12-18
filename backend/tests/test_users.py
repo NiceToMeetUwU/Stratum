@@ -28,9 +28,9 @@ def test_health(client):
 def test_demo_accounts_members_first(client):
     accounts = client.get(f"{API}/auth/demo-accounts").json()["accounts"]
     ids = [a["id"] for a in accounts]
-    assert ids[:4] == ["u_an", "u_jay", "u_mika", "u_leo"]
-    assert set(ids[4:]) == {"u_m_kamo", "u_m_nishijin", "u_m_onomichi", "u_m_shimokita", "u_m_fushimi"}
-    assert all(a["account_type"] == "merchant" for a in accounts[4:])
+    assert ids[:7] == ["u_an", "u_jay", "u_mika", "u_leo", "u_sora", "u_noor", "u_elena"]
+    assert set(ids[7:]) == {"u_m_kamo", "u_m_nishijin", "u_m_onomichi", "u_m_shimokita", "u_m_fushimi"}
+    assert all(a["account_type"] == "merchant" for a in accounts[7:])
     assert set(accounts[0]) == {"id", "display_name", "avatar", "color", "account_type"}
     assert accounts[0]["color"] == "#2563eb"
 

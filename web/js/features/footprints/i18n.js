@@ -18,6 +18,8 @@ const messages = {
     'footprints.toolbar.loading': 'Loading…',
     'footprints.toolbar.retry': '⟳ Reload',
     'footprints.toolbar.nothingToFit': 'No footprints are shown right now',
+    'footprints.toolbar.strangers': 'Strangers',
+    'footprints.toolbar.strangersLabel': "Show or hide strangers' public time capsules nearby",
 
     // trails & popups
     'footprints.trail.tip': '{name} · {title}',
@@ -130,6 +132,8 @@ const messages = {
     'footprints.toolbar.loading': '載入中…',
     'footprints.toolbar.retry': '⟳ 重新載入',
     'footprints.toolbar.nothingToFit': '目前沒有顯示中的足跡',
+    'footprints.toolbar.strangers': '陌生人',
+    'footprints.toolbar.strangersLabel': '顯示或隱藏附近陌生人的公開時光膠囊',
 
     // trails & popups
     'footprints.trail.tip': '{name}・{title}',

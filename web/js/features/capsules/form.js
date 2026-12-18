@@ -84,7 +84,12 @@ export function createForm(feature) {
   }
 
   function visibilityControl() {
-    const options = [['friends', t('capsules.form.visFriends')], ['private', t('capsules.form.visPrivate')]];
+    const options = [
+      ['friends', t('capsules.form.visFriends')],
+      ['public', t('capsules.form.visPublic')],
+      ['private', t('capsules.form.visPrivate')],
+    ];
+    const hint = h('span', { class: 'capsule-form-hint capsule-form-vis-hint', 'aria-live': 'polite' });
     const buttons = options.map(function (opt) {
       return h('button', {
         type: 'button',
@@ -101,9 +106,12 @@ export function createForm(feature) {
         b.classList.toggle('is-active', on);
         b.setAttribute('aria-checked', on ? 'true' : 'false');
       });
+      hint.textContent = t('capsules.form.visHint.' + value);
     }
     setVisibility('friends');
-    return h('div', { class: 'segmented capsule-form-vis', role: 'radiogroup', 'aria-label': t('capsules.form.fieldVisibility') }, buttons);
+    return h('div', { class: 'capsule-form-vis-wrap' },
+      h('div', { class: 'segmented capsule-form-vis', role: 'radiogroup', 'aria-label': t('capsules.form.fieldVisibility') }, buttons),
+      hint);
   }
 
   function radiusControl() {

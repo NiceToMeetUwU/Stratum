@@ -26,7 +26,7 @@
 
 import { registerFootprintsMessages } from './i18n.js';
 import { createTrailLayer, visitPopupContent } from './trails.js';
-import { createFilterBar, getHidden, setHidden, HIDDEN_KEY } from './filterbar.js';
+import { createFilterBar, getHidden, setHidden, HIDDEN_KEY, STRANGERS_KEY } from './filterbar.js';
 import { createMemories } from './memories.js';
 import { openImportModal } from './importer.js';
 import { createMinePanel } from './mine.js';
@@ -43,7 +43,8 @@ const HINT_HALF_CELL_DEG = 0.05; // hints are rounded to 0.1° cells: fit the wh
 export function init(ctx) {
   registerFootprintsMessages();
   ctx.store.persistKeys.add(HIDDEN_KEY);
-  ctx.store.restore([HIDDEN_KEY]);
+  ctx.store.persistKeys.add(STRANGERS_KEY);
+  ctx.store.restore([HIDDEN_KEY, STRANGERS_KEY]);
 
   const t = ctx.t;
   const state = {
@@ -347,7 +348,8 @@ export function init(ctx) {
 
   ctx.store.subscribe(function (s, changed) {
     if (changed.indexOf(HIDDEN_KEY) >= 0) trails.applyVisibility(getHidden(ctx.store));
-    if (changed.indexOf(HIDDEN_KEY) >= 0 || changed.indexOf('friends') >= 0 || changed.indexOf('me') >= 0) bar.render();
+    if (changed.indexOf(HIDDEN_KEY) >= 0 || changed.indexOf(STRANGERS_KEY) >= 0 ||
+        changed.indexOf('friends') >= 0 || changed.indexOf('me') >= 0) bar.render();
   });
 
   if (ctx.map.leaflet) {

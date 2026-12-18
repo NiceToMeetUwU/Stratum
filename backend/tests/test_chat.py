@@ -467,7 +467,7 @@ def test_find_demo_responders(db):
     mika_excluded = service.find_demo_responders(db, DEMACHI["lat"], DEMACHI["lng"], 3000, "u_mika")
     assert "u_mika" not in [u["id"] for u in mika_excluded]
     shimokita = [u["id"] for u in service.find_demo_responders(db, SHIMOKITA["lat"], SHIMOKITA["lng"], 3000, "u_an")]
-    assert shimokita == ["u_m_shimokita"]
+    assert shimokita == ["u_m_shimokita", "u_sora"]  # nearest first: the shop, then Sora's home in Daita
     onomichi = [u["id"] for u in service.find_demo_responders(db, ONOMICHI["lat"], ONOMICHI["lng"], 3000, "u_jay")]
     assert onomichi == ["u_m_onomichi"]
     fushimi = [u["id"] for u in service.find_demo_responders(db, FUSHIMI["lat"], FUSHIMI["lng"], 3000, "u_an")]
@@ -484,6 +484,8 @@ def test_autoreply_disabled_in_tests(client, auth):
 def test_autoreply_posts_local_answer(client, auth, db, monkeypatch, question):
     monkeypatch.setenv("STRATUM_DEMO_AUTOREPLY", "1")
     monkeypatch.setattr(demo_autoreply, "REPLY_DELAY_S", 0.0)
+    # Several locals could answer in Shimokitazawa; pick the nearest (the shop) deterministically.
+    monkeypatch.setattr(demo_autoreply.random, "choice", lambda seq: seq[0])
     with client.websocket_connect(ws_url(client, auth, "u_an")) as an:
         send_position(an, SHIMOKITA)
         an.receive_json()  # presence

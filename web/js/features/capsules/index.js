@@ -29,6 +29,8 @@ import { createForm } from './form.js';
 import { PANEL_IDS, isApprox } from './util.js';
 
 const MODE = 'footprints';
+// Shared store key (ARCHITECTURE §5), set by the Footprints "Strangers" chip.
+const STRANGERS_KEY = 'showStrangerCapsules';
 const POSITION_DEBOUNCE_MS = 400;
 const MAX_UNLOCK_TOASTS = 3;
 const SPOT_ZOOM = 16;               // "show on map": exact spot
@@ -49,6 +51,7 @@ export function init(ctx) {
     failed: false,     // last load failed (avoid repeating the same error toast)
     timer: null,       // debounced reload after a position change
     openTimer: null,   // reload when the earliest time-locked capsule opens
+    announceStrangers: false, // toast how many strangers' capsules the next load found
   };
 
   // Small facade the sub-modules use to talk back to the controller.
@@ -92,7 +95,9 @@ export function init(ctx) {
     const seq = ++state.seq;
     const userId = s.me.id;
     try {
-      const res = await ctx.api.get('/capsules', { lat: s.position.lat, lng: s.position.lng });
+      const params = { lat: s.position.lat, lng: s.position.lng };
+      if (s[STRANGERS_KEY]) params.include_public = 'true';
+      const res = await ctx.api.get('/capsules', params);
       if (seq !== state.seq || !state.active) return;
       // Only compare against a list of the same user: no toasts on the first load.
       const prev = state.loadedFor === userId ? state.capsules : null;
@@ -101,6 +106,7 @@ export function init(ctx) {
       state.failed = false;
       render();
       if (prev) toastNewUnlocks(prev, state.capsules);
+      if (state.announceStrangers) toastStrangers();
       detail.syncWith(state.capsules);
       armOpenTimer();
     } catch (err) {
@@ -109,6 +115,14 @@ export function init(ctx) {
       state.failed = true;
       armOpenTimer();
     }
+  }
+
+  /** After the Footprints "Strangers" switch turned on: say what it found. */
+  function toastStrangers() {
+    state.announceStrangers = false;
+    const n = state.capsules.filter(function (c) { return c.relation === 'stranger'; }).length;
+    ctx.ui.toast(n ? ctx.t('capsules.strangers.found', { n: n }) : ctx.t('capsules.strangers.none'),
+      { icon: '🌐', duration: 4000 });
   }
 
   function scheduleRefresh() {
@@ -261,6 +275,13 @@ export function init(ctx) {
   });
   ctx.events.on('data:changed', function (e) {
     if (e && e.kind === 'capsules') refresh();
+  });
+  ctx.store.subscribe(function (s, changed) {
+    if (changed.indexOf(STRANGERS_KEY) < 0) return;
+    state.announceStrangers = !!s[STRANGERS_KEY] && state.active;
+    invalidate(); // a list loaded with the old setting must not land
+    state.loadedFor = null; // a different list, not new unlocks: no "unlocked" toasts
+    refresh();
   });
 
   // In case the footprints mode was already active before we initialised.

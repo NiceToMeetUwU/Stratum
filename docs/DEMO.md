@@ -25,18 +25,17 @@ A 5 to 8 minute walkthrough of the seeded story (ARCHITECTURE §6). Every step u
    - Jay's (orange) and Mika's (pink) trails around the neighbourhood.
 4. Open the capsule list (💌). **"Thank you for the weekend, An"** from Mika is already open, because it was left around the corner. Read it, the comments (An's reply, Jay's), and add a reaction.
 
-5. **Strangers' capsules (opt-in).** Tap the **🌐 Strangers** chip in the Footprints bar. A toast says *Showing 3 public capsules from strangers nearby*; they appear as teal pins with a small globe, below your friends' ones.
+5. **Strangers' capsules (opt-in).** Tap the **🌐 Strangers** chip in the Footprints bar. A toast says how many public capsules from strangers are nearby; they appear as teal pins with a small globe, below your friends' ones.
    - **"New to Shimokita? Start here"** is An's own **public** capsule by the station. Open it: Noor (a traveler from Kuala Lumpur) and Sora (a local skater) replied, strangers talking to each other through a capsule.
-   - Sora's "The skate lane to Daita" (~680 m) and Noor's "Three weeks in a six-tatami room" (~530 m) are exact but locked: walk over to read them. Sora's "Plum blossoms come first" is ~1.1 km away, so only an approximate circle.
+   - Sora's "The skate lane to Daita" (~680 m), Noor's "Three weeks in a six-tatami room" (~530 m) and Sora's "Plum blossoms come first" (~1.1 km) show as approximate circles until you are on site: walk into a circle and that capsule opens.
    - Tap the chip again to go back to friends only. The choice is remembered on the device; it starts off.
    - Leave a capsule (✉️): the **Who can see it** control now has **🌐 Public**, with a note that strangers see your name and avatar.
 
 ## 2. Walk to a friend's secret (Yoyogi-Uehara)
 
-1. In the capsule list, **"Ramen at midnight"** (Jay) says *about 1.5 km away*. On the map it is only an approximate circle.
+1. In the capsule list, **"Ramen at midnight"** (Jay) is more than 1 km away. On the map it is only an approximate circle.
 2. Turn on **Tap map to move** and walk north-east towards Yoyogi-Uehara, a few taps at a time.
-   - Within 1 km the circle snaps to the **exact spot** (a toast tells you).
-   - On the spot the capsule **opens**: Jay's late-night ramen counter, and Mika teasing that An walked right past it.
+   - As soon as you step into the circle, the capsule **opens** (a toast tells you) and shows its exact spot: Jay's late-night ramen counter, and Mika teasing that An walked right past it.
 3. Tap **◎** (bottom right) whenever you dragged the map away and want to get back to yourself.
 
 ## 3. Far-away memories stay a mystery
@@ -53,7 +52,7 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 3. **Nearby chat** (💬): ask a question ending in "?" (e.g. "Where should I eat after the climb?"). After a couple of seconds the local merchant, **Inari Lane Sake Kitchen**, answers with a Traveler/Local/Merchant badge on every message.
 4. **Footprints**: Jay's 2023 trail is drawn now (you are within 5 km), with the memory card "Jay was near here 3 years ago".
 5. Capsules: **"For whoever comes to Fushimi next"** (Jay, Nov 2023) opens here. Nobody from An's side has answered it yet: leave a comment as An.
-6. With **🌐 Strangers** on: Noor's **"Count the keys"** opens at the station, with a stranger-to-stranger thread (Leo found a fox holding a ball). Elena's **"Golden hour at Yotsutsuji"** is an approximate circle about 1 km up the mountain: climb east and it snaps to the exact spot. Mika, An's friend, already left a comment there.
+6. With **🌐 Strangers** on: Noor's **"Count the keys"** opens at the station, with a stranger-to-stranger thread (Leo found a fox holding a ball). Elena's **"Golden hour at Yotsutsuji"** is an approximate circle about 1 km up the mountain: climb east into the circle and it opens. Mika, An's friend, already left a comment there.
 
 ## 5. Optional extras
 

@@ -280,11 +280,11 @@ Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, 
 | | `cap_an_future` | An near home, "To me, one year from now", `open_at` 2027-03-14T11:00Z (demonstrates `not_yet`) |
 | | `cap_an_onomichi` | An in Onomichi, "Cats on the slopes" |
 | | `cap_mika_shimokita` | Mika, "Thank you for the weekend, An", ~80 m from `home_shimokita`, radius 150 → unlocked at the start of the demo |
-| | `cap_jay_uehara` | Jay, "Ramen at midnight", Yoyogi-Uehara ~1.35 km from home → approximate circle from home, exact spot within 1 km, opens on the spot |
+| | `cap_jay_uehara` | Jay, "Ramen at midnight", Yoyogi-Uehara ~1.35 km from home → an approximate circle from home that opens when you walk into it |
 | | `cap_mika_nishijin` | Mika, "Listen for the looms", unlocked at `kyoto_nishijin` |
 | | `cap_leo_demachi` | Leo (not An's friend), "The green door with no sign" → An cannot see it |
 | Public capsules | `cap_an_station` | An's own, "New to Shimokita? Start here", ~90 m from home; comments from Noor and Sora |
-| | `cap_sora_daita`, `cap_noor_ikenoue` | Strangers near An's home (~680 m / ~530 m): exact spot with the switch on, locked until you walk there |
+| | `cap_sora_daita`, `cap_noor_ikenoue` | Strangers near An's home (~680 m / ~530 m): with the switch on, approximate circles that open when you walk into them |
 | | `cap_sora_hanegi` | Sora, "Plum blossoms come first", Hanegi Park ~1.1 km from home → approximate circle |
 | | `cap_noor_fushimi`, `cap_elena_yotsutsuji` | At `kyoto_fushimi`: Noor's "Count the keys" opens there; Elena's lookout capsule is ~1 km up the mountain (approximate until you climb) |
 | | `cap_noor_demachi`, `cap_elena_nishijin` | At `kyoto_demachi` (opens there) / ~440 m from `kyoto_nishijin` |

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from backend.app.core import config
 from backend.app.core.db import APP_TABLES, Connection, connect, translate_sql
-from backend.app.core.geo import EARTH_RADIUS_M, approximate_point, bbox_around, bbox_sql, haversine_m
+from backend.app.core.geo import approximate_point, bbox_around, bbox_sql, haversine_m, offset_point
 from backend.app.core.ids import to_iso
 from backend.app.core.middleware import BodySizeLimitMiddleware
 from backend.app.core.security import hash_token
@@ -26,17 +26,6 @@ KICHIJOJI = (35.7030, 139.5795)  # An is local here only via the 'frequent' rule
 
 
 # ---- geo: bbox_around / bbox_sql ------------------------------------------------
-def destination(lat, lng, bearing_deg, dist_m):
-    """Point reached from (lat, lng) after dist_m along bearing_deg (same sphere as haversine_m)."""
-    d = dist_m / EARTH_RADIUS_M
-    p1, l1, b = math.radians(lat), math.radians(lng), math.radians(bearing_deg)
-    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b))
-    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1),
-                         math.cos(d) - math.sin(p1) * math.sin(p2))
-    lng2 = (math.degrees(l2) + 540.0) % 360.0 - 180.0  # normalise to [-180, 180)
-    return math.degrees(p2), lng2
-
-
 def prefilter_hits(conn, points, lat, lng, radius_m):
     """Indexes of `points` that pass the bbox_sql prefilter, evaluated by Postgres."""
     try:
@@ -55,7 +44,7 @@ def near_boundary_points(rng, lat, lng, radius_m, n):
     for k in range(n):
         bearing = rng.uniform(0.0, 360.0) if k % 4 else k * 90.0 / 4  # incl. N/E/S/W-ish
         frac = 1.0 - rng.random() * 0.001 if k % 5 else rng.random()
-        points.append(destination(lat, lng, bearing, radius_m * frac))
+        points.append(offset_point(lat, lng, radius_m * frac, math.radians(bearing)))
     return points
 
 
@@ -86,7 +75,7 @@ def test_bbox_around_contains_circle_and_stays_tight_at_mid_latitudes(empty_db):
     # Conservative, but not absurdly so: about 2 * 5 km tall.
     assert haversine_m(min_lat, 135.0, max_lat, 135.0) < 10_100
     # A point 2 r away is excluded by the prefilter itself.
-    far = destination(35.0, 135.0, 90.0, 10_000)
+    far = offset_point(35.0, 135.0, 10_000, math.radians(90))
     assert prefilter_hits(empty_db, [far], 35.0, 135.0, 5000) == set()
 
 
@@ -96,8 +85,8 @@ def test_bbox_sql_wraps_the_antimeridian(empty_db, lng):
     sql, params = bbox_sql(lat, lng, radius)
     assert " OR " in sql, "a box crossing +/-180 must be split in two longitude ranges"
     assert all(-180.0 <= p <= 180.0 for p in params[2:])
-    east = destination(lat, lng, 90.0, radius * 0.9)
-    west = destination(lat, lng, 270.0, radius * 0.9)
+    east = offset_point(lat, lng, radius * 0.9, math.radians(90))
+    west = offset_point(lat, lng, radius * 0.9, math.radians(270))
     assert (east[1] < 0) != (west[1] < 0), "test points should sit on both sides of 180"
     opposite = (lat, lng - 180.0 if lng > 0 else lng + 180.0)  # other side of the world
     hits = prefilter_hits(empty_db, [east, west, (lat, lng), opposite], lat, lng, radius)
@@ -110,7 +99,7 @@ def test_bbox_sql_near_a_pole_allows_every_longitude(empty_db, lat):
     sql, params = bbox_sql(lat, 10.0, radius)
     min_lat, _, max_lat, _ = bbox_around(lat, 10.0, radius)
     assert -90.0 <= min_lat <= max_lat <= 90.0
-    across = destination(lat, 10.0, 0.0 if lat > 0 else 180.0, 2000.0)  # over the pole
+    across = offset_point(lat, 10.0, 2000.0, 0.0 if lat > 0 else math.pi)  # over the pole
     assert haversine_m(lat, 10.0, across[0], across[1]) <= radius
     assert prefilter_hits(empty_db, [across, (lat, -170.0)], lat, 10.0, radius) == {0, 1}
 

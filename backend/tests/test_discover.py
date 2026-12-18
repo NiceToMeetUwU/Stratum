@@ -10,7 +10,7 @@ from backend.app.core.geo import approximate_point, haversine_m, offset_point
 from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.discover import service
-from conftest import API
+from conftest import API, bearing
 
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
@@ -730,12 +730,15 @@ def approx_of(place_id):
 
 
 def bearing_from_spot_to_centre(place_id):
-    """Compass bearing (radians) from a gem's real spot to its approximate centre (flat-earth, fine at 100s of m)."""
+    """Compass bearing (radians) from a gem's real spot to its approximate centre."""
     real = SEEDED[place_id]
-    a_lat, a_lng = approx_of(place_id)
-    north = a_lat - real["lat"]
-    east = (a_lng - real["lng"]) * math.cos(math.radians(real["lat"]))
-    return math.atan2(east, north)
+    return bearing(real["lat"], real["lng"], *approx_of(place_id))
+
+
+def behind_spot(place_id, dist_m):
+    """A point dist_m from a gem's real spot, on the far side from its approximate centre."""
+    real = SEEDED[place_id]
+    return offset_point(real["lat"], real["lng"], dist_m, bearing_from_spot_to_centre(place_id) + math.pi)
 
 
 def beyond_centre(place_id, dist_m):
@@ -804,8 +807,7 @@ def test_hidden_gem_locked_without_position(client):
 def test_hidden_gem_locked_from_afar(client):
     # 600 m from the turtles, on the far side from the approximate centre: outside
     # both the 500 m reveal radius and the 400 m circle (whatever the secret is).
-    real = SEEDED["plc_kamo_turtles"]
-    lat, lng = offset_point(real["lat"], real["lng"], 600, bearing_from_spot_to_centre("plc_kamo_turtles") + math.pi)
+    lat, lng = behind_spot("plc_kamo_turtles", 600)
     assert haversine_m(lat, lng, *approx_of("plc_kamo_turtles")) > config.APPROX_RADIUS_M
     body = client.get(f"{API}/places/plc_kamo_turtles", params={"lat": lat, "lng": lng}).json()
     place = body["place"]
@@ -861,8 +863,7 @@ def test_is_revealed_inside_circle_beyond_reveal_radius():
     """Unit test (no database): the circle check in service.is_revealed."""
     row = _gem_row()
     a_lat, a_lng = service.approx_centre(row)
-    north, east = a_lat - row["lat"], (a_lng - row["lng"]) * math.cos(math.radians(row["lat"]))
-    away = math.atan2(east, north)
+    away = bearing(row["lat"], row["lng"], a_lat, a_lng)  # from the spot through the centre
     offset = haversine_m(a_lat, a_lng, row["lat"], row["lng"])
     inside = offset_point(a_lat, a_lng, config.APPROX_RADIUS_M - 5, away)
     outside = offset_point(a_lat, a_lng, config.APPROX_RADIUS_M + 5, away)
@@ -960,12 +961,7 @@ def test_small_radius_probe_uses_the_approximate_centre(client):
     a_lat, a_lng = approx_of(place_id)
     # Stand 600 m from the real spot, on the far side from the approximate centre:
     # the real spot is then ~100-300 m closer than the centre.
-    k = 111320.0
-    cos_lat = math.cos(math.radians(real["lat"]))
-    dy, dx = (real["lat"] - a_lat) * k, (real["lng"] - a_lng) * k * cos_lat
-    norm = math.hypot(dx, dy)
-    lat = real["lat"] + 600 * dy / norm / k
-    lng = real["lng"] + 600 * dx / norm / (k * cos_lat)
+    lat, lng = behind_spot(place_id, 600)
     d_real = haversine_m(lat, lng, real["lat"], real["lng"])
     d_approx = haversine_m(lat, lng, a_lat, a_lng)
     assert d_real > config.HIDDEN_GEM_REVEAL_RADIUS_M and d_approx - d_real > 50

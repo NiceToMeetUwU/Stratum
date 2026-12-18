@@ -17,6 +17,7 @@ Fixtures:
 After each test that used `client`, its cookie jar is cleared (see
 `_signed_out_after_each_test`), and STRATUM_LOCATION_SECRET is fixed for the session.
 """
+import math
 import os
 import sys
 import uuid
@@ -110,6 +111,15 @@ def client(_template_db):
 def at(place) -> dict:
     """The lat/lng query fields of a preset or any {"lat", "lng"} dict."""
     return {"lat": place["lat"], "lng": place["lng"]}
+
+
+def bearing(lat1, lng1, lat2, lng2) -> float:
+    """Compass bearing in radians (0 = north) from point 1 to point 2, as
+    core.geo.offset_point takes it. Flat-earth: fine over the few hundred metres
+    between a hidden spot and its approximate centre."""
+    north = lat2 - lat1
+    east = (lng2 - lng1) * math.cos(math.radians(lat1))
+    return math.atan2(east, north)
 
 
 def context(client, headers, lat, lng) -> dict:

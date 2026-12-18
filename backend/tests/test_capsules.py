@@ -11,7 +11,7 @@ from backend.app.core.geo import haversine_m, offset_point
 from backend.app.features.capsules import seed as capsules_seed
 from backend.app.features.capsules import service
 from backend.app.features.capsules.schemas import ALLOWED_EMOJI, HEART
-from conftest import API, at
+from conftest import API, at, bearing
 
 HOME = preset_by_id("home_shimokita")
 FUSHIMI = preset_by_id("kyoto_fushimi")
@@ -61,10 +61,8 @@ def away_from_circle(capsule, dist_m):
     """A point dist_m from the capsule's real spot, on the side away from its approximate
     centre. The circle reaches at most 400 - 100 = 300 m on that side, so 350 m or more
     is always outside it (whatever the location secret)."""
-    a_lat, a_lng = service.approx_centre(capsule)
-    north = a_lat - capsule["lat"]
-    east = (a_lng - capsule["lng"]) * math.cos(math.radians(capsule["lat"]))
-    return offset_point(capsule["lat"], capsule["lng"], dist_m, math.atan2(east, north) + math.pi)
+    spot = (capsule["lat"], capsule["lng"])
+    return offset_point(*spot, dist_m, bearing(*spot, *service.approx_centre(capsule)) + math.pi)
 
 
 # ---- evaluate_lock (pure) ------------------------------------------------------
@@ -795,7 +793,7 @@ def test_stranger_radius_uses_the_distance_shown(client, auth, db):
     row = service.get_visible_capsule(db, "u_an", "cap_noor_ikenoue")  # a stranger's public capsule
     spot, centre = (row["lat"], row["lng"]), service.approx_centre(row)
     gap = haversine_m(*spot, *centre)  # 25-75 % of APPROX_RADIUS_M
-    towards_centre = math.atan2((centre[1] - spot[1]) * math.cos(math.radians(spot[0])), centre[0] - spot[0])
+    towards_centre = bearing(*spot, *centre)
     radius = STRANGER_CAPSULE_RADIUS_M
 
     def listed_from(lat, lng):

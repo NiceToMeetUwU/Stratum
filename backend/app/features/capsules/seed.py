@@ -22,7 +22,7 @@ Comments and reactions only come from people who could be on site at that time
 
 Strangers' public capsules (visibility='public'; An sees them only with the Footprints
 "Show strangers' capsules" switch on, within 10 km):
-- Sora (u_sora) grew up in Daita: cap_sora_daita (~670 m from An's home, exact but locked)
+- Sora (u_sora) grew up in Daita: cap_sora_daita (~670 m from An's home; opens there only if home falls inside its circle)
   and cap_sora_hanegi (~1.1 km, an approximate circle from home). cap_sora_crew is
   'friends' only and must stay invisible to An even with the switch on.
 - Noor (u_noor), a slow traveler: Kyoto in January 2026 (cap_noor_demachi, cap_noor_fushimi),

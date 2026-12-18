@@ -47,8 +47,8 @@ Never claim that tests or checks pass unless you ran them in this session and sa
 
 ## Hard rules (the checks enforce some of these, not all)
 
-- **English everywhere**: code, comments, errors, tests, seed content, docs, commits, PRs. The only exception is the `zh-TW` blocks in i18n dictionaries.
-- **UI text goes through i18n**: `t('<feature>.<key>')` with both `en` and `zh-TW` entries.
+- **English everywhere**: code, comments, errors, tests, seed content, docs, commits, PRs. The only exceptions are the `zh-TW` and `ja` blocks in i18n dictionaries.
+- **UI text goes through i18n**: `t('<feature>.<key>')` with `en`, `zh-TW` and `ja` entries.
 - **Frontend is zero-build ES2018**: no `?.`, `??`, class fields, frameworks or bundlers. Leaflet is the global `L`.
 - **No unescaped `innerHTML` for user content.** Use `dom.h()` or `textContent`, including in Leaflet popups.
 - **Backend layering**: SQL lives in `service.py`, which never calls `conn.commit()`; the router wraps writes in `with transaction(conn):`. Seeds never commit and must stay idempotent.

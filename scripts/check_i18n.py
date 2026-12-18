@@ -3,7 +3,7 @@
 Usage:  .venv\\Scripts\\python scripts\\check_i18n.py
 
 1. Every dictionary passed to registerMessages (web/js/i18n/*.js and
-   web/js/features/*/i18n.js) must define the same keys for 'en' and 'zh-TW'.
+   web/js/features/*/i18n.js) must define the same keys for 'en', 'zh-TW' and 'ja'.
    "<key>_one" singular variants are optional and ignored.
 2. Every literal t('some.key') / ctx.t('some.key') call must name a key that exists.
    For keys built at runtime (t('core.role.' + role)) at least one key must start
@@ -16,7 +16,7 @@ import esprima
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 JS = ROOT / "web" / "js"
-LANGS = ("en", "zh-TW")
+LANGS = ("en", "zh-TW", "ja")  # en first: the default language every other one must match
 
 
 def _prop_name(prop):
@@ -25,7 +25,7 @@ def _prop_name(prop):
 
 
 def _dictionaries(tree):
-    """Yield {lang: set(keys)} for every object literal that has 'en' and 'zh-TW' objects."""
+    """Yield {lang: set(keys)} for every object literal that has one or more language objects (en, zh-TW, ja)."""
     stack = [tree]
     while stack:
         node = stack.pop()
@@ -79,12 +79,14 @@ def main() -> int:
                 failures.append(f"{rel}: dictionary without {', '.join(missing_lang)}")
                 continue
             en = {k for k in langs["en"] if not k.endswith("_one")}
-            zh = {k for k in langs["zh-TW"] if not k.endswith("_one")}
-            for key in sorted(en - zh):
-                failures.append(f"{rel}: '{key}' is missing in zh-TW")
-            for key in sorted(zh - en):
-                failures.append(f"{rel}: '{key}' is missing in en")
-            all_keys |= langs["en"] | langs["zh-TW"]
+            for lang in LANGS[1:]:
+                other = {k for k in langs[lang] if not k.endswith("_one")}
+                for key in sorted(en - other):
+                    failures.append(f"{rel}: '{key}' is missing in {lang}")
+                for key in sorted(other - en):
+                    failures.append(f"{rel}: '{key}' is in {lang} but missing in en")
+            for keys in langs.values():
+                all_keys |= keys
 
     for path in sorted(JS.rglob("*.js")):
         for line, key, is_prefix in _t_calls(path.read_text(encoding="utf-8")):

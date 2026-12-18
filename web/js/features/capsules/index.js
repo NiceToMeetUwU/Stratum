@@ -90,7 +90,7 @@ export function init(ctx) {
 
   async function refresh() {
     const s = ctx.store.get();
-    if (!state.active || !s.token || !s.me || !s.position) return;
+    if (!state.active || !s.me || !s.position) return;
     window.clearTimeout(state.timer); // this load supersedes a pending debounced one
     const seq = ++state.seq;
     const userId = s.me.id;
@@ -190,7 +190,7 @@ export function init(ctx) {
     unlocked
       .slice(0, MAX_UNLOCK_TOASTS)
       .forEach(function (c) { toastUnlock(c, previous[c.id].lock_reason === 'not_yet'); });
-    // Exact spot revealed (came within 1 km) but not opened yet: a softer nudge.
+    // On site (exact spot revealed) but not opened yet, i.e. still time-locked: a softer nudge.
     next
       .filter(function (c) { return !c.is_unlocked && previous[c.id] && isApprox(previous[c.id]) && !isApprox(c); })
       .slice(0, Math.max(0, MAX_UNLOCK_TOASTS - unlocked.length))
@@ -275,6 +275,7 @@ export function init(ctx) {
   });
   ctx.events.on('data:changed', function (e) {
     if (e && e.kind === 'capsules') refresh();
+    else if (e && e.kind === 'friends') { invalidate(); refresh(); } // friends' capsules came or went
   });
   ctx.store.subscribe(function (s, changed) {
     if (changed.indexOf(STRANGERS_KEY) < 0) return;

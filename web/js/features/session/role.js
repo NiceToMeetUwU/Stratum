@@ -48,7 +48,7 @@ export function createRoleChip(ctx) {
   async function refresh() {
     timer = null;
     const s = ctx.store.get();
-    if (!s.token || !s.me || !s.position) return;
+    if (!s.me || !s.position) return;
     const seq = ++requestSeq;
     const meId = s.me.id;
     const position = s.position;
@@ -103,7 +103,8 @@ export function createRoleChip(ctx) {
   ctx.events.on('position:changed', schedule);
   // Importing / deleting footprints can flip the "frequent place" local rule.
   ctx.events.on('data:changed', function (payload) {
-    if (payload && payload.kind === 'footprints') schedule();
+    // ...and so can a new home area (profile.js).
+    if (payload && (payload.kind === 'footprints' || payload.kind === 'profile')) schedule();
   });
   ctx.events.on('session:changed', function () {
     lastRole = null;

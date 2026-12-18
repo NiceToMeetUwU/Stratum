@@ -22,7 +22,7 @@ Features **never import each other**. The backend depends only on `core/` (plus 
 
 **English is the project language.** Use it for code, identifiers, comments and docstrings, log messages, API error `detail` strings, tests, seed / demo content, docs, commit messages, branch names, issues and PRs.
 
-- **UI strings always go through i18n** (`t('<feature>.<key>')`), never hard-coded in JS or HTML. Every key needs an `en` string (the default language) **and** a `zh-TW` string (the maintained secondary language) with the same keys. The i18n dictionaries are the only place outside `legacy/v0/` where non-English text belongs.
+- **UI strings always go through i18n** (`t('<feature>.<key>')`), never hard-coded in JS or HTML. Every key needs an `en` string (the default language) **and** `zh-TW` and `ja` strings (the maintained secondary languages) with the same keys. The i18n dictionaries are the only place outside `legacy/v0/` where non-English text belongs.
 - Japanese place names in seed data and samples are written in romanized English (for example "Fushimi Inari Taisha", "Kamo River delta", "Senkoji").
 - Use the canonical English names from `backend/app/core/areas.py` (area labels such as "Kyoto · Demachiyanagi") and `backend/app/seed/users.py` (users and merchants) instead of inventing variants.
 - If code must match non-English user input (for example CJK keywords in the chat demo auto-reply), write those strings as `\u` escapes with an English comment saying what they mean.
@@ -42,10 +42,10 @@ Features **never import each other**. The backend depends only on `core/` (plus 
 
 - [ ] `python -m pytest backend/tests -q` passes
 - [ ] `python scripts/check_js.py` passes (ES2018)
-- [ ] `python scripts/check_i18n.py` passes (`en` and `zh-TW` have the same keys; every `t('key')` exists)
+- [ ] `python scripts/check_i18n.py` passes (`en`, `zh-TW` and `ja` have the same keys; every `t('key')` exists)
 - [ ] API shape changed → `docs/API.md` updated
 - [ ] Shared files touched (core / index.html / main.js / migrations) → called out in the PR description
-- [ ] Every new UI string has `en` and `zh-TW` translations
+- [ ] Every new UI string has `en`, `zh-TW` and `ja` translations
 - [ ] Code, comments, error messages, tests, seed content, commit messages and the PR description are in English
 - [ ] User-generated text is inserted only with `textContent` / `dom.h()`
 - [ ] Writes are wrapped in `with transaction(conn):` in the router; services and seeds never commit
@@ -64,7 +64,7 @@ Using `photos` as an example:
 5. Write `backend/tests/test_photos.py` using the `client`, `auth` and `db` fixtures from `conftest.py`. Tests share one session DB, so clean up any data you change.
 
 **Frontend**
-1. Create `web/js/features/photos/index.js` (`export function init(ctx) {...}`) and `i18n.js` (`registerMessages({ en: {...}, 'zh-TW': {...} })`, keys starting with `photos.`).
+1. Create `web/js/features/photos/index.js` (`export function init(ctx) {...}`) and `i18n.js` (`registerMessages({ en: {...}, 'zh-TW': {...}, ja: {...} })`, keys starting with `photos.`).
 2. Add it to `FEATURES` in `web/js/main.js`; put styles in `web/css/features/photos.css` (class prefix `.photos-`) and add a `<link>` in `web/index.html`.
 3. Use `ctx.map.layer('photos')` for map layers and add/remove them on `mode:changed`; `ctx.ui.addFab({..., modes: ['discover']})` for buttons; `ctx.ui.openPanel()` for panels.
 4. Guard every fetch that can be superseded with a sequence number, bumped as soon as its inputs change (ARCHITECTURE §5, "Async UI state").
@@ -95,7 +95,7 @@ Using `photos` as an example:
 - **ES2018**: no optional chaining `?.`, no nullish coalescing `??`, no class fields. `scripts/check_js.py` catches them.
 - Native ES modules, no framework, no bundler; Leaflet is the global `L`.
 - **Never use unescaped `innerHTML` for user content**; always use `textContent` or `dom.h()`.
-- All UI text goes through `t('<feature>.<key>')`. English (`en`) is the default and is required; `zh-TW` must have the same keys. Plurals can use an optional `<key>_one`. Run `scripts/check_i18n.py`.
+- All UI text goes through `t('<feature>.<key>')`. English (`en`) is the default and is required; `zh-TW` and `ja` must have the same keys. Plurals can use an optional `<key>_one`. Run `scripts/check_i18n.py`.
 - Shared state keys are listed in ARCHITECTURE §5; a feature's own keys get its prefix (`discover.category`).
 - CSS uses the variables from `tokens.css`, and classes get the feature prefix.
 

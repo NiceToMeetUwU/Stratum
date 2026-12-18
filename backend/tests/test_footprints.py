@@ -1079,7 +1079,7 @@ def test_patch_rename_and_visibility(client, auth, jay_trip):
 def test_patch_permissions_and_validation(client, auth, jay_trip):
     url = f"{API}/imports/{jay_trip['id']}"
     assert client.patch(url, json={"title": "hack"}, headers=auth("u_an")).status_code == 403  # friend
-    assert client.patch(url, json={"title": "hack"}, headers=auth("u_leo")).status_code == 403  # stranger
+    assert client.patch(url, json={"title": "hack"}, headers=auth("u_leo")).status_code == 404  # stranger: not visible
     assert client.patch(f"{API}/imports/imp_missing", json={"title": "x"}, headers=auth("u_jay")).status_code == 404
     for body in ({"title": "   "}, {"title": "x" * 81}, {"visibility": "everyone"}, {"title": 5}):
         assert client.patch(url, json=body, headers=auth("u_jay")).status_code == 422

@@ -125,12 +125,14 @@ export function openImportModal(ctx, deps) {
     return h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { ctx.ui.closeModal(); } }, t('core.cancel'));
   }
 
-  /** The account that started this, to never upload under someone else's token. */
+  /**
+   * The account that started this. The session cookie decides who an upload belongs
+   * to, so stop before each upload (and drop answers) once the user switched accounts.
+   */
   function sessionGuard() {
     const session = ctx.store.get();
     const accountId = session.me ? session.me.id : null;
     return {
-      token: session.token,
       me: session.me,
       changed: function () {
         const now = ctx.store.get().me;
@@ -215,7 +217,7 @@ export function openImportModal(ctx, deps) {
     ));
 
     // My imports, to flag trips that are already there (best effort).
-    const importsReq = ctx.api.get('/footprints/imports', null, { token: guard.token })
+    const importsReq = ctx.api.get('/footprints/imports')
       .then(function (res) { return res.imports || []; }, function () { return []; });
 
     function failed(msg) {
@@ -382,7 +384,7 @@ export function openImportModal(ctx, deps) {
       const body = { points: apiPoints(c.trip), source: format, visibility: c.vis.value };
       if (c.title.value.trim()) body.title = c.title.value.trim();
       try {
-        const res = await ctx.api.post('/footprints/import', body, { token: guard.token });
+        const res = await ctx.api.post('/footprints/import', body);
         done.push(res);
         c.box.checked = false; // imported: not again on retry
         c.el.classList.add('is-done');
@@ -498,7 +500,7 @@ export function openImportModal(ctx, deps) {
         return showError(errorEl, t('footprints.import.emptyFile'));
       }
       // Signed in as someone else while the file was being read: never upload one
-      // account's location history under another account's token.
+      // account's location history into another account.
       if (guard.changed() || closed) {
         setBusy(null);
         return;
@@ -509,8 +511,9 @@ export function openImportModal(ctx, deps) {
         if (titleInput.value.trim()) body.title = titleInput.value.trim();
         if (fromInput.value) body.date_from = fromInput.value;
         if (toInput.value) body.date_to = toInput.value;
-        // Pin the token checked above, so the import is created for that account.
-        const res = await ctx.api.post('/footprints/import', body, { token: guard.token });
+        // The session cookie decides the account; the checks below drop the answer
+        // if the user switched accounts while the upload ran.
+        const res = await ctx.api.post('/footprints/import', body);
         if (guard.changed() || closed) {
           ctx.events.emit('data:changed', { kind: 'footprints' });
           return;

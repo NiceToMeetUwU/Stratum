@@ -2,7 +2,7 @@
 
   GET  /chat/nearby     public; recent messages around a point + online count
   POST /chat/messages   🔒 post a message (author_role snapshot), broadcast over WS
-  WS   /chat/ws?token=  live messages + presence for the connection's circle
+  WS   /chat/ws         live messages + presence for the connection's circle (session cookie)
 """
 import json
 from typing import Annotated, Any, Dict, List, Optional
@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from ...core.db import Connection, conn_dep, get_conn, transaction
 from ...core.schemas import Role, UserPublic, user_public
 from ...core.areas import area_label_for
-from ...core.security import get_current_user, user_from_token
+from ...core.security import get_current_user, user_from_websocket
 from . import demo_autoreply, service
 from .ws import manager, parse_position
 
@@ -109,22 +109,22 @@ def _create_message_tx(
 
 
 # ---- WebSocket ----------------------------------------------------------------
-def _ws_user(token: Optional[str]) -> Optional[Dict[str, Any]]:
+def _ws_user(websocket: WebSocket) -> Optional[Dict[str, Any]]:
     conn = get_conn()
     try:
-        return user_from_token(conn, token)
+        return user_from_websocket(conn, websocket)
     finally:
         conn.close()
 
 
 @router.websocket("/ws")
-async def chat_ws(websocket: WebSocket, token: Optional[str] = Query(None)) -> None:
+async def chat_ws(websocket: WebSocket) -> None:
     # Accept first so browsers actually see our 4401 close code (a close
     # before accept becomes an HTTP 403 and the client only sees 1006).
     await websocket.accept()
-    user = await run_in_threadpool(_ws_user, token)  # DB lookup off the event loop
+    user = await run_in_threadpool(_ws_user, websocket)  # DB lookup off the event loop
     if user is None:
-        await websocket.close(code=WS_CLOSE_UNAUTHORIZED, reason="invalid token")
+        await websocket.close(code=WS_CLOSE_UNAUTHORIZED, reason="not signed in")
         return
 
     conn = manager.add(websocket, user_public(user))

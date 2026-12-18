@@ -4,7 +4,8 @@ All functions take an open database connection (core.db.Connection); none of the
 WebSockets, and none of them commit (callers wrap writes in core.db.transaction).
 Messages are returned as API-shaped dicts (ChatMessage).
 """
-from typing import Any, Dict, List, Mapping, Optional
+import math
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from ...core.db import Connection
 from ...core.areas import area_label_for
@@ -23,6 +24,24 @@ _SELECT_MESSAGES = (
 )
 
 
+# Chat is public (no sign-in needed to read it), so a message never shows exactly where
+# its author stood: positions are snapped to a grid of POSITION_GRID_M (at most ~106 m
+# off). New messages are stored snapped; older rows are snapped on the way out.
+POSITION_GRID_M = 150.0
+_M_PER_DEG_LAT = 111_320.0
+
+
+def coarse_position(lat: float, lng: float, grid_m: float = POSITION_GRID_M) -> Tuple[float, float]:
+    """(lat, lng) snapped to the centre of its ~grid_m x grid_m cell (stable: snapping twice
+    gives the same point)."""
+    lat_step = grid_m / _M_PER_DEG_LAT
+    c_lat = round(lat / lat_step) * lat_step
+    lng_step = grid_m / (_M_PER_DEG_LAT * max(math.cos(math.radians(c_lat)), 0.01))
+    c_lng = round(lng / lng_step) * lng_step
+    c_lng = (c_lng + 180.0) % 360.0 - 180.0
+    return round(max(-90.0, min(90.0, c_lat)), 6), round(c_lng, 6)
+
+
 def distance_m(message: Mapping[str, Any], lat: float, lng: float) -> int:
     """Rounded distance in metres from (lat, lng) to a message."""
     return round(haversine_m(lat, lng, message["lat"], message["lng"]))
@@ -36,15 +55,16 @@ def with_distance(message: Mapping[str, Any], lat: float, lng: float) -> Dict[st
 
 
 def _to_api(row: Mapping[str, Any], viewer_lat: float, viewer_lng: float) -> Dict[str, Any]:
+    c_lat, c_lng = coarse_position(row["lat"], row["lng"])
     return {
         "id": row["id"],
         "user": user_public(row, prefix="u_"),
         "body": row["body"],
         "author_role": row["author_role"],
         "area_label": row["area_label"],
-        "lat": row["lat"],
-        "lng": row["lng"],
-        "distance_m": distance_m(row, viewer_lat, viewer_lng),
+        "lat": c_lat,
+        "lng": c_lng,
+        "distance_m": round(haversine_m(viewer_lat, viewer_lng, c_lat, c_lng)),
         "created_at": row["created_at"],
     }
 
@@ -84,8 +104,9 @@ def create_message(
     conn: Connection, user: Mapping[str, Any], body: str, lat: float, lng: float
 ) -> Dict[str, Any]:
     """Insert a message; author_role is snapshotted from the author's role at (lat, lng).
+    The stored position is coarse_position(lat, lng); role and area label use the exact one.
 
-    The returned distance_m is relative to the author (i.e. 0). Does NOT commit:
+    The returned distance_m is relative to the author (0 up to ~106 m, from the snapping). Does NOT commit:
     the caller owns the transaction (`with transaction(conn): ...`).
     """
     message_id = new_id("msg")
@@ -93,7 +114,7 @@ def create_message(
     conn.execute(
         "INSERT INTO chat_messages (id, user_id, body, lat, lng, area_label, author_role, created_at)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (message_id, user["id"], body, lat, lng, area_label_for(lat, lng), role, now_iso()),
+        (message_id, user["id"], body, *coarse_position(lat, lng), area_label_for(lat, lng), role, now_iso()),
     )
     return get_message(conn, message_id, lat, lng)
 

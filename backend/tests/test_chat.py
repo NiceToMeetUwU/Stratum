@@ -52,9 +52,13 @@ def post(client, headers, body, point, north_m=0.0):
     return client.post(f"{API}/chat/messages", json={"body": body, "lat": lat, "lng": point["lng"]}, headers=headers)
 
 
-def ws_url(client, auth, user_id):
+def ws_connect(client, auth, user_id, origin=None):
+    """Open the chat socket as user_id: browsers authenticate it with the session cookie."""
     token = auth(user_id)["Authorization"].split(" ", 1)[1]
-    return f"{API}/chat/ws?token={token}"
+    headers = {"cookie": f"stratum_session={token}"}
+    if origin:
+        headers["origin"] = origin
+    return client.websocket_connect(f"{API}/chat/ws", headers=headers)
 
 
 def send_position(ws, point, radius_m=3000):
@@ -150,8 +154,9 @@ def test_post_creates_message(client, auth):
     assert msg["user"]["id"] == "u_leo"
     assert set(msg["user"]) == USER_KEYS
     assert msg["area_label"] == "Kyoto · Demachiyanagi"
-    assert msg["distance_m"] == 0
-    assert msg["lat"] == pytest.approx(DEMACHI["lat"])
+    # The published position is snapped to a ~150 m grid (privacy), never the exact spot.
+    assert msg["distance_m"] <= 110
+    assert (msg["lat"], msg["lng"]) == service.coarse_position(DEMACHI["lat"], DEMACHI["lng"])
     assert msg["created_at"].endswith("Z")
     # visible in the nearby list as the newest message
     assert nearby(client, DEMACHI)["messages"][-1]["id"] == msg["id"]
@@ -238,22 +243,41 @@ def test_post_is_committed_before_broadcast(client, auth):
 
 
 # ---- WebSocket ----------------------------------------------------------------
-@pytest.mark.parametrize("query", ["", "?token=", "?token=bogus"])
-def test_ws_rejects_bad_token(client, query):
-    with client.websocket_connect(f"{API}/chat/ws{query}") as ws:
+@pytest.mark.parametrize("headers", [{}, {"cookie": "stratum_session="}, {"cookie": "stratum_session=bogus"}])
+def test_ws_rejects_missing_or_bad_session(client, headers):
+    with client.websocket_connect(f"{API}/chat/ws", headers=headers) as ws:
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()
     assert exc.value.code == 4401
 
 
+def test_ws_ignores_token_in_url(client, auth):
+    """Tokens must not travel in URLs (logs, history): ?token= no longer authenticates."""
+    token = auth("u_an")["Authorization"].split(" ", 1)[1]
+    with client.websocket_connect(f"{API}/chat/ws?token={token}") as ws:
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+    assert exc.value.code == 4401
+
+
+def test_ws_refuses_foreign_origin_but_allows_own(client, auth):
+    with ws_connect(client, auth, "u_an", origin="https://evil.example") as ws:
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+    assert exc.value.code == 4401
+    with ws_connect(client, auth, "u_an", origin="http://testserver") as ws:
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json() == {"type": "pong"}
+
+
 def test_ws_ping_pong(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as ws:
+    with ws_connect(client, auth, "u_an") as ws:
         ws.send_json({"type": "ping"})
         assert ws.receive_json() == {"type": "pong"}
 
 
 def test_ws_ignores_malformed_frames(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as ws:
+    with ws_connect(client, auth, "u_an") as ws:
         ws.send_text("not json")
         ws.send_json(["a", "list"])
         ws.send_json({"type": "unknown"})
@@ -266,9 +290,9 @@ def test_ws_ignores_malformed_frames(client, auth):
 def test_ws_presence_and_radius_broadcast(client, auth):
     """mika + leo in Demachiyanagi, an in Shimokitazawa. Presence counts per circle;
     a message from leo reaches the two Kyoto sockets (distance per recipient) but not an."""
-    with client.websocket_connect(ws_url(client, auth, "u_mika")) as mika, \
-            client.websocket_connect(ws_url(client, auth, "u_leo")) as leo, \
-            client.websocket_connect(ws_url(client, auth, "u_an")) as an:
+    with ws_connect(client, auth, "u_mika") as mika, \
+            ws_connect(client, auth, "u_leo") as leo, \
+            ws_connect(client, auth, "u_an") as an:
         send_position(mika, DEMACHI)
         assert mika.receive_json() == {"type": "presence", "online_count": 1}
 
@@ -291,12 +315,12 @@ def test_ws_presence_and_radius_broadcast(client, auth):
         got_leo = leo.receive_json()
         assert got_leo["type"] == "message"
         assert got_leo["message"]["id"] == msg_id
-        assert got_leo["message"]["distance_m"] == 0
+        assert got_leo["message"]["distance_m"] <= 110  # snapped position, not the exact spot
         assert got_leo["message"]["author_role"] == "traveler"
 
         got_mika = mika.receive_json()
         assert got_mika["message"]["id"] == msg_id
-        assert 200 < got_mika["message"]["distance_m"] < 240
+        assert 220 - 110 < got_mika["message"]["distance_m"] < 220 + 110
         assert set(got_mika["message"]) == MESSAGE_KEYS
 
         an.send_json({"type": "ping"})
@@ -308,11 +332,11 @@ def test_ws_presence_and_radius_broadcast(client, auth):
 
 
 def test_ws_presence_counts_distinct_users_and_leave(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_mika")) as mika:
+    with ws_connect(client, auth, "u_mika") as mika:
         send_position(mika, DEMACHI)
         assert mika.receive_json()["online_count"] == 1
-        with client.websocket_connect(ws_url(client, auth, "u_jay")) as jay, \
-                client.websocket_connect(ws_url(client, auth, "u_jay")) as jay2:  # 2 tabs, 1 user
+        with ws_connect(client, auth, "u_jay") as jay, \
+                ws_connect(client, auth, "u_jay") as jay2:  # 2 tabs, 1 user
             send_position(jay, DEMACHI)
             assert jay.receive_json()["online_count"] == 2
             assert mika.receive_json()["online_count"] == 2
@@ -324,7 +348,7 @@ def test_ws_presence_counts_distinct_users_and_leave(client, auth):
 
 
 def test_ws_position_update_moves_the_circle(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as an:
+    with ws_connect(client, auth, "u_an") as an:
         send_position(an, SHIMOKITA)
         assert an.receive_json()["online_count"] == 1
         send_position(an, DEMACHI, radius_m=1000)  # always re-sent after a move
@@ -339,7 +363,7 @@ def test_ws_position_update_moves_the_circle(client, auth):
 
 
 def test_ws_unpositioned_connection_gets_no_messages(client, auth):
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as an:
+    with ws_connect(client, auth, "u_an") as an:
         post(client, auth("u_mika"), "anyone?", DEMACHI)
         an.send_json({"type": "ping"})
         assert an.receive_json() == {"type": "pong"}
@@ -399,7 +423,7 @@ def test_seed_is_idempotent(db):
 
 
 # ---- demo auto-reply (prototype-only) -----------------------------------------
-QUICK_PROMPTS = [  # the chat panel's quick questions, en and zh-TW, with the expected topic
+QUICK_PROMPTS = [  # the chat panel's quick questions, en, zh-TW and ja, with the expected topic
     ("Any breakfast recommendations?", "breakfast"),
     ("Is it crowded right now?", "crowds"),
     ("Is there a quiet café nearby?", "coffee"),
@@ -408,6 +432,11 @@ QUICK_PROMPTS = [  # the chat panel's quick questions, en and zh-TW, with the ex
     ("\u73fe\u5728\u4eba\u591a\u55ce\uff1f", "crowds"),
     ("\u9644\u8fd1\u6709\u5b89\u975c\u7684\u5496\u5561\u5ef3\u55ce\uff1f", "coffee"),
     ("\u6709\u4ec0\u9ebc\u5728\u5730\u4eba\u624d\u77e5\u9053\u7684\u5730\u65b9\uff1f", "local tips"),
+    # ja (web/js/features/chat/i18n.js): breakfast, crowded now, quiet cafe, hidden gems only locals know
+    ("\u304a\u3059\u3059\u3081\u306e\u671d\u3054\u306f\u3093\u306f\u3042\u308a\u307e\u3059\u304b\uff1f", "breakfast"),
+    ("\u4eca\u3001\u6df7\u3093\u3067\u3044\u307e\u3059\u304b\uff1f", "crowds"),
+    ("\u8fd1\u304f\u306b\u9759\u304b\u306a\u30ab\u30d5\u30a7\u306f\u3042\u308a\u307e\u3059\u304b\uff1f", "coffee"),
+    ("\u5730\u5143\u306e\u4eba\u3060\u3051\u304c\u77e5\u3063\u3066\u3044\u308b\u7a74\u5834\u306f\u3042\u308a\u307e\u3059\u304b\uff1f", "local tips"),
 ]
 
 
@@ -486,7 +515,7 @@ def test_autoreply_posts_local_answer(client, auth, db, monkeypatch, question):
     monkeypatch.setattr(demo_autoreply, "REPLY_DELAY_S", 0.0)
     # Several locals could answer in Shimokitazawa; pick the nearest (the shop) deterministically.
     monkeypatch.setattr(demo_autoreply.random, "choice", lambda seq: seq[0])
-    with client.websocket_connect(ws_url(client, auth, "u_an")) as an:
+    with ws_connect(client, auth, "u_an") as an:
         send_position(an, SHIMOKITA)
         an.receive_json()  # presence
         asked = post(client, auth("u_an"), question, SHIMOKITA).json()["message"]
@@ -513,3 +542,27 @@ def test_autoreply_skips_merchants_statements_and_lonely_places(client, auth, mo
         return await demo_autoreply.reply_to(message, delay_s=0)  # nobody local near Sapporo
 
     assert asyncio.run(run()) is None
+
+
+# ---- privacy: chat is public, so positions are approximate ------------------------------
+@pytest.mark.parametrize("lat,lng", [(35.0301, 135.7721), (-33.8688, 151.2093), (64.1466, -21.9426), (0.0, 179.9995)])
+def test_coarse_position_is_close_but_not_exact_and_stable(lat, lng):
+    c = service.coarse_position(lat, lng)
+    assert haversine_m(lat, lng, *c) <= 106.1
+    assert service.coarse_position(*c) == c
+    assert -180.0 <= c[1] < 180.0
+
+
+def test_nearby_posts_share_one_published_point():
+    a = service.coarse_position(35.03000, 135.77200)
+    b = service.coarse_position(35.03010, 135.77210)  # ~15 m away
+    assert a == b
+
+
+def test_stored_message_has_only_the_coarse_position(client, auth, db):
+    exact = {"lat": DEMACHI["lat"] + 0.00037, "lng": DEMACHI["lng"] + 0.00041}
+    msg = post(client, auth("u_leo"), "where am I?", exact).json()["message"]
+    db.rollback()
+    row = db.execute("SELECT lat, lng FROM chat_messages WHERE id = ?", (msg["id"],)).fetchone()
+    assert (row["lat"], row["lng"]) == service.coarse_position(exact["lat"], exact["lng"])
+    assert (row["lat"], row["lng"]) != (exact["lat"], exact["lng"])

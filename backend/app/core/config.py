@@ -28,7 +28,6 @@ FREQUENT_MIN_DAYS = 4       # ... on at least this many distinct days -> local (
 # The map is free to browse, but some content only shows its details near the viewer.
 HIDDEN_GEM_REVEAL_RADIUS_M = 500      # hidden gems: name, exact spot, reviews
 FRIEND_TRAIL_REVEAL_RADIUS_M = 5000   # friends' footprint points around you
-CAPSULE_REVEAL_RADIUS_M = 1000        # friends' capsules: exact spot (content still needs unlock_radius_m)
 STRANGER_CAPSULE_RADIUS_M = 10000    # strangers' public capsules are listed within this distance (opt-in)
 
 # ---- capsule photos (Supabase Storage) ----------------------------------------
@@ -91,6 +90,12 @@ def location_secret() -> bytes:
     if _LOCATION_SECRET is None:
         _LOCATION_SECRET = os.urandom(32)
     return _LOCATION_SECRET
+
+
+def demo_login_enabled() -> bool:
+    """STRATUM_DEMO_LOGIN (default on for development): /auth/demo-login and
+    /auth/demo-accounts work for seed users. Production MUST set it to 0."""
+    return _flag("STRATUM_DEMO_LOGIN", "1")
 
 
 def demo_autoreply() -> bool:

@@ -1,7 +1,9 @@
 # Stratum API contract (v1)
 
 - Base: `/api/v1`. While the server runs, the generated OpenAPI docs are at `http://127.0.0.1:8000/docs`.
-- Endpoints marked 🔒 require `Authorization: Bearer <token>`; without a valid token they return 401. Tokens expire after 30 days (`SESSION_TTL_DAYS`); an expired token also gets 401.
+- Endpoints marked 🔒 require a session: the **`stratum_session` cookie** (HttpOnly, SameSite=Lax, Secure on https; set by the login endpoints below) or, for scripts and tests, `Authorization: Bearer <token>`. Without a valid session they return 401. Sessions expire after 30 days (`SESSION_TTL_DAYS`); an expired one also gets 401.
+- **Cross-site protection**: a POST / PUT / PATCH / DELETE authenticated by the cookie must send the header `X-Requested-With: stratum`, otherwise 403 `"Missing X-Requested-With header"`. The web client always sends it. Bearer requests do not need it.
+- Sessions come from `/auth/login`, `/auth/signup`, `/auth/callback` (real accounts, checked by Supabase Auth; passwords never touch our database) or, in demo mode, `/auth/demo-login`. Either way it is our own opaque session token, **only ever sent in the `Set-Cookie` header** (never in a response body); the server stores only its sha256. Supabase tokens never reach the client after `/auth/callback`.
 - Times: UTC ISO 8601 ending in `Z`. Distances are in metres, integers (`round`).
 - Errors: `{"detail": "<message>"}` with an English message. 400 bad parameters, 401 not signed in, 403 forbidden / locked, 404 not found, 413 request body too large, 422 validation failed. On 422, `detail` is usually FastAPI's default list of `{loc, msg, type}`, but three semantic checks return a plain English string instead: `POST /capsules` with an `open_at` that is not in the future, `GET /places` with an unknown `category`, and `PATCH /merchant/places/{id}` with a field explicitly set to `null`. Clients should accept both forms.
 - Request body limit: any request body larger than 100 MB (`MAX_REQUEST_BODY_BYTES`) gets 413 `{"detail": "Request body is too large (limit 100 MB)."}`, whether it is sent with `Content-Length` or chunked.
@@ -27,14 +29,33 @@
 
 ## users (`features/users`)
 
+```jsonc
+// UserSearchResult = UserPublic + { "friendship": "friend" | "outgoing" | "incoming" | "none" }
+// FriendRequest = { "user": UserPublic, "created_at": "…Z" }
+```
+
+Friends see each other's `friends` capsules and footprint trails, so friendship always needs both sides: a request, then an accept.
+
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health` | `{"status":"ok","version":"0.2.0"}` |
-| GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}` (demo account switcher list, members first) |
-| POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"token": "...", "user": UserMe}`; unknown user 404. Also deletes expired sessions. |
+| GET | `/auth/config` | `{"demo_login": true, "accounts": true}`: which sign-in options this server offers. `accounts` is false when Supabase Auth is not configured (`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`). |
+| POST | `/auth/signup` | body `{"email","password":"8-72 chars","display_name":"1-40"}` → 201 `{"user": UserMe}` + session cookie when the account is ready, or 202 `{"status":"confirm_email"}` when Supabase sends a confirmation mail first (the link comes back to the app, see `/auth/callback`). Email already registered → 409 only when Supabase says so ("Confirm email" off); with confirmation on, an already registered email gets the same 202, so the API never reveals which emails have accounts; weak password / bad email → 422; too many attempts → 429; accounts not configured → 503. |
+| POST | `/auth/login` | body `{"email","password"}` → `{"user": UserMe}` + session cookie. Wrong email or password → 401 (one message for both); email not confirmed yet → 403; too many attempts → 429; not configured → 503. The first login of a new account creates its profile (member, display name from signup). |
+| POST | `/auth/callback` | body `{"access_token"}` (from the `#access_token=…` fragment Supabase redirects to after the confirmation link) → `{"user": UserMe}` + session cookie; invalid or expired → 401. |
+| POST | `/auth/logout` | Ends this session if there is one (the token stops working) and clears the cookie → `{"ok": true}`; also without a valid session, so signing out always works |
+| GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}`: the seeded demo users only (never real accounts), members first. **404 when demo login is off** (`STRATUM_DEMO_LOGIN=0`, required in production). |
+| POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"user": UserMe}` + session cookie; unknown user, or a real (Supabase) account → 404; demo login off → 404. Also deletes expired sessions. |
 | GET 🔒 | `/me` | `UserMe` |
 | GET 🔒 | `/me/context?lat=&lng=` | `Context` |
 | GET 🔒 | `/me/friends` | `{"friends": UserPublic[]}` |
+| PATCH 🔒 | `/me` | Edit your profile; every field optional: `{"display_name":"1-40","avatar":"1-8 chars (an emoji)","color":"#rrggbb","bio":"0-200","home":{"lat","lng","label"?:"1-80"} \| null}`. `home` sets where you are a *local* (role rule, ARCHITECTURE §1); `label` defaults to the area label of the spot; `null` clears it. → `UserMe` |
+| GET 🔒 | `/users/search?q=` | `q` 2-40 chars, case-insensitive match on display names; you are never in the results; at most 20 → `{"users": UserSearchResult[]}` |
+| GET 🔒 | `/me/friend-requests` | `{"incoming": FriendRequest[], "outgoing": FriendRequest[]}` (newest first) |
+| POST 🔒 | `/me/friend-requests` | body `{"user_id"}` sends a friend request → 201 `{"status":"requested"}`. If that person already asked you, you become friends at once → 200 `{"status":"friends"}`. Yourself → 422; unknown user → 404; already friends → 409; already requested → 200 `{"status":"requested"}` (idempotent). |
+| POST 🔒 | `/me/friend-requests/{user_id}/accept` | Accept their request: you become friends (both directions) → `{"status":"friends"}`; no such incoming request → 404 |
+| DELETE 🔒 | `/me/friend-requests/{user_id}` | Decline their request, or cancel yours → `{"ok": true}`; none → 404 |
+| DELETE 🔒 | `/me/friends/{user_id}` | Remove a friend (both directions) → `{"ok": true}`; not friends → 404 |
 | GET | `/presets` | `{"presets":[{"id","label","lat","lng"}]}` |
 | GET | `/areas/label?lat=&lng=` | `{"area_label": "..."}` |
 
@@ -48,6 +69,8 @@
   "area_label": "Kyoto · Demachiyanagi", "hidden_gem": true, "tags": ["early morning", "free"],
   "photo_url": null,
   "merchant": { "id": "m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe" },
+                                            // null for a local spot (added by a user, not a shop)
+  "added_by": null,                         // local spot: the UserPublic who added it; null for shop places
   "distance_m": 120,                        // only when lat/lng were sent, otherwise null
   "locked": false,                          // true = a hidden gem the viewer is not near enough to see yet
   "approx_radius_m": null,                  // when locked: lat/lng is the centre of a circle of this radius containing the place
@@ -57,7 +80,7 @@
   "created_at": "…Z" }
 
 // A locked Place (hidden gem, viewer farther than HIDDEN_GEM_REVEAL_RADIUS_M = 500 m, or no lat/lng sent):
-// same keys, but name = null, description = null, tags = [], photo_url = null, merchant = null,
+// same keys, but name = null, description = null, tags = [], photo_url = null, merchant = null, added_by = null,
 // lat/lng = approximate centre, approx_radius_m = 400, distance_m measured to that centre.
 // id, category, area_label, hidden_gem, review_summary and created_at are kept.
 
@@ -75,9 +98,12 @@
 | Method | Path | Description |
 |---|---|---|
 | GET (🔒 optional) | `/places?lat=&lng=&radius_m=8000&category=&hidden_gem=` | `{"places": Place[]}`. With lat/lng, only places within the radius, nearest first; without them, all places. `category` is optional. Hidden gems farther than 500 m from lat/lng (or with no lat/lng) come back locked. |
-| GET (🔒 optional) | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant \| null, "viewer_role": "local" \| "traveler" \| "merchant" \| null}`. Accepts an optional Bearer token. `viewer_role` is the role a review by the authenticated viewer would be recorded with (see below); `null` when anonymous or the token is invalid. lat/lng set `place.distance_m` and decide whether a hidden gem is revealed; a locked place has `merchant: null`. |
+| GET (🔒 optional) | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant \| null, "viewer_role": "local" \| "traveler" \| "merchant" \| null}`. Accepts an optional session. `viewer_role` is the role a review by the authenticated viewer would be recorded with (see below); `null` when anonymous or the token is invalid. lat/lng set `place.distance_m` and decide whether a hidden gem is revealed; a locked place has `merchant: null`. |
 | GET (🔒 optional) | `/places/{id}/reviews?role=all\|local\|traveler&lat=&lng=` | `{"reviews": Review[]}` (newest first). A locked hidden gem → 403. |
 | POST 🔒 | `/places/{id}/reviews` | body `{"rating": 1-5, "body": "…(1-1000 chars)", "lat"?, "lng"?}`. The server snapshots `author_role` relative to the place (see below). Merchant accounts 403. → 201 `{"review": Review}` |
+| POST 🔒 | `/places` | **Add a local spot**: body `{"name":"1-80","category","description":"1-2000 (what makes it special)","lat","lng","rating":1-5,"review":"1-1000"}` → 201 `{"place": Place, "review": Review}`. The place has `merchant = null`, `added_by` = you, is never a hidden gem, and gets your review (role `local`) as its first recommendation. Only where you are a **local** (home area or a frequent area, ARCHITECTURE §1, relative to the spot's lat/lng): otherwise 403 `"You can only add spots where you are a local. Set your home area in your account, or add places you visit often."`. Merchant accounts 403. A place with the same name (case-insensitive) within 50 m already exists → 409 `{"detail": "This place is already on the map: recommend it there instead", …}` with the header `X-Existing-Place: <id>`. |
+| PATCH 🔒 | `/places/{id}` | Edit **your own local spot** (the one you added): any of `{"name","category","description","lat","lng"}` → `{"place": Place}`. Moving it re-checks that you are a local at the new spot (403 otherwise). Explicit `null` → 422. A shop's place, or someone else's spot → 403; unknown → 404. |
+| DELETE 🔒 | `/places/{id}` | Delete your own local spot and its reviews → `{"ok": true}`. Same 403 / 404 rules as PATCH. |
 | GET (🔒 optional) | `/merchants/{id}?lat=&lng=` | `{"merchant": Merchant, "places": Place[]}`; hidden gems are gated the same way as in `/places` |
 | GET 🔒 | `/merchant/me` | Merchant console: `{"merchant": Merchant, "places": Place[]}`; non-merchants 403 |
 | POST 🔒 | `/merchant/places` | body `{"name","category","description","lat","lng","hidden_gem":bool,"tags":[]}` → 201 `{"place": Place}`; non-merchants 403 |
@@ -101,7 +127,9 @@ Implementation details (discover):
 // ChatMessage
 { "id": "msg_…", "user": UserPublic, "body": "…", "author_role": "local"|"traveler"|"merchant",
   "area_label": "Kyoto · Demachiyanagi", "lat": 35.03, "lng": 135.77,
-  "distance_m": 230,            // relative to the position of the requester / recipient
+                                // approximate: snapped to a ~150 m grid (at most ~106 m from where
+                                // the author was), because anyone can read chat without signing in
+  "distance_m": 230,            // relative to the position of the requester / recipient, to that approximate point
   "created_at": "…Z" }
 ```
 
@@ -109,16 +137,16 @@ Implementation details (discover):
 |---|---|---|
 | GET | `/chat/nearby?lat=&lng=&radius_m=3000&limit=50` | `{"area_label","radius_m","online_count","messages": ChatMessage[]}` (oldest to newest; the latest `limit` messages) |
 | POST 🔒 | `/chat/messages` | body `{"body":"1-500 chars","lat","lng"}`; the server snapshots `author_role` for the sender's position. → 201 `{"message": ChatMessage}`. The message is committed **before** it is broadcast over the WebSocket to connections in range, so a client that refetches `/chat/nearby` after a WS `message` frame always finds it. |
-| WS | `/chat/ws?token=…` | See below |
+| WS | `/chat/ws` | Authenticated by the session cookie (browsers send it on the handshake); a handshake whose `Origin` is not this site is refused. See below |
 
 WebSocket protocol:
 - client → server: `{"type":"position","lat":..,"lng":..,"radius_m":3000}` (send right after connecting and again whenever the position changes), `{"type":"ping"}`
 - server → client: `{"type":"message","message": ChatMessage}` (only to connections whose radius contains the message position; `distance_m` is relative to the recipient), `{"type":"presence","online_count": n}` (online users within that connection's radius; sent on position updates and when people join or leave), `{"type":"pong"}`
-- Invalid or expired token: close code 4401 (the server accepts first and then closes, so browsers see the code instead of 1006).
+- No session, an invalid or expired one, or a foreign `Origin`: close code 4401 (the server accepts first and then closes, so browsers see the code instead of 1006).
 
 Implementation details (chat):
 - `GET /chat/nearby`: lat/lng are required; `50 ≤ radius_m ≤ 50000`, `1 ≤ limit ≤ 200`, otherwise 422.
-- `POST /chat/messages`: the body is trimmed, all whitespace → 422; merchants can post (`author_role="merchant"`).
+- `POST /chat/messages`: the body is trimmed, all whitespace → 422; merchants can post (`author_role="merchant"`). Only the snapped position is stored (`chat.service.coarse_position`); `author_role` and `area_label` are computed from the exact one. The author's own `distance_m` is therefore 0 to ~106 m, not exactly 0.
 - WS: malformed or unknown client frames are ignored; `position.radius_m` is optional (default 3000, clamped to 50..50000).
 - `online_count` = distinct users who have sent a position over WS and are within the radius.
 - The ConnectionManager lives in memory and supports a single process only (see ROADMAP for scaling).
@@ -148,8 +176,8 @@ FootprintImport + { "points": [ { "lat": 34.96, "lng": 135.77, "t": "…Z",
 | GET 🔒 | `/footprints?user_ids=u_an,u_jay&bbox=minLat,minLng,maxLat,maxLng&max_points=1500&lat=&lng=` | `{"trails": Trail[]}`. `user_ids` defaults to me + all friends; you see all of your own imports plus friends' `visibility=friends` imports; ids of non-friends are ignored. `bbox` filters points (a box with `minLng > maxLng` crosses the antimeridian). **Friends' points are only returned within 5 km of lat/lng** (none without lat/lng); the rest are withheld and summarized by `hidden_point_count` and `hint`, which always cover the **whole** trail and ignore `bbox` (so shrinking the box cannot locate withheld points). A trail is omitted when it has no returned points in the bbox and its `hint` (if any) is outside the bbox. Each trail is evenly downsampled to `max_points` (all visit points are kept). |
 | GET 🔒 | `/footprints/imports` | My imports: `{"imports": FootprintImport[]}` |
 | POST 🔒 | `/footprints/import` | Two modes, exactly one of `data` / `points` (both or neither → 422). **File**: `{"data": "<raw file text>", "filename": "x.json", "title"?: "…", "visibility": "friends", "date_from"?: "2023-11-18", "date_to"?: "2023-11-20"}`. **Points** (one trip picked on the device): `{"points": [{"lat","lng","t","kind","place_name"?}], "source": "google_device", "title"?: "…", "visibility": "friends"}`. Both → 201 `{"import": FootprintImport, "stats": {"detected_format","points","visits","paths","skipped"}}`; unrecognized format or no usable points 400; body over 100 MB 413 |
-| PATCH 🔒 | `/footprints/imports/{id}` | `{"title"?,"visibility"?}` → `{"import": FootprintImport}`; not the owner 403 |
-| DELETE 🔒 | `/footprints/imports/{id}` | `{"ok": true}` |
+| PATCH 🔒 | `/footprints/imports/{id}` | `{"title"?,"visibility"?}` → `{"import": FootprintImport}`; a friend's import 403; someone else's import you cannot see (private, or a stranger's) 404, like a missing one |
+| DELETE 🔒 | `/footprints/imports/{id}` | `{"ok": true}`; same 403 / 404 rules as PATCH |
 | GET 🔒 | `/footprints/nearby-memories?lat=&lng=&radius_m=1500` | Visits that friends (not you) made nearby: `{"memories":[{"user":UserPublic,"import_id","import_title","place_name","lat","lng","recorded_at","distance_m"}]}` (latest one per friend per place_name, nearest first, at most 20) |
 
 Supported import formats (`parsers.py`, detected automatically from the content):
@@ -181,7 +209,7 @@ Implementation details (footprints):
 
 ## capsules (`features/capsules`): time capsules
 
-Unlock rule: the user's current position is within `unlock_radius_m` of the capsule, and (if `open_at` is set) the current time is ≥ `open_at`. **The author too has to be back on the spot to see the content** (that is the point of a capsule). Visibility (`visibility`): `private` (only the author), `friends` (the author's friends), `public` (anyone). You always see your own capsules and your friends' `friends` and `public` capsules. Strangers' `public` capsules are only listed when you ask for them (`include_public=true`, the "Show strangers' capsules" switch in Footprints, off by default) and only within `STRANGER_CAPSULE_RADIUS_M` (10 km) of you. Anyone who can see a capsule can comment and react once it is unlocked for them, so a public capsule works like a guestbook: strangers see the author's name and avatar and every comment.
+Unlock rule: a capsule opens **on site** when the user's current position is within `unlock_radius_m` of the capsule **or inside its approximate circle** (the 400 m circle a far-away capsule is shown with, see "Unlock on site" below), and (if `open_at` is set) the current time is ≥ `open_at`. **Once opened on site it stays open for that account from anywhere** (permanent unlock, like hidden gems). That includes the author: creating or opening your own capsule on the spot keeps it open for you. Visibility (`visibility`): `private` (only the author), `friends` (the author's friends), `public` (anyone). You always see your own capsules and your friends' `friends` and `public` capsules. Strangers' `public` capsules are only listed when you ask for them (`include_public=true`, the "Show strangers' capsules" switch in Footprints, off by default) and only within `STRANGER_CAPSULE_RADIUS_M` (10 km) of you. Anyone who can see a capsule can comment and react once it is unlocked for them, so a public capsule works like a guestbook: strangers see the author's name and avatar and every comment.
 
 ```jsonc
 // CapsuleSummary
@@ -206,7 +234,7 @@ Unlock rule: the user's current position is within `unlock_radius_m` of the caps
 | Method | Path | Description |
 |---|---|---|
 | GET 🔒 | `/capsules?lat=&lng=&include_public=false` | `{"capsules": CapsuleSummary[]}` (nearest first). `include_public=true` adds strangers' `public` capsules within 10 km of lat/lng. |
-| GET 🔒 | `/capsules/{id}?lat=&lng=` | `{"capsule": CapsuleDetail}`; while locked body=null and comments=[]; not visible to you 404. A stranger's `public` capsule is visible here at any distance (no `include_public` needed), with the usual approximate circle beyond 1 km. |
+| GET 🔒 | `/capsules/{id}?lat=&lng=` | `{"capsule": CapsuleDetail}`; while locked body=null and comments=[]; not visible to you 404. A stranger's `public` capsule is visible here at any distance (no `include_public` needed), with the usual approximate circle until you are on site. |
 | POST 🔒 | `/capsules` | body `{"title":"1-80","body":"1-2000","lat","lng","place_label"?,"unlock_radius_m":50-1000 (default 150),"visibility":"friends"\|"private"\|"public","open_at"?: ISO,"photo"?: {"data": "<base64 JPEG/PNG/WebP, or a data: URL>"}}` → 201 `{"capsule": CapsuleDetail}` (lock state computed for the creation position). `open_at` in the past or now → 422. Photo: at most 5 MB decoded, JPEG/PNG/WebP only (detected from the bytes) → 422 otherwise; photo storage not configured on the server → 503; upload to storage failed → 502 (no capsule is created in any of these cases). |
 | DELETE 🔒 | `/capsules/{id}` | Author only; `{"ok": true}`. Also deletes the capsule's photo from storage. |
 | POST 🔒 | `/capsules/{id}/comments` | body `{"body":"1-500","lat","lng"}`; must be unlocked, otherwise 403 → 201 `{"comment": Comment}` |
@@ -216,9 +244,10 @@ Implementation details (capsules):
 - `GET /capsules`, `GET /capsules/{id}`: lat/lng are required (missing or out of range → 422).
 - A capsule you cannot see is always 404 (its existence is not revealed): `"Capsule not found"`. Visible = yours, or a friend's `friends` / `public` capsule, or anyone's `public` capsule.
 - Comments and reactions (`POST /capsules/{id}/comments`, `/reactions`) are open to everyone who can see the capsule, strangers included for `public` ones, once it is unlocked for them (same 403s as before). Visible but not yours, `DELETE` → 403 `"Only the author can delete this capsule"`.
-- Locked actions → 403: too far `"This capsule is still locked: go back to the spot (within {radius} m) to open it"`; before `open_at` `"This capsule hasn't reached its opening time yet. Come back once it opens"`.
+- Locked actions → 403: too far `"This capsule is still locked: go back to the spot (within {radius} m) to open it"` ("on site" also includes the approximate circle; an account that opened the capsule before never gets these); before `open_at` `"This capsule hasn't reached its opening time yet. Come back once it opens"`.
 - When a capsule is both too far and not yet open, `lock_reason="too_far"`.
-- **Unlock on site** (ARCHITECTURE §1): for someone else's capsule more than `CAPSULE_REVEAL_RADIUS_M` (1000 m) from lat/lng, `lat`/`lng` are an approximate centre, `approx_radius_m = 400`, and `distance_m` is measured to that centre (`is_unlocked` and `lock_reason` still use the real spot). Within 1000 m the exact spot is returned (`approx_radius_m = null`). Your own capsules always have the exact spot. Applies to `GET /capsules` and `GET /capsules/{id}`.
+- **Unlock on site** (ARCHITECTURE §1): someone else's capsule is shown with an approximate centre (`lat`/`lng`, `approx_radius_m = 400`, `distance_m` measured to that centre) until the viewer is on site (inside that circle or within `unlock_radius_m`) or has opened it before; then the exact spot is returned (`approx_radius_m = null`). There is no in-between stage: walking into the circle reveals the spot and, once `open_at` has passed, opens the capsule. Your own capsules always have the exact spot. Applies to `GET /capsules` and `GET /capsules/{id}`.
+- **Permanent unlock**: the first time `GET /capsules`, `GET /capsules/{id}` or `POST /capsules` shows a capsule unlocked for the signed-in viewer, the server stores a `capsule_unlocks` row; from then on `is_unlocked = true` and `lock_reason = null` for that account at any position, and comments / reactions work from anywhere. `distance_m` still reports the current distance.
 - While locked, `comment_count`, `reaction_counts`, `my_reactions` and `has_photo` are still returned; only `body`, `comments` and `photo_url` are hidden.
 - Photos live in a private Supabase Storage bucket (`capsule-photos`); the backend uploads them with the project's service key and hands out short-lived signed links. The web client downscales a picked photo to at most 1600 px (JPEG) before sending it, which also drops its EXIF metadata (GPS position).
 - **`open_at`**: optional; omit it, or send `null` or `""`, for no time lock (the capsule opens as soon as someone is on site). When given it must be **strictly in the future at creation time**, otherwise 422 with `"open_at must be in the future. Leave it empty if the capsule should open as soon as someone is on site"`. Any ISO 8601 date or datetime is accepted and stored as UTC ISO (milliseconds + `Z`); a date-only value (`2099-01-01`) means UTC midnight, so today's date is rejected. The web client sends a full ISO UTC datetime (`Date.toISOString()`, e.g. `2027-03-14T11:00:00.000Z`) chosen from presets or a `datetime-local` input, and refreshes the list by itself when the earliest loaded `not_yet` capsule reaches its `open_at`. Seed rows bypass the future-only rule.

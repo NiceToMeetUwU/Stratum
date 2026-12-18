@@ -2,7 +2,9 @@
 
 Every endpoint needs auth. Capsules the viewer cannot see answer 404 (never 403),
 so their existence is not leaked. Comment / reaction need the capsule unlocked
-at the position sent in the body (403 otherwise).
+at the position sent in the body, or opened by the viewer before (403 otherwise).
+Permanent unlocks: whenever a read (or the create response) shows a capsule
+unlocked to the viewer for the first time, it is recorded in capsule_unlocks.
 
 Every write runs inside `with transaction(conn):`; the service never commits.
 A capsule photo is uploaded to Supabase Storage inside the creating transaction,
@@ -14,6 +16,7 @@ from typing import Any, Dict, Mapping, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ...core import storage
+from ...core.access import require_owner
 from ...core.config import CAPSULE_PHOTO_BUCKET
 from ...core.db import Connection, conn_dep, transaction
 from ...core.ids import parse_iso
@@ -48,8 +51,18 @@ def _load_visible(conn: Connection, user: Mapping[str, Any], capsule_id: str) ->
     return row
 
 
-def _require_unlocked(row: Mapping[str, Any], lat: float, lng: float) -> None:
-    lock = service.evaluate_lock(row, lat, lng, service.utcnow())
+def _remember(conn: Connection, user_id: str, capsules, unlocked) -> None:
+    """Store capsules shown unlocked for the first time (permanent unlocks)."""
+    new_ids = service.newly_unlocked(capsules, unlocked)
+    if new_ids:
+        with transaction(conn):
+            service.record_unlocks(conn, user_id, new_ids)
+
+
+def _require_unlocked(conn: Connection, user: Mapping[str, Any], row: Mapping[str, Any],
+                      lat: float, lng: float) -> None:
+    unlocked = service.unlocked_capsule_ids(conn, user["id"])
+    lock = service.evaluate_lock(row, lat, lng, service.utcnow(), unlocked)
     if lock["is_unlocked"]:
         return
     if lock["lock_reason"] == "not_yet":
@@ -67,8 +80,11 @@ def list_capsules(
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    return {"capsules": service.summaries_for(conn, user["id"], lat, lng, service.utcnow(),
-                                              include_public=include_public)}
+    unlocked = service.unlocked_capsule_ids(conn, user["id"])
+    capsules = service.summaries_for(conn, user["id"], lat, lng, service.utcnow(),
+                                     include_public=include_public, unlocked=unlocked)
+    _remember(conn, user["id"], capsules, unlocked)
+    return {"capsules": capsules}
 
 
 @router.post("", response_model=CapsuleOut, status_code=status.HTTP_201_CREATED)
@@ -107,7 +123,9 @@ def create_capsule(
         raise
     row = _load_visible(conn, user, capsule_id)
     # Lock state is evaluated at the capsule's own (creation) position.
-    return {"capsule": service.detail_for(conn, row, user["id"], body.lat, body.lng, now)}
+    capsule = service.detail_for(conn, row, user["id"], body.lat, body.lng, now)
+    _remember(conn, user["id"], [capsule], frozenset())
+    return {"capsule": capsule}
 
 
 @router.get("/{capsule_id}", response_model=CapsuleOut)
@@ -119,7 +137,10 @@ def get_capsule(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     row = _load_visible(conn, user, capsule_id)
-    return {"capsule": service.detail_for(conn, row, user["id"], lat, lng, service.utcnow())}
+    unlocked = service.unlocked_capsule_ids(conn, user["id"])
+    capsule = service.detail_for(conn, row, user["id"], lat, lng, service.utcnow(), unlocked)
+    _remember(conn, user["id"], [capsule], unlocked)
+    return {"capsule": capsule}
 
 
 @router.delete("/{capsule_id}")
@@ -129,8 +150,7 @@ def delete_capsule(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, bool]:
     row = _load_visible(conn, user, capsule_id)
-    if row["user_id"] != user["id"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ONLY_AUTHOR)
+    require_owner(row["user_id"], user, ONLY_AUTHOR)
     with transaction(conn):
         service.delete_capsule(conn, capsule_id)
     if row.get("photo_path"):
@@ -154,7 +174,7 @@ def add_comment(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     row = _load_visible(conn, user, capsule_id)
-    _require_unlocked(row, body.lat, body.lng)
+    _require_unlocked(conn, user, row, body.lat, body.lng)
     with transaction(conn):
         comment = service.add_comment(conn, capsule_id, user, body.body)
     return {"comment": comment}
@@ -168,7 +188,7 @@ def toggle_reaction(
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     row = _load_visible(conn, user, capsule_id)
-    _require_unlocked(row, body.lat, body.lng)
+    _require_unlocked(conn, user, row, body.lat, body.lng)
     with transaction(conn):
         service.toggle_reaction(conn, capsule_id, user["id"], body.emoji)
     return service.reaction_state(conn, capsule_id, user["id"])

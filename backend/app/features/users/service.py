@@ -3,15 +3,17 @@
 Transactions: functions here never call conn.commit(). Callers that write
 (e.g. create_session) must wrap the call in `with core.db.transaction(conn):`.
 """
+import hashlib
 import math
 import secrets
 from datetime import timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
+from ...core import access
 from ...core.db import Connection, row_to_dict, rows_to_dicts
 from ...core.geo import bbox_sql, haversine_m
-from ...core.ids import now_iso, parse_iso
-from ...core.security import session_cutoff_iso
+from ...core.ids import new_id, now_iso, parse_iso
+from ...core.security import hash_token, session_cutoff_iso
 
 
 def get_user(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
@@ -19,20 +21,145 @@ def get_user(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
 
 
 def list_demo_accounts(conn: Connection) -> List[Dict[str, Any]]:
-    """All users, members first, then in insertion (seed) order."""
+    """Seed users only (never real Supabase accounts), members first, then seed order."""
     return rows_to_dicts(conn.execute(
-        "SELECT * FROM users ORDER BY account_type = 'merchant', seq"
+        "SELECT * FROM users WHERE auth_user_id IS NULL ORDER BY account_type = 'merchant', seq"
     ))
 
 
+def get_demo_user(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
+    """A seed user by id; None for unknown ids and for real accounts."""
+    return row_to_dict(conn.execute(
+        "SELECT * FROM users WHERE id = ? AND auth_user_id IS NULL", (user_id,)
+    ).fetchone())
+
+
+# Avatar / colour for new accounts, picked from the account id so it stays stable.
+NEW_AVATARS = ("🙂", "🐱", "🦊", "🐼", "🐧", "🌻", "🍀", "🌊", "⛰️", "🍙")
+NEW_COLORS = ("#2563eb", "#db2777", "#059669", "#d97706", "#7c3aed", "#0891b2", "#dc2626", "#4d7c0f")
+
+
+def get_or_create_account_user(conn: Connection, auth_user_id: str, display_name: str) -> Dict[str, Any]:
+    """The profile linked to a Supabase account, created (member) on first login.
+
+    Safe under concurrent first logins: the unique index on auth_user_id makes the
+    second INSERT a no-op and both read the same row.
+    """
+    pick = int(hashlib.sha256(auth_user_id.encode("utf-8")).hexdigest(), 16)
+    conn.execute(
+        "INSERT INTO users (id, account_type, display_name, avatar, color, created_at, auth_user_id)"
+        " VALUES (?, 'member', ?, ?, ?, ?, ?) ON CONFLICT (auth_user_id) DO NOTHING",
+        (new_id("u"), display_name, NEW_AVATARS[pick % len(NEW_AVATARS)],
+         NEW_COLORS[pick % len(NEW_COLORS)], now_iso(), auth_user_id),
+    )
+    return dict(conn.execute("SELECT * FROM users WHERE auth_user_id = ?", (auth_user_id,)).fetchone())
+
+
+def delete_session(conn: Connection, token: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE token = ?", (hash_token(token),))
+
+
+# ---- profile -------------------------------------------------------------------
+_PROFILE_COLUMNS = ("display_name", "avatar", "color", "bio", "home_label", "home_lat", "home_lng")
+
+
+def update_profile(conn: Connection, user_id: str, changes: Mapping[str, Any]) -> Dict[str, Any]:
+    """Set the given profile columns (keys of _PROFILE_COLUMNS only); returns the row."""
+    cols = [c for c in _PROFILE_COLUMNS if c in changes]
+    if cols:
+        conn.execute(
+            f"UPDATE users SET {', '.join(c + ' = ?' for c in cols)} WHERE id = ?",
+            [changes[c] for c in cols] + [user_id],
+        )
+    return dict(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+
+
+# ---- friends ----------------------------------------------------------------------
+def search_users(conn: Connection, viewer_id: str, query: str, limit: int = 20) -> List[Dict[str, Any]]:
+    """Users whose display name contains `query` (case-insensitive), never the viewer,
+    each with "friendship": friend | outgoing | incoming | none."""
+    pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = conn.execute(
+        "SELECT u.*,"
+        " CASE WHEN EXISTS (SELECT 1 FROM friendships f WHERE f.user_id = :viewer AND f.friend_id = u.id) THEN 'friend'"
+        " WHEN EXISTS (SELECT 1 FROM friend_requests r WHERE r.from_user_id = :viewer AND r.to_user_id = u.id) THEN 'outgoing'"
+        " WHEN EXISTS (SELECT 1 FROM friend_requests r WHERE r.from_user_id = u.id AND r.to_user_id = :viewer) THEN 'incoming'"
+        " ELSE 'none' END AS friendship"
+        " FROM users u WHERE u.id <> :viewer AND u.display_name ILIKE :pattern"
+        " ORDER BY lower(u.display_name), u.seq LIMIT :limit",
+        {"viewer": viewer_id, "pattern": pattern, "limit": limit},
+    )
+    return rows_to_dicts(rows)
+
+
+def are_friends(conn: Connection, a: str, b: str) -> bool:
+    return access.are_friends(conn, a, b)
+
+
+def has_request(conn: Connection, from_id: str, to_id: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM friend_requests WHERE from_user_id = ? AND to_user_id = ?", (from_id, to_id)
+    ).fetchone() is not None
+
+
+def friend_requests(conn: Connection, user_id: str) -> Dict[str, List[Dict[str, Any]]]:
+    """{"incoming": [...], "outgoing": [...]}, each item {"user": row, "created_at"}, newest first."""
+    def load(where: str, other: str) -> List[Dict[str, Any]]:
+        rows = conn.execute(
+            f"SELECT u.*, r.created_at AS request_created_at FROM friend_requests r"
+            f" JOIN users u ON u.id = r.{other} WHERE r.{where} = ? ORDER BY r.created_at DESC",
+            (user_id,),
+        )
+        return [{"user": dict(r), "created_at": r["request_created_at"]} for r in rows]
+    return {"incoming": load("to_user_id", "from_user_id"), "outgoing": load("from_user_id", "to_user_id")}
+
+
+def add_request(conn: Connection, from_id: str, to_id: str) -> None:
+    conn.execute(
+        "INSERT INTO friend_requests (from_user_id, to_user_id, created_at) VALUES (?, ?, ?)"
+        " ON CONFLICT (from_user_id, to_user_id) DO NOTHING",
+        (from_id, to_id, now_iso()),
+    )
+
+
+def delete_requests_between(conn: Connection, a: str, b: str) -> int:
+    """Remove pending requests in either direction; returns how many were removed."""
+    cur = conn.execute(
+        "DELETE FROM friend_requests WHERE (from_user_id = ? AND to_user_id = ?)"
+        " OR (from_user_id = ? AND to_user_id = ?)",
+        (a, b, b, a),
+    )
+    return cur.rowcount
+
+
+def make_friends(conn: Connection, a: str, b: str) -> None:
+    """Friendship in both directions (idempotent) and no pending requests left."""
+    delete_requests_between(conn, a, b)
+    when = now_iso()
+    conn.executemany(
+        "INSERT INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)"
+        " ON CONFLICT (user_id, friend_id) DO NOTHING",
+        [(a, b, when), (b, a, when)],
+    )
+
+
+def remove_friend(conn: Connection, a: str, b: str) -> int:
+    cur = conn.execute(
+        "DELETE FROM friendships WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)",
+        (a, b, b, a),
+    )
+    return cur.rowcount
+
+
 def create_session(conn: Connection, user_id: str) -> str:
-    """Insert a new opaque session token for user_id and return it (no commit)."""
+    """Create a session for user_id and return its token (no commit). Only the token's
+    hash is stored (core.security.hash_token)."""
     token = secrets.token_urlsafe(32)
     # Housekeeping: drop expired tokens so the table doesn't grow forever.
     conn.execute("DELETE FROM sessions WHERE created_at < ?", (session_cutoff_iso(),))
     conn.execute(
         "INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
-        (token, user_id, now_iso()),
+        (hash_token(token), user_id, now_iso()),
     )
     return token
 
@@ -46,9 +173,8 @@ def list_friends(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
 
 
 def friend_ids(conn: Connection, user_id: str) -> List[str]:
-    """IDs of a user's friends (handy for other features' visibility checks)."""
-    rows = conn.execute("SELECT friend_id FROM friendships WHERE user_id = ?", (user_id,))
-    return [r["friend_id"] for r in rows]
+    """IDs of a user's friends (core.access.friend_ids)."""
+    return access.friend_ids(conn, user_id)
 
 
 def count_footprint_days_near(

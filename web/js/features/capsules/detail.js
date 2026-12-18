@@ -8,7 +8,7 @@
 // Loads are sequence-guarded: a response for an older position / capsule / panel is dropped.
 
 import {
-  EMOJI, PANEL_IDS, REVEAL_RADIUS_M, capsuleStatus, formatAway, formatOpenAt, isApprox, reactionTotal,
+  EMOJI, PANEL_IDS, capsuleStatus, formatAway, formatOpenAt, isApprox, reactionTotal,
   statusChip, visibilityChip,
 } from './util.js';
 
@@ -157,7 +157,7 @@ export function createDetail(feature) {
           t('capsules.approx.hint', { name: c.user.display_name, place: c.place_label })));
       }
       lines.push(h('p', { class: 'capsule-locked-sub' },
-        t('capsules.approx.getCloser', { distance: ctx.geo.formatDistance(REVEAL_RADIUS_M) })));
+        t('capsules.approx.getCloser')));
       if (opensLater) lines.push(h('p', { class: 'capsule-locked-sub' }, t('capsules.locked.alsoNotYet', { date: openDate })));
     } else if (notYet) {
       lines.push(h('p', { class: 'capsule-locked-msg' }, t('capsules.locked.notYet', { date: openDate })));

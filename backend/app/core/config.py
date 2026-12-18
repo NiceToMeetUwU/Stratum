@@ -30,6 +30,11 @@ HIDDEN_GEM_REVEAL_RADIUS_M = 500      # hidden gems: name, exact spot, reviews
 FRIEND_TRAIL_REVEAL_RADIUS_M = 5000   # friends' footprint points around you
 CAPSULE_REVEAL_RADIUS_M = 1000        # friends' capsules: exact spot (content still needs unlock_radius_m)
 STRANGER_CAPSULE_RADIUS_M = 10000    # strangers' public capsules are listed within this distance (opt-in)
+
+# ---- capsule photos (Supabase Storage) ----------------------------------------
+CAPSULE_PHOTO_BUCKET = "capsule-photos"   # private bucket, created by a migration
+CAPSULE_PHOTO_MAX_BYTES = 5 * 1024 * 1024  # decoded size limit per photo
+PHOTO_URL_TTL_S = 3600                    # signed photo links expire after an hour
 APPROX_RADIUS_M = 400                 # locked items show a circle of this radius containing the real spot
 HINT_GRID_DEG = 0.1                   # withheld friend trails get a hint rounded to ~11 km
 
@@ -49,6 +54,17 @@ def database_url() -> str:
     host's secret store, never in web/ or git.
     """
     return os.environ.get("DATABASE_URL", "").strip() or DEFAULT_DATABASE_URL
+
+
+def supabase_url() -> str:
+    """SUPABASE_URL (https://<project-ref>.supabase.co), no trailing slash; "" if unset."""
+    return os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+
+
+def supabase_service_key() -> str:
+    """SUPABASE_SERVICE_ROLE_KEY: full access to the project. Secret: .env / host secret
+    store only, never in web/ or git, never sent to the browser. "" if unset."""
+    return os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 
 
 def db_pool_size() -> int:

@@ -16,6 +16,37 @@ const PLACE_MAX = 80;
 const RADIUS = { min: 50, max: 1000, step: 10, initial: 150 };
 const PREVIEW_LAYER = 'capsules.preview';
 
+const PHOTO_MAX_SIDE = 1600; // px, longest side after shrinking
+const PHOTO_QUALITY = 0.85; // JPEG quality
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024; // server limit (CAPSULE_PHOTO_MAX_BYTES)
+
+/** Draw `file` scaled to at most maxSide px on a canvas; resolve a JPEG data: URL. */
+function shrinkImage(file, maxSide, quality) {
+  return new Promise(function (resolve, reject) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = function () {
+      const w0 = img.naturalWidth;
+      const h0 = img.naturalHeight;
+      const scale = Math.min(1, maxSide / Math.max(w0, h0));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w0 * scale));
+      canvas.height = Math.max(1, Math.round(h0 * scale));
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#fff'; // transparent PNGs get a white background in JPEG
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      reject(new Error('unreadable image'));
+    };
+    img.src = url;
+  });
+}
+
 export function createForm(feature) {
   const ctx = feature.ctx;
   const h = ctx.dom.h;
@@ -234,6 +265,72 @@ export function createForm(feature) {
     };
   }
 
+  /**
+   * Optional photo: shrunk in the browser to PHOTO_MAX_SIDE px JPEG before upload,
+   * which also drops EXIF metadata (GPS). Stored in draft.photo as a data: URL.
+   */
+  function photoControl() {
+    const input = h('input', { type: 'file', accept: 'image/*', class: 'capsule-photo-input' });
+    const img = h('img', { class: 'capsule-photo-preview-img', alt: t('capsules.form.photoPreviewAlt') });
+    const status = h('span', { class: 'capsule-form-hint', 'aria-live': 'polite' });
+    const pickBtn = h('button', { type: 'button', class: 'btn btn--sm', 'on:click': function () { input.click(); } }, t('capsules.form.photoPick'));
+    const removeBtn = h('button', { type: 'button', class: 'btn btn--ghost btn--sm', 'on:click': clear }, t('capsules.form.photoRemove'));
+    const preview = h('div', { class: 'capsule-photo-preview' }, img);
+    let seq = 0; // a newer pick or a removal wins over a slower decode
+
+    function show(dataUrl) {
+      const has = !!dataUrl;
+      if (draft) draft.photo = dataUrl || null;
+      preview.hidden = !has;
+      removeBtn.hidden = !has;
+      if (has) img.src = dataUrl;
+      else img.removeAttribute('src');
+      pickBtn.textContent = t(has ? 'capsules.form.photoChange' : 'capsules.form.photoPick');
+    }
+
+    function clear() {
+      seq += 1;
+      input.value = '';
+      status.textContent = '';
+      show(null);
+    }
+
+    async function load(file) {
+      const mySeq = ++seq;
+      const myDraft = draft;
+      if (!/^image\//.test(file.type || '')) {
+        status.textContent = t('capsules.form.photoUnreadable');
+        return;
+      }
+      status.textContent = t('capsules.form.photoProcessing');
+      try {
+        const dataUrl = await shrinkImage(file, PHOTO_MAX_SIDE, PHOTO_QUALITY);
+        if (mySeq !== seq || draft !== myDraft) return;
+        if ((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75 > PHOTO_MAX_BYTES) {
+          status.textContent = t('capsules.form.photoTooLarge');
+          return;
+        }
+        status.textContent = '';
+        show(dataUrl);
+      } catch (err) {
+        if (mySeq !== seq) return;
+        status.textContent = t('capsules.form.photoUnreadable');
+      }
+    }
+
+    input.addEventListener('change', function () {
+      const file = input.files && input.files[0];
+      if (file) load(file);
+    });
+    show(null);
+    return h('div', { class: 'field capsule-form-photo' },
+      h('span', { class: 'field-label' }, t('capsules.form.fieldPhoto')),
+      preview,
+      h('div', { class: 'capsule-form-photo-actions' }, pickBtn, removeBtn, input),
+      status,
+      h('span', { class: 'capsule-form-hint' }, t('capsules.form.photoHint')));
+  }
+
   function locationControl() {
     const text = h('span', { class: 'capsule-form-loc-text' });
     const coords = h('span', { class: 'capsule-form-loc-coords' });
@@ -265,6 +362,7 @@ export function createForm(feature) {
       radius: RADIUS.initial,
       visibility: 'friends',
       openPreset: 'none',
+      photo: null, // data: URL of the shrunk JPEG, or null
     };
     const refs = buildForm(s);
     draft.refs = refs;
@@ -306,6 +404,7 @@ export function createForm(feature) {
       field(t('capsules.form.fieldTitle'), counted(refs.title, TITLE_MAX)),
       field(t('capsules.form.fieldBody'), counted(refs.body, BODY_MAX)),
       field(t('capsules.form.fieldPlace'), refs.place),
+      photoControl(),
       refs.location.el,
       radiusControl(),
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('capsules.form.fieldVisibility')), visibilityControl()),
@@ -366,6 +465,14 @@ export function createForm(feature) {
 
   // ---- submit --------------------------------------------------------------
 
+  /** Toast text for a failed POST; null keeps the server's own message (422). */
+  function submitErrorMessage(err, withPhoto) {
+    if (err.status === 422) return null;
+    if (withPhoto && err.status === 503) return t('capsules.form.photoUnavailable');
+    if (withPhoto && err.status === 502) return t('capsules.form.photoUploadFailed');
+    return t('capsules.form.failed');
+  }
+
   async function submit() {
     if (!draft) return;
     const refs = draft.refs;
@@ -399,6 +506,7 @@ export function createForm(feature) {
       visibility: draft.visibility,
       open_at: openAt ? openAt.toISOString() : null, // ISO UTC, e.g. "2027-03-14T11:00:00.000Z"
     };
+    if (draft.photo) payload.photo = { data: draft.photo }; // data: URL, the server accepts it as is
     // The account and form this submit belongs to. An account switch closes the form
     // (session:changed), and the user may close it or open a new one while the POST runs.
     const myDraft = draft;
@@ -424,7 +532,7 @@ export function createForm(feature) {
       feature.openCapsule(res.capsule.id);
     } catch (err) {
       if (superseded() || draft !== myDraft) return; // nobody is looking at this form any more
-      ui.toastError(err, err.status === 422 ? null : t('capsules.form.failed'));
+      ui.toastError(err, submitErrorMessage(err, !!payload.photo));
       refs.submit.disabled = false;
       refs.submit.textContent = t('capsules.form.submit');
     }

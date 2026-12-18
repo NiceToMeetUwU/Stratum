@@ -30,6 +30,11 @@ class _In(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
 
+class PhotoIn(BaseModel):
+    # base64 of a JPEG / PNG / WebP (or a data: URL); checked in photos.decode.
+    data: str = Field(..., min_length=1, max_length=8 * 1024 * 1024)
+
+
 class CapsuleCreateIn(_In):
     title: str = Field(..., min_length=1, max_length=TITLE_MAX)
     body: str = Field(..., min_length=1, max_length=BODY_MAX)
@@ -39,6 +44,7 @@ class CapsuleCreateIn(_In):
     unlock_radius_m: int = Field(RADIUS_DEFAULT, ge=RADIUS_MIN, le=RADIUS_MAX)
     visibility: Visibility = "friends"
     open_at: Optional[str] = None
+    photo: Optional[PhotoIn] = None
 
     @field_validator("open_at")
     @classmethod
@@ -102,11 +108,13 @@ class CapsuleSummary(BaseModel):
     comment_count: int
     reaction_counts: Dict[str, int]
     body: Optional[str]
+    has_photo: bool
 
 
 class CapsuleDetail(CapsuleSummary):
     comments: List[Comment]
     my_reactions: List[str]
+    photo_url: Optional[str]  # signed, short-lived; only while unlocked
 
 
 class CapsuleListOut(BaseModel):

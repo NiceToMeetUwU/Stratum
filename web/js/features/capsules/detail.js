@@ -172,6 +172,7 @@ export function createDetail(feature) {
       })));
       if (opensLater) lines.push(h('p', { class: 'capsule-locked-sub' }, t('capsules.locked.alsoNotYet', { date: openDate })));
     }
+    if (c.has_photo) lines.push(h('p', { class: 'capsule-locked-sub' }, t('capsules.locked.hasPhoto')));
     const reactions = reactionTotal(c.reaction_counts);
     if (c.comment_count || reactions) {
       lines.push(h('p', { class: 'capsule-locked-waiting' }, t('capsules.locked.waiting', { comments: c.comment_count, reactions: reactions })));
@@ -191,7 +192,19 @@ export function createDetail(feature) {
     current.commentsHost = h('div', { class: 'capsule-comments-list' });
     renderReactions();
     renderComments();
+    // photo_url is a signed link that expires after an hour: hide the picture if it fails.
+    const photo = c.photo_url
+      ? h('figure', { class: 'capsule-photo' },
+        h('img', {
+          src: c.photo_url,
+          alt: t('capsules.detail.photoAlt', { title: c.title }),
+          loading: 'lazy',
+          decoding: 'async',
+          'on:error': function (e) { e.target.parentNode.hidden = true; },
+        }))
+      : null;
     return h('div', { class: 'capsule-open' },
+      photo,
       h('div', { class: 'capsule-letter' }, c.body || ''),
       current.reactionsHost,
       h('section', { class: 'capsule-comments' }, current.commentsTitle, current.commentsHost, composer(c))

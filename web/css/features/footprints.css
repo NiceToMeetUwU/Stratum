@@ -474,6 +474,187 @@
   justify-content: center;
 }
 
+/* Trip picking (importer.js): find trips on the device, then tick the ones to import. */
+.fp-import-link {
+  margin-right: auto;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--accent-footprints-strong);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.fp-import-link:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.fp-import-chosen {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.fp-import-finding,
+.fp-import-none {
+  text-align: center;
+  padding: var(--space-3) 0 0;
+}
+
+.fp-import-finding .fp-import-actions,
+.fp-import-none .fp-import-actions {
+  justify-content: center;
+}
+
+.fp-import-finding-title {
+  margin: var(--space-2) 0 var(--space-1);
+  font-weight: 700;
+}
+
+.fp-import-step {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.fp-import-spinner {
+  width: 28px;
+  height: 28px;
+  margin: 0 auto;
+  border: 3px solid var(--accent-footprints-soft);
+  border-top-color: var(--accent-footprints-strong);
+  border-radius: 50%;
+  animation: fp-spin 0.9s linear infinite;
+}
+
+@keyframes fp-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-import-spinner { animation-duration: 3s; }
+}
+
+.fp-review-lead {
+  margin: 0 0 var(--space-1);
+  font-weight: 700;
+}
+
+.fp-review-tools {
+  display: flex;
+  gap: var(--space-4);
+  margin: var(--space-2) 0;
+}
+
+.fp-review-tools .fp-import-link {
+  margin-right: 0;
+}
+
+.fp-trip-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: min(52vh, 520px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.fp-trip {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.fp-trip.is-picked {
+  border-color: var(--accent-footprints-strong);
+  background: var(--accent-footprints-soft);
+}
+
+.fp-trip.is-done {
+  opacity: 0.6;
+}
+
+.fp-trip-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.fp-trip-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--accent-footprints-strong);
+}
+
+.fp-trip-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fp-trip-dates {
+  font-size: var(--fs-base);
+}
+
+.fp-trip-where {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.fp-trip-meta {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.fp-trip-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: 2px;
+}
+
+.fp-trip-fields {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0 28px;
+}
+
+.fp-trip-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fp-trip-vis {
+  flex: none;
+  width: auto;
+}
+
+.fp-trip-fields :disabled {
+  opacity: 0.55;
+}
+
+.fp-import-done-list {
+  margin: 0 auto var(--space-3);
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+}
+
+.fp-import-done-list li + li {
+  margin-top: 2px;
+}
+
 /* ---- my footprints panel --------------------------------------------------------- */
 .fp-mine-list {
   display: flex;

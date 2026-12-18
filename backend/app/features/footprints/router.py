@@ -86,7 +86,10 @@ def my_imports(user: User, conn: Conn) -> Dict[str, Any]:
 @router.post("/import", response_model=ImportCreatedOut, status_code=status.HTTP_201_CREATED)
 def create_import(body: ImportIn, user: User, conn: Conn) -> Dict[str, Any]:
     try:
-        result = parsers.parse(body.data, body.date_from, body.date_to)
+        if body.points is not None:
+            result = parsers.from_points((p.model_dump() for p in body.points), body.source)
+        else:
+            result = parsers.parse(body.data, body.date_from, body.date_to)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     with transaction(conn):

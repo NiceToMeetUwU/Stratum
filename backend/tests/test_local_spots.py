@@ -115,6 +115,16 @@ def test_only_the_adder_may_edit_or_delete(client, auth):
     assert client.delete(f"{API}/places/plc_does_not_exist", headers=auth("u_an")).status_code == 404
 
 
+def test_merchant_console_refuses_a_local_spot_with_403(client, auth):
+    """A local spot is public, so for a shop's console it is "not yours" (403), not "not found"
+    (404): ARCHITECTURE §4 Access; API.md PATCH /merchant/places/{id} "not the owner 403"."""
+    created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
+    path = f"{API}/merchant/places/{created['id']}"
+    assert client.patch(path, json={"name": "Shop now"}, headers=auth("u_m_kamo")).status_code == 403
+    assert client.delete(path, headers=auth("u_m_kamo")).status_code == 403
+    assert client.get(f"{API}/places/{created['id']}").json()["place"]["name"] == "Tiny gyoza bar"
+
+
 def test_delete_own_spot_removes_it_and_its_reviews(client, auth, db):
     created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
     client.post(f"{API}/places/{created['id']}/reviews", json={"rating": 4, "body": "Nice"}, headers=auth("u_jay"))

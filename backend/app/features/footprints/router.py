@@ -47,17 +47,13 @@ def _owned_import(conn: Connection, import_id: str, user: Dict[str, Any]) -> Dic
     """The import if `user` owns it. 404 if missing or not visible to `user` (someone
     else's private import, or a stranger's); 403 if visible but not theirs (a friend's)."""
     imp = service.get_import(conn, import_id)
-    if imp is not None and imp["user_id"] != user["id"]:
-        visible = imp["visibility"] == "friends" and are_friends(conn, user["id"], imp["user_id"])
+    if imp is not None and imp["user"]["id"] != user["id"]:
+        visible = imp["visibility"] == "friends" and are_friends(conn, user["id"], imp["user"]["id"])
         if not visible:
             imp = None
     imp = require_found(imp, "Import not found")
-    require_owner(imp["user_id"], user, "Only the owner can change this import")
+    require_owner(imp["user"]["id"], user, "Only the owner can change this import")
     return imp
-
-
-def _public(imp: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: v for k, v in imp.items() if k != "user_id"}
 
 
 # ---- endpoints ----------------------------------------------------------------
@@ -98,7 +94,7 @@ def create_import(body: ImportIn, user: User, conn: Conn) -> Dict[str, Any]:
             conn, user["id"], result["points"],
             source=result["format"], title=body.title, visibility=body.visibility,
         )
-    return {"import": _public(service.get_import(conn, imp_id)), "stats": result["stats"]}
+    return {"import": service.get_import(conn, imp_id), "stats": result["stats"]}
 
 
 @router.patch("/imports/{import_id}", response_model=ImportOut)
@@ -106,7 +102,7 @@ def update_import(import_id: str, body: ImportPatchIn, user: User, conn: Conn) -
     _owned_import(conn, import_id, user)
     with transaction(conn):
         service.update_import(conn, import_id, body.model_dump(exclude_none=True))
-    return {"import": _public(service.get_import(conn, import_id))}
+    return {"import": service.get_import(conn, import_id)}
 
 
 @router.delete("/imports/{import_id}")

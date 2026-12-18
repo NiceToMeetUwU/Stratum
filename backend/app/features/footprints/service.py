@@ -138,13 +138,11 @@ def create_import(
 
 
 def get_import(conn: Connection, import_id: str) -> Optional[Dict[str, Any]]:
-    """FootprintImport dict + 'user_id' (owner), or None."""
+    """FootprintImport dict (the owner is data["user"]["id"]), or None."""
     row = conn.execute(_IMPORT_SELECT + " WHERE i.id = ?", (import_id,)).fetchone()
     if row is None:
         return None
-    data = import_to_api(row, import_offsets(conn, [import_id])[import_id])
-    data["user_id"] = row["user_id"]
-    return data
+    return import_to_api(row, import_offsets(conn, [import_id])[import_id])
 
 
 def list_user_imports(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
@@ -157,8 +155,8 @@ def list_user_imports(conn: Connection, user_id: str) -> List[Dict[str, Any]]:
 
 
 def update_import(conn: Connection, import_id: str, changes: Dict[str, Any]) -> None:
-    """Apply {'title'?, 'visibility'?}; unknown keys are ignored."""
-    allowed = {k: v for k, v in changes.items() if k in ("title", "visibility") and v is not None}
+    """Apply {'title'?, 'visibility'?} (the router drops unset / null fields); other keys are ignored."""
+    allowed = {k: v for k, v in changes.items() if k in ("title", "visibility")}
     if not allowed:
         return
     assignments = ", ".join(f"{k} = ?" for k in allowed)  # keys are whitelisted above
@@ -371,11 +369,11 @@ def nearby_memories(conn: Connection, viewer_id: str, lat: float, lng: float,
         " i.title AS import_title, " + user_columns("u", "u_") +
         " FROM footprint_points p"
         " JOIN footprint_imports i ON i.id = p.import_id"
-        " JOIN friendships f ON f.user_id = ? AND f.friend_id = p.user_id"  # = access.friend_ids_sql()
         " JOIN users u ON u.id = p.user_id"
         " WHERE p.kind = 'visit' AND i.visibility = 'friends' AND p.user_id != ?"
+        " AND p.user_id IN " + access.friend_ids_sql("?") +
         " AND " + box_sql,
-        [viewer_id, viewer_id] + box_params,
+        [viewer_id, viewer_id] + box_params,  # both placeholders are the viewer
     )
     latest: Dict[Tuple[str, str], Dict[str, Any]] = {}
     for r in rows:

@@ -275,6 +275,7 @@ export function init(ctx) {
   });
   ctx.events.on('data:changed', function (e) {
     if (e && e.kind === 'capsules') refresh();
+    else if (e && e.kind === 'friends') { invalidate(); refresh(); } // friends' capsules came or went
   });
   ctx.store.subscribe(function (s, changed) {
     if (changed.indexOf(STRANGERS_KEY) < 0) return;

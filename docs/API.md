@@ -28,6 +28,13 @@
 
 ## users (`features/users`)
 
+```jsonc
+// UserSearchResult = UserPublic + { "friendship": "friend" | "outgoing" | "incoming" | "none" }
+// FriendRequest = { "user": UserPublic, "created_at": "…Z" }
+```
+
+Friends see each other's `friends` capsules and footprint trails, so friendship always needs both sides: a request, then an accept.
+
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health` | `{"status":"ok","version":"0.2.0"}` |
@@ -41,6 +48,13 @@
 | GET 🔒 | `/me` | `UserMe` |
 | GET 🔒 | `/me/context?lat=&lng=` | `Context` |
 | GET 🔒 | `/me/friends` | `{"friends": UserPublic[]}` |
+| PATCH 🔒 | `/me` | Edit your profile; every field optional: `{"display_name":"1-40","avatar":"1-8 chars (an emoji)","color":"#rrggbb","bio":"0-200","home":{"lat","lng","label"?:"1-80"} \| null}`. `home` sets where you are a *local* (role rule, ARCHITECTURE §1); `label` defaults to the area label of the spot; `null` clears it. → `UserMe` |
+| GET 🔒 | `/users/search?q=` | `q` 2-40 chars, case-insensitive match on display names; you are never in the results; at most 20 → `{"users": UserSearchResult[]}` |
+| GET 🔒 | `/me/friend-requests` | `{"incoming": FriendRequest[], "outgoing": FriendRequest[]}` (newest first) |
+| POST 🔒 | `/me/friend-requests` | body `{"user_id"}` sends a friend request → 201 `{"status":"requested"}`. If that person already asked you, you become friends at once → 200 `{"status":"friends"}`. Yourself → 422; unknown user → 404; already friends → 409; already requested → 200 `{"status":"requested"}` (idempotent). |
+| POST 🔒 | `/me/friend-requests/{user_id}/accept` | Accept their request: you become friends (both directions) → `{"status":"friends"}`; no such incoming request → 404 |
+| DELETE 🔒 | `/me/friend-requests/{user_id}` | Decline their request, or cancel yours → `{"ok": true}`; none → 404 |
+| DELETE 🔒 | `/me/friends/{user_id}` | Remove a friend (both directions) → `{"ok": true}`; not friends → 404 |
 | GET | `/presets` | `{"presets":[{"id","label","lat","lng"}]}` |
 | GET | `/areas/label?lat=&lng=` | `{"area_label": "..."}` |
 

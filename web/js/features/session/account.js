@@ -1,8 +1,9 @@
 // features/session/account.js — avatar button in the top bar and the account
-// panel: current user card + sign out, email sign-in / sign-up, demo account
-// switcher (development only), language toggle.
+// panel: current user card, profile + home area + friends (profile.js), sign out,
+// email sign-in / sign-up, demo account switcher (demo mode only), language toggle.
 
 import { setLang, getLang } from '../../core/i18n.js';
+import { createProfileUI } from './profile.js';
 
 const PANEL_ID = 'session-account';
 // English first (default). `script` is the BCP 47 tag used to name the language in
@@ -30,6 +31,8 @@ let demoAccounts = null; // cached /auth/demo-accounts result
 export function createAccountUI(ctx, actions) {
   const h = ctx.dom.h;
   const t = ctx.t;
+
+  const profile = createProfileUI(ctx);
 
   const button = h('button', {
     type: 'button',
@@ -60,6 +63,12 @@ export function createAccountUI(ctx, actions) {
   function renderPanel(content) {
     ctx.dom.clear(content);
     content.appendChild(currentUserCard());
+    if (ctx.store.get().me) {
+      content.appendChild(profile.profileSection(function () {
+        if (ctx.ui.currentPanel() === PANEL_ID) renderPanel(content);
+      }));
+      content.appendChild(profile.friendsSection());
+    }
     const authHost = h('div');
     const demoHost = h('div');
     content.appendChild(authHost);

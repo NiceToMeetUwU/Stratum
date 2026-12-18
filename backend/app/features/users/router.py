@@ -198,6 +198,169 @@ def me_friends(
     return {"friends": [user_public(f) for f in service.list_friends(conn, user["id"])]}
 
 
+# ---- profile ---------------------------------------------------------------------
+class HomeIn(BaseModel):
+    lat: float = Field(..., ge=-90, le=90)
+    lng: float = Field(..., ge=-180, le=180)
+    label: Optional[str] = Field(None, max_length=80)
+
+
+class ProfileIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    display_name: Optional[str] = Field(None, max_length=40)
+    avatar: Optional[str] = Field(None, max_length=8)
+    color: Optional[str] = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    bio: Optional[str] = Field(None, max_length=200)
+    home: Optional[HomeIn] = None
+
+
+def _required_text(value: Optional[str], field: str) -> str:
+    text = (value or "").strip()
+    if not text:
+        raise HTTPException(status_code=422, detail=f"{field} must not be empty")
+    return text
+
+
+@router.patch("/me", response_model=UserMe)
+def update_me(
+    body: ProfileIn,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    sent = body.model_fields_set
+    changes: Dict[str, Any] = {}
+    if "display_name" in sent:
+        changes["display_name"] = _required_text(body.display_name, "Name")
+    if "avatar" in sent:
+        changes["avatar"] = _required_text(body.avatar, "Avatar")
+    if "color" in sent:
+        changes["color"] = _required_text(body.color, "Color").lower()
+    if "bio" in sent:
+        changes["bio"] = (body.bio or "").strip()
+    if "home" in sent:
+        if body.home is None:
+            changes.update(home_label=None, home_lat=None, home_lng=None)
+        else:
+            label = (body.home.label or "").strip() or area_label_for(body.home.lat, body.home.lng)
+            changes.update(home_label=label, home_lat=body.home.lat, home_lng=body.home.lng)
+    with transaction(conn):
+        row = service.update_profile(conn, user["id"], changes)
+    return user_me(row)
+
+
+# ---- friends ---------------------------------------------------------------------
+class UserSearchResult(UserPublic):
+    friendship: str
+
+
+class FriendRequestOut(BaseModel):
+    user: UserPublic
+    created_at: str
+
+
+class FriendRequestsOut(BaseModel):
+    incoming: List[FriendRequestOut]
+    outgoing: List[FriendRequestOut]
+
+
+class FriendRequestIn(BaseModel):
+    user_id: str = Field(..., min_length=1, max_length=64)
+
+
+class FriendStatusOut(BaseModel):
+    status: str
+
+
+def _requests_out(requests: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
+    return {kind: [{"user": user_public(r["user"]), "created_at": r["created_at"]} for r in items]
+            for kind, items in requests.items()}
+
+
+@router.get("/users/search", response_model=Dict[str, List[UserSearchResult]])
+def search_users(
+    q: Annotated[str, Query(min_length=2, max_length=40)],
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    query = q.strip()
+    if len(query) < 2:
+        raise HTTPException(status_code=422, detail="Type at least 2 characters")
+    rows = service.search_users(conn, user["id"], query)
+    return {"users": [{**user_public(r), "friendship": r["friendship"]} for r in rows]}
+
+
+@router.get("/me/friend-requests", response_model=FriendRequestsOut)
+def my_friend_requests(
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    return _requests_out(service.friend_requests(conn, user["id"]))
+
+
+@router.post("/me/friend-requests", response_model=FriendStatusOut, status_code=201,
+             responses={200: {"description": "Already requested, or they asked you first (now friends)"}})
+def send_friend_request(
+    body: FriendRequestIn,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Any:
+    me_id, other = user["id"], body.user_id
+    if other == me_id:
+        raise HTTPException(status_code=422, detail="You can't add yourself as a friend")
+    if service.get_user(conn, other) is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if service.are_friends(conn, me_id, other):
+        raise HTTPException(status_code=409, detail="You are already friends")
+    if service.has_request(conn, other, me_id):
+        with transaction(conn):
+            service.make_friends(conn, me_id, other)
+        return JSONResponse(status_code=200, content={"status": "friends"})
+    if service.has_request(conn, me_id, other):
+        return JSONResponse(status_code=200, content={"status": "requested"})
+    with transaction(conn):
+        service.add_request(conn, me_id, other)
+    return {"status": "requested"}
+
+
+@router.post("/me/friend-requests/{user_id}/accept", response_model=FriendStatusOut)
+def accept_friend_request(
+    user_id: str,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, str]:
+    if not service.has_request(conn, user_id, user["id"]):
+        raise HTTPException(status_code=404, detail="No friend request from this user")
+    with transaction(conn):
+        service.make_friends(conn, user["id"], user_id)
+    return {"status": "friends"}
+
+
+@router.delete("/me/friend-requests/{user_id}")
+def delete_friend_request(
+    user_id: str,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, bool]:
+    with transaction(conn):
+        removed = service.delete_requests_between(conn, user["id"], user_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="No friend request with this user")
+    return {"ok": True}
+
+
+@router.delete("/me/friends/{user_id}")
+def remove_friend(
+    user_id: str,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, bool]:
+    with transaction(conn):
+        removed = service.remove_friend(conn, user["id"], user_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="You are not friends")
+    return {"ok": True}
+
+
 @router.get("/presets", response_model=Dict[str, List[Preset]])
 def presets() -> Dict[str, Any]:
     return {"presets": PRESETS}

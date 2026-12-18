@@ -7,7 +7,7 @@ import hashlib
 import math
 import secrets
 from datetime import timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from ...core.db import Connection, row_to_dict, rows_to_dicts
 from ...core.geo import bbox_sql, haversine_m
@@ -56,6 +56,100 @@ def get_or_create_account_user(conn: Connection, auth_user_id: str, display_name
 
 def delete_session(conn: Connection, token: str) -> None:
     conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+
+
+# ---- profile -------------------------------------------------------------------
+_PROFILE_COLUMNS = ("display_name", "avatar", "color", "bio", "home_label", "home_lat", "home_lng")
+
+
+def update_profile(conn: Connection, user_id: str, changes: Mapping[str, Any]) -> Dict[str, Any]:
+    """Set the given profile columns (keys of _PROFILE_COLUMNS only); returns the row."""
+    cols = [c for c in _PROFILE_COLUMNS if c in changes]
+    if cols:
+        conn.execute(
+            f"UPDATE users SET {', '.join(c + ' = ?' for c in cols)} WHERE id = ?",
+            [changes[c] for c in cols] + [user_id],
+        )
+    return dict(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+
+
+# ---- friends ----------------------------------------------------------------------
+def search_users(conn: Connection, viewer_id: str, query: str, limit: int = 20) -> List[Dict[str, Any]]:
+    """Users whose display name contains `query` (case-insensitive), never the viewer,
+    each with "friendship": friend | outgoing | incoming | none."""
+    pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = conn.execute(
+        "SELECT u.*,"
+        " CASE WHEN EXISTS (SELECT 1 FROM friendships f WHERE f.user_id = :viewer AND f.friend_id = u.id) THEN 'friend'"
+        " WHEN EXISTS (SELECT 1 FROM friend_requests r WHERE r.from_user_id = :viewer AND r.to_user_id = u.id) THEN 'outgoing'"
+        " WHEN EXISTS (SELECT 1 FROM friend_requests r WHERE r.from_user_id = u.id AND r.to_user_id = :viewer) THEN 'incoming'"
+        " ELSE 'none' END AS friendship"
+        " FROM users u WHERE u.id <> :viewer AND u.display_name ILIKE :pattern"
+        " ORDER BY lower(u.display_name), u.seq LIMIT :limit",
+        {"viewer": viewer_id, "pattern": pattern, "limit": limit},
+    )
+    return rows_to_dicts(rows)
+
+
+def are_friends(conn: Connection, a: str, b: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?", (a, b)
+    ).fetchone() is not None
+
+
+def has_request(conn: Connection, from_id: str, to_id: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM friend_requests WHERE from_user_id = ? AND to_user_id = ?", (from_id, to_id)
+    ).fetchone() is not None
+
+
+def friend_requests(conn: Connection, user_id: str) -> Dict[str, List[Dict[str, Any]]]:
+    """{"incoming": [...], "outgoing": [...]}, each item {"user": row, "created_at"}, newest first."""
+    def load(where: str, other: str) -> List[Dict[str, Any]]:
+        rows = conn.execute(
+            f"SELECT u.*, r.created_at AS request_created_at FROM friend_requests r"
+            f" JOIN users u ON u.id = r.{other} WHERE r.{where} = ? ORDER BY r.created_at DESC",
+            (user_id,),
+        )
+        return [{"user": dict(r), "created_at": r["request_created_at"]} for r in rows]
+    return {"incoming": load("to_user_id", "from_user_id"), "outgoing": load("from_user_id", "to_user_id")}
+
+
+def add_request(conn: Connection, from_id: str, to_id: str) -> None:
+    conn.execute(
+        "INSERT INTO friend_requests (from_user_id, to_user_id, created_at) VALUES (?, ?, ?)"
+        " ON CONFLICT (from_user_id, to_user_id) DO NOTHING",
+        (from_id, to_id, now_iso()),
+    )
+
+
+def delete_requests_between(conn: Connection, a: str, b: str) -> int:
+    """Remove pending requests in either direction; returns how many were removed."""
+    cur = conn.execute(
+        "DELETE FROM friend_requests WHERE (from_user_id = ? AND to_user_id = ?)"
+        " OR (from_user_id = ? AND to_user_id = ?)",
+        (a, b, b, a),
+    )
+    return cur.rowcount
+
+
+def make_friends(conn: Connection, a: str, b: str) -> None:
+    """Friendship in both directions (idempotent) and no pending requests left."""
+    delete_requests_between(conn, a, b)
+    when = now_iso()
+    conn.executemany(
+        "INSERT INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)"
+        " ON CONFLICT (user_id, friend_id) DO NOTHING",
+        [(a, b, when), (b, a, when)],
+    )
+
+
+def remove_friend(conn: Connection, a: str, b: str) -> int:
+    cur = conn.execute(
+        "DELETE FROM friendships WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)",
+        (a, b, b, a),
+    )
+    return cur.rowcount
 
 
 def create_session(conn: Connection, user_id: str) -> str:

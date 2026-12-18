@@ -104,7 +104,7 @@ export function createProfileUI(ctx) {
         onDone();
       }).catch(function (err) { busy.on = false; ctx.ui.toastError(err); });
     }
-    const buttons = h('div', { class: 'session-auth-actions' },
+    const buttons = h('div', { class: 'session-auth-actions', hidden: true },
       h('button', { type: 'button', class: 'btn btn--sm', 'on:click': function () {
         const pos = ctx.store.get().position;
         if (!pos) { ctx.ui.toast(t('session.home.noPosition')); return; }
@@ -119,12 +119,21 @@ export function createProfileUI(ctx) {
         ctx.ui.confirm(t('session.home.clearConfirm'), { okLabel: t('session.home.clear'), danger: true })
           .then(function (ok) { if (ok) setHome(null); });
       } }, t('session.home.clear')) : null);
-    return h('div', { class: 'session-home' },
-      h('h3', { class: 'section-title' }, t('session.home.title')),
-      h('p', { class: 'session-note' }, me.home_label
-        ? t('session.home.current', { label: me.home_label })
-        : t('session.home.none')),
-      buttons);
+    function showOptions(e) {
+      buttons.hidden = !buttons.hidden;
+      e.currentTarget.setAttribute('aria-expanded', buttons.hidden ? 'false' : 'true');
+    }
+    // Home set: just its name and a small edit icon. Not set: one "Set home area" button.
+    const line = me.home_label
+      ? h('div', { class: 'session-home-line' },
+        h('span', { class: 'session-home-label' }, '🏠 ' + me.home_label),
+        h('button', {
+          type: 'button', class: 'icon-btn session-home-edit', 'aria-expanded': 'false',
+          'aria-label': t('session.home.edit'), title: t('session.home.edit'), 'on:click': showOptions,
+        }, '✏️'))
+      : h('div', { class: 'session-home-line' },
+        h('button', { type: 'button', class: 'btn btn--sm', 'aria-expanded': 'false', 'on:click': showOptions }, '🏠 ' + t('session.home.set')));
+    return h('div', { class: 'session-home' }, line, buttons);
   }
 
   // ---- friends -------------------------------------------------------------------

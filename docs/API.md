@@ -68,6 +68,8 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
   "area_label": "Kyoto · Demachiyanagi", "hidden_gem": true, "tags": ["early morning", "free"],
   "photo_url": null,
   "merchant": { "id": "m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe" },
+                                            // null for a local spot (added by a user, not a shop)
+  "added_by": null,                         // local spot: the UserPublic who added it; null for shop places
   "distance_m": 120,                        // only when lat/lng were sent, otherwise null
   "locked": false,                          // true = a hidden gem the viewer is not near enough to see yet
   "approx_radius_m": null,                  // when locked: lat/lng is the centre of a circle of this radius containing the place
@@ -77,7 +79,7 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
   "created_at": "…Z" }
 
 // A locked Place (hidden gem, viewer farther than HIDDEN_GEM_REVEAL_RADIUS_M = 500 m, or no lat/lng sent):
-// same keys, but name = null, description = null, tags = [], photo_url = null, merchant = null,
+// same keys, but name = null, description = null, tags = [], photo_url = null, merchant = null, added_by = null,
 // lat/lng = approximate centre, approx_radius_m = 400, distance_m measured to that centre.
 // id, category, area_label, hidden_gem, review_summary and created_at are kept.
 
@@ -98,6 +100,7 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 | GET (🔒 optional) | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant \| null, "viewer_role": "local" \| "traveler" \| "merchant" \| null}`. Accepts an optional Bearer token. `viewer_role` is the role a review by the authenticated viewer would be recorded with (see below); `null` when anonymous or the token is invalid. lat/lng set `place.distance_m` and decide whether a hidden gem is revealed; a locked place has `merchant: null`. |
 | GET (🔒 optional) | `/places/{id}/reviews?role=all\|local\|traveler&lat=&lng=` | `{"reviews": Review[]}` (newest first). A locked hidden gem → 403. |
 | POST 🔒 | `/places/{id}/reviews` | body `{"rating": 1-5, "body": "…(1-1000 chars)", "lat"?, "lng"?}`. The server snapshots `author_role` relative to the place (see below). Merchant accounts 403. → 201 `{"review": Review}` |
+| POST 🔒 | `/places` | **Add a local spot**: body `{"name":"1-80","category","description":"1-2000 (what makes it special)","lat","lng","rating":1-5,"review":"1-1000"}` → 201 `{"place": Place, "review": Review}`. The place has `merchant = null`, `added_by` = you, is never a hidden gem, and gets your review (role `local`) as its first recommendation. Only where you are a **local** (home area or a frequent area, ARCHITECTURE §1, relative to the spot's lat/lng): otherwise 403 `"You can only add spots where you are a local. Set your home area in your account, or add places you visit often."`. Merchant accounts 403. A place with the same name (case-insensitive) within 50 m already exists → 409 `{"detail": "This place is already on the map: recommend it there instead", …}` with the header `X-Existing-Place: <id>`. |
 | GET (🔒 optional) | `/merchants/{id}?lat=&lng=` | `{"merchant": Merchant, "places": Place[]}`; hidden gems are gated the same way as in `/places` |
 | GET 🔒 | `/merchant/me` | Merchant console: `{"merchant": Merchant, "places": Place[]}`; non-merchants 403 |
 | POST 🔒 | `/merchant/places` | body `{"name","category","description","lat","lng","hidden_gem":bool,"tags":[]}` → 201 `{"place": Place}`; non-merchants 403 |

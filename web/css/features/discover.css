@@ -880,3 +880,21 @@
     gap: var(--space-1);
   }
 }
+
+/* ---- local spots (spot.js) -------------------------------------------------- */
+.discover-spot-role {
+  margin: var(--space-1) 0;
+  font-size: var(--fs-sm);
+}
+
+.discover-spot-role.is-ok {
+  color: var(--text);
+}
+
+.discover-spot-role.is-warn {
+  color: var(--text-muted);
+}
+
+.discover-local-pick {
+  cursor: default;
+}

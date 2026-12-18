@@ -18,7 +18,7 @@ HOME = preset_by_id("home_shimokita")
 ONOMICHI = preset_by_id("onomichi")
 
 PLACE_KEYS = {"id", "name", "category", "description", "lat", "lng", "area_label", "hidden_gem",
-              "tags", "photo_url", "merchant", "distance_m", "locked", "approx_radius_m",
+              "tags", "photo_url", "merchant", "added_by", "distance_m", "locked", "approx_radius_m",
               "review_summary", "created_at"}
 SUMMARY_KEYS = {"count", "avg_rating", "local_count", "local_avg", "traveler_count", "traveler_avg"}
 MERCHANT_KEYS = {"id", "owner_user_id", "name", "category", "description", "lat", "lng",

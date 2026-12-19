@@ -8,7 +8,7 @@
 // Loads are sequence-guarded: a response for an older position / capsule / panel is dropped.
 
 import {
-  EMOJI, PANEL_IDS, capsuleStatus, formatAway, formatOpenAt, isApprox, reactionTotal,
+  EMOJI, PANEL_IDS, capsuleStatus, formatAway, formatOpenAt, isApprox, isDesktop, reactionTotal,
   statusChip, visibilityChip,
 } from './util.js';
 
@@ -69,6 +69,12 @@ export function createDetail(feature) {
     loadSeq++; // drop an in-flight load for the closed panel
     ui.closePanel(PANEL_IDS.detail);
     current = null;
+  }
+
+  /** On a phone the sheet covers the map, so close it first (as Footprints does). */
+  function showOnMap(c) {
+    if (!isDesktop()) close();
+    feature.showOnMap(c);
   }
 
   /**
@@ -180,7 +186,7 @@ export function createDetail(feature) {
     return h('section', { class: 'capsule-locked' },
       h('div', { class: 'capsule-locked-icon', 'aria-hidden': 'true' }, isApprox(c) ? '🧭' : (notYet ? '⏳' : '🔒')),
       lines,
-      h('button', { type: 'button', class: 'btn btn--primary', 'on:click': function () { feature.showOnMap(c); } }, t('capsules.locked.showOnMap')),
+      h('button', { type: 'button', class: 'btn btn--primary', 'on:click': function () { showOnMap(c); } }, t('capsules.locked.showOnMap')),
       h('p', { class: 'capsule-locked-explain' }, t('capsules.locked.explain'))
     );
   }

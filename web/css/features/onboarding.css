@@ -1,0 +1,376 @@
+/* features/onboarding — welcome sheet and one-time tips (docs/design/onboarding.md). */
+
+/* ---- welcome sheet (inside ui.openPanel) ---------------------------------- */
+.onboarding-welcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.onboarding-dots {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.onboarding-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  transition: width var(--dur) var(--ease-out), background-color var(--dur) var(--ease);
+}
+
+.onboarding-dot.is-active {
+  width: 22px;
+  background: var(--accent);
+}
+
+.onboarding-card {
+  min-height: 8em; /* the three cards differ in length: keep the buttons from jumping */
+}
+
+.onboarding-card-inner {
+  animation: onboarding-card-in var(--dur-spring) var(--ease-out);
+}
+
+@keyframes onboarding-card-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+.onboarding-card-icon {
+  margin-right: var(--space-2);
+  font-size: 22px;
+  vertical-align: -2px;
+}
+
+.onboarding-card-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.onboarding-card-body {
+  margin: 0;
+  color: var(--text);
+}
+
+.onboarding-card-note {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--fs-sm);
+}
+
+.onboarding-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.onboarding-spacer {
+  flex: 1;
+}
+
+.onboarding-actions .btn {
+  min-height: 44px;
+}
+
+/* ---- tips (a slot at the end of #mode-toolbar) ----------------------------- */
+.onboarding-tip-host:empty {
+  display: none;
+}
+
+.onboarding-tip-host {
+  width: 100%;
+  max-width: 460px;
+}
+
+.onboarding-tip-host--over {
+  position: fixed;
+  top: calc(var(--safe-top) + 10px);
+  left: calc(var(--safe-left) + 10px);
+  right: calc(var(--safe-right) + 10px);
+  z-index: calc(var(--z-panel) + 1); /* above the bottom sheet, below modals and toasts */
+  width: auto;
+  max-width: none;
+}
+
+.onboarding-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+}
+
+.onboarding-tip.is-open {
+  opacity: 1;
+  transform: none;
+}
+
+.onboarding-tip-icon {
+  flex: none;
+  font-size: 18px;
+  line-height: var(--lh);
+}
+
+.onboarding-tip-text {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.onboarding-tip-ok {
+  flex: none;
+  align-self: center;
+  min-height: 36px;
+}
+
+/* ---- spotlight: a ring around the real UI, a light dim over the rest ------- */
+.onboarding-spotlight {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-panel) - 10); /* above the top bar, FABs and simulator; below panels */
+  pointer-events: none;
+}
+
+.onboarding-spotlight[hidden] {
+  display: none;
+}
+
+.onboarding-dim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: onboarding-fade-in var(--dur) var(--ease-out);
+}
+
+.onboarding-dim-fill {
+  fill: rgba(15, 23, 42, 0.26);
+}
+
+.onboarding-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border: 3px solid var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft), 0 0 18px 2px var(--accent);
+  animation: onboarding-ring-pulse 1.8s var(--ease) infinite;
+}
+
+@keyframes onboarding-ring-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 12px 1px var(--accent);
+  }
+  50% {
+    box-shadow: 0 0 0 7px var(--accent-soft), 0 0 22px 4px var(--accent);
+  }
+}
+
+@keyframes onboarding-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- card 2: "walk in, it unlocks" simulation (demo.js) -------------------
+   A 230 x 110 stage centred on its marker. The dot walks 108px into the circle; at
+   about half-time the "?" gives way to the revealed pin. Every part shares one 5s loop,
+   so they stay in step. */
+.onboarding-sim-wrap {
+  background: none;
+  border: 0;
+}
+
+.onboarding-sim {
+  --sim-loop: 5s;
+  position: absolute;
+  left: -115px;
+  top: -55px;
+  width: 230px;
+  height: 110px;
+  border-radius: var(--radius);
+  background: var(--surface-glass); /* a frame of its own: real pins below stay out of the demo */
+  box-shadow: var(--shadow-sm);
+}
+
+.onboarding-sim-tag {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The way from the dot to the circle. */
+.onboarding-sim-path {
+  position: absolute;
+  left: 28px;
+  top: 54px;
+  width: 104px;
+  border-top: 2px dotted var(--accent);
+  opacity: 0.7;
+}
+
+.onboarding-sim-area {
+  position: absolute;
+  left: 124px;
+  top: 9px;
+  width: 92px;
+  height: 92px;
+  box-sizing: border-box;
+  border: 2px dashed var(--accent);
+  border-radius: 50%;
+  background: var(--surface-glass);
+  animation: onboarding-sim-area var(--sim-loop) var(--ease) infinite;
+}
+
+.onboarding-sim-q,
+.onboarding-sim-pin {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.onboarding-sim-q {
+  border: 2px dashed var(--accent);
+  background: var(--surface);
+  color: var(--accent-strong);
+  animation: onboarding-sim-q var(--sim-loop) var(--ease) infinite;
+}
+
+.onboarding-sim-pin {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  animation: onboarding-sim-pin var(--sim-loop) var(--ease-out) infinite;
+}
+
+/* "You": like the real position marker, a dot with a white ring. */
+.onboarding-sim-you {
+  position: absolute;
+  left: 20px;
+  top: 47px;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  animation: onboarding-sim-walk var(--sim-loop) var(--ease) infinite;
+}
+
+.onboarding-sim-done {
+  position: absolute;
+  left: 170px;
+  bottom: -8px;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--accent-strong);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  animation: onboarding-sim-done var(--sim-loop) var(--ease-out) infinite;
+}
+
+@keyframes onboarding-sim-walk {
+  0% { transform: translateX(0); opacity: 0; }
+  6%, 12% { transform: translateX(0); opacity: 1; }
+  45%, 90% { transform: translateX(108px); opacity: 1; }
+  100% { transform: translateX(108px); opacity: 0; }
+}
+
+@keyframes onboarding-sim-area {
+  0%, 44% { border-style: dashed; background: var(--surface-glass); }
+  48%, 92% { border-style: solid; background: var(--accent-soft); }
+  100% { border-style: dashed; background: var(--surface-glass); }
+}
+
+@keyframes onboarding-sim-q {
+  0%, 44% { opacity: 1; transform: scale(1); }
+  50%, 96% { opacity: 0; transform: scale(0.4); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes onboarding-sim-pin {
+  0%, 46% { opacity: 0; transform: scale(0.4); }
+  54% { opacity: 1; transform: scale(1.18); }
+  60%, 90% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+
+@keyframes onboarding-sim-done {
+  0%, 50% { opacity: 0; transform: translate(-50%, 6px); }
+  58%, 90% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-card-inner {
+    animation: none;
+  }
+
+  .onboarding-ring {
+    animation: none;
+  }
+
+  /* The simulation holds still on its end state: you are inside, the gem is revealed. */
+  .onboarding-sim-area,
+  .onboarding-sim-q,
+  .onboarding-sim-pin,
+  .onboarding-sim-you,
+  .onboarding-sim-done {
+    animation: none;
+  }
+
+  .onboarding-sim-area {
+    border-style: solid;
+    background: var(--accent-soft);
+  }
+
+  .onboarding-sim-q {
+    opacity: 0;
+  }
+
+  .onboarding-sim-pin,
+  .onboarding-sim-done {
+    opacity: 1;
+  }
+
+  .onboarding-sim-you {
+    transform: translateX(108px);
+  }
+
+  .onboarding-tip {
+    transform: none;
+  }
+}

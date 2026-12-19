@@ -31,9 +31,10 @@ const messages = {
     'footprints.details.count_one': '1 trip',
     'footprints.details.show': 'Show “{title}” on the map',
     'footprints.details.failed': "Couldn't load the trips.",
-    'footprints.details.empty.all': 'No trips yet. Import yours from the account menu.',
+    'footprints.details.empty.all': 'No trips yet.',
     'footprints.details.empty.friends': 'No trips from friends yet.',
-    'footprints.details.empty.me': 'No trips yet. Import yours from the account menu.',
+    'footprints.details.empty.me': 'No trips yet.',
+    'footprints.details.friendsHint': 'Add friends in the account menu (top right) to see their trips here.',
 
     // trails & popups
     'footprints.trail.tip': '{name} · {title}',
@@ -203,9 +204,10 @@ const messages = {
     'footprints.details.count': '{n} 趟旅程',
     'footprints.details.show': '在地圖上看「{title}」',
     'footprints.details.failed': '無法載入旅程。',
-    'footprints.details.empty.all': '還沒有旅程，可以從帳號選單匯入你的足跡。',
+    'footprints.details.empty.all': '還沒有旅程。',
     'footprints.details.empty.friends': '朋友還沒有分享旅程。',
-    'footprints.details.empty.me': '還沒有旅程，可以從帳號選單匯入你的足跡。',
+    'footprints.details.empty.me': '還沒有旅程。',
+    'footprints.details.friendsHint': '在右上角帳號選單加朋友，就能在這裡看到他們的旅程。',
 
     // trails & popups
     'footprints.trail.tip': '{name}・{title}',
@@ -363,9 +365,10 @@ const messages = {
     'footprints.details.count': '{n}件の旅',
     'footprints.details.show': '「{title}」を地図で見る',
     'footprints.details.failed': '旅を読み込めませんでした。',
-    'footprints.details.empty.all': 'まだ旅がありません。アカウントメニューから足あとを取り込めます。',
+    'footprints.details.empty.all': 'まだ旅がありません。',
     'footprints.details.empty.friends': '友だちの旅はまだありません。',
-    'footprints.details.empty.me': 'まだ旅がありません。アカウントメニューから足あとを取り込めます。',
+    'footprints.details.empty.me': 'まだ旅がありません。',
+    'footprints.details.friendsHint': '右上のアカウントメニューで友だちを追加すると、ここに友だちの旅が表示されます。',
 
     'footprints.trail.tip': '{name}・{title}',
     'footprints.visit.unnamed': '立ち寄り先',

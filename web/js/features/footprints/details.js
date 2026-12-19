@@ -15,7 +15,7 @@ import { formatRange } from './format.js';
 export const DETAILS_ID = 'fp-details';
 
 /**
- * deps: { loadTrips() → Promise<Trail[]>, showTrip(trail), fitAll(), anchor() → the toggle button,
+ * deps: { loadTrips() → Promise<Trail[]>, showTrip(trail), fitAll(), openImport(), anchor() → the toggle button,
  *         onOpenChange(open) }
  * → { el, isOpen(), toggle(), close(), invalidate(), render() }
  */
@@ -196,7 +196,17 @@ export function createDetails(ctx, deps) {
     const list = groups();
     fitBtn.disabled = !list.length;
     if (!list.length) {
-      body.appendChild(h('p', { class: 'fp-details-note' }, t('footprints.details.empty.' + scopeOf(store))));
+      const scope = scopeOf(store);
+      body.appendChild(h('p', { class: 'fp-details-note' }, t('footprints.details.empty.' + scope)));
+      // Teach the two ways to fill this list: import your own trips, add friends.
+      if (scope !== 'friends') {
+        body.appendChild(h('p', { class: 'fp-details-note' }, h('button', {
+          type: 'button',
+          class: 'btn btn--primary btn--sm',
+          'on:click': function () { close(); deps.openImport(); },
+        }, t('footprints.mine.emptyCta'))));
+      }
+      if (scope !== 'me') body.appendChild(h('p', { class: 'fp-details-note muted' }, t('footprints.details.friendsHint')));
       return;
     }
     const hiddenUsers = getHidden(store, HIDDEN_USERS_KEY);

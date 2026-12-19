@@ -85,6 +85,7 @@ export function init(ctx) {
     loadTrips: loadWholeTrips,
     showTrip: function (trip) { showTrail(trip.user.id, trip.id); },
     fitAll: fitAll,
+    openImport: function () { openImport(); },
     anchor: function () { return bar.detailsBtn; },
     onOpenChange: renderBar,
   });

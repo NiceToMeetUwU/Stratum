@@ -14,10 +14,6 @@ const messages = {
     'chat.status.offline': '離線，{s} 秒後重新連線',
     'chat.status.unauthorized': '請重新登入',
 
-    'chat.filter.label': '篩選發言者',
-    'chat.filter.all': '全部',
-    'chat.filter.local': '在地人＋店家', // merchants are local recommenders too; own messages always shown
-    'chat.filter.traveler': '只看旅人',
 
     'chat.loading': '載入這一區的對話…',
     'chat.loadFailed': '聊天訊息載入失敗',
@@ -49,7 +45,6 @@ const messages = {
     'chat.popup.closeConfirmTitle': '結束這個限時聊天？',
     'chat.popup.closeConfirm': '聊天室和所有訊息會立刻刪除，無法復原。',
     'chat.popup.endedToast': '這個限時聊天已經結束',
-    'chat.emptyFiltered': '這個篩選下還沒有訊息',
     'chat.distance': '距離 {dist}',
     'chat.you': '你',
     'chat.newMessages': '有新訊息 ↓',
@@ -81,10 +76,6 @@ const messages = {
     'chat.status.offline': 'Offline, retrying in {s}s',
     'chat.status.unauthorized': 'Please sign in again',
 
-    'chat.filter.label': 'Filter by speaker',
-    'chat.filter.all': 'All',
-    'chat.filter.local': 'Locals & shops',
-    'chat.filter.traveler': 'Travelers only',
 
     'chat.loading': 'Loading the chat…',
     'chat.loadFailed': "Couldn't load the chat",
@@ -116,7 +107,6 @@ const messages = {
     'chat.popup.closeConfirmTitle': 'End this pop-up chat?',
     'chat.popup.closeConfirm': 'The chat and all its messages are deleted right away. This cannot be undone.',
     'chat.popup.endedToast': 'This pop-up chat has ended',
-    'chat.emptyFiltered': 'Nothing here for this filter',
     'chat.distance': '{dist} away',
     'chat.you': 'You',
     'chat.newMessages': 'New messages ↓',
@@ -148,10 +138,6 @@ const messages = {
     'chat.status.offline': 'オフライン。{s}秒後に再接続します',
     'chat.status.unauthorized': 'ログインし直してください',
 
-    'chat.filter.label': '発言者で絞り込む',
-    'chat.filter.all': 'すべて',
-    'chat.filter.local': '地元の人とお店',
-    'chat.filter.traveler': '旅行者のみ',
 
     'chat.loading': 'このエリアの会話を読み込み中…',
     'chat.loadFailed': 'チャットを読み込めませんでした',
@@ -183,7 +169,6 @@ const messages = {
     'chat.popup.closeConfirmTitle': 'この期間限定チャットを終了しますか？',
     'chat.popup.closeConfirm': 'チャットとすべてのメッセージはすぐに削除され、元に戻せません。',
     'chat.popup.endedToast': 'この期間限定チャットは終了しました',
-    'chat.emptyFiltered': 'この条件のメッセージはまだありません',
     'chat.distance': '{dist}先',
     'chat.you': 'あなた',
     'chat.newMessages': '新しいメッセージ ↓',

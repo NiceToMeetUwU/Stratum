@@ -1,14 +1,15 @@
-// features/chat/view.js — DOM for the chat panel: status row, role filter,
+// features/chat/view.js — DOM for the chat panel: status row,
 // message list (auto-scroll + "new messages" pill) and the composer.
 // Pure view: it never calls the API; index.js passes data in and handles actions.
 //
-//   const view = createChatView(ctx, { initialFilter, maxChars, quickPrompts, onSend(text) → Promise, onFilter(f), onRetry(),
+//   const view = createChatView(ctx, { maxChars, quickPrompts, onSend(text) → Promise, onRetry(),
 //                                      onlineKey?, credit? (default true), headExtra? (element), emptyKey? })
 //   view.el · view.setOnline(n) · view.setStatus(status, info) · view.setRole(me, context)
 //   view.setBlocked(text|null)   disable the composer with a reason (e.g. too far from a pop-up chat)
-//   view.renderMessages({ messages, total, myId, filter, loadState, roomLabel, forceScroll })
+//   view.renderMessages({ messages, myId, loadState, roomLabel, forceScroll })
+//
+// Every message is shown: there is no role filter (locals, shops and travelers talk in one thread).
 
-const FILTERS = ['all', 'local', 'traveler'];
 const NEAR_BOTTOM_PX = 80;
 const COUNTER_FROM = 0.8; // show the character counter from 80% of the limit
 const MAX_INPUT_PX = 120;
@@ -17,26 +18,16 @@ export function createChatView(ctx, opts) {
   const h = ctx.dom.h;
   const t = ctx.t;
   const ui = ctx.ui;
-  let filter = opts.initialFilter || 'all'; // mirrors index.js state.filter across reopenings
   let sending = false;
   let lastIds = [];
   let blocked = null; // reason the composer is disabled (pop-up chats: too far), or null
   let signedIn = false;
 
-  // ---- status row + filters ---------------------------------------------------
+  // ---- status row ---------------------------------------------------------------
   const onlineEl = h('span', { class: 'chat-online', hidden: true });
   const statusEl = h('span', { class: 'chat-status', 'aria-live': 'polite' });
-  const filterButtons = FILTERS.map(function (f) {
-    return h('button', {
-      type: 'button',
-      class: 'segmented-btn chat-filter-btn',
-      dataset: { filter: f },
-      'on:click': function () { setFilter(f); },
-    }, t('chat.filter.' + f));
-  });
   const head = h('div', { class: 'chat-head' },
     h('div', { class: 'chat-status-row' }, onlineEl, statusEl),
-    h('div', { class: 'segmented chat-filters', role: 'group', 'aria-label': t('chat.filter.label') }, filterButtons),
     opts.headExtra || null
   );
 
@@ -71,23 +62,6 @@ export function createChatView(ctx, opts) {
   // CC BY 4.0 credit for the area boundaries the area rooms are cut from.
   const credit = opts.credit === false ? null : h('p', { class: 'chat-credit' }, t('chat.credit'));
   const el = h('div', { class: 'chat-panel' }, head, listWrap, composer, credit);
-  updateFilterButtons();
-
-  // ---- filter -------------------------------------------------------------------
-  function setFilter(f) {
-    if (f === filter) return;
-    filter = f;
-    updateFilterButtons();
-    opts.onFilter(f);
-  }
-
-  function updateFilterButtons() {
-    filterButtons.forEach(function (btn) {
-      const active = btn.dataset.filter === filter;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-  }
 
   // ---- scrolling ------------------------------------------------------------------
   function isNearBottom() {
@@ -231,7 +205,7 @@ export function createChatView(ctx, opts) {
         h('span', null, t('chat.loadFailed')),
         h('button', { type: 'button', class: 'btn btn--sm', 'on:click': opts.onRetry }, t('core.retry')));
     }
-    const key = data.filter && data.filter !== 'all' && data.total ? 'chat.emptyFiltered' : opts.emptyKey || 'chat.empty';
+    const key = opts.emptyKey || 'chat.empty';
     return h('li', { class: 'chat-placeholder empty-state' }, h('span', { class: 'chat-placeholder-icon', 'aria-hidden': 'true' }, '💬'), h('span', null, t(key, { room: data.roomLabel })));
   }
 

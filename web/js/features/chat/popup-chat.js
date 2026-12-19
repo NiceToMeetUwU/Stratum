@@ -28,7 +28,7 @@ export function createPopupChat(ctx, opts) {
   const h = ctx.dom.h;
   const t = ctx.t;
   const messages = createMessageList();
-  const state = { popup: null, seq: 0, loadState: 'idle', filter: 'all', members: null };
+  const state = { popup: null, seq: 0, loadState: 'idle', members: null };
   let view = null;
   let panel = null;
   let tickTimer = null;
@@ -47,10 +47,8 @@ export function createPopupChat(ctx, opts) {
   function render(forceScroll) {
     if (!view) return;
     view.renderMessages({
-      messages: messages.list(state.filter, myId()),
-      total: messages.size(),
+      messages: messages.list(),
       myId: myId(),
-      filter: state.filter,
       loadState: state.loadState,
       forceScroll: !!forceScroll,
     });
@@ -80,7 +78,6 @@ export function createPopupChat(ctx, opts) {
     }, t('chat.popup.close')) : null;
     const eventLabel = popup.is_event ? h('span', { class: 'chat-popup-event-label' }, t('chat.popup.event')) : null;
     const newView = createChatView(ctx, {
-      initialFilter: state.filter,
       maxChars: MAX_CHARS,
       quickPrompts: [],
       credit: false,
@@ -88,10 +85,6 @@ export function createPopupChat(ctx, opts) {
       emptyKey: 'chat.popup.empty',
       headExtra: eventLabel || closeBtn ? h('div', { class: 'chat-popup-head-extra' }, eventLabel, closeBtn) : null,
       onSend: send,
-      onFilter: function (f) {
-        state.filter = f;
-        render(true);
-      },
       onRetry: function () { load(state.seq); },
     });
     panel = ctx.ui.openPanel({ id: PANEL_ID, title: title(), content: newView.el, onClose: onPanelClosed });
@@ -117,7 +110,7 @@ export function createPopupChat(ctx, opts) {
       .then(function (res) {
         if (seq !== state.seq || !view) return;
         state.popup = res.popup;
-        messages.reset(res.messages, messages.list('all', null)); // keep live ones that raced the fetch
+        messages.reset(res.messages, messages.list()); // keep live ones that raced the fetch
         state.loadState = 'ready';
         if (state.members === null) state.members = res.popup.member_count;
         view.setOnline(state.members);

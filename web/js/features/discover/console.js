@@ -158,6 +158,7 @@ export function createConsole(app) {
           ? await ctx.api.patch('/merchant/places/' + encodeURIComponent(place.id), payload)
           : await ctx.api.post('/merchant/places', payload);
         ui.toast(t(editing ? 'discover.console.updated' : 'discover.console.created', { name: res.place.name }), { type: 'success' });
+        app.keepPlace(res.place);
         ctx.events.emit('data:changed', { kind: 'places' });
         if (view === v) loadList(v);
       } catch (err) {

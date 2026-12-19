@@ -4,7 +4,7 @@
 // position, or by dragging the preview pin. After every change it emits
 // data:changed {kind:'places'} so the map (and other features) reload.
 
-import { categorySelect, errorState, EVENT, eventDurationField, field, focusIfMouse, loadingState, parseTags, placeCard, setPanelBody } from './shared.js';
+import { categorySelect, errorState, EVENT, eventDurationField, field, focusIfMouse, loadingState, placeCard, setPanelBody } from './shared.js';
 import { profileCard } from './merchant.js';
 import { createLocationField, resetLocationPick } from './location.js';
 
@@ -128,8 +128,6 @@ export function createConsole(app) {
       editing ? (place.category === EVENT ? 'only' : 'no') : 'yes');
     const duration = eventDurationField(ctx, category, editing ? place : null);
     const description = h('textarea', { class: 'textarea', id: 'discover-f-desc', rows: 5, maxlength: 2000, required: true, placeholder: t('discover.form.descriptionPlaceholder'), value: editing ? place.description : '' });
-    const tags = h('input', { class: 'input', id: 'discover-f-tags', placeholder: t('discover.form.tagsPlaceholder'), value: editing ? place.tags.join(', ') : '' });
-    const gem = h('input', { type: 'checkbox', class: 'switch-input', checked: editing ? place.hidden_gem : true });
     const location = createLocationField(ctx, {
       label: t('discover.form.location'),
       pickPrompt: t('discover.form.pickPrompt'),
@@ -148,8 +146,6 @@ export function createConsole(app) {
         category: category.disabled ? undefined : category.value,
         duration_days: duration.days() || undefined,
         description: description.value.trim(),
-        tags: parseTags(tags.value),
-        hidden_gem: gem.checked,
         lat: loc.lat,
         lng: loc.lng,
       };
@@ -180,8 +176,6 @@ export function createConsole(app) {
       field(ctx, 'discover-f-category', t('discover.form.category'), category),
       duration.el,
       field(ctx, 'discover-f-desc', t('discover.form.description'), description),
-      field(ctx, 'discover-f-tags', t('discover.form.tags'), tags),
-      h('label', { class: 'switch discover-gem-switch' }, gem, h('span', { class: 'switch-track', 'aria-hidden': 'true' }), h('span', { class: 'switch-label' }, t('discover.form.hiddenGem'))),
       location.el,
       h('div', { class: 'discover-form-actions' }, submit)
     ));

@@ -71,6 +71,12 @@ def test_content_routes_need_a_session():
     assert {k: ROUTES.get(k) for k in content} == {k: "signed_in" for k in content}
 
 
+def test_stamp_routes_need_a_session():
+    """Stamp progress is per account (docs/API.md "stamps")."""
+    stamps = {("GET", "/stamps"), ("POST", "/stamps/check")}
+    assert {k: ROUTES.get(k) for k in stamps} == {k: "signed_in" for k in stamps}
+
+
 @pytest.mark.parametrize("method,path", SIGNED_IN, ids=[f"{m} {p}" for m, p in SIGNED_IN])
 def test_signed_in_routes_refuse_anonymous(client, method, path):
     url = API + re.sub(r"\{[^}]+\}", "x_does_not_exist", path)

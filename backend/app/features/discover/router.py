@@ -22,6 +22,7 @@ from ..users import role_service
 from . import service
 from .schemas import (
     CATEGORIES,
+    EVENT,
     LocalSpotIn,
     LocalSpotPatch,
     LocalSpotOut,
@@ -113,12 +114,22 @@ def require_merchant(
     return merchant
 
 
-def _require_own_place(conn: Connection, place_id: str, merchant: Dict[str, Any]) -> None:
+def _require_own_place(conn: Connection, place_id: str, merchant: Dict[str, Any]) -> Dict[str, Any]:
     source = require_found(service.place_source(conn, place_id), PLACE_NOT_FOUND)
     # A local spot (merchant_id NULL) is public, so it is "not yours" (403) too, not missing.
     # The owner is a merchant, not a user: require_owner compares user ids.
     if source["merchant_id"] != merchant["id"]:
         raise HTTPException(status_code=403, detail="You can only change your own places")
+    return source
+
+
+def _check_event_patch(source: Dict[str, Any], updates: Dict[str, Any]) -> None:
+    """An event stays an event (and nothing else becomes one); only events take duration_days."""
+    is_event = source["category"] == EVENT
+    if "category" in updates and (updates["category"] == EVENT) != is_event:
+        raise HTTPException(status_code=422, detail=EVENT_CATEGORY_DETAIL)
+    if "duration_days" in updates and not is_event:
+        raise HTTPException(status_code=422, detail="duration_days is only for events")
 
 
 def _viewed_place(conn: Connection, place_id: str, lat: Optional[float], lng: Optional[float],
@@ -217,6 +228,7 @@ def create_review(
     return {"review": review}
 
 
+EVENT_CATEGORY_DETAIL = "An event stays an event, and a place cannot become one: add a new place instead"
 NOT_LOCAL_DETAIL = ("You can only add spots where you are a local. Set your home area in your account,"
                     " or add places you visit often.")
 DUPLICATE_DETAIL = "This place is already on the map: recommend it there instead"
@@ -259,6 +271,7 @@ def update_local_spot(
     source = _require_own_spot(conn, place_id, user)
     updates = body.model_dump(exclude_unset=True)
     _reject_nulls(updates)
+    _check_event_patch(source, updates)
     if "lat" in updates or "lng" in updates:
         lat, lng = updates.get("lat", source["lat"]), updates.get("lng", source["lng"])
         if role_service.role_for(conn, user, lat, lng) != "local":
@@ -352,9 +365,10 @@ def update_place(
     merchant: Dict[str, Any] = Depends(require_merchant),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    _require_own_place(conn, place_id, merchant)
+    source = _require_own_place(conn, place_id, merchant)
     updates = body.model_dump(exclude_unset=True)
     _reject_nulls(updates)
+    _check_event_patch(source, updates)
     with transaction(conn):
         place = service.update_place(conn, place_id, updates)
     return {"place": place}

@@ -37,7 +37,7 @@
 // session, a "You found a hidden gem" toast is shown.
 
 import { registerDiscoverMessages } from './i18n.js';
-import { CATEGORIES, LOCKED_RELOAD_M, LOCKED_WATCH_M, RADIUS_M, RELOAD_DISTANCE_M, isLocked } from './shared.js';
+import { CATEGORIES, hasEnded, isLocked, LOCKED_RELOAD_M, LOCKED_WATCH_M, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
 import { createToolbar } from './toolbar.js';
 import { createMarkers } from './markers.js';
 import { createAreas } from './areas.js';
@@ -80,6 +80,9 @@ export function init(ctx) {
     // true once state.places reflects the current session: only then is a
     // locked -> revealed change a "found it" moment (not a login or first load).
     lockBaseline: false,
+    // A place the user just saved (app.keepPlace): the next load shows its pin even if
+    // it lies beyond RADIUS_M of the position, then it behaves like any other place.
+    keep: null,
   };
 
   const app = { ctx: ctx, state: state };
@@ -125,6 +128,22 @@ export function init(ctx) {
         nearby.refresh();
         return;
       }
+    }
+  };
+  /**
+   * A place the user just created or moved: make sure its pin shows up. Clears a
+   * category / hidden-gem filter that would hide it, and the next load adds it even
+   * beyond the search radius. Call before emitting data:changed {kind:'places'}.
+   */
+  app.keepPlace = function (place) {
+    state.keep = place;
+    const f = app.getFilter();
+    const next = {};
+    if (f.category !== 'all' && f.category !== place.category) next[KEY_CATEGORY] = 'all';
+    if (f.hiddenOnly && !place.hidden_gem) next[KEY_GEM] = false;
+    if (Object.keys(next).length) {
+      store.set(next);
+      toolbar.render();
     }
   };
   app.selectMarker = markers.select;
@@ -231,12 +250,13 @@ export function init(ctx) {
       });
       if (seq !== state.loadSeq) return; // a newer load superseded this one
       const before = state.places;
-      state.places = res.places || [];
+      state.places = withKept(res.places || []);
       state.status = 'ready';
       state.loadedAt = at;
       markers.render(state.places);
       areas.render(); // the bubbles step aside where these pins now are
       showStatus();
+      scheduleEventTick();
       if (state.lockBaseline) {
         const found = announceFound(before, state.places);
         const openId = detail.currentId();
@@ -253,6 +273,37 @@ export function init(ctx) {
       ctx.ui.toastError(err, t('discover.loadFailed'));
     }
     nearby.refresh();
+  }
+
+  /**
+   * Events change look when their last day starts and disappear when they end, also
+   * while nothing reloads: one timer for the next such moment among the loaded places.
+   */
+  let eventTimer = null;
+  function scheduleEventTick() {
+    if (eventTimer) clearTimeout(eventTimer);
+    eventTimer = null;
+    const next = nextEventChange(state.places, Date.now());
+    if (next === null) return;
+    const delay = Math.min(Math.max(next - Date.now() + 500, 1000), 2147483647);
+    eventTimer = setTimeout(function () {
+      eventTimer = null;
+      const now = Date.now();
+      state.places = state.places.filter(function (p) { return !hasEnded(p, now); });
+      markers.render(state.places);
+      areas.render();
+      showStatus();
+      nearby.refresh();
+      scheduleEventTick();
+    }, delay);
+  }
+
+  /** Add the place from app.keepPlace if the server's list lacks it (beyond the radius); once. */
+  function withKept(places) {
+    const keep = state.keep;
+    state.keep = null;
+    if (!keep || places.some(function (p) { return p.id === keep.id; })) return places;
+    return places.concat([keep]);
   }
 
   /**

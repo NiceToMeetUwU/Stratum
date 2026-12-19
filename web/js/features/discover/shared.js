@@ -1,7 +1,7 @@
 // features/discover/shared.js — constants and small view helpers shared by the
 // discover modules (markers, panels, console). No state lives here.
 
-export const RADIUS_M = 8000; // places search radius
+export const RADIUS_M = 20000; // places search radius (the server's default, about the size of Tokyo)
 export const RELOAD_DISTANCE_M = 1000; // reload places after moving this far
 // Unlock on site (ARCHITECTURE §1): hidden gems reveal within GEM_REVEAL_M of the
 // real spot, which is up to 300 m from the approximate centre the client sees.
@@ -20,8 +20,41 @@ export const CATEGORIES = [
   { id: 'shop', emoji: '🛍️' },
   { id: 'nightlife', emoji: '🏮' },
   { id: 'stay', emoji: '🛏️' },
+  { id: 'event', emoji: '🎉' },
   { id: 'other', emoji: '📍' },
 ];
+
+// Events (ARCHITECTURE §1 "Events"): a temporary place, on the map 1-7 days
+// (expires_at). Its pin is dotted and muted, and highlighted on its last day.
+export const EVENT = 'event';
+export const MAX_EVENT_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** null for a normal place; for an event {endsAt (ms), ended, lastDay (its last 24 h)}. */
+export function eventTiming(place, now) {
+  if (!place || !place.expires_at) return null;
+  const endsAt = Date.parse(place.expires_at);
+  const at = now === undefined ? Date.now() : now;
+  return { endsAt: endsAt, ended: endsAt <= at, lastDay: endsAt - at <= DAY_MS };
+}
+
+/** Whether a place is gone from the map (an event that has ended). */
+export function hasEnded(place, now) {
+  const e = eventTiming(place, now);
+  return !!(e && e.ended);
+}
+
+/** The next time (ms) one of these events starts its last day or ends, or null. */
+export function nextEventChange(places, now) {
+  let next = null;
+  places.forEach(function (p) {
+    const e = eventTiming(p, now);
+    if (!e || e.ended) return;
+    const at = e.lastDay ? e.endsAt : e.endsAt - DAY_MS;
+    if (next === null || at < next) next = at;
+  });
+  return next;
+}
 
 export function categoryEmoji(id) {
   for (let i = 0; i < CATEGORIES.length; i++) {
@@ -191,11 +224,64 @@ export function focusIfMouse(el, fallback) {
 }
 
 /** The category <select> of the place forms. */
-export function categorySelect(ctx, id, selected) {
+/**
+ * events: 'yes' (default) offers every category, 'no' leaves out events (a shop's own
+ * category; a place being edited, which cannot become one) and 'only' locks the select
+ * on 'event' (an event being edited stays an event).
+ */
+export function categorySelect(ctx, id, selected, events) {
   const h = ctx.dom.h;
-  return h('select', { class: 'select', id: id }, CATEGORIES.map(function (c) {
+  const options = CATEGORIES.filter(function (c) {
+    if (events === 'no') return c.id !== EVENT;
+    if (events === 'only') return c.id === EVENT;
+    return true;
+  });
+  return h('select', { class: 'select', id: id, disabled: events === 'only' }, options.map(function (c) {
     return h('option', { value: c.id, selected: c.id === selected }, c.emoji + ' ' + categoryLabel(ctx.t, c.id));
   }));
+}
+
+/**
+ * The "stays on the map" slider of the place forms, visible while `select` is on
+ * 'event'. place: the event being edited (starts at its remaining days), or null.
+ * Returns {el, days(): the chosen days or null (not an event, or an unchanged edit)}.
+ */
+export function eventDurationField(ctx, select, place) {
+  const h = ctx.dom.h;
+  const t = ctx.t;
+  const timing = eventTiming(place);
+  const start = timing ? Math.max(1, Math.min(MAX_EVENT_DAYS, Math.ceil((timing.endsAt - Date.now()) / DAY_MS))) : 1;
+  let touched = !place; // a new event always sends its days; an edit only once moved
+  const label = h('span', { class: 'discover-event-days' });
+  const until = h('span', { class: 'discover-event-until muted' });
+  const range = h('input', {
+    type: 'range', class: 'discover-event-range', id: select.id + '-days',
+    min: 1, max: MAX_EVENT_DAYS, step: 1, value: start,
+    'on:input': function () { touched = true; show(); },
+  });
+  const el = h('div', { class: 'field discover-event-field' },
+    h('label', { class: 'field-label', for: range.id }, t('discover.event.duration'), ' ', label),
+    range, until);
+
+  function show() {
+    const n = Number(range.value);
+    label.textContent = t('discover.event.days', { n: n });
+    // An unchanged edit keeps its end; otherwise the event ends n days from now.
+    const end = !touched && place ? place.expires_at : new Date(Date.now() + n * DAY_MS).toISOString();
+    until.textContent = t('discover.event.until', { date: formatEnd(ctx, end) });
+    el.hidden = select.value !== EVENT;
+  }
+  select.addEventListener('change', show);
+  show();
+  return {
+    el: el,
+    days: function () { return select.value === EVENT && touched ? Number(range.value) : null; },
+  };
+}
+
+/** "Sat, Dec 21, 7:00 PM" in the UI language. */
+export function formatEnd(ctx, iso) {
+  return ctx.ui.formatDate(iso, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 export function loadingState(ctx) {

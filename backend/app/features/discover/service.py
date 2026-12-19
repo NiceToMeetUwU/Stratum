@@ -14,18 +14,19 @@ Services never commit: the router wraps every write in `with transaction(conn):`
 """
 import json
 import math
+from datetime import datetime, timedelta, timezone
 from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core import config
 from ...core.areas import KNOWN_AREAS, area_label_for
 from ...core.db import Connection, update_by_id
 from ...core.geo import bbox_sql, haversine_m
-from ...core.ids import new_id, now_iso
+from ...core.ids import new_id, now_iso, to_iso
 from ...core.schemas import user_columns, user_public
 from ...core.unlocks import approx_centre, in_approx_circle
 from ..users import role_service
 
-DEFAULT_RADIUS_M = 8000
+DEFAULT_RADIUS_M = 20_000  # same scale as HOME_RADIUS_M: the picks of your whole city
 AREA_CELL_DEG = 0.1  # list_areas: places outside every known area are grouped in cells this size (~11 km)
 _KNOWN_AREA_LABELS = frozenset(a["label"] for a in KNOWN_AREAS)
 
@@ -53,8 +54,24 @@ _PLACE_SELECT = f"""
       LEFT JOIN ({_REVIEW_STATS_SQL}) rs ON rs.place_id = p.id
 """
 
+# Events (category 'event') vanish once expires_at has passed; nothing else expires.
+# Times are UTC ISO text, so the string comparison is a time comparison. Every query
+# that shows places uses this (bind now_iso()).
+LIVE_SQL = "(p.expires_at IS NULL OR p.expires_at > ?)"
+
+
+def _merchant_select() -> str:
+    """_MERCHANT_SELECT; its place_count (live places only) binds now_iso() first."""
+    return _MERCHANT_SELECT.format(live=LIVE_SQL)
+
+
+def event_expiry(days: int) -> str:
+    """expires_at for an event that stays on the map `days` days from now."""
+    return to_iso(datetime.now(timezone.utc) + timedelta(days=days))
+
+
 _MERCHANT_SELECT = """
-    SELECT m.*, (SELECT COUNT(*) FROM places p WHERE p.merchant_id = m.id) AS place_count
+    SELECT m.*, (SELECT COUNT(*) FROM places p WHERE p.merchant_id = m.id AND {live}) AS place_count
       FROM merchants m
 """
 
@@ -145,6 +162,7 @@ def place_from_row(
         "distance_m": distance,
         "locked": locked,
         "approx_radius_m": config.APPROX_RADIUS_M if locked else None,
+        "expires_at": row["expires_at"],
         "review_summary": {
             "count": row["rs_count"],
             "avg_rating": row["rs_avg"],
@@ -193,8 +211,8 @@ def list_places(
     and the order use the approximate centre (never the real spot), which is
     at most APPROX_RADIUS_M from it, so the prefilter is widened by that much.
     """
-    where: List[str] = []
-    params: List[Any] = []
+    where: List[str] = [LIVE_SQL]
+    params: List[Any] = [now_iso()]
     if category:
         where.append("p.category = ?")
         params.append(category)
@@ -231,15 +249,15 @@ def list_areas(
     never at its real spot. Places outside every known area are grouped in
     AREA_CELL_DEG cells with label None, because their stored label is a coordinate.
     """
-    where: List[str] = []
-    params: List[Any] = []
+    where: List[str] = [LIVE_SQL]
+    params: List[Any] = [now_iso()]
     if category:
-        where.append("category = ?")
+        where.append("p.category = ?")
         params.append(category)
     if hidden_gem is not None:
-        where.append("hidden_gem = ?")
+        where.append("p.hidden_gem = ?")
         params.append(1 if hidden_gem else 0)
-    sql = "SELECT id, lat, lng, hidden_gem, area_label FROM places"
+    sql = "SELECT p.id, p.lat, p.lng, p.hidden_gem, p.area_label FROM places p"
     if where:
         sql += " WHERE " + " AND ".join(where)
 
@@ -270,8 +288,9 @@ def get_place(
     viewer_merchant_id: Optional[str] = None,
     unlocked: AbstractSet[str] = frozenset(),
 ) -> Optional[Dict[str, Any]]:
-    """One place as seen by a viewer at (lat, lng) (see place_from_row), or None."""
-    row = conn.execute(_PLACE_SELECT + " WHERE p.id = ?", (place_id,)).fetchone()
+    """One place as seen by a viewer at (lat, lng) (see place_from_row), or None (also
+    for an event that has ended)."""
+    row = conn.execute(_PLACE_SELECT + " WHERE p.id = ? AND " + LIVE_SQL, (place_id, now_iso())).fetchone()
     return place_from_row(row, lat, lng, viewer_merchant_id, unlocked) if row else None
 
 
@@ -288,8 +307,8 @@ def list_merchant_places(
     Pass viewer_merchant_id=merchant_id for the owner's own view (nothing locked).
     """
     rows = conn.execute(
-        _PLACE_SELECT + " WHERE p.merchant_id = ? ORDER BY p.created_at DESC, p.id",
-        (merchant_id,),
+        _PLACE_SELECT + " WHERE p.merchant_id = ? AND " + LIVE_SQL + " ORDER BY p.created_at DESC, p.id",
+        (merchant_id, now_iso()),
     )
     return [place_from_row(r, lat, lng, viewer_merchant_id, unlocked) for r in rows]
 
@@ -298,21 +317,27 @@ def create_place(conn: Connection, merchant_id: str, data: Mapping[str, Any]) ->
     place_id = new_id("plc")
     conn.execute(
         "INSERT INTO places (id, merchant_id, name, category, description, lat, lng,"
-        " area_label, hidden_gem, tags, photo_url, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+        " area_label, hidden_gem, tags, photo_url, expires_at, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
         (
             place_id, merchant_id, data["name"], data["category"], data["description"],
             data["lat"], data["lng"], area_label_for(data["lat"], data["lng"]),
             1 if data.get("hidden_gem") else 0,
             json.dumps(list(data.get("tags") or []), ensure_ascii=False),
-            now_iso(),
+            _expiry_for(data), now_iso(),
         ),
     )
     return get_place(conn, place_id, viewer_merchant_id=merchant_id)
 
 
-# Columns a merchant may PATCH (whitelist keeps the dynamic UPDATE safe).
-_PATCHABLE = ("name", "category", "description", "lat", "lng", "hidden_gem", "tags")
+def _expiry_for(data: Mapping[str, Any]) -> Optional[str]:
+    """expires_at of a new place: events get one (duration_days, validated in schemas)."""
+    return event_expiry(data["duration_days"]) if data["category"] == "event" else None
+
+
+# Columns a merchant may PATCH (whitelist keeps the dynamic UPDATE safe). duration_days
+# becomes expires_at (the router allows it on events only).
+_PATCHABLE = ("name", "category", "description", "lat", "lng", "hidden_gem", "tags", "expires_at")
 
 
 def update_place(conn: Connection, place_id: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
@@ -321,6 +346,8 @@ def update_place(conn: Connection, place_id: str, updates: Mapping[str, Any]) ->
     Returns the owner's view of the place: never locked (a local spot never is).
     """
     values = {k: v for k, v in updates.items() if k in _PATCHABLE}
+    if updates.get("duration_days") is not None:
+        values["expires_at"] = event_expiry(updates["duration_days"])
     if "hidden_gem" in values:
         values["hidden_gem"] = 1 if values["hidden_gem"] else 0
     if "tags" in values:
@@ -344,7 +371,7 @@ def delete_place(conn: Connection, place_id: str) -> None:
 
 # ---- merchants ---------------------------------------------------------------
 def get_merchant(conn: Connection, merchant_id: str) -> Optional[Dict[str, Any]]:
-    row = conn.execute(_MERCHANT_SELECT + " WHERE m.id = ?", (merchant_id,)).fetchone()
+    row = conn.execute(_merchant_select() + " WHERE m.id = ?", (now_iso(), merchant_id)).fetchone()
     return merchant_from_row(row) if row else None
 
 
@@ -370,7 +397,7 @@ def create_merchant_for_user(conn: Connection, user_id: str, data: Mapping[str, 
 
 
 def get_merchant_by_owner(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
-    row = conn.execute(_MERCHANT_SELECT + " WHERE m.owner_user_id = ?", (user_id,)).fetchone()
+    row = conn.execute(_merchant_select() + " WHERE m.owner_user_id = ?", (now_iso(), user_id)).fetchone()
     return merchant_from_row(row) if row else None
 
 
@@ -397,7 +424,8 @@ def get_review(conn: Connection, review_id: str) -> Optional[Dict[str, Any]]:
 
 
 def review_role(conn: Connection, place_id: str, user: Mapping[str, Any]) -> Optional[str]:
-    """The role `user` reviews this place with, or None if the place does not exist.
+    """The role `user` reviews this place with, or None if the place does not exist
+    (or is an event that has ended).
 
     The role is relative to the PLACE's location, not to where the reviewer stands:
     'local' if the place is within HOME_RADIUS_M of their home or in an area they
@@ -405,7 +433,9 @@ def review_role(conn: Connection, place_id: str, user: Mapping[str, Any]) -> Opt
     So a Kyoto local can review Kyoto spots from anywhere, and a Tokyo resident
     reviewing a Kyoto spot from home is a traveler there.
     """
-    place = place_source(conn, place_id)
+    place = conn.execute(
+        "SELECT p.lat, p.lng FROM places p WHERE p.id = ? AND " + LIVE_SQL, (place_id, now_iso())
+    ).fetchone()
     if place is None:
         return None
     return role_service.role_for(conn, user, place["lat"], place["lng"])
@@ -437,11 +467,12 @@ DUPLICATE_RADIUS_M = 50
 
 
 def find_duplicate_place(conn: Connection, name: str, lat: float, lng: float) -> Optional[str]:
-    """Id of a place with the same name (case-insensitive) within DUPLICATE_RADIUS_M, or None."""
-    clause, params = bbox_sql(lat, lng, DUPLICATE_RADIUS_M)
+    """Id of a place with the same name (case-insensitive) within DUPLICATE_RADIUS_M, or None.
+    An event that has ended does not count (it is gone from the map)."""
+    clause, params = bbox_sql(lat, lng, DUPLICATE_RADIUS_M, "p.lat", "p.lng")
     rows = conn.execute(
-        f"SELECT id, lat, lng FROM places WHERE lower(name) = lower(?) AND {clause}",
-        [name] + list(params),
+        f"SELECT p.id, p.lat, p.lng FROM places p WHERE lower(p.name) = lower(?) AND {clause} AND {LIVE_SQL}",
+        [name] + list(params) + [now_iso()],
     )
     for r in rows:
         if haversine_m(lat, lng, r["lat"], r["lng"]) <= DUPLICATE_RADIUS_M:
@@ -455,18 +486,18 @@ def create_local_spot(conn: Connection, user: Mapping[str, Any], data: Mapping[s
     place_id = new_id("plc")
     conn.execute(
         "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"
-        " area_label, hidden_gem, tags, photo_url, created_at)"
-        " VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, 0, '[]', NULL, ?)",
-        (place_id, user["id"], data["name"], data["category"], data["description"],
-         data["lat"], data["lng"], area_label_for(data["lat"], data["lng"]), now_iso()),
+        " area_label, hidden_gem, tags, photo_url, expires_at, created_at)"
+        " VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, 0, '[]', NULL, ?, ?)",
+        (place_id, user["id"], data["name"], data["category"], data.get("description", ""),
+         data["lat"], data["lng"], area_label_for(data["lat"], data["lng"]), _expiry_for(data), now_iso()),
     )
     return place_id
 
 
 def place_source(conn: Connection, place_id: str) -> Optional[Dict[str, Any]]:
-    """{"merchant_id", "added_by_user_id", "lat", "lng"} of a place, or None if it does not exist."""
+    """{"merchant_id", "added_by_user_id", "lat", "lng", "category"} of a place, or None if it does not exist."""
     row = conn.execute(
-        "SELECT merchant_id, added_by_user_id, lat, lng FROM places WHERE id = ?", (place_id,)
+        "SELECT merchant_id, added_by_user_id, lat, lng, category FROM places WHERE id = ?", (place_id,)
     ).fetchone()
     return dict(row) if row else None
 

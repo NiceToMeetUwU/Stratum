@@ -193,15 +193,36 @@ class _Payload(BaseModel):
     text: str
 
 
-def _limited_app(max_bytes=1024):
+def _limited_app(max_bytes=1024, route_limits=None, allow_large=None):
     app = FastAPI()
-    app.add_middleware(BodySizeLimitMiddleware, max_bytes=max_bytes)
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=max_bytes,
+                       route_limits=route_limits, allow_large=allow_large)
 
     @app.post("/json")
     def echo_json(body: _Payload):
         return {"length": len(body.text)}
 
+    @app.post("/big")
+    def echo_big(body: _Payload):
+        return {"length": len(body.text)}
+
     return app
+
+
+async def _signed_in_only(scope):
+    """allow_large stand-in: a request is 'signed in' when it sends `Authorization: Bearer ok`."""
+    return (b"authorization", b"Bearer ok") in scope["headers"]
+
+
+def _route_app(**kwargs):
+    return _limited_app(route_limits={("POST", "/big"): 8192}, allow_large=_signed_in_only, **kwargs)
+
+
+def _chunks(n):
+    yield b'{"text": "'
+    for _ in range(n):
+        yield b"x" * 512
+    yield b'"}'
 
 
 def test_body_limit_rejects_large_content_length():
@@ -235,10 +256,89 @@ def test_body_limit_lets_small_bodies_through():
         assert res.status_code == 200 and res.json() == {"length": 5}
 
 
+def test_body_limit_route_limit_needs_allow_large():
+    with TestClient(_route_app()) as c:
+        signed_in = {"Authorization": "Bearer ok"}
+        assert c.post("/big", json={"text": "x" * 4096}, headers=signed_in).json() == {"length": 4096}
+        res = c.post("/big", content=_chunks(8), headers={**signed_in, "Content-Type": "application/json"})
+        assert res.status_code == 200 and res.json() == {"length": 4096}
+        # Over the raised limit: 413 with that limit.
+        res = c.post("/big", json={"text": "x" * 9000}, headers=signed_in)
+        assert res.status_code == 413 and "8 KB" in res.json()["detail"]
+        # The raised limit is per route: other routes keep the default.
+        assert c.post("/json", json={"text": "x" * 4096}, headers=signed_in).status_code == 413
+
+
+def test_body_limit_route_without_session_gets_401_above_the_default():
+    with TestClient(_route_app()) as c:
+        # Small bodies pass (the route answers for itself), larger ones never get read.
+        assert c.post("/big", json={"text": "hi"}).json() == {"length": 2}
+        for headers in ({}, {"Authorization": "Bearer nope"}):
+            res = c.post("/big", json={"text": "x" * 4096}, headers=headers)
+            assert res.status_code == 401, res.text
+            assert res.json() == {"detail": "Not authenticated"}
+            assert res.headers["www-authenticate"] == "Bearer"
+        res = c.post("/big", content=_chunks(8), headers={"Content-Type": "application/json"})
+        assert res.status_code == 401, res.text
+
+
+def test_body_limit_route_limit_skips_allow_large_for_other_routes():
+    calls = []
+
+    async def allow(scope):
+        calls.append(scope["path"])
+        return True
+
+    app = _limited_app(route_limits={("POST", "/big"): 8192}, allow_large=allow)
+    with TestClient(app) as c:
+        c.post("/json", json={"text": "hi"})
+        c.get("/big")
+        c.post("/big", json={"text": "hi"})
+    assert calls == ["/big"]  # one lookup, only for the listed (method, path)
+
+
+@pytest.mark.parametrize("headers,expected", [
+    ([(b"authorization", b"Bearer abc")], "abc"),
+    ([(b"authorization", b"bearer  abc ")], "abc"),
+    ([(b"authorization", b"Basic abc")], None),
+    ([(b"cookie", b"other=1; stratum_session=tok")], "tok"),
+    ([(b"authorization", b"Bearer abc"), (b"cookie", b"stratum_session=tok")], "abc"),  # Bearer first
+    ([], None),
+])
+def test_body_limit_reads_the_session_token_like_the_routes(headers, expected):
+    from backend.app.core.middleware import _scope_token
+    assert _scope_token({"type": "http", "headers": headers}) == expected
+
+
 def test_app_installs_body_limit(client):
+    from backend.app.core.middleware import has_live_session
+    from backend.app.main import API_PREFIX
     entries = [m for m in client.app.user_middleware if m.cls is BodySizeLimitMiddleware]
     assert len(entries) == 1
-    assert entries[0].kwargs["max_bytes"] == config.MAX_REQUEST_BODY_BYTES
+    kwargs = entries[0].kwargs
+    assert kwargs["max_bytes"] == config.MAX_REQUEST_BODY_BYTES
+    assert kwargs["allow_large"] is has_live_session
+    assert kwargs["route_limits"] == {
+        ("POST", f"{API_PREFIX}/capsules"): config.CAPSULE_REQUEST_BODY_BYTES,
+        ("POST", f"{API_PREFIX}/footprints/import"): config.IMPORT_REQUEST_BODY_BYTES,
+    }
+
+
+def test_app_body_limits_before_auth(client, auth):
+    """An anonymous client never gets a large body read: the default limit applies to
+    every route, and the import's large limit needs a live session."""
+    big = "x" * (config.MAX_REQUEST_BODY_BYTES + 1)
+    res = client.post(f"{API}/auth/login", json={"email": "a@b.co", "password": big})
+    assert res.status_code == 413 and "64 KB" in res.json()["detail"]
+    payload = {"data": big, "filename": "x.json", "visibility": "private"}
+    res = client.post(f"{API}/footprints/import", json=payload)
+    assert res.status_code == 401 and res.json()["detail"] == "Not authenticated"
+    res = client.post(f"{API}/footprints/import", json=payload, headers=bearer("not-a-session"))
+    assert res.status_code == 401
+    # Signed in, the same body reaches the route (and fails there as an unknown format).
+    res = client.post(f"{API}/footprints/import", json=payload, headers=auth("u_jay"))
+    assert res.status_code == 400, res.text
+    assert "Unrecognized file format" in res.json()["detail"]
 
 
 # ---- seeding ------------------------------------------------------------------------

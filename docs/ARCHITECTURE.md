@@ -302,7 +302,7 @@ Note: An is a local everywhere within 20 km of Shimokitazawa (reason=`home`), wh
 
 A second, self-contained cast whose content comes from the area research in `docs/research/areas/` (real public spots, paraphrased local knowledge; the three shops are fictional and no real business gets a review). Nobody in it is An's friend: the casts meet only as strangers, through public capsules (`cap_tomas_benzaiten` and `cap_yui_nekojarashi` are ~6 km from `home_shimokita`, so An sees them with the switch on) and the nearby chat. Log in as one of them to demo their side.
 
-Unlike the first cast's seeds, `kanto` is **additive**: it inserts its own fixed-ID rows unless `u_tomas` already exists, so a database seeded with the first cast picks it up from `python -m backend.app.seed` without `--reset`. Its rows are never rewritten either: when its text changes, a `SEED_CONTENT_VERSION` bump and `--reset` bring it up to date, like the first cast. Chat times are relative to when it runs.
+Unlike the first cast's seeds, `kanto` is **additive**: it inserts its own fixed-ID rows unless `u_tomas` already exists, so a database seeded with the first cast picks it up from `python -m backend.app.seed` without `--reset`. The later `places_funabashi` pack (ten more Funabashi public spots) runs every time and skips rows that already exist, so a database seeded before it existed picks it up the same way. Its rows are never rewritten either: when its text changes, a `SEED_CONTENT_VERSION` bump and `--reset` bring it up to date, like the first cast. Chat times are relative to when it runs.
 
 | id | Display name | Type | Home | Color | Notes |
 |---|---|---|---|---|---|
@@ -326,7 +326,7 @@ Role rules the data keeps: every trip lasts at most 3 days, and Sam visits each 
 |---|---|---|
 | Footprint imports | `imp_tomas_ookayama`, `imp_haru_senzoku`, `imp_yui_okusawa`, `imp_kenji_jiyugaoka`, `imp_daichi_funabashi`, `imp_aoi_funabashi`, `imp_megan_funabashi` | Everyday walks at home (5 to 12 days each) |
 | | `imp_tomas_kyoto25`, `imp_tomas_clams26`, `imp_haru_kanazawa25`, `imp_yui_kamakura26`, `imp_kenji_sakura26`, `imp_kenji_kyoto26`, `imp_daichi_hakone26`, `imp_aoi_sapporo26`, `imp_megan_tokyo26`, `imp_megan_onomichi25`, `imp_sam_walks` | Trips and visits (all `friends`) |
-| Places | `plc_ooka_*`, `plc_jiyu_*`, `plc_funa_*` | 24 places: merchant-recommended (hidden gems possible, tags) and local-added (`added_by_user_id`; no gem, no tags). New places have **no illustration** (`photo_url` NULL) |
+| Places | `plc_ooka_*`, `plc_jiyu_*`, `plc_funa_*` | 34 places: merchant-recommended (hidden gems possible, tags) and local-added (`added_by_user_id`; no gem, no tags). New places have **no illustration** (`photo_url` NULL). Ten of the Funabashi ones are in `places_funabashi.py`: `plc_funa_honcho`, `plc_funa_toshogu`, `plc_funa_fudoin`, `plc_funa_keiba`, `plc_funa_yatsurose` (recommended by `m_funabashi`) and `plc_funa_benten`, `plc_funa_tobinodai`, `plc_funa_yatsuhigata`, `plc_funa_higashiyama`, `plc_funa_nakayama` (added by locals) |
 | Reviews | `rev_<place>_<n>`, `rev_<place>_<user>` | The second form is a trip review on a first-cast place (Fushimi, Demachiyanagi, Nishijin, Onomichi); each of those places keeps 2 to 5 reviews |
 | Capsules | `cap_tomas_benzaiten`, `cap_yui_nekojarashi`, `cap_aoi_tomyodai`, `cap_megan_gyoda` | Public, at hidden gems in the three home areas |
 | | `cap_haru_ducklings`, `cap_kenji_future` | Friends-only at Senzoku-ike; private with `open_at` 2027-10-12 (`not_yet`) |

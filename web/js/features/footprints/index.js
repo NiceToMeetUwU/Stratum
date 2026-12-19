@@ -310,8 +310,17 @@ export function init(ctx) {
     onEnter: onEnter,
     onExit: onExit,
   });
-  ctx.ui.addFab({ id: 'footprints-import', icon: '⬆', label: t('footprints.import.fab'), modes: [MODE], onClick: openImport });
-  ctx.ui.addFab({ id: 'footprints-mine', icon: '🗂', label: t('footprints.mine.fab'), modes: [MODE], onClick: function () { mine.toggle(); } });
+  // "My footprints" and "Import" live in the account panel (ui.addAccountItem). Both
+  // switch to Footprints first, so the trip they show or import lands on its map.
+  const accountGroup = t('footprints.mode.label');
+  ctx.ui.addAccountItem({
+    id: 'footprints-mine', group: accountGroup, icon: '🗂', label: t('footprints.mine.entry'), order: 10,
+    onClick: function () { ctx.map.setMode(MODE); mine.open(); },
+  });
+  ctx.ui.addAccountItem({
+    id: 'footprints-import', group: accountGroup, icon: '⬆', label: t('footprints.import.entry'), order: 10,
+    onClick: function () { ctx.map.setMode(MODE); openImport(); },
+  });
 
   // ---- events ----------------------------------------------------------------
   ctx.events.on('session:changed', function () {

@@ -3,7 +3,7 @@
 // filters, place details with local-vs-traveler reviews, nearby list, merchant console,
 // shop sign-up.
 //
-// Files:  index.js    wiring: mode, data loading, standard events, FABs
+// Files:  index.js    wiring: mode, data loading, standard events, FABs and account-panel entries
 //         shared.js   constants + small view helpers (cards, states, form fields)
 //         toolbar.js  category chip bar + status pill in #mode-toolbar
 //         markers.js  place pins on map.layer('discover.places')
@@ -144,25 +144,22 @@ export function init(ctx) {
   const nearbyFab = ctx.ui.addFab({ id: 'discover-nearby', icon: '📋', label: t('discover.nearby.fab'), modes: [MODE_ID], onClick: nearby.toggle });
   app.setNearbyActive = nearbyFab.setActive;
 
-  let consoleFab = null;
-  app.setConsoleActive = function (active) { if (consoleFab) consoleFab.setActive(active); };
-  let joinFab = null;
-  app.setJoinActive = function (active) { if (joinFab) joinFab.setActive(active); };
   app.openConsole = function () { merchantConsole.open(); };
 
-  /** Add or remove a discover FAB so that it exists exactly when `wanted`; returns it (or null). */
-  function syncFab(fab, wanted, def) {
-    if (wanted && !fab) return ctx.ui.addFab(Object.assign({ modes: [MODE_ID] }, def));
-    if (!wanted && fab) fab.remove();
-    return wanted ? fab : null;
-  }
-
-  /** Merchant accounts get the console FAB; everyone else (signed out too) gets "For shop owners" (shop sign-up). */
-  function syncConsoleFab() {
-    const merchant = merchantConsole.isMerchant();
-    consoleFab = syncFab(consoleFab, merchant, { id: 'discover-console', icon: '🏪', label: t('discover.console.fab'), onClick: merchantConsole.toggle });
-    joinFab = syncFab(joinFab, !merchant, { id: 'discover-join', icon: '🏪', label: t('discover.join.fab'), onClick: shopJoin.toggle });
-  }
+  // Shop pages live in the account panel (ui.addAccountItem): merchants open their
+  // console, every other signed-in account finds shop sign-up. Both switch to Discover
+  // first, where the console and the sign-up form show their places on the map.
+  const shopGroup = t('discover.account.group');
+  ctx.ui.addAccountItem({
+    id: 'discover-console', group: shopGroup, icon: '🏪', label: t('discover.console.entry'), order: 20,
+    visible: function () { return merchantConsole.isMerchant(); },
+    onClick: function () { ctx.map.setMode(MODE_ID); merchantConsole.open(); },
+  });
+  ctx.ui.addAccountItem({
+    id: 'discover-join', group: shopGroup, icon: '🏪', label: t('discover.join.entry'), order: 20,
+    visible: function (s) { return !!s.me && !merchantConsole.isMerchant(); },
+    onClick: function () { ctx.map.setMode(MODE_ID); shopJoin.open(); },
+  });
 
   let spotFab = null;
   app.setSpotActive = function (active) { if (spotFab) spotFab.setActive(active); };
@@ -172,7 +169,12 @@ export function init(ctx) {
     const me = store.get().me;
     const member = !!me && me.account_type !== 'merchant';
     const hadFab = !!spotFab;
-    spotFab = syncFab(spotFab, member, { id: 'discover-spot', icon: '➕', label: t('discover.spot.fab'), onClick: spotForm.toggle });
+    if (member && !spotFab) {
+      spotFab = ctx.ui.addFab({ id: 'discover-spot', icon: '➕', label: t('discover.spot.fab'), modes: [MODE_ID], onClick: spotForm.toggle });
+    } else if (!member && spotFab) {
+      spotFab.remove();
+      spotFab = null;
+    }
     if (hadFab && !spotFab) spotForm.close();
   }
 
@@ -302,7 +304,6 @@ export function init(ctx) {
   ctx.events.on('session:changed', function () {
     requestLoad(); // bump loadSeq before anything else so a stale response is dropped
     state.lockBaseline = false; // a merchant seeing their own gems has not "found" them
-    syncConsoleFab();
     syncSpotFab();
     spotForm.close(); // the role check was for the previous account
     merchantConsole.onSessionChanged();
@@ -325,6 +326,5 @@ export function init(ctx) {
   });
 
   // session:changed already fired before features were initialised.
-  syncConsoleFab();
   syncSpotFab();
 }

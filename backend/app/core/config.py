@@ -94,14 +94,16 @@ def location_secret() -> bytes:
 
 
 def demo_login_enabled() -> bool:
-    """STRATUM_DEMO_LOGIN (default on): /auth/demo-login and /auth/demo-accounts work for
-    seed users. The public demo keeps it on; any other deployment sets 0 (ARCHITECTURE §4)."""
-    return _flag("STRATUM_DEMO_LOGIN", "1")
+    """STRATUM_DEMO_LOGIN (default off = production): when on, /auth/demo-login and
+    /auth/demo-accounts sign anyone in as a seed user, and seed users' sessions are
+    accepted. Development, tests and demos opt in with 1 (ARCHITECTURE §4)."""
+    return _flag("STRATUM_DEMO_LOGIN", "0")
 
 
 def demo_autoreply() -> bool:
-    """STRATUM_DEMO_AUTOREPLY (default on): seeded users reply in chat for demos."""
-    return _flag("STRATUM_DEMO_AUTOREPLY", "1")
+    """STRATUM_DEMO_AUTOREPLY (default on) while demo login is on: seeded users reply in
+    chat for demos. Never in production, where seed users are content, not people."""
+    return demo_login_enabled() and _flag("STRATUM_DEMO_AUTOREPLY", "1")
 
 
 def normalize_shop_code(value: str) -> str:

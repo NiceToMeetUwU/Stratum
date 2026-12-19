@@ -27,7 +27,7 @@ _SELECT_MESSAGES = (
 )
 
 
-# Chat is public (no sign-in needed to read it), so a message never shows exactly where
+# Every signed-in user can read chat, so a message never shows exactly where
 # its author stood: positions are snapped to a grid of POSITION_GRID_M (at most ~106 m
 # off). New messages are stored snapped; rows stored unsnapped (older messages and the
 # seed's) are snapped on the way out.

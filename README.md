@@ -34,7 +34,8 @@ You need Python 3.10+. The app needs no Node or bundler; only the optional local
    - the **local stack**: run `npx supabase start`, then `npx supabase db reset` to apply `supabase/migrations/` (its URL is also the default when `DATABASE_URL` is unset), or
    - the **shared hosted project**: its session-pooler connection string (ask the team). It is also the public demo's database, so what you write there shows up on the demo.
 3. **Demo data**: `.\.venv\Scripts\python -m backend.app.seed` fills empty tables and keeps existing rows (the shared project is usually seeded already). `--reset` wipes and reseeds; a non-local database also needs `--allow-remote-reset`, and then everyone's data is wiped. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §6.
-4. **Run**: `.\.venv\Scripts\python run.py`, then open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>). The server never creates tables or seeds: on start-up it checks the schema and logs a warning when the demo data is missing or outdated.
+4. **Sign-in mode**: everyone signs in. For the demo accounts locally (type a name such as `an`, empty password), add `STRATUM_DEMO_LOGIN=1` to `.env` (demo mode); without it the app runs as in production and only real accounts (Supabase Auth) can sign in.
+5. **Run**: `.\.venv\Scripts\python run.py`, then open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>). The server never creates tables or seeds: on start-up it checks the schema and logs a warning when the demo data is missing or outdated.
 
 The basemap uses Esri's Light Gray Canvas tiles (a quiet, English-labelled map), which are fine for prototype use. Switch to a keyed tile provider before any production or heavy use (see `docs/ROADMAP.md`).
 
@@ -51,7 +52,7 @@ The tests need a local Postgres (the local stack, or `STRATUM_TEST_DATABASE_URL`
 
 ## Demo tour
 
-[docs/DEMO.md](docs/DEMO.md) walks through the seeded story in 5 to 8 minutes: you start as An at home in Shimokitazawa, find your friends' trails and time capsules, walk to a friend's capsule, and visit Fushimi Inari as a traveler. The avatar in the top-right corner switches demo accounts and the language; the 📍 location simulator in the bottom-left moves you (in the prototype the client reports its own position).
+[docs/DEMO.md](docs/DEMO.md) walks through the seeded story in 5 to 8 minutes: you start as An at home in Shimokitazawa, find your friends' trails and time capsules, walk to a friend's capsule, and visit Fushimi Inari as a traveler. It runs in demo mode (`STRATUM_DEMO_LOGIN=1`, step 4 above): you pick a demo account on the sign-in screen, and the avatar in the top-right corner switches accounts and the language; the 📍 location simulator in the bottom-left moves you (in the prototype the client reports its own position).
 
 ## How the code is organized
 

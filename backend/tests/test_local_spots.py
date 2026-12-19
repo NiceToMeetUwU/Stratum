@@ -41,9 +41,9 @@ def test_local_adds_a_spot_with_first_recommendation(client, auth):
     assert review["author_role"] == "local" and review["rating"] == 5 and review["place_id"] == place["id"]
 
 
-def test_spot_shows_in_list_and_detail(client, auth):
+def test_spot_shows_in_list_and_detail(client, visitor, auth):
     created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
-    places = client.get(f"{API}/places", params=NEAR_AN_HOME).json()["places"]
+    places = client.get(f"{API}/places", params=NEAR_AN_HOME, headers=visitor).json()["places"]
     listed = next(p for p in places if p["id"] == created["id"])
     assert listed["added_by"]["display_name"] == "An" and listed["merchant"] is None
     detail = client.get(f"{API}/places/{created['id']}", params=NEAR_AN_HOME, headers=auth("u_jay")).json()
@@ -101,32 +101,32 @@ def test_move_spot_needs_local_at_new_spot(client, auth):
     assert res.status_code == 200 and res.json()["place"]["lat"] == moved["lat"]
 
 
-def test_only_the_adder_may_edit_or_delete(client, auth):
+def test_only_the_adder_may_edit_or_delete(client, visitor, auth):
     created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
     path = f"{API}/places/{created['id']}"
     assert client.patch(path, json={"name": "Mine now"}, headers=auth("u_jay")).status_code == 403
     assert client.delete(path, headers=auth("u_jay")).status_code == 403
     assert client.patch(path, json={"name": None}, headers=auth("u_an")).status_code == 422
     # A shop's place is not editable here, and an unknown id is 404.
-    shop_place = next(p for p in client.get(f"{API}/places", params=NEAR_AN_HOME).json()["places"] if p["merchant"])
+    shop_place = next(p for p in client.get(f"{API}/places", params=NEAR_AN_HOME, headers=visitor).json()["places"] if p["merchant"])
     assert client.patch(f"{API}/places/{shop_place['id']}", json={"name": "x"}, headers=auth("u_an")).status_code == 403
     assert client.delete(f"{API}/places/plc_does_not_exist", headers=auth("u_an")).status_code == 404
 
 
-def test_merchant_console_refuses_a_local_spot_with_403(client, auth):
+def test_merchant_console_refuses_a_local_spot_with_403(client, visitor, auth):
     """A local spot is public, so for a shop's console it is "not yours" (403), not "not found"
     (404): ARCHITECTURE §4 Access; API.md PATCH /merchant/places/{id} "not the owner 403"."""
     created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
     path = f"{API}/merchant/places/{created['id']}"
     assert client.patch(path, json={"name": "Shop now"}, headers=auth("u_m_kamo")).status_code == 403
     assert client.delete(path, headers=auth("u_m_kamo")).status_code == 403
-    assert client.get(f"{API}/places/{created['id']}").json()["place"]["name"] == "Tiny gyoza bar"
+    assert client.get(f"{API}/places/{created['id']}", headers=visitor).json()["place"]["name"] == "Tiny gyoza bar"
 
 
-def test_delete_own_spot_removes_it_and_its_reviews(client, auth, db):
+def test_delete_own_spot_removes_it_and_its_reviews(client, visitor, auth, db):
     created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
     client.post(f"{API}/places/{created['id']}/reviews", json={"rating": 4, "body": "Nice"}, headers=auth("u_jay"))
     assert client.delete(f"{API}/places/{created['id']}", headers=auth("u_an")).json() == {"ok": True}
-    assert client.get(f"{API}/places/{created['id']}").status_code == 404
+    assert client.get(f"{API}/places/{created['id']}", headers=visitor).status_code == 404
     db.rollback()
     assert db.execute("SELECT COUNT(*) AS n FROM reviews WHERE place_id = ?", (created["id"],)).fetchone()["n"] == 0

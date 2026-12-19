@@ -88,7 +88,7 @@ class MessageCreatedOut(BaseModel):
 
 
 # ---- HTTP ---------------------------------------------------------------------
-@router.get("/rooms/current", response_model=CurrentRoomOut)
+@router.get("/rooms/current", response_model=CurrentRoomOut, dependencies=[Depends(get_current_user)])
 def current_room(
     lat: QLat,
     lng: QLng,
@@ -97,7 +97,7 @@ def current_room(
     return {"room": rooms.room_for(lat, lng, current_room_id)}
 
 
-@router.get("/rooms/{room_id}/messages", response_model=RoomMessagesOut)
+@router.get("/rooms/{room_id}/messages", response_model=RoomMessagesOut, dependencies=[Depends(get_current_user)])
 def room_messages(
     room_id: Annotated[str, Path(max_length=MAX_ROOM_ID_CHARS)],
     lat: QLat,
@@ -115,7 +115,7 @@ def room_messages(
     }
 
 
-@router.get("/nearby", response_model=NearbyOut)
+@router.get("/nearby", response_model=NearbyOut, dependencies=[Depends(get_current_user)])
 def nearby(
     lat: QLat,
     lng: QLng,

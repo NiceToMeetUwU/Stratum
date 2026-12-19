@@ -1,4 +1,4 @@
-// features/capsules/form.js — the "✉️ Leave a capsule" form (POST /capsules).
+// features/capsules/form.js — the "✍️ Leave a capsule" form (POST /capsules).
 // Rendered in a panel (not a modal) so the live unlock-radius preview on the map
 // stays visible and the map stays clickable for map.startPick().
 //
@@ -72,7 +72,7 @@ export function createForm(feature) {
       interactive: false,
     }).addTo(previewLayer);
     L.marker(ll, {
-      icon: pinIcon('capsule-marker--preview', '<span class="capsule-pin-glyph">✉️</span>'),
+      icon: pinIcon('capsule-marker--preview', '<span class="capsule-pin-glyph">✍️</span>'),
       interactive: false,
       keyboard: false,
       zIndexOffset: 900,
@@ -378,7 +378,10 @@ export function createForm(feature) {
     refs.location.render();
     drawPreview();
     fitPreview();
-    window.setTimeout(function () { refs.title.focus({ preventScroll: true }); }, 50);
+    // Only with a mouse: on a touch screen it pops the keyboard up over the form before it has been read.
+    if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+      window.setTimeout(function () { refs.title.focus({ preventScroll: true }); }, 50);
+    }
   }
 
   function buildForm(s) {
@@ -519,7 +522,7 @@ export function createForm(feature) {
       // Signed in as someone else meanwhile: the capsule belongs to the old account, and
       // session:changed already reloaded the new account's capsules. Drop the response.
       if (superseded()) return;
-      ui.toast(t('capsules.form.created', { title: res.capsule.title }), { type: 'success', icon: '✉️' });
+      ui.toast(t('capsules.form.created', { title: res.capsule.title }), { type: 'success', icon: '💌' });
       feature.notifyChanged();
       // Form closed (or replaced by a new draft) meanwhile: leave the current panel alone.
       if (draft !== myDraft) return;

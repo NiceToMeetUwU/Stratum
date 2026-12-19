@@ -9,66 +9,66 @@ from ...core.db import Connection
 from ...features.capsules.schemas import HEART
 from ...features.capsules.seed import insert_capsules
 
-TOMAS_BENZAITEN = """If you found this, you found the waterfall. Most people walk past the driveway at the top and never know.
+TOMAS_BENZAITEN = """If you found this, you found the waterfall. Most people walk right past the driveway at the top.
 
-The spring under your feet feeds Senzoku-ike, a kilometre south. A neighbour told me the whole valley used to be rice paddies watered from here. Stand still for a minute: the waterfall, a crow, someone's washing machine upstairs. That is Ookayama.
+The spring under your feet feeds Senzoku-ike, a kilometre south. A neighbour told me this whole valley used to be rice paddies watered from here. Stand still a minute: the waterfall, a crow, someone's washing machine upstairs. That's Ookayama.
 
-Come back in daylight if it's dark. They switch the water off at night."""
+If it's dark, come back in daylight. They switch the water off at night."""
 
 HARU_DUCKLINGS = """Tomás, you asked why I walk the same loop every morning.
 
-Six ducklings this year. On the first day they could barely keep up with their mother; this week the smallest one swam out alone to the boathouse and came back. Thirty years of this pond and that still makes my morning.
+Six ducklings this year. On day one they could barely keep up with their mother. This week the smallest swam out alone to the boathouse and back. Thirty years of this pond and that still makes my morning.
 
 Walk it with me on Sunday. Six o'clock, east boardwalk. I'll bring the tea."""
 
-YUI_NEKOJARASHI = """Picnic rules of Nekojarashi Park, as taught by a four-year-old and a six-year-old:
+YUI_NEKOJARASHI = """Picnic rules for Nekojarashi Park, as taught by a four-year-old and a six-year-old:
 
 1. Shoes off on the grass, on in the mosaic stream (it's slippery).
 2. The funny-shaped toilet building is a castle.
 3. The neighbours mow the grass, so we say thank you to the grass.
-4. Everything we bring, we take home. There are no bins, and that is the point.
+4. Everything we bring, we take home. No bins, and that's the point.
 
-Enjoy it. It's the quietest lawn near the station."""
+Enjoy. It's the quietest lawn near the station."""
 
 KENJI_FUTURE = """To me, a year from now:
 
-Grandfather opened the shop in this arcade, and everyone has an opinion about what happens to these old buildings next. By the time you read this, you will know more than I do today.
+Grandpa opened the shop in this arcade, and everyone has an opinion about what happens to these old buildings. By now you know more than I do today.
 
 Whatever happened: you still know every regular's rice by heart, and the Megami Matsuri still ends with you on the shop step with a beer. Don't forget the sound of the shutters going up at eight."""
 
-AOI_TOMYODAI = """This wooden lighthouse was built in 1880, when the fishing boats came home by its lamp. My grandfather swore he steered by it as a boy; my mother says he's off by thirty years. Both of them are proud of it anyway.
+AOI_TOMYODAI = """This wooden lighthouse is from 1880, when the boats came home by its lamp. Grandpa swore he steered by it as a boy. Mum says he's off by thirty years. Both of them are proud of it anyway.
 
-They light it once a year now, at the January coming-of-age festival. If you're reading this in winter, come back on that evening. When the lamp comes on, the whole crowd goes quiet for a second, like the boats are still out there."""
+Now they light it once a year, at the January coming-of-age festival. Reading this in winter? Come back that evening. When the lamp comes on, the whole crowd goes quiet for a second, like the boats are still out there."""
 
-MEGAN_GYODA = """You are standing inside a circle. You can't see it from here: open your map.
+MEGAN_GYODA = """You're standing inside a circle. You can't see it from here: open your map.
 
-This round road traces a navy radio station built in 1915. A tower taller than anything around here once stood in the middle, and it sent the message that started the war in the Pacific. They took it down in 1971 and built flats and a playground.
+This round road traces a navy radio station from 1915. A tower taller than anything around here stood in the middle, and it sent the message that started the war in the Pacific. It came down in 1971; now it's flats and a playground.
 
 I teach English three streets away. Half my students live inside the circle and had never noticed. Now you have."""
 
-HARU_KANAZAWA = """The gardeners were tying the snow ropes on the pines when I arrived: hundreds of straw lines from the top of each tree, like tent poles. They do it every November before the heavy snow.
+HARU_KANAZAWA = """The gardeners were tying the snow ropes when I arrived: hundreds of straw lines from the top of each pine, like tent poles. They do it every November before the heavy snow.
 
-I'm seventy-one and it was my first time in Kanazawa. Don't wait as long as I did. Come early, before the tour groups, and sit by the lantern while the gardeners work."""
+Seventy-one, and my first time in Kanazawa. Don't wait as long as I did. Come early, before the tour groups, and sit by the lantern while they work."""
 
-YUI_KAMAKURA = """Hydrangea season tips from a mum who queued with two kids:
+YUI_KAMAKURA = """Hydrangea tips from a mum who queued with two kids:
 
-Get to Hasedera before nine. The hydrangea path has timed tickets on weekends, and they run out by mid-morning. The cave at the bottom is cool on hot days, and the kids loved the little stone statues.
+Get to Hasedera before nine. Weekend tickets for the hydrangea path are timed and gone by mid-morning. The cave at the bottom is cool on hot days, and the kids loved the little stone statues.
 
 Afterwards, walk down to Yuigahama and let everyone fall asleep on the train home."""
 
-DAICHI_HAKONE = """No email at the lake. That was the rule for this trip.
+DAICHI_HAKONE = """No email at the lake. That was the rule.
 
-Three months of the Tozai Line at 7:42, and then this: the red torii standing in the water, mist on Lake Ashi, a boat that looks like a pirate ship going past.
+Three months of the 7:42 Tozai Line, and then this: the red torii in the water, mist on Lake Ashi, a pirate ship going past.
 
 Aoi, Megan: next quarter we all come. I'll book the ryokan."""
 
 AOI_SAPPORO = """Snow, but the dry kind! It squeaks under your boots. In Funabashi we get slush twice a year and call it winter.
 
-The ice sculptures in Odori Park are taller than our boathouse. Bought soup curry for the whole family at the airport and ate one on the bench before boarding."""
+The ice sculptures in Odori Park are taller than our boathouse. Got soup curry for the whole family at the airport and ate one on a bench before boarding."""
 
-MEGAN_FERRY = """Cyclists: buy your ferry ticket on board with a coin, roll your bike to the front, and enjoy the shortest sea crossing of your life.
+MEGAN_FERRY = """Cyclists: pay on board with a coin, roll your bike to the front, enjoy the shortest sea crossing of your life.
 
-I did the Shimanami Kaido as far as the Innoshima Bridge and back. My legs are still angry. The view from the bridge is worth every hill."""
+Did the Shimanami Kaido as far as the Innoshima Bridge and back. Legs still angry. The view from the bridge is worth every hill."""
 
 CAPSULES = [
     ("cap_tomas_benzaiten", "u_tomas", "If you found the waterfall", TOMAS_BENZAITEN, 35.6114, 139.6870,
@@ -98,22 +98,22 @@ CAPSULES = [
 # (id, capsule_id, user_id, body, created_at)
 COMMENTS = [
     ("cmt_kanto_ducklings_1", "cap_haru_ducklings", "u_tomas",
-     "Counted five on my way to the lab this morning. Where is number six?", "2026-05-21T21:10:00Z"),
+     "Counted five on my way to the lab this morning. Where's number six?", "2026-05-21T21:10:00Z"),
     ("cmt_kanto_ducklings_2", "cap_haru_ducklings", "u_haru",
      "Under the reeds by the boathouse. She's the shy one. Sunday, six o'clock.", "2026-05-21T22:00:00Z"),
     ("cmt_kanto_benzaiten_1", "cap_tomas_benzaiten", "u_kenji",
-     "Found it on my way back from the campus cherries. You did not discover this, my grandmother did.",
+     "Found it on my way back from the campus cherries. You didn't discover this, my grandmother did.",
      "2026-04-04T06:00:00Z"),
     ("cmt_kanto_benzaiten_2", "cap_tomas_benzaiten", "u_megan",
-     "Tomás made me promise to read this before he'd show me the pond. Worth it.", "2026-05-09T05:40:00Z"),
+     "Tomás made me read this before he'd show me the pond. Worth it.", "2026-05-09T05:40:00Z"),
     ("cmt_kanto_tomyodai_1", "cap_aoi_tomyodai", "u_megan",
-     "I was there! The lamp came on and the whole crowd went quiet, exactly like you said.",
+     "I was there! The lamp came on and the whole crowd went quiet, just like you said.",
      "2026-01-12T10:10:00Z"),
     ("cmt_kanto_gyoda_1", "cap_megan_gyoda", "u_daichi",
      "Walked the whole circle on August 15th. Your note was the only other person there.",
      "2026-08-15T00:50:00Z"),
     ("cmt_kanto_nekojarashi_1", "cap_yui_nekojarashi", "u_kenji",
-     "Sat on your grass, said thank you to it, took my trash home. Rule 4 is the hardest.",
+     "Sat on your grass, thanked it, took my trash home. Rule 4 is the hardest.",
      "2026-06-01T06:00:00Z"),
 ]
 

@@ -49,114 +49,112 @@ CAPSULE_COLUMNS = ("id", "user_id", "title", "body", "lat", "lng", "place_label"
 COMMENT_COLUMNS = ("id", "capsule_id", "user_id", "body", "created_at")
 REACTION_COLUMNS = ("capsule_id", "user_id", "emoji", "created_at")
 
-FUSHIMI_BODY = """Hi, whoever you are. If you can read this, it means you found this little path too.
+FUSHIMI_BODY = """Hi, whoever you are. If you're reading this, you found this little path too.
 
-Most people take their photos in the Senbon Torii tunnel and turn back. Please keep climbing. Stop at the lookout at Yotsutsuji: around dusk the whole of Kyoto lights up below you, one window at a time. It was the quietest ten minutes of my whole trip.
+Most people turn back after the Senbon Torii. Keep climbing to the lookout at Yotsutsuji. At dusk the whole city lights up below you, one window at a time. Quietest ten minutes of my trip.
 
-A few tips from me to you:
-- Bring water. The vending machines on the mountain cost a little more than the ones at the bottom.
-- The teahouse next to the Yotsutsuji lookout sells ice-cold hiyashi-ame. It tastes like the malt candy drinks I had as a kid.
-- It gets dark fast on the way down, so save some phone battery for the flashlight.
+- Bring water. The vending machines up here cost more.
+- The teahouse by the Yotsutsuji lookout has ice-cold hiyashi-ame. Tastes like being a kid.
+- Save some battery for the flashlight. It gets dark fast on the way down.
 
-I walked it alone that day. My legs ached, but my heart was full. I hope yours is too.
+I did it alone. Legs dead, heart full. Hope yours is too.
 — Jay, autumn 2023"""
 
-DEMACHI_BODY = """These are the famous turtle stepping stones at Demachiyanagi. You hop across the river one turtle (and one plover-shaped stone) at a time. I almost fell in, and the schoolkids next to me laughed even harder than I did 😂
+DEMACHI_BODY = """The famous turtle stones. One turtle (and one plover) at a time. I almost fell in and the schoolkids next to me laughed harder than I did 😂
 
-Once you're across, walk a little north and you'll find a pour-over coffee stand. Grab a cup and drink it on the riverbank, it's perfect. And if Mika brought you here, make her pay."""
+On the other side, walk a bit north to the pour-over coffee stand and drink it on the bank. And if Mika brought you here, make her pay."""
 
-MIKA_BODY = """In April the Kamo River delta turns pink: a whole row of cherry trees blooms along the embankment, and every gust of wind sends petals drifting down the water.
+MIKA_BODY = """In April the delta turns pink. Cherry trees all along the bank, and every gust sends petals down the river.
 
-I grew up right here, and I still never get tired of it. If it's your first time: buy a mame-mochi from Demachi Futaba, find a flat stone to sit on, and do absolutely nothing for a while. It's the best thing you can do here.
+I grew up right here and I'm still not tired of it. First time? Get a mame-mochi from Demachi Futaba, find a flat stone, and do absolutely nothing for a while.
 
-To my friends: let's have a picnic here next spring 🌸"""
+Friends: picnic here next spring 🌸"""
 
 AN_FUTURE_BODY = """Dear me, one year from now:
 
-Are you still living in Shimokitazawa? Still working late every night?
-I hope you made it back to Kyoto, and that this time you followed Jay's capsule all the way up Fushimi Inari.
+Still in Shimokitazawa? Still working too late?
+Hope you made it back to Kyoto, and followed Jay's capsule all the way up Fushimi Inari this time.
 
-Whatever happened this year, please be a little kinder to yourself.
+Whatever happened this year, go easy on yourself.
 — An, March 2026"""
 
-AN_ONOMICHI_BODY = """The slopes in Onomichi are steeper than I expected, but around every corner there's another cat.
-On the way down from Senkoji there's a little secondhand bookshop. The owner told me it gets more cats than customers, and honestly, it's true.
-If you come in summer, bring a fan. The sea breeze doesn't make it up the hill until evening."""
+AN_ONOMICHI_BODY = """Steeper slopes than I expected, but a cat around every corner.
+On the way down from Senkoji there's a little used bookshop. The owner says more cats than customers. Honestly, true.
+Coming in summer? Bring a fan. The sea breeze only makes it up here in the evening."""
 
-LEO_BODY = """From an Osaka guy: the best kissaten around here has no sign at all. Look for the green door, push it open, and order the thick-cut toast with your coffee. Trust me."""
+LEO_BODY = """Tip from an Osaka guy: the best kissaten around here has no sign. Find the green door, go in, order the thick toast with your coffee. Trust me."""
 
-MIKA_SHIMOKITA_BODY = """An, you ran off to buy us drinks for the train, so I'm leaving this here instead of making a speech at the ticket gates.
+MIKA_SHIMOKITA_BODY = """An, you ran off to buy drinks for the train, so I'm leaving this here instead of getting teary at the ticket gates.
 
-Thank you for the weekend: the play I understood about half of, the izakaya where you ordered for both of us without asking (all correct), and the cherry tunnel on the Kitazawa green path this morning. I've lived next to the Kamo my whole life and I still stood there with my mouth open.
+Thank you for the weekend: the play I half understood, the izakaya where you ordered for both of us without asking (all correct), and the cherry tunnel on the green path this morning. I live next to the Kamo and I still stood there with my mouth open.
 
-One tip from a visitor to a local, because you never believe me: the little bakery behind the station puts its melon pan out at 7 a.m. sharp. By eight it's gone. Get up early once, for me.
+One tip from the visitor to the local: the bakery behind the station puts out its melon pan at 7 a.m. sharp. Gone by eight. Get up early once, for me.
 
 Come to Kyoto this autumn. My turn to show you around.
 — Mika"""
 
-JAY_UEHARA_BODY = """Too wired from Golden Gai to sleep, so at eleven I just started walking. Past Higashi-Kitazawa, along the tracks, until a yellow light and a cloud of steam stopped me.
+JAY_UEHARA_BODY = """Too wired from Golden Gai to sleep, so at eleven I just walked. Along the tracks, until a yellow light and a cloud of steam stopped me.
 
-Eight stools. One cook. He nodded at the ticket machine and didn't say a word for twenty minutes, which was exactly what I needed. Shoyu ramen, extra nori, and a soft egg I'm still thinking about.
+Eight stools, one cook. He nodded at the ticket machine and didn't say a word for twenty minutes, which was exactly what I needed. Shoyu ramen, extra nori, and a soft egg I'm still thinking about.
 
-If it's late and you can't sleep either: it's on this street, the noren is a faded orange, and last orders are at 1 a.m. Take the stool at the end of the counter so you can watch him work.
+Can't sleep either? It's on this street, faded orange noren, last orders at 1 a.m. Take the end stool and watch him work.
 — Jay, December 2024"""
 
-MIKA_NISHIJIN_BODY = """Stand still here for a minute and listen. Behind one of these wooden lattices someone is still working a handloom: clack, shhh, clack. My grandmother said you could tell which house wove obi and which wove kimono cloth just from the rhythm. I never learned the trick, but I've loved this sound since I was small.
+MIKA_NISHIJIN_BODY = """Stand still here for a minute and listen. Behind one of these wooden lattices someone is still working a handloom: clack, shhh, clack. I've loved that sound since I was little.
 
-There are fewer looms every year. Some of the machiya are cafés now, some stand empty, and a few still weave. Walk slowly, keep your voice down, and look up at the second floors: those long, low windows were made to let the light fall on the work.
+There are fewer looms every year. Walk slowly, keep it down, and look up at the long, low windows on the second floors. They were made to light the work.
 
-When the clacking stops, it's lunchtime. That's your cue to go and find some tea.
+When the clacking stops, it's lunch. That's your cue to go find some tea.
 — Mika"""
 
-AN_STATION_BODY = """If you just got off the train and have no idea where to go: welcome. Shimokitazawa looks like a maze, but it's small. You can't get properly lost.
+AN_STATION_BODY = """Just got off the train with no plan? Welcome. Shimokita looks like a maze, but it's small. You can't really get lost.
 
-- Turn your back on the new station building and walk into the side streets. That's where the town actually is.
-- Secondhand clothes: start cheap on the south side, end expensive on the north side. Not the other way round.
-- When your legs give up, the green path along the old train line goes all the way to Setagaya-Daita. Benches everywhere.
+- Turn your back on the new station building and head into the side streets. That's where the town is.
+- Vintage: start cheap on the south side, finish expensive on the north side. Not the other way round.
+- Legs giving up? The green path along the old tracks goes all the way to Setagaya-Daita. Benches everywhere.
 
-I've lived here six years and I still find a new shop every month. Leave a comment if you find one I should know about.
+Six years here and I still find a new shop every month. Found one I should know about? Leave a comment.
 — An"""
 
-SORA_DAITA_BODY = """Grew up two streets from here. This lane is the flattest, smoothest asphalt between Daita and Shimokita, and no cars fit down it, so it has been my skate route since middle school.
+SORA_DAITA_BODY = """Grew up two streets from here. Smoothest, flattest asphalt between Daita and Shimokita, and no cars fit down it, so it's been my skate lane since middle school.
 
-Rules of the lane: slow down for the grandmother with the shiba at 7 a.m. and 6 p.m. (she has been walking him at exactly those times for ten years). The vending machine at the end sells warm corn soup in winter. Shake the can before you open it or the corn stays at the bottom."""
+Lane rules: slow down for the grandma with the shiba at 7 a.m. and 6 p.m. (same times for ten years). The vending machine at the end has hot corn soup in winter. Shake the can first or the corn stays at the bottom."""
 
-SORA_HANEGI_BODY = """Everyone waits for the cherry blossoms. Locals go to Hanegi Park a month earlier, in February, when the plum trees on this hill bloom. Six hundred of them, white and pink, and the smell is the best part.
+SORA_HANEGI_BODY = """Everyone waits for the cherry blossoms. Locals come here a month earlier, in February, when the plum trees on this hill bloom. Hundreds of them, white and pink, and the smell is the best part.
 
-Come on a weekday morning. Bring a canned coffee from the machine at the bottom of the steps and sit on the wall facing the tennis courts. That's my spot. You can have it on weekdays."""
+Weekday morning, canned coffee from the machine at the bottom of the steps, sit on the wall facing the tennis courts. My spot. You can have it on weekdays."""
 
-SORA_CREW_BODY = """Crew: Saturday session moved to the parking lot behind the supermarket. Bring the spare wheels, Kenta."""
+SORA_CREW_BODY = """Crew: Saturday session moved to the lot behind the supermarket. Kenta, bring the spare wheels."""
 
-NOOR_IKENOUE_BODY = """For three weeks this was my home: a six-tatami room above a dry cleaner, a window that faced a wall, and the best neighbourhood I have ever lived in.
+NOOR_IKENOUE_BODY = """Home for three weeks: a six-tatami room above a dry cleaner, a window facing a wall, and the best neighbourhood I've ever lived in.
 
-Things I learned:
-- The sento two streets east is open until 1 a.m. After a long day of walking, nothing is better.
-- The old man at the dry cleaner will fold your clothes even if you only came to ask for directions.
+- The sento two streets east is open till 1 a.m. Nothing better after a long day of walking.
+- The old man at the dry cleaner will fold your clothes even if you only asked for directions.
 - Nobody here is in a hurry. Try it.
 
-If you are a traveler reading this: stay longer than you planned. I did, twice.
-— Noor, from Kuala Lumpur"""
+Traveler reading this: stay longer than you planned. I did, twice.
+— Noor, Kuala Lumpur"""
 
-NOOR_DEMACHI_BODY = """Breakfast by the Kamo River: a sandwich from the bakery behind me, a coffee, and the river making all the noise.
+NOOR_DEMACHI_BODY = """Breakfast by the Kamo: a sandwich from the bakery behind me, a coffee, and the river doing all the talking.
 
-One warning, learned the hard way. The black kites (tobi) circling above are not admiring the view. They are waiting for your sandwich, and they come from behind. Eat under the trees, or hold your food close to your chest like a local grandmother."""
+Learned the hard way: the kites (tobi) circling up there aren't admiring the view. They want your sandwich, and they come from behind. Eat under the trees, or hug your food like a local grandma."""
 
-NOOR_FUSHIMI_BODY = """Day one of my month in Kyoto, and I almost didn't come up here because of the crowds. Then I walked twenty minutes past the first torii gates and the crowds just... thinned out.
+NOOR_FUSHIMI_BODY = """Day one of my month in Kyoto. I almost skipped this because of the crowds. Then, twenty minutes past the first gates, they just... thinned out.
 
-Look at the fox statues as you climb. Each one holds something in its mouth: a key, a jewel, a scroll, a sheaf of rice. I started counting the keys and lost count at forty. If you find one holding something else, leave a comment. I want to know."""
+Look at the foxes as you climb. Each one holds something in its mouth: a key, a jewel, a scroll, rice. I counted the keys and lost count at forty. Find one holding something else? Leave a comment. I need to know."""
 
-ELENA_NISHIJIN_BODY = """I came to Kyoto for one week to photograph temples, and ended up spending a month photographing this street instead.
+ELENA_NISHIJIN_BODY = """Came to Kyoto for a week of temples. Spent a month photographing this street instead.
 
-Stand here at around four in the afternoon in autumn. The sun comes in low through the wooden lattices (koshi) and draws thin gold lines across the lane. They move as you walk. It lasts about fifteen minutes.
+Stand here around four on an autumn afternoon. The low sun comes through the wooden lattices and draws thin gold lines across the lane. They move as you walk. Lasts about fifteen minutes.
 
-I took two hundred photos. None of them is as good as just standing here.
+Two hundred photos, and none as good as just standing here.
 — Elena, Barcelona"""
 
-ELENA_YOTSUTSUJI_BODY = """You made it up. Sit down, you've earned it.
+ELENA_YOTSUTSUJI_BODY = """You made it. Sit down, you earned it.
 
-I came up here every evening for a week to catch the moment the city lights come on. It happens all at once, from south to north, like someone running down a corridor flipping switches.
+I came up every evening for a week to catch the city lights coming on. They go all at once, south to north, like someone running down a hallway flipping switches.
 
-If you have a camera: set it on the stone wall, long exposure, and photograph the torii on the way down with the city behind. If you don't: even better. Just watch."""
+Camera? Rest it on the stone wall, long exposure, the torii with the city behind. No camera? Even better. Just watch."""
 
 CAPSULES = [
     ("cap_jay_fushimi", "u_jay", "For whoever comes to Fushimi next", FUSHIMI_BODY, 34.9676, 135.7733,
@@ -200,103 +198,103 @@ CAPSULES = [
 
 COMMENTS = [
     ("cmt_seed_fushimi_1", "cap_jay_fushimi", "u_mika",
-     "I followed your directions up to Yotsutsuji and got there right at sunset. When the whole "
-     "city lit up I almost cried. Got my hiyashi-ame too!",
+     "Followed your directions up to Yotsutsuji and got there right at sunset. The whole city lit up and I "
+     "nearly cried. Got my hiyashi-ame too!",
      "2024-04-06T09:12:00Z"),
     ("cmt_seed_fushimi_2", "cap_jay_fushimi", "u_jay",
-     "Haha, so glad you made it! Next time you're taking me out for inari sushi.",
+     "Haha, so glad you made it! Next time you're buying me inari sushi.",
      "2024-04-07T13:40:00Z"),
     # Mika's weekend in Tokyo (2025-04-05..06)
     ("cmt_seed_uehara_1", "cap_jay_uehara", "u_mika",
-     "Found it on our way to Yoyogi Park! An was too busy choosing onigiri to notice 😂 "
-     "An, you live fifteen minutes from the best bowl in Tokyo and you've never been. Fix that.",
+     "Found it on our way to Yoyogi Park! An walked right past, too busy picking onigiri 😂 An, you live "
+     "fifteen minutes from the best bowl in Tokyo and you've never been. Fix that.",
      "2025-04-06T02:16:00Z"),
     ("cmt_seed_shimokita_1", "cap_mika_shimokita", "u_an",
-     "I've walked past this corner a thousand times and never knew it could make me cry. "
-     "Kyoto in October, it's a promise. (I'll try the melon pan. No promises about 7 a.m.)",
+     "Walked past this corner a thousand times and never knew it could make me cry. Kyoto in October, "
+     "promise. (I'll try the melon pan. No promises about 7 a.m.)",
      "2025-04-06T13:20:00Z"),
     # An's Kyoto trip with Mika (2025-10-25..27)
     ("cmt_seed_demachi_1", "cap_jay_demachi", "u_an",
-     "Made it across every turtle without falling in. Mika brought me here and no, she did not pay. "
-     "She says that's your job.",
+     "Made it across every turtle, no falling in. Mika brought me and no, she didn't pay. She says that's "
+     "your job.",
      "2025-10-25T02:40:00Z"),
     ("cmt_seed_demachi_2", "cap_jay_demachi", "u_mika",
-     "Kyoto rules: whoever falls in pays. Nobody fell in, so the coffee is on Jay.",
+     "Kyoto rules: whoever falls in pays. Nobody fell in, so the coffee's on Jay.",
      "2025-10-25T02:44:00Z"),
     ("cmt_seed_delta_1", "cap_mika_delta", "u_an",
-     "No blossoms in October, but I followed the rest of the instructions: mame-mochi from Demachi Futaba, "
-     "a flat stone, and absolutely nothing for an hour. Booking the spring picnic now.",
+     "No blossoms in October, but I did the rest: mame-mochi from Demachi Futaba, a flat stone, an hour of "
+     "nothing. Spring picnic, booked.",
      "2025-10-25T06:30:00Z"),
     ("cmt_seed_nishijin_1", "cap_mika_nishijin", "u_an",
-     "We stood here for a whole minute and Mika was right: clack, shhh, clack. Then it stopped, "
-     "and two seconds later her stomach growled. Best tour guide in Kyoto.",
+     "We stood here a whole minute and Mika was right: clack, shhh, clack. Then it stopped, and two "
+     "seconds later her stomach growled. Best guide in Kyoto.",
      "2025-10-26T03:20:00Z"),
     ("cmt_seed_nishijin_2", "cap_mika_nishijin", "u_mika",
-     "For the record, that was the loom's fault, not mine. Tea house is around the corner.",
+     "For the record, that was the loom's fault. Tea house is around the corner.",
      "2025-10-26T03:23:00Z"),
     # Jay passes through Tokyo again (2026-08-22..23)
     ("cmt_seed_uehara_2", "cap_jay_uehara", "u_jay",
-     "Back on another layover. Same eight stools, same silent cook, same egg. "
-     "An, I saved you the end stool. One day you'll actually sit on it.",
+     "Another layover. Same eight stools, same silent cook, same egg. An, I saved you the end stool. One "
+     "day you'll actually sit on it.",
      "2026-08-22T14:40:00Z"),
     ("cmt_seed_shimokita_2", "cap_mika_shimokita", "u_jay",
-     "Mika, I took your advice: melon pan at 7:04 a.m., and it was the second-to-last one. "
-     "You were right. An was still asleep.",
+     "Mika, took your advice: melon pan at 7:04 a.m., second-to-last one. You were right. An was still "
+     "asleep.",
      "2026-08-22T22:10:00Z"),
     # Public capsules: Elena in Kyoto (Oct-Nov 2025), Mika passing by
     ("cmt_seed_lattice_1", "cap_elena_nishijin", "u_mika",
-     "Local here. My grandmother grew up three houses down this lane. She would love that a "
-     "photographer from Barcelona spent a month on it. Try the tofu shop at the corner before you leave.",
+     "Local here. My grandmother grew up three houses down. She'd love that someone from Barcelona spent a "
+     "month on this lane. Try the tofu shop on the corner before you go.",
      "2025-10-30T07:30:00Z"),
     ("cmt_seed_lattice_2", "cap_elena_nishijin", "u_elena",
-     "I did! Silken tofu, eaten standing up, in the rain. Best thing in Kyoto. Thank you.",
+     "I did! Silken tofu, standing up, in the rain. Best thing in Kyoto. Thank you.",
      "2025-11-02T03:12:00Z"),
     ("cmt_seed_yotsutsuji_1", "cap_elena_yotsutsuji", "u_mika",
-     "Lived in Kyoto my whole life and never stayed up here for the lights. Did it tonight because "
-     "of you. South to north, exactly like you said.",
+     "Kyoto my whole life and never stayed up here for the lights. Did it tonight because of you. South to "
+     "north, exactly like you said.",
      "2025-11-23T09:05:00Z"),
     # Noor in Kyoto (Jan 2026)
     ("cmt_seed_lattice_3", "cap_elena_nishijin", "u_noor",
-     "January, four o'clock, no sun at all. I'll come back in autumn just for the gold lines.",
+     "January, four o'clock, no sun at all. Coming back in autumn just for the gold lines.",
      "2026-01-20T07:00:00Z"),
     ("cmt_seed_yotsutsuji_2", "cap_elena_yotsutsuji", "u_noor",
-     "Climbed up at 4:30 in January and nearly froze, but the lights came on at 5:10, south to north. "
-     "I clapped. Alone. On a mountain.",
+     "Up here at 4:30 in January and nearly froze, but the lights came on at 5:10, south to north. I "
+     "clapped. Alone. On a mountain.",
      "2026-01-17T08:20:00Z"),
     ("cmt_seed_kites_1", "cap_noor_demachi", "u_leo",
-     "Osaka guy here, can confirm. A kite took half my croquette in 2019 and I still think about it.",
+     "Osaka guy here, can confirm. A kite stole half my croquette in 2019 and I'm still not over it.",
      "2026-01-24T03:40:00Z"),
     ("cmt_seed_keys_1", "cap_noor_fushimi", "u_leo",
-     "Found one holding a ball, near the Kumataka pond. Not a jewel, a ball. I'm sure of it.",
+     "Found one holding a ball, near the Kumataka pond. Not a jewel. A ball. I'm sure.",
      "2026-02-01T05:25:00Z"),
     ("cmt_seed_keys_2", "cap_noor_fushimi", "u_noor",
-     "A ball?! I'm going back with a camera. Thank you, stranger.",
+     "A ball?! Going back with a camera. Thank you, stranger.",
      "2026-02-01T11:02:00Z"),
     # Noor in Tokyo (Feb-Mar 2026), Sora's neighbourhood
     ("cmt_seed_station_1", "cap_an_station", "u_noor",
-     "Day one in Tokyo and this note saved me. Walked south first, like you said. "
-     "Bought a jacket for 800 yen. The north side is too expensive for me, you were right.",
+     "Day one in Tokyo and this note saved me. Went south first like you said and got a jacket for 800 "
+     "yen. North side is too pricey for me, you were right.",
      "2026-02-10T06:45:00Z"),
     ("cmt_seed_station_2", "cap_an_station", "u_sora",
-     "Grew up in Daita, approve of this note. One addition: the green path has a skate lane at the "
-     "Daita end. Watch out for me.",
+     "Daita kid, approve of this note. One thing: the green path has a skate lane at the Daita end. Watch "
+     "out for me.",
      "2026-02-11T10:30:00Z"),
     ("cmt_seed_station_3", "cap_an_station", "u_an",
-     "Noor, 800 yen is a local-level score. Sora, noted. I'll walk on the other side.",
+     "Noor, 800 yen is a local-level score. Sora, noted. I'll stay on the other side.",
      "2026-02-12T12:15:00Z"),
     ("cmt_seed_hanegi_1", "cap_sora_hanegi", "u_noor",
-     "Came on a Tuesday, sat on your wall, drank your coffee. The smell! Nobody told me plum "
-     "blossoms smell like that.",
+     "Came on a Tuesday, sat on your wall, drank your coffee. The smell! Nobody told me plum blossoms "
+     "smell like that.",
      "2026-02-24T01:50:00Z"),
     ("cmt_seed_hanegi_2", "cap_sora_hanegi", "u_sora",
-     "Told you. Weekdays only, though. Saturdays it's mine.",
+     "Told you. Weekdays only though. Saturdays it's mine.",
      "2026-02-25T09:10:00Z"),
     ("cmt_seed_daita_1", "cap_sora_daita", "u_noor",
-     "Walked it, no skateboard. Met the grandmother and the shiba at 6:00 exactly. "
-     "The corn soup trick works.",
+     "Walked it, no skateboard. Met the grandma and the shiba at 6:00 on the dot. The corn soup trick "
+     "works.",
      "2026-02-15T09:05:00Z"),
     ("cmt_seed_ikenoue_1", "cap_noor_ikenoue", "u_sora",
-     "The dry cleaner man is my uncle's friend. He asked about you last week. Come back.",
+     "The dry cleaner guy is my uncle's friend. He asked about you last week. Come back.",
      "2026-03-20T08:40:00Z"),
 ]
 

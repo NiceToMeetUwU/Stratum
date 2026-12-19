@@ -27,7 +27,7 @@ import { createMarkers } from './markers.js';
 import { createDetail } from './detail.js';
 import { createList } from './list.js';
 import { createForm } from './form.js';
-import { PANEL_IDS, STRANGERS_KEY, isApprox } from './util.js';
+import { PANEL_IDS, SCOPE_KEY, inScope, isApprox, scopeOf } from './util.js';
 
 const MODE = 'footprints';
 const POSITION_DEBOUNCE_MS = 400;
@@ -74,7 +74,7 @@ export function init(ctx) {
 
   ctx.ui.addFab({
     id: 'capsule-create',
-    icon: '✉️',
+    icon: '✍️',
     label: ctx.t('capsules.fab'),
     modes: [MODE],
     onClick: function () { form.open(); },
@@ -93,14 +93,16 @@ export function init(ctx) {
     window.clearTimeout(state.timer); // this load supersedes a pending debounced one
     const seq = ++state.seq;
     const userId = s.me.id;
+    const scope = scopeOf(s); // a scope change bumps state.seq, so this answer matches it
     try {
       const params = { lat: s.position.lat, lng: s.position.lng };
-      if (s[STRANGERS_KEY]) params.include_public = 'true';
+      if (scope === 'all') params.include_public = 'true';
       const res = await ctx.api.get('/capsules', params);
       if (seq !== state.seq || !state.active) return;
       // Only compare against a list of the same user: no toasts on the first load.
       const prev = state.loadedFor === userId ? state.capsules : null;
-      state.capsules = res.capsules || [];
+      // Narrowed once, here: pins, list, count, unlock toasts and the open timer all agree.
+      state.capsules = (res.capsules || []).filter(function (c) { return inScope(c, scope); });
       state.loadedFor = userId;
       state.failed = false;
       render();
@@ -116,7 +118,7 @@ export function init(ctx) {
     }
   }
 
-  /** After the Footprints "Strangers" switch turned on: say what it found. */
+  /** After the Footprints bar switched to "All": say how many strangers' capsules it added. */
   function toastStrangers() {
     state.announceStrangers = false;
     const n = state.capsules.filter(function (c) { return c.relation === 'stranger'; }).length;
@@ -280,9 +282,9 @@ export function init(ctx) {
     else if (e && e.kind === 'friends') { invalidate(); refresh(); } // friends' capsules came or went
   });
   ctx.store.subscribe(function (s, changed) {
-    if (changed.indexOf(STRANGERS_KEY) < 0) return;
-    state.announceStrangers = !!s[STRANGERS_KEY] && state.active;
-    invalidate(); // a list loaded with the old setting must not land
+    if (changed.indexOf(SCOPE_KEY) < 0) return;
+    state.announceStrangers = scopeOf(s) === 'all' && state.active;
+    invalidate(); // a list loaded with the old scope must not land
     state.loadedFor = null; // a different list, not new unlocks: no "unlocked" toasts
     refresh();
   });

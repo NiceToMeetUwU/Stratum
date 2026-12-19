@@ -3,10 +3,11 @@
 // filters, place details with local-vs-traveler reviews, nearby list, merchant console,
 // shop sign-up.
 //
-// Files:  index.js    wiring: mode, data loading, standard events, FABs
+// Files:  index.js    wiring: mode, data loading, standard events, FABs and account-panel entries
 //         shared.js   constants + small view helpers (cards, states, form fields)
 //         toolbar.js  category chip bar + status pill in #mode-toolbar
 //         markers.js  place pins on map.layer('discover.places')
+//         areas.js    area bubbles (place counts) on map.layer('discover.areas') beyond the pins
 //         detail.js   place detail panel (summary, reviews, review form)
 //         merchant.js public merchant panel (+ profileCard)
 //         nearby.js   "Nearby picks" list panel
@@ -27,6 +28,10 @@
 // which bumps state.loadSeq immediately (even when the mode is inactive) so a
 // response for the old inputs is always dropped.
 //
+// What reloads /places/areas (area bubbles): a filter change and data:changed
+// {kind:'places'} only; the counts do not depend on the position or the session.
+// A finished pins load or a zoom only re-renders the bubbles (areas.js).
+//
 // Unlock on site (ARCHITECTURE §1): the server decides what is locked from the
 // position we send. When a gem flips from locked to revealed for the same
 // session, a "You found a hidden gem" toast is shown.
@@ -35,6 +40,7 @@ import { registerDiscoverMessages } from './i18n.js';
 import { CATEGORIES, LOCKED_RELOAD_M, LOCKED_WATCH_M, RADIUS_M, RELOAD_DISTANCE_M, isLocked } from './shared.js';
 import { createToolbar } from './toolbar.js';
 import { createMarkers } from './markers.js';
+import { createAreas } from './areas.js';
 import { createPlaceDetail } from './detail.js';
 import { createMerchantPanel } from './merchant.js';
 import { createNearbyPanel } from './nearby.js';
@@ -69,6 +75,7 @@ export function init(ctx) {
     active: false, // discover mode is on
     dirty: true, // something changed while inactive → reload on enter
     lastLoadPos: null, // position of the last (or in-flight) load
+    loadedAt: null, // position of the last successful load: its pins are on the map
     loadSeq: 0, // bumped whenever the inputs of /places change; stale responses are dropped
     // true once state.places reflects the current session: only then is a
     // locked -> revealed change a "found it" moment (not a login or first load).
@@ -83,7 +90,12 @@ export function init(ctx) {
 
   // ---- modules ----------------------------------------------------------------
   const markers = createMarkers(ctx, function (place) { app.openPlace(place.id); });
-  const toolbar = createToolbar(ctx, { getFilter: app.getFilter, onChange: setFilter, onRetry: loadPlaces });
+  const toolbar = createToolbar(ctx, { getFilter: app.getFilter, onChange: setFilter, onRetry: loadPlaces, onNearest: showNearest });
+  const areas = createAreas(ctx, {
+    getFilter: app.getFilter,
+    loadedAt: function () { return state.loadedAt; },
+    onChange: function () { if (state.status === 'ready' && !state.places.length) showStatus(); },
+  });
   const detail = createPlaceDetail(app);
   const merchantPanel = createMerchantPanel(app);
   const nearby = createNearbyPanel(app);
@@ -140,29 +152,45 @@ export function init(ctx) {
     return found;
   }
 
+  /** Pins status; with no pins nearby it names the nearest area that has places. */
+  function showStatus() {
+    const pos = store.get().position;
+    const n = state.places.length;
+    toolbar.setStatus(n ? 'ready' : 'empty', n, !n && pos ? areas.nearest(pos) : null);
+  }
+  /** "Nearest: …" in the empty status: zoom out until that area's bubble is on screen too. */
+  function showNearest(found) {
+    const pos = store.get().position;
+    if (!pos || !ctx.map.leaflet) return;
+    const bounds = L.latLngBounds([[pos.lat, pos.lng], [found.area.lat, found.area.lng]]);
+    ctx.map.leaflet.flyToBounds(bounds, { padding: [80, 80], maxZoom: 13 });
+  }
+  /** The filter or the places changed: new counts for the bubbles. */
+  function reloadAreas() {
+    areas.invalidate();
+    if (state.active) areas.load();
+  }
+
   // ---- FABs ---------------------------------------------------------------------
   const nearbyFab = ctx.ui.addFab({ id: 'discover-nearby', icon: '📋', label: t('discover.nearby.fab'), modes: [MODE_ID], onClick: nearby.toggle });
   app.setNearbyActive = nearbyFab.setActive;
 
-  let consoleFab = null;
-  app.setConsoleActive = function (active) { if (consoleFab) consoleFab.setActive(active); };
-  let joinFab = null;
-  app.setJoinActive = function (active) { if (joinFab) joinFab.setActive(active); };
   app.openConsole = function () { merchantConsole.open(); };
 
-  /** Add or remove a discover FAB so that it exists exactly when `wanted`; returns it (or null). */
-  function syncFab(fab, wanted, def) {
-    if (wanted && !fab) return ctx.ui.addFab(Object.assign({ modes: [MODE_ID] }, def));
-    if (!wanted && fab) fab.remove();
-    return wanted ? fab : null;
-  }
-
-  /** Merchant accounts get the console FAB; everyone else (signed out too) gets "For shop owners" (shop sign-up). */
-  function syncConsoleFab() {
-    const merchant = merchantConsole.isMerchant();
-    consoleFab = syncFab(consoleFab, merchant, { id: 'discover-console', icon: '🏪', label: t('discover.console.fab'), onClick: merchantConsole.toggle });
-    joinFab = syncFab(joinFab, !merchant, { id: 'discover-join', icon: '🏪', label: t('discover.join.fab'), onClick: shopJoin.toggle });
-  }
+  // Shop pages live in the account panel (ui.addAccountItem): merchants open their
+  // console, every other signed-in account finds shop sign-up. Both switch to Discover
+  // first, where the console and the sign-up form show their places on the map.
+  const shopGroup = t('discover.account.group');
+  ctx.ui.addAccountItem({
+    id: 'discover-console', group: shopGroup, icon: '🏪', label: t('discover.console.entry'), order: 20,
+    visible: function () { return merchantConsole.isMerchant(); },
+    onClick: function () { ctx.map.setMode(MODE_ID); merchantConsole.open(); },
+  });
+  ctx.ui.addAccountItem({
+    id: 'discover-join', group: shopGroup, icon: '🏪', label: t('discover.join.entry'), order: 20,
+    visible: function (s) { return !!s.me && !merchantConsole.isMerchant(); },
+    onClick: function () { ctx.map.setMode(MODE_ID); shopJoin.open(); },
+  });
 
   let spotFab = null;
   app.setSpotActive = function (active) { if (spotFab) spotFab.setActive(active); };
@@ -172,7 +200,12 @@ export function init(ctx) {
     const me = store.get().me;
     const member = !!me && me.account_type !== 'merchant';
     const hadFab = !!spotFab;
-    spotFab = syncFab(spotFab, member, { id: 'discover-spot', icon: '➕', label: t('discover.spot.fab'), onClick: spotForm.toggle });
+    if (member && !spotFab) {
+      spotFab = ctx.ui.addFab({ id: 'discover-spot', icon: '➕', label: t('discover.spot.fab'), modes: [MODE_ID], onClick: spotForm.toggle });
+    } else if (!member && spotFab) {
+      spotFab.remove();
+      spotFab = null;
+    }
     if (hadFab && !spotFab) spotForm.close();
   }
 
@@ -182,6 +215,7 @@ export function init(ctx) {
     if (!pos) return;
     const seq = ++state.loadSeq;
     const filter = app.getFilter();
+    const at = { lat: pos.lat, lng: pos.lng };
     state.dirty = false;
     state.lastLoadPos = { lat: pos.lat, lng: pos.lng };
     state.status = 'loading';
@@ -199,8 +233,10 @@ export function init(ctx) {
       const before = state.places;
       state.places = res.places || [];
       state.status = 'ready';
+      state.loadedAt = at;
       markers.render(state.places);
-      toolbar.setStatus(state.places.length ? 'ready' : 'empty', state.places.length);
+      areas.render(); // the bubbles step aside where these pins now are
+      showStatus();
       if (state.lockBaseline) {
         const found = announceFound(before, state.places);
         const openId = detail.currentId();
@@ -211,6 +247,8 @@ export function init(ctx) {
       if (seq !== state.loadSeq) return;
       state.status = 'error';
       state.lastLoadPos = null; // retry on the next move
+      state.loadedAt = null; // no pins: every area gets its bubble
+      areas.render();
       toolbar.setStatus('error');
       ctx.ui.toastError(err, t('discover.loadFailed'));
     }
@@ -262,6 +300,7 @@ export function init(ctx) {
     store.set(next);
     toolbar.render();
     requestLoad();
+    reloadAreas();
   }
 
   // ---- map mode -------------------------------------------------------------------
@@ -273,6 +312,7 @@ export function init(ctx) {
     onEnter: function () {
       state.active = true;
       markers.show();
+      areas.show();
       toolbar.render();
       if (state.dirty || movedFar()) loadPlaces();
     },
@@ -281,6 +321,7 @@ export function init(ctx) {
       // An in-flight load would land while hidden: drop it and reload on the next enter.
       if (state.status === 'loading') invalidate();
       markers.hide();
+      areas.hide();
       const open = ctx.ui.currentPanel();
       if (open && open.indexOf(PANEL_PREFIX) === 0) ctx.ui.closePanel(open);
       markers.select(null); // a pin left highlighted by "Show on map" on a phone (detail.js)
@@ -302,7 +343,6 @@ export function init(ctx) {
   ctx.events.on('session:changed', function () {
     requestLoad(); // bump loadSeq before anything else so a stale response is dropped
     state.lockBaseline = false; // a merchant seeing their own gems has not "found" them
-    syncConsoleFab();
     syncSpotFab();
     spotForm.close(); // the role check was for the previous account
     merchantConsole.onSessionChanged();
@@ -315,6 +355,7 @@ export function init(ctx) {
     if (kind === 'places') {
       state.lastLoadPos = null;
       requestLoad();
+      reloadAreas();
       detail.refresh();
     } else if (kind === 'footprints') {
       // The 'frequent place' rule reads the user's footprints: viewer_role may change.
@@ -325,6 +366,5 @@ export function init(ctx) {
   });
 
   // session:changed already fired before features were initialised.
-  syncConsoleFab();
   syncSpotFab();
 }

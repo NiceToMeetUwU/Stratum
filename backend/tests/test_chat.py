@@ -50,10 +50,11 @@ def _cleanup_messages(request):
         db.commit()
 
 
-def nearby(client, point, **params):
+def nearby(client, headers, point, **params):
+    """GET /chat/nearby around point as the signed-in caller `headers` (sign-in required)."""
     query = {"lat": point["lat"], "lng": point["lng"]}
     query.update(params)
-    res = client.get(f"{API}/chat/nearby", params=query)
+    res = client.get(f"{API}/chat/nearby", params=query, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()
 
@@ -65,19 +66,20 @@ def post(client, headers, body, point, room_id=None):
     return client.post(f"{API}/chat/messages", json=payload, headers=headers)
 
 
-def current_room(client, point, current_room_id=None):
+def current_room(client, headers, point, current_room_id=None):
     query = {"lat": point["lat"], "lng": point["lng"]}
     if current_room_id:
         query["current_room_id"] = current_room_id
-    res = client.get(f"{API}/chat/rooms/current", params=query)
+    res = client.get(f"{API}/chat/rooms/current", params=query, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()["room"]
 
 
-def room_messages(client, room_id, point, **params):
+def room_messages(client, headers, room_id, point, **params):
+    """GET /chat/rooms/{room_id}/messages as the signed-in caller `headers` (sign-in required)."""
     query = {"lat": point["lat"], "lng": point["lng"]}
     query.update(params)
-    res = client.get(f"{API}/chat/rooms/{room_id}/messages", params=query)
+    res = client.get(f"{API}/chat/rooms/{room_id}/messages", params=query, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()
 
@@ -144,18 +146,19 @@ def test_room_by_id_rejects_unknown_ids(room_id):
 
 
 # ---- GET /chat/rooms/... ------------------------------------------------------------
-def test_current_room_endpoint(client):
-    room = current_room(client, DEMACHI)
+def test_current_room_endpoint(client, visitor):
+    room = current_room(client, visitor, DEMACHI)
     assert set(room) == ROOM_KEYS and room["id"] == SAKYO
-    assert current_room(client, WEST_200)["id"] == KAMIGYO
-    assert current_room(client, WEST_200, SAKYO)["id"] == SAKYO
-    assert client.get(f"{API}/chat/rooms/current", params={"lat": 91, "lng": 0}).status_code == 422
+    assert current_room(client, visitor, WEST_200)["id"] == KAMIGYO
+    assert current_room(client, visitor, WEST_200, SAKYO)["id"] == SAKYO
+    assert client.get(f"{API}/chat/rooms/current", params={"lat": 91, "lng": 0}, headers=visitor).status_code == 422
     assert client.get(f"{API}/chat/rooms/current", params={"lat": 35, "lng": 135,
-                                                            "current_room_id": "x" * 41}).status_code == 422
+                                                            "current_room_id": "x" * 41},
+                      headers=visitor).status_code == 422
 
 
-def test_room_messages_shape_and_order(client):
-    data = room_messages(client, SAKYO, DEMACHI)
+def test_room_messages_shape_and_order(client, visitor):
+    data = room_messages(client, visitor, SAKYO, DEMACHI)
     assert set(data) == {"room", "online_count", "messages"}
     assert data["room"]["id"] == SAKYO and data["online_count"] == 0
     msgs = data["messages"]
@@ -164,45 +167,45 @@ def test_room_messages_shape_and_order(client):
     assert set(msgs[0]) == MESSAGE_KEYS
     times = [m["created_at"] for m in msgs]
     assert times == sorted(times)
-    assert len(room_messages(client, SAKYO, DEMACHI, limit=3)["messages"]) == 3
+    assert len(room_messages(client, visitor, SAKYO, DEMACHI, limit=3)["messages"]) == 3
 
 
-def test_rooms_do_not_leak(client):
+def test_rooms_do_not_leak(client, visitor):
     """Kamigyo is across the river from Sakyo: its messages stay in its own room."""
-    kamigyo = {m["id"] for m in room_messages(client, KAMIGYO, DEMACHI)["messages"]}
-    sakyo = {m["id"] for m in room_messages(client, SAKYO, DEMACHI)["messages"]}
+    kamigyo = {m["id"] for m in room_messages(client, visitor, KAMIGYO, DEMACHI)["messages"]}
+    sakyo = {m["id"] for m in room_messages(client, visitor, SAKYO, DEMACHI)["messages"]}
     assert not kamigyo & sakyo
-    assert room_messages(client, SETAGAYA, DEMACHI)["messages"]
-    assert not {m["id"] for m in room_messages(client, SETAGAYA, DEMACHI)["messages"]} & sakyo
+    assert room_messages(client, visitor, SETAGAYA, DEMACHI)["messages"]
+    assert not {m["id"] for m in room_messages(client, visitor, SETAGAYA, DEMACHI)["messages"]} & sakyo
 
 
-def test_room_messages_readable_from_anywhere(client):
+def test_room_messages_readable_from_anywhere(client, visitor):
     """Read-only browsing: any room can be read; distance_m is relative to the reader."""
-    msgs = room_messages(client, SETAGAYA, DEMACHI)["messages"]
+    msgs = room_messages(client, visitor, SETAGAYA, DEMACHI)["messages"]
     assert msgs and all(m["distance_m"] > 300_000 for m in msgs)  # Tokyo seen from Kyoto
 
 
 @pytest.mark.parametrize("room_id,status", [("room_jp_99999", 404), ("bad", 404), ("x" * 41, 422)])
-def test_room_messages_unknown_room(client, room_id, status):
-    res = client.get(f"{API}/chat/rooms/{room_id}/messages", params={"lat": 35, "lng": 135})
+def test_room_messages_unknown_room(client, visitor, room_id, status):
+    res = client.get(f"{API}/chat/rooms/{room_id}/messages", params={"lat": 35, "lng": 135}, headers=visitor)
     assert res.status_code == status
 
 
 @pytest.mark.parametrize("params", [{}, {"lat": 35}, {"lat": 35, "lng": 135, "limit": 0},
                                     {"lat": 35, "lng": 135, "limit": 201}])
-def test_room_messages_validation(client, params):
-    assert client.get(f"{API}/chat/rooms/{SAKYO}/messages", params=params).status_code == 422
+def test_room_messages_validation(client, visitor, params):
+    assert client.get(f"{API}/chat/rooms/{SAKYO}/messages", params=params, headers=visitor).status_code == 422
 
 
-def test_cell_room_messages(client, auth):
-    room = current_room(client, SAPPORO)
+def test_cell_room_messages(client, visitor, auth):
+    room = current_room(client, visitor, SAPPORO)
     assert room["kind"] == "cell"
     msg = post(client, auth("u_leo"), "Snow festival today?", SAPPORO).json()["message"]
     assert msg["room_id"] == room["id"]
-    assert [m["id"] for m in room_messages(client, room["id"], SAPPORO)["messages"]] == [msg["id"]]
+    assert [m["id"] for m in room_messages(client, visitor, room["id"], SAPPORO)["messages"]] == [msg["id"]]
 
 
-def test_messages_from_before_rooms_belong_to_their_position(client, db):
+def test_messages_from_before_rooms_belong_to_their_position(client, visitor, db):
     """Rows stored before rooms have no room_id: they are listed in the room of their published point."""
     lat, lng = service.coarse_position(DEMACHI["lat"] + 0.003, DEMACHI["lng"] + 0.003)
     message_id = new_id("msg")
@@ -210,14 +213,14 @@ def test_messages_from_before_rooms_belong_to_their_position(client, db):
                " VALUES (?, 'u_mika', 'from before rooms', ?, ?, 'Kyoto', 'local', ?)",
                (message_id, lat, lng, now_iso()))
     db.commit()
-    got = [m for m in room_messages(client, SAKYO, DEMACHI)["messages"] if m["id"] == message_id]
+    got = [m for m in room_messages(client, visitor, SAKYO, DEMACHI)["messages"] if m["id"] == message_id]
     assert len(got) == 1 and got[0]["room_id"] == SAKYO
-    assert message_id not in {m["id"] for m in room_messages(client, KAMIGYO, DEMACHI)["messages"]}
+    assert message_id not in {m["id"] for m in room_messages(client, visitor, KAMIGYO, DEMACHI)["messages"]}
 
 
 # ---- GET /chat/nearby ---------------------------------------------------------
-def test_nearby_shape_and_order(client):
-    data = nearby(client, DEMACHI)
+def test_nearby_shape_and_order(client, visitor):
+    data = nearby(client, visitor, DEMACHI)
     assert set(data) == {"area_label", "radius_m", "online_count", "messages"}
     assert data["area_label"] == "Kyoto · Demachiyanagi"
     assert data["radius_m"] == 3000
@@ -232,23 +235,23 @@ def test_nearby_shape_and_order(client):
     assert all(t.endswith("Z") for t in times)
 
 
-def test_nearby_distance_is_relative_to_query_point(client):
-    for m in nearby(client, DEMACHI)["messages"]:
+def test_nearby_distance_is_relative_to_query_point(client, visitor):
+    for m in nearby(client, visitor, DEMACHI)["messages"]:
         expected = round(haversine_m(DEMACHI["lat"], DEMACHI["lng"], m["lat"], m["lng"]))
         assert m["distance_m"] == expected
         assert isinstance(m["distance_m"], int)
         assert m["distance_m"] <= 3000
 
 
-def test_nearby_radius_filters_exactly(client):
-    small = nearby(client, DEMACHI, radius_m=150)
+def test_nearby_radius_filters_exactly(client, visitor):
+    small = nearby(client, visitor, DEMACHI, radius_m=150)
     assert small["radius_m"] == 150
-    big = nearby(client, DEMACHI)
+    big = nearby(client, visitor, DEMACHI)
     assert 0 < len(small["messages"]) < len(big["messages"])
     assert all(m["distance_m"] <= 150 for m in small["messages"])
 
 
-def test_radius_uses_the_published_position(client, db):
+def test_radius_uses_the_published_position(client, visitor, db):
     """Rows stored before positions were snapped hold the exact spot. A small radius around
     that spot must not find them (that would reveal it); one around the published point does."""
     centre = service.coarse_position(SAPPORO["lat"], SAPPORO["lng"])
@@ -261,31 +264,31 @@ def test_radius_uses_the_published_position(client, db):
                (message_id, exact[0], exact[1], now_iso()))
     db.commit()
     try:
-        at_exact = nearby(client, {"lat": exact[0], "lng": exact[1]}, radius_m=50)["messages"]
+        at_exact = nearby(client, visitor, {"lat": exact[0], "lng": exact[1]}, radius_m=50)["messages"]
         assert message_id not in [m["id"] for m in at_exact]
-        at_centre = nearby(client, {"lat": centre[0], "lng": centre[1]}, radius_m=50)["messages"]
+        at_centre = nearby(client, visitor, {"lat": centre[0], "lng": centre[1]}, radius_m=50)["messages"]
         assert [m["distance_m"] for m in at_centre if m["id"] == message_id] == [0]
     finally:
         db.execute("DELETE FROM chat_messages WHERE id = ?", (message_id,))
         db.commit()
 
 
-def test_nearby_limit_returns_newest_oldest_first(client):
-    full = nearby(client, DEMACHI)["messages"]
-    last3 = nearby(client, DEMACHI, limit=3)["messages"]
+def test_nearby_limit_returns_newest_oldest_first(client, visitor):
+    full = nearby(client, visitor, DEMACHI)["messages"]
+    last3 = nearby(client, visitor, DEMACHI, limit=3)["messages"]
     assert [m["id"] for m in last3] == [m["id"] for m in full[-3:]]
 
 
-def test_nearby_empty_area(client):
-    data = nearby(client, NO_KNOWN_AREA)
+def test_nearby_empty_area(client, visitor):
+    data = nearby(client, visitor, NO_KNOWN_AREA)
     assert data["messages"] == []
     assert data["online_count"] == 0
     assert data["area_label"] == "44.350, 143.350"  # no known area nearby: the coordinates
 
 
-def test_nearby_areas_do_not_leak(client):
-    demachi_ids = {m["id"] for m in nearby(client, DEMACHI)["messages"]}
-    fushimi_ids = {m["id"] for m in nearby(client, FUSHIMI)["messages"]}
+def test_nearby_areas_do_not_leak(client, visitor):
+    demachi_ids = {m["id"] for m in nearby(client, visitor, DEMACHI)["messages"]}
+    fushimi_ids = {m["id"] for m in nearby(client, visitor, FUSHIMI)["messages"]}
     assert demachi_ids and fushimi_ids and not (demachi_ids & fushimi_ids)
 
 
@@ -301,12 +304,12 @@ def test_nearby_areas_do_not_leak(client):
     {"lat": 35, "lng": 135, "limit": 0},
     {"lat": 35, "lng": 135, "limit": 1000},
 ])
-def test_nearby_validation(client, params):
-    assert client.get(f"{API}/chat/nearby", params=params).status_code == 422
+def test_nearby_validation(client, visitor, params):
+    assert client.get(f"{API}/chat/nearby", params=params, headers=visitor).status_code == 422
 
 
 # ---- POST /chat/messages ------------------------------------------------------
-def test_post_creates_message(client, auth):
+def test_post_creates_message(client, visitor, auth):
     res = post(client, auth("u_leo"), "  Hello Demachiyanagi!  ", DEMACHI)
     assert res.status_code == 201, res.text
     msg = res.json()["message"]
@@ -321,8 +324,8 @@ def test_post_creates_message(client, auth):
     assert msg["created_at"].endswith("Z")
     assert msg["room_id"] == SAKYO
     # visible in its room (and the deprecated nearby list) as the newest message
-    assert room_messages(client, SAKYO, DEMACHI)["messages"][-1]["id"] == msg["id"]
-    assert nearby(client, DEMACHI)["messages"][-1]["id"] == msg["id"]
+    assert room_messages(client, visitor, SAKYO, DEMACHI)["messages"][-1]["id"] == msg["id"]
+    assert nearby(client, visitor, DEMACHI)["messages"][-1]["id"] == msg["id"]
 
 
 def test_post_room_follows_the_position_and_keeps_the_hint_near_borders(client, auth):
@@ -350,11 +353,11 @@ def test_post_author_role(client, auth, user_id, point, role):
     assert res.json()["message"]["author_role"] == role
 
 
-def test_author_role_is_a_snapshot(client, auth, db):
+def test_author_role_is_a_snapshot(client, visitor, auth, db):
     msg = post(client, auth("u_leo"), "a traveler's view", DEMACHI).json()["message"]
     assert msg["author_role"] == "traveler"
     with moved_home(db, "u_leo", DEMACHI["lat"], DEMACHI["lng"]):
-        stored = [m for m in nearby(client, DEMACHI)["messages"] if m["id"] == msg["id"]][0]
+        stored = [m for m in nearby(client, visitor, DEMACHI)["messages"] if m["id"] == msg["id"]][0]
         assert stored["author_role"] == "traveler"  # unchanged after "moving"
         newer = post(client, auth("u_leo"), "now a local", DEMACHI).json()["message"]
         assert newer["author_role"] == "local"
@@ -455,7 +458,7 @@ def test_ws_ignores_malformed_frames(client, auth):
         assert ws.receive_json() == {"type": "pong"}  # nothing else was sent before
 
 
-def test_ws_presence_and_room_broadcast(client, auth):
+def test_ws_presence_and_room_broadcast(client, visitor, auth):
     """mika + leo in Sakyo, an in Setagaya. Each connection is told its room; presence counts
     per room; a message from leo reaches the two Sakyo sockets (distance per recipient) but not an."""
     with ws_connect(client, auth, "u_mika") as mika, \
@@ -476,10 +479,10 @@ def test_ws_presence_and_room_broadcast(client, auth):
         assert an.receive_json() == {"type": "presence", "online_count": 1}
 
         # the room endpoint and the deprecated GET /chat/nearby report live presence too
-        assert room_messages(client, SAKYO, DEMACHI)["online_count"] == 2
-        assert room_messages(client, SETAGAYA, SHIMOKITA)["online_count"] == 1
-        assert nearby(client, DEMACHI)["online_count"] == 2
-        assert nearby(client, SHIMOKITA)["online_count"] == 1
+        assert room_messages(client, visitor, SAKYO, DEMACHI)["online_count"] == 2
+        assert room_messages(client, visitor, SETAGAYA, SHIMOKITA)["online_count"] == 1
+        assert nearby(client, visitor, DEMACHI)["online_count"] == 2
+        assert nearby(client, visitor, SHIMOKITA)["online_count"] == 1
 
         res = post(client, auth("u_leo"), "Anyone down by the Kamo River?", leo_pos, SAKYO)
         assert res.status_code == 201
@@ -500,12 +503,12 @@ def test_ws_presence_and_room_broadcast(client, auth):
         assert an.receive_json() == {"type": "pong"}  # an (Tokyo) got no message
 
     # all sockets closed -> nobody online
-    assert room_messages(client, SAKYO, DEMACHI)["online_count"] == 0
-    assert nearby(client, DEMACHI)["online_count"] == 0
+    assert room_messages(client, visitor, SAKYO, DEMACHI)["online_count"] == 0
+    assert nearby(client, visitor, DEMACHI)["online_count"] == 0
     assert manager.connection_count() == 0
 
 
-def test_ws_presence_counts_distinct_users_and_leave(client, auth):
+def test_ws_presence_counts_distinct_users_and_leave(client, visitor, auth):
     with ws_connect(client, auth, "u_mika") as mika:
         send_position(mika, DEMACHI)
         receive_room(mika)
@@ -519,7 +522,7 @@ def test_ws_presence_counts_distinct_users_and_leave(client, auth):
             send_position(jay2, DEMACHI)
             receive_room(jay2)
             assert jay2.receive_json()["online_count"] == 2  # still 2 distinct users
-            assert room_messages(client, SAKYO, DEMACHI)["online_count"] == 2
+            assert room_messages(client, visitor, SAKYO, DEMACHI)["online_count"] == 2
         # both jay sockets left -> mika is told (count changes 2 -> 1 once)
         assert mika.receive_json() == {"type": "presence", "online_count": 1}
 
@@ -556,18 +559,18 @@ def test_ws_keeps_the_room_near_its_border(client, auth):
         assert receive_room(an) == SAKYO
 
 
-def test_ws_unpositioned_connection_gets_no_messages(client, auth):
+def test_ws_unpositioned_connection_gets_no_messages(client, visitor, auth):
     with ws_connect(client, auth, "u_an") as an:
         post(client, auth("u_mika"), "anyone?", DEMACHI)
         an.send_json({"type": "ping"})
         assert an.receive_json() == {"type": "pong"}
-        assert room_messages(client, SAKYO, DEMACHI)["online_count"] == 0  # not positioned -> not counted
-        assert nearby(client, DEMACHI)["online_count"] == 0
+        assert room_messages(client, visitor, SAKYO, DEMACHI)["online_count"] == 0  # not positioned -> not counted
+        assert nearby(client, visitor, DEMACHI)["online_count"] == 0
 
 
-def test_presence_counts_the_snapped_position_only(client, auth):
-    """The deprecated nearby online_count is public (no sign-in): a 50 m circle around someone's
-    real spot must not find them. They are counted at their position snapped to PRESENCE_GRID_M."""
+def test_presence_counts_the_snapped_position_only(client, visitor, auth):
+    """The deprecated nearby online_count is visible to every signed-in user: a 50 m circle
+    around someone's real spot must not find them. They are counted at their position snapped to PRESENCE_GRID_M."""
     from backend.app.features.chat.ws import PRESENCE_GRID_M
     centre = service.coarse_position(DEMACHI["lat"], DEMACHI["lng"], PRESENCE_GRID_M)
     exact = {"lat": centre[0] + 400 / 111320.0, "lng": centre[1]}  # ~400 m from its presence point
@@ -576,8 +579,8 @@ def test_presence_counts_the_snapped_position_only(client, auth):
         send_position(mika, exact)
         receive_room(mika)
         assert mika.receive_json() == {"type": "presence", "online_count": 1}
-        assert nearby(client, exact, radius_m=50)["online_count"] == 0
-        assert nearby(client, {"lat": centre[0], "lng": centre[1]}, radius_m=50)["online_count"] == 1
+        assert nearby(client, visitor, exact, radius_m=50)["online_count"] == 0
+        assert nearby(client, visitor, {"lat": centre[0], "lng": centre[1]}, radius_m=50)["online_count"] == 1
 
 
 def test_parse_position():
@@ -596,8 +599,8 @@ def test_parse_position():
 
 # ---- seed ---------------------------------------------------------------------
 @pytest.mark.parametrize("point", [DEMACHI, FUSHIMI, SHIMOKITA, ONOMICHI])
-def test_seed_areas_have_a_lively_chat(client, point):
-    msgs = nearby(client, point)["messages"]
+def test_seed_areas_have_a_lively_chat(client, visitor, point):
+    msgs = nearby(client, visitor, point)["messages"]
     assert 8 <= len(msgs) <= 12
     assert len({m["user"]["id"] for m in msgs}) >= 3
     newest = msgs[-1]["created_at"]
@@ -607,13 +610,13 @@ def test_seed_areas_have_a_lively_chat(client, point):
     assert now - parse_iso(oldest).timestamp() < 24 * 3600  # minutes-to-hours ago
 
 
-def test_seed_roles(client):
-    demachi = nearby(client, DEMACHI)["messages"]
+def test_seed_roles(client, visitor):
+    demachi = nearby(client, visitor, DEMACHI)["messages"]
     roles = {(m["user"]["id"], m["author_role"]) for m in demachi}
     assert ("u_mika", "local") in roles
     assert ("u_leo", "traveler") in roles
     assert ("u_m_kamo", "merchant") in roles
-    shimokita = nearby(client, SHIMOKITA)["messages"]
+    shimokita = nearby(client, visitor, SHIMOKITA)["messages"]
     assert ("u_an", "local") in {(m["user"]["id"], m["author_role"]) for m in shimokita}
     for m in demachi + shimokita:
         if m["user"]["account_type"] == "merchant":
@@ -787,18 +790,18 @@ def test_stored_message_has_only_the_coarse_position(client, auth, db):
 ASAHIKAWA = {"lat": 43.77062, "lng": 142.36498}  # outside every known area: labels are coordinates
 
 
-def test_area_label_is_computed_from_the_published_position(client, auth):
+def test_area_label_is_computed_from_the_published_position(client, visitor, auth):
     """Outside the known areas the label is a coordinate: it must be the snapped point's,
     or it would say where the author stood more precisely than lat/lng do."""
     published = service.coarse_position(ASAHIKAWA["lat"], ASAHIKAWA["lng"])
     assert area_label_for(*published) != area_label_for(ASAHIKAWA["lat"], ASAHIKAWA["lng"])
     msg = post(client, auth("u_leo"), "Anyone around?", ASAHIKAWA).json()["message"]
     assert msg["area_label"] == area_label_for(*published)
-    listed = nearby(client, ASAHIKAWA)["messages"]
+    listed = nearby(client, visitor, ASAHIKAWA)["messages"]
     assert [m["area_label"] for m in listed if m["id"] == msg["id"]] == [area_label_for(*published)]
 
 
-def test_old_exact_coordinate_labels_are_relabelled(client, db):
+def test_old_exact_coordinate_labels_are_relabelled(client, visitor, db):
     """Rows written before the fix hold the exact spot (lat/lng and a coordinate label);
     both are published from the snapped point only."""
     message_id = new_id("msg")
@@ -808,6 +811,6 @@ def test_old_exact_coordinate_labels_are_relabelled(client, db):
                 area_label_for(ASAHIKAWA["lat"], ASAHIKAWA["lng"]), now_iso()))
     db.commit()
     published = service.coarse_position(ASAHIKAWA["lat"], ASAHIKAWA["lng"])
-    listed = [m for m in nearby(client, ASAHIKAWA)["messages"] if m["id"] == message_id]
+    listed = [m for m in nearby(client, visitor, ASAHIKAWA)["messages"] if m["id"] == message_id]
     assert [(m["lat"], m["lng"], m["area_label"]) for m in listed] == [
         (published[0], published[1], area_label_for(*published))]

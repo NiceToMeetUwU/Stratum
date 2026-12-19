@@ -1,68 +1,54 @@
 /* footprints.css — owned by the footprints feature. Classes are prefixed "fp-" (ARCHITECTURE §5). */
 
-/* ---- friend filter bar (in #mode-toolbar) ------------------------------------ */
+/* ---- Footprints bar (in #mode-toolbar): All | Friends | Me, trails, "Trips ▾" ---- */
 .fp-filter {
   align-items: center;
   max-width: min(720px, 100%);
 }
 
-.fp-filter-chips {
-  display: flex;
-  gap: 6px;
+/* One pill track; the chosen scope is filled (.chipbar-chip.is-active, shell.css). */
+.fp-scope {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
 }
 
-.fp-chip {
-  gap: 6px;
-  padding: 0 var(--space-3) 0 4px;
+.fp-trails-btn,
+.fp-details-btn {
   border-color: var(--border);
   background: var(--surface);
   color: var(--text);
 }
 
-.fp-chip .avatar {
-  box-shadow: 0 0 0 2px var(--fp-color), var(--shadow-sm);
+.fp-trails-icon {
+  font-size: 1rem;
+  line-height: 1;
 }
 
-.fp-chip.is-on {
-  border-color: var(--fp-color);
-  box-shadow: inset 0 -3px 0 var(--fp-color);
-}
-
-.fp-chip.is-off {
+.fp-trails-btn.is-off {
   color: var(--text-faint);
   background: transparent;
   border-style: dashed;
 }
 
-.fp-chip.is-off .avatar {
-  filter: grayscale(1);
-  opacity: 0.5;
-}
-
-.fp-chip.is-empty .fp-chip-name {
-  opacity: 0.6;
-}
-
-.fp-chip-name {
-  max-width: 9em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.fp-strangers {
-  --fp-color: var(--accent-discover);
-  flex: none;
-  padding: 0 var(--space-3);
-}
-
-.fp-strangers-icon {
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.fp-strangers.is-off .fp-strangers-icon {
+.fp-trails-btn.is-off .fp-trails-icon {
   filter: grayscale(1);
   opacity: 0.55;
+}
+
+.fp-details-btn.is-active {
+  border-color: transparent;
+}
+
+.fp-details-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.fp-caret {
+  font-size: 0.75em;
 }
 
 .fp-filter-status {
@@ -81,14 +67,140 @@
   margin: 0 var(--space-2);
 }
 
-.fp-filter-all {
-  flex: none;
-  margin-left: auto;
-  color: var(--accent-strong);
-}
-
 .fp-filter-retry {
   color: var(--danger);
+}
+
+/* ---- "Trips ▾" dropdown (details.js), under the bar --------------------------- */
+.fp-details {
+  width: min(440px, 100%);
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+  box-shadow: var(--shadow);
+}
+
+.fp-details-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.fp-details-title {
+  margin: 0;
+  font-size: var(--fs-base);
+}
+
+.fp-details-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+}
+
+.fp-dd-people,
+.fp-dd-trips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fp-dd-person {
+  padding-top: var(--space-1);
+}
+
+.fp-dd-person + .fp-dd-person {
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--border);
+}
+
+.fp-dd-person-row,
+.fp-dd-trip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px; /* touch row */
+  cursor: pointer;
+}
+
+.fp-dd-person-row {
+  font-weight: 600;
+}
+
+.fp-dd-person-row .avatar {
+  box-shadow: 0 0 0 2px var(--fp-color), var(--shadow-sm);
+}
+
+.fp-dd-person-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-dd-person-count {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.fp-dd-person.is-off .avatar {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.fp-dd-person.is-off .fp-dd-trip-row {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.fp-dd-trips {
+  padding-left: 26px; /* under the name, past the person's checkbox */
+}
+
+.fp-dd-trip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.fp-dd-trip-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-dd-trip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fp-dd-trip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-dd-trip-dates {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.fp-dd-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--fp-color, var(--accent));
+}
+
+.fp-dd-trip-go {
+  flex: none;
 }
 
 /* ---- trails on the map ------------------------------------------------------- */
@@ -423,6 +535,7 @@
 
 .fp-import-actions {
   display: flex;
+  flex-wrap: wrap; /* narrow phones: buttons move to a second line instead of being squeezed */
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-4);
@@ -714,11 +827,18 @@
 }
 
 @media (max-width: 480px) {
-  .fp-chip-name {
-    max-width: 5.5em;
+  /* The trails switch keeps only its icon (its name stays in aria-label / title). */
+  .fp-trails-name {
+    display: none;
   }
 
   .fp-mine-actions .btn {
     flex: 1 1 calc(50% - 6px);
+  }
+
+  /* Import window: the text link gets its own line, so the two buttons stay together below it. */
+  .fp-import-actions .fp-import-link {
+    flex-basis: 100%;
+    text-align: left;
   }
 }

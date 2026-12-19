@@ -144,6 +144,7 @@ stratum/
 - Booleans are stored as 0/1 and returned as true/false; JSON array columns (such as `tags`) are stored as JSON TEXT.
 - **Geo prefilters**: for "within radius" queries, prefilter in SQL with `core.geo.bbox_sql(lat, lng, radius_m, lat_col, lng_col)` → `(sql_fragment, params)`, then re-check each candidate with `haversine_m`. `bbox_sql` handles the antimeridian (splits the longitude test into `lng >= a OR lng <= b`) and drops the longitude test when the circle touches a pole. The underlying `bbox_around()` is conservative (it always contains the full circle) and may return longitudes outside [-180, 180], so do not use its raw output as a SQL filter.
 - **Request body limit**: `core.middleware.BodySizeLimitMiddleware` (installed in `main.py`, `max_bytes = config.MAX_REQUEST_BODY_BYTES` = 100 MiB) answers 413 `{"detail": "Request body is too large (limit 100 MB)."}`. It checks `Content-Length` up front and also counts chunked / streamed bodies (raising `BodyTooLarge`, an `HTTPException(413)` subclass), so oversized uploads are cut off before they are parsed.
+- **Live updates** (`core/live.py`): after a write commits, a router calls `live.publish(topic, event)` (subscribers of e.g. `place:<id>`) or `live.publish_near(lat, lng, event)` (connections positioned within 20 km). Events are invalidation signals only (`{"kind": ..., ids}`); clients refetch through REST, so visibility rules never move into the socket. Publishing from a sync router is safe (it hops onto the event loop) and a no-op when nobody is connected. In memory: one server process only.
 - Locations are sent by the client during the prototype (location simulator). Production needs server-side verification / anti-spoofing; see ROADMAP.
 - Environment variables: `.env.example` lists every one, with its default. They come from the shell or a `.env` file (gitignored), which `run.py` and the seed command load. Secrets (the database URL, the Supabase service key, shop codes) stay on the server; the browser only ever gets signed links.
 
@@ -168,7 +169,7 @@ stratum/
 
 ## 5. Frontend conventions
 
-- No framework. Each feature exports `export function init(ctx)`, called by `main.js`. `ctx = { api, store, events, map, ui, t, i18n, geo, dom }` (the core modules; `i18n = {t, registerMessages, getLang, setLang, LANGS, DEFAULT_LANG}`).
+- No framework. Each feature exports `export function init(ctx)`, called by `main.js`. `ctx = { api, store, events, map, ui, t, i18n, geo, dom, live }` (the core modules; `i18n = {t, registerMessages, getLang, setLang, LANGS, DEFAULT_LANG}`).
 
 ### Boot order
 
@@ -193,6 +194,7 @@ stratum/
 - `t(key, vars?)`: i18n lookup. Each feature calls `registerMessages({ en: {...}, 'zh-TW': {...}, ja: {...} })` in its `i18n.js`. Keys use the feature prefix, for example `discover.review.write`. English (`en`) is the default language; `zh-TW` and `ja` must have **the same keys** (`scripts/check_i18n.py` enforces this). Lookup order: current language → `en` → the key itself. Plurals: when `vars.n === 1` and `<key>_one` exists, it is used (`_one` keys are optional).
 - `dom.h(tag, attrs, ...children)` builds elements (attrs support `class`, `style`, `on:click`, ...); `dom.clear(el)` removes all children; `dom.qs(selector, root?)` / `dom.qsa(selector, root?)` query. **Always insert user content with textContent or h(), never with unescaped innerHTML.**
 - `geo.distanceM(a, b)`, `geo.formatDistance(m)`.
+- `live` (core/live.js, docs/API.md "Live updates"): `live.subscribe(topic, fn)` and `live.onNearby(fn)` return an off function. `fn(event)` gets an invalidation signal (`{kind, ...ids}`, never content): refetch through the REST API. Both also get `{kind:'resync'}` after the socket recovers from a drop. Subscribe while a view is open (e.g. `'place:' + id` while the detail panel shows it) and call off when it closes. One socket for the app, open while signed in; it sends a coarse position (~100 m) so the server can address "nearby" events.
 - Also available (backward-compatible extras): `map.getMode/hasMode/listModes/cancelPick`; `ui.toastError(err)`, `ui.currentPanel()`, `ui.formatDate(iso)`, `ui.starInput(n)`; `openPanel` returns `{el, body, close, setTitle}`, `openModal` accepts `actions: Node[]`; `ui.addFab` returns `{el, setBadge, setActive, remove}`; `events.once`; `geo.offsetM`; `i18n.getLang/setLang` (switching language reloads the page).
 - A map click consumed by `map.startPick` carries `e.handledByPick = true`; other Leaflet click listeners should ignore such events.
 

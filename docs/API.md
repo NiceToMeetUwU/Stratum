@@ -27,6 +27,27 @@
 
 ---
 
+## Live updates (`core/live.py`)
+
+`WS /api/v1/live`: one socket per signed-in client (session cookie, same origin; close code 4401 = not signed in). It only says *that* something changed; the client refetches through the endpoints below, so every visibility rule stays on the REST side.
+
+Client → server:
+- `{"type":"subscribe","topics":["place:plc_x","capsule:cap_y"]}`: replaces the subscribed set (at most 20; a topic is `<kind>:<id>`, invalid ones are ignored).
+- `{"type":"position","lat","lng"}`: where the client is (the web app sends it rounded to 3 decimals, about 100 m). Only used to address nearby events; kept in memory for the connection.
+- `{"type":"ping"}` → `{"type":"pong"}`.
+
+Server → client: `{"type":"event","topic": "<topic>" | null, "event": {"kind": ..., ...}}`. `topic` is null for nearby events (sent to connections positioned within 20 km of the change).
+
+| Event | Sent to | When |
+|---|---|---|
+| `{"kind":"reviews_changed","place_id"}` | `place:<place_id>` | a review was added or edited |
+| `{"kind":"place_changed","place_id"}` | `place:<place_id>` | the place was edited (also: unverified → verified) |
+| `{"kind":"place_deleted","place_id"}` | `place:<place_id>` | the place was deleted |
+| `{"kind":"places_changed"}` | nearby | a place or event was added, edited or deleted there |
+| `{"kind":"comments_changed","capsule_id"}` | `capsule:<capsule_id>` | a comment or reaction was added |
+
+No replay: after a reconnect the web client treats everything as stale (`{kind:'resync'}` to its handlers).
+
 ## users (`features/users`)
 
 ```jsonc

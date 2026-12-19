@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .core import config
 from .core.db import close_pool, get_conn, open_checked
+from .core.live import router as live_router
 from .core.middleware import BodySizeLimitMiddleware
 from .features.capsules.router import router as capsules_router
 from .features.chat.router import router as chat_router
@@ -63,6 +64,7 @@ def create_app() -> FastAPI:
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=config.MAX_REQUEST_BODY_BYTES)
     for router in FEATURE_ROUTERS:
         app.include_router(router, prefix=API_PREFIX)
+    app.include_router(live_router, prefix=API_PREFIX)  # WS /api/v1/live (core.live)
     # Static frontend last, so /api/v1/* routes take precedence over "/".
     if config.WEB_DIR.is_dir():
         app.mount("/", NoCacheStaticFiles(directory=str(config.WEB_DIR), html=True), name="web")

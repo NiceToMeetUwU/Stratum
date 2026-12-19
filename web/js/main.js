@@ -13,6 +13,7 @@ import { ui } from './core/ui.js';
 import { i18n, t, registerMessages, getLang } from './core/i18n.js';
 import { geo } from './core/geo.js';
 import { dom } from './core/dom.js';
+import { live } from './core/live.js';
 import { coreMessages } from './i18n/core.js';
 
 import * as session from './features/session/index.js';
@@ -38,7 +39,7 @@ const FEATURES = [
 
 // session.init() runs (and emits the first session:changed) BEFORE the features'
 // init(): features read store.me during init (ARCHITECTURE §5, "Boot order").
-const ctx = { api, store, events, map, ui, t, i18n, geo, dom };
+const ctx = { api, store, events, map, ui, t, i18n, geo, dom, live };
 
 function isValidPosition(p) {
   return p && typeof p.lat === 'number' && typeof p.lng === 'number' && isFinite(p.lat) && isFinite(p.lng);
@@ -69,6 +70,7 @@ async function boot() {
     console.error('[boot] session failed', err);
     ui.toast(t('core.boot.sessionFailed'), { type: 'error' });
   }
+  live.start(); // after the first session:changed: connects once someone is signed in
 
   FEATURES.forEach(function (entry) {
     const name = entry[0];

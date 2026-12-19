@@ -114,10 +114,11 @@ def test_seed_content_is_english(empty_db):
             assert not CJK.search(text or ""), (table, text)
 
 
-def test_new_presets_have_a_lively_chat(client):
+def test_new_presets_have_a_lively_chat(client, visitor):
     for preset in ("tokyo_ookayama", "tokyo_jiyugaoka", "funabashi"):
         p = preset_by_id(preset)
-        msgs = client.get(f"{API}/chat/nearby", params={"lat": p["lat"], "lng": p["lng"]}).json()["messages"]
+        msgs = client.get(f"{API}/chat/nearby", params={"lat": p["lat"], "lng": p["lng"]},
+                          headers=visitor).json()["messages"]
         assert len(msgs) >= 8, preset
         assert len({m["user"]["id"] for m in msgs}) >= 3, preset
         assert {"local", "traveler", "merchant"} <= {m["author_role"] for m in msgs}, preset

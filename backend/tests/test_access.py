@@ -19,16 +19,10 @@ PUBLIC = {
     ("GET", "/health"), ("GET", "/auth/config"), ("POST", "/auth/signup"), ("POST", "/auth/login"),
     ("POST", "/auth/callback"), ("GET", "/auth/demo-accounts"), ("POST", "/auth/demo-login"),
     ("POST", "/auth/logout"),  # always succeeds and clears the cookie, also with an expired session
-    ("GET", "/presets"), ("GET", "/areas/label"),
-    # Counts and public positions only (docs/API.md); nothing is unlocked or personal.
-    ("GET", "/places/areas"),
-    # Public by product decision (docs/API.md): nearby chat is part of public Discover.
-    ("GET", "/chat/nearby"),
 }
-OPTIONAL = {  # anonymous allowed; a session only changes what is revealed (hidden gems, viewer_role)
-    ("GET", "/places"), ("GET", "/places/{place_id}"), ("GET", "/places/{place_id}/reviews"),
-    ("GET", "/merchants/{merchant_id}"),
-}
+# Everyone signs in (ARCHITECTURE §4): no content route answers an anonymous request,
+# so there is no "optional sign-in" route left. Add one here only on purpose.
+OPTIONAL = set()
 
 
 def _calls(dependant):
@@ -65,6 +59,15 @@ def test_every_route_is_classified():
     assert public == PUBLIC, f"unexpected public routes: {public ^ PUBLIC}"
     assert optional == OPTIONAL, f"unexpected optional-auth routes: {optional ^ OPTIONAL}"
     assert len(SIGNED_IN) >= 30
+
+
+def test_content_routes_need_a_session():
+    """Discover, merchant pages, presets, area labels and nearby chat used to answer
+    anonymous requests; now they are signed-in only, so the next test covers them."""
+    content = {("GET", "/places"), ("GET", "/places/areas"), ("GET", "/places/{place_id}"),
+               ("GET", "/places/{place_id}/reviews"), ("GET", "/merchants/{merchant_id}"),
+               ("GET", "/presets"), ("GET", "/areas/label"), ("GET", "/chat/nearby")}
+    assert {k: ROUTES.get(k) for k in content} == {k: "signed_in" for k in content}
 
 
 @pytest.mark.parametrize("method,path", SIGNED_IN, ids=[f"{m} {p}" for m, p in SIGNED_IN])
@@ -126,14 +129,14 @@ def test_only_the_owner_changes_an_import(client, auth, viewer, import_id, statu
 
 
 # ---- discover: merchant console --------------------------------------------------------
-def _kamo_place_id(client):
-    merchant = client.get(f"{API}/merchants/m_kamo").json()
+def _kamo_place_id(client, headers):
+    merchant = client.get(f"{API}/merchants/m_kamo", headers=headers).json()
     return merchant["places"][0]["id"]
 
 
 @pytest.mark.parametrize("viewer", ["u_an", "u_m_nishijin"])
-def test_only_the_owning_merchant_changes_a_place(client, auth, viewer):
-    place_id = _kamo_place_id(client)
+def test_only_the_owning_merchant_changes_a_place(client, auth, visitor, viewer):
+    place_id = _kamo_place_id(client, visitor)
     assert client.patch(f"{API}/merchant/places/{place_id}", json={"name": "hack"},
                         headers=auth(viewer)).status_code == 403
     assert client.delete(f"{API}/merchant/places/{place_id}", headers=auth(viewer)).status_code == 403

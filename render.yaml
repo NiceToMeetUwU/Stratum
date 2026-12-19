@@ -30,7 +30,7 @@ services:
         sync: false
       - key: STRATUM_LOCATION_SECRET   # keeps approximate circles stable across restarts
         generateValue: true
-      - key: STRATUM_DEMO_LOGIN        # public demo: password-free demo accounts stay on
-        value: "1"
+      - key: STRATUM_DEMO_LOGIN        # production: real accounts only (demo mode = "1")
+        value: "0"
       - key: STRATUM_DB_POOL_SIZE      # Supabase's free pooler allows only a few connections
         value: "5"

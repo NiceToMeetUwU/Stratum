@@ -9,7 +9,7 @@ from backend.app.core.db import get_conn, transaction
 from backend.app.core.geo import approximate_point, haversine_m, offset_point
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.discover import service
-from conftest import API, bearing, moved_home
+from conftest import API, VISITOR_ID, bearing, moved_home
 
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
@@ -50,8 +50,17 @@ def at(place_id):
 
 
 # ---- helpers / fixtures ------------------------------------------------------------
-def get_places(client, **params):
-    res = client.get(f"{API}/places", params=params)
+def forget_my_unlocks(db, user_id=VISITOR_ID):
+    """Drop user_id's permanent unlocks: the next request is judged by its position alone,
+    as an anonymous one used to be (a signed-in reveal is remembered, ARCHITECTURE §1)."""
+    with transaction(db):
+        db.execute("DELETE FROM place_unlocks WHERE user_id = ?", (user_id,))
+
+
+def get_places(client, headers, **params):
+    """GET /places as `headers` (sign-in required: tests pass `visitor` for "a viewer with
+    nothing unlocked", or a seed user's auth)."""
+    res = client.get(f"{API}/places", params=params, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()["places"]
 
@@ -101,31 +110,31 @@ def post_review(client, headers, place_id, rating=5, body="Lovely spot", lat=Non
     return client.post(f"{API}/places/{place_id}/reviews", json=payload, headers=headers)
 
 
-def get_reviews(client, place_id, **params):
+def get_reviews(client, headers, place_id, **params):
     """GET reviews standing at the (seeded) place, so hidden gems are revealed."""
     query = dict(at(place_id)) if place_id in SEEDED else {}
     query.update(params)
-    res = client.get(f"{API}/places/{place_id}/reviews", params=query)
+    res = client.get(f"{API}/places/{place_id}/reviews", params=query, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()["reviews"]
 
 
-def viewer_role(client, place_id, headers=None, **params):
-    res = client.get(f"{API}/places/{place_id}", params=params, headers=headers or {})
+def viewer_role(client, place_id, headers, **params):
+    res = client.get(f"{API}/places/{place_id}", params=params, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()["viewer_role"]
 
 
 # ---- GET /places ---------------------------------------------------------------------
-def test_list_all_places_without_location(client):
-    places = get_places(client)
+def test_list_all_places_without_location(client, visitor):
+    places = get_places(client, visitor)
     ids = {p["id"] for p in places}
     assert SEEDED_IDS <= ids
     assert all(p["distance_m"] is None for p in places)
 
 
-def test_place_shape(client):
-    place = next(p for p in get_places(client, **at("plc_kamo_turtles")) if p["id"] == "plc_kamo_turtles")
+def test_place_shape(client, visitor):
+    place = next(p for p in get_places(client, visitor, **at("plc_kamo_turtles")) if p["id"] == "plc_kamo_turtles")
     assert set(place) == PLACE_KEYS
     assert place["locked"] is False and place["approx_radius_m"] is None
     assert (place["lat"], place["lng"]) == (35.0297, 135.7723)
@@ -138,19 +147,19 @@ def test_place_shape(client):
     assert place["created_at"].endswith("Z")
 
 
-def test_seed_covers_every_merchant_with_enough_places_and_reviews(client):
+def test_seed_covers_every_merchant_with_enough_places_and_reviews(client, visitor):
     per_merchant = {}
-    for p in get_places(client):
+    for p in get_places(client, visitor):
         if p["id"] in SEEDED_IDS:
             per_merchant.setdefault(SEEDED[p["id"]]["merchant_id"], []).append(p)  # locked: merchant=null
             assert 2 <= p["review_summary"]["count"] <= 5, p["id"]
     assert set(per_merchant) == {"m_kamo", "m_nishijin", "m_onomichi", "m_shimokita", "m_fushimi"}
-    near_fushimi = get_places(client, lat=FUSHIMI["lat"], lng=FUSHIMI["lng"], radius_m=1500)
+    near_fushimi = get_places(client, visitor, lat=FUSHIMI["lat"], lng=FUSHIMI["lng"], radius_m=1500)
     assert 8 <= len([p for p in near_fushimi if p["area_label"] == "Kyoto · Fushimi Inari"]) <= 15
 
 
-def test_radius_filter_sorted_by_distance(client):
-    places = get_places(client, lat=DEMACHI["lat"], lng=DEMACHI["lng"], radius_m=8000)
+def test_radius_filter_sorted_by_distance(client, visitor):
+    places = get_places(client, visitor, lat=DEMACHI["lat"], lng=DEMACHI["lng"], radius_m=8000)
     assert places, "expected seeded places near Demachi"
     distances = [p["distance_m"] for p in places]
     assert distances == sorted(distances)
@@ -162,53 +171,53 @@ def test_radius_filter_sorted_by_distance(client):
         assert p["distance_m"] == round(haversine_m(DEMACHI["lat"], DEMACHI["lng"], p["lat"], p["lng"]))
 
 
-def test_default_radius_is_8000(client):
-    default = get_places(client, lat=DEMACHI["lat"], lng=DEMACHI["lng"])
-    explicit = get_places(client, lat=DEMACHI["lat"], lng=DEMACHI["lng"], radius_m=8000)
+def test_default_radius_is_8000(client, visitor):
+    default = get_places(client, visitor, lat=DEMACHI["lat"], lng=DEMACHI["lng"])
+    explicit = get_places(client, visitor, lat=DEMACHI["lat"], lng=DEMACHI["lng"], radius_m=8000)
     assert [p["id"] for p in default] == [p["id"] for p in explicit]
 
 
-def test_small_radius(client):
-    places = get_places(client, lat=DEMACHI["lat"], lng=DEMACHI["lng"], radius_m=300)
+def test_small_radius(client, visitor):
+    places = get_places(client, visitor, lat=DEMACHI["lat"], lng=DEMACHI["lng"], radius_m=300)
     assert {p["id"] for p in places} >= {"plc_kamo_turtles", "plc_kamo_koharu"}
     assert all(p["distance_m"] <= 300 for p in places)
 
 
-def test_bbox_corner_is_excluded_by_haversine(client, make_place):
+def test_bbox_corner_is_excluded_by_haversine(client, visitor, make_place):
     # ~800 m north and ~800 m east => ~1130 m away: inside the 1000 m bbox, outside the circle.
     base = {"lat": 10.0, "lng": 10.0}
     corner = make_place(lat=base["lat"] + 800 / 111320, lng=base["lng"] + 800 / (111320 * 0.9848),
                         hidden_gem=False)
-    inside = get_places(client, lat=base["lat"], lng=base["lng"], radius_m=1000)
+    inside = get_places(client, visitor, lat=base["lat"], lng=base["lng"], radius_m=1000)
     assert corner["id"] not in {p["id"] for p in inside}
-    wider = get_places(client, lat=base["lat"], lng=base["lng"], radius_m=1200)
+    wider = get_places(client, visitor, lat=base["lat"], lng=base["lng"], radius_m=1200)
     assert [p["id"] for p in wider] == [corner["id"]]
     assert 1100 < wider[0]["distance_m"] < 1160
 
 
-def test_nowhere_returns_empty_list(client):
-    assert get_places(client, lat=-45.0, lng=-120.0) == []
+def test_nowhere_returns_empty_list(client, visitor):
+    assert get_places(client, visitor, lat=-45.0, lng=-120.0) == []
 
 
-def test_category_filter(client):
-    food = get_places(client, category="food")
+def test_category_filter(client, visitor):
+    food = get_places(client, visitor, category="food")
     assert food and all(p["category"] == "food" for p in food)
-    near_food = get_places(client, lat=HOME["lat"], lng=HOME["lng"], category="food")
+    near_food = get_places(client, visitor, lat=HOME["lat"], lng=HOME["lng"], category="food")
     assert {p["id"] for p in near_food} == {"plc_shimo_kozo", "plc_shimo_hoshikuzu"}
     # empty category = no filter
-    assert len(get_places(client, category="")) == len(get_places(client))
+    assert len(get_places(client, visitor, category="")) == len(get_places(client, visitor))
 
 
-def test_hidden_gem_filter(client):
-    gems = get_places(client, hidden_gem="true")
-    others = get_places(client, hidden_gem="false")
+def test_hidden_gem_filter(client, visitor):
+    gems = get_places(client, visitor, hidden_gem="true")
+    others = get_places(client, visitor, hidden_gem="false")
     assert gems and all(p["hidden_gem"] for p in gems)
     assert others and not any(p["hidden_gem"] for p in others)
-    assert len(gems) + len(others) == len(get_places(client))
+    assert len(gems) + len(others) == len(get_places(client, visitor))
 
 
-def test_combined_filters(client):
-    places = get_places(client, lat=DEMACHI["lat"], lng=DEMACHI["lng"], category="nature", hidden_gem="true")
+def test_combined_filters(client, visitor):
+    places = get_places(client, visitor, lat=DEMACHI["lat"], lng=DEMACHI["lng"], category="nature", hidden_gem="true")
     assert {p["id"] for p in places} >= {"plc_kamo_turtles", "plc_kamo_takano"}
     assert "plc_kamo_tadasu" not in {p["id"] for p in places}  # nature but not a hidden gem
 
@@ -223,8 +232,8 @@ def test_combined_filters(client):
     ({"lat": 35, "lng": 135, "radius_m": 10_000_000}, 422),
     ({"hidden_gem": "maybe"}, 422),
 ])
-def test_list_places_validation(client, params, status):
-    res = client.get(f"{API}/places", params=params)
+def test_list_places_validation(client, visitor, params, status):
+    res = client.get(f"{API}/places", params=params, headers=visitor)
     assert res.status_code == status
     assert "detail" in res.json()
 
@@ -241,14 +250,14 @@ def _expected_summary(reviews):
 
 
 @pytest.mark.parametrize("place_id", ["plc_kamo_turtles", "plc_nishi_tenjin", "plc_shimo_kozo", "plc_ono_ferry"])
-def test_review_summary_matches_reviews(client, place_id):
-    place = client.get(f"{API}/places/{place_id}").json()["place"]  # summary is kept even when locked
-    reviews = get_reviews(client, place_id)
+def test_review_summary_matches_reviews(client, visitor, place_id):
+    place = client.get(f"{API}/places/{place_id}", headers=visitor).json()["place"]  # summary is kept even when locked
+    reviews = get_reviews(client, visitor, place_id)
     assert place["review_summary"] == pytest.approx(_expected_summary(reviews))
 
 
-def test_review_summary_local_vs_traveler_split(client):
-    summary = client.get(f"{API}/places/plc_kamo_turtles").json()["place"]["review_summary"]
+def test_review_summary_local_vs_traveler_split(client, visitor):
+    summary = client.get(f"{API}/places/plc_kamo_turtles", headers=visitor).json()["place"]["review_summary"]
     assert summary["local_count"] >= 1 and summary["traveler_count"] >= 1
     assert summary["local_count"] + summary["traveler_count"] == summary["count"]
     assert summary["traveler_avg"] == pytest.approx(4.67)
@@ -261,12 +270,13 @@ def test_review_summary_empty(make_place):
 
 
 # ---- GET /places/{id} --------------------------------------------------------------------
-def test_place_detail(client):
-    res = client.get(f"{API}/places/plc_nishi_tenjin", params={"lat": DEMACHI["lat"], "lng": DEMACHI["lng"]})
+def test_place_detail(client, visitor):
+    res = client.get(f"{API}/places/plc_nishi_tenjin", params={"lat": DEMACHI["lat"], "lng": DEMACHI["lng"]},
+                     headers=visitor)
     assert res.status_code == 200
     body = res.json()
     assert set(body) == {"place", "merchant", "viewer_role"}
-    assert body["viewer_role"] is None  # anonymous
+    assert body["viewer_role"] == "traveler"  # a member with no home and no footprints
     assert set(body["place"]) == PLACE_KEYS
     assert body["place"]["hidden_gem"] is False and body["place"]["locked"] is False
     assert set(body["merchant"]) == MERCHANT_KEYS
@@ -276,18 +286,18 @@ def test_place_detail(client):
     assert 2000 < body["place"]["distance_m"] < 3500
 
 
-def test_place_detail_without_location_has_null_distance(client):
-    assert client.get(f"{API}/places/plc_kamo_turtles").json()["place"]["distance_m"] is None
+def test_place_detail_without_location_has_null_distance(client, visitor):
+    assert client.get(f"{API}/places/plc_kamo_turtles", headers=visitor).json()["place"]["distance_m"] is None
 
 
-def test_place_detail_errors(client):
-    assert client.get(f"{API}/places/plc_nope").status_code == 404
-    assert client.get(f"{API}/places/plc_kamo_turtles", params={"lat": 35}).status_code == 400
+def test_place_detail_errors(client, visitor):
+    assert client.get(f"{API}/places/plc_nope", headers=visitor).status_code == 404
+    assert client.get(f"{API}/places/plc_kamo_turtles", params={"lat": 35}, headers=visitor).status_code == 400
 
 
 # ---- GET /places/{id}/reviews -------------------------------------------------------------
-def test_reviews_shape_and_order(client):
-    reviews = get_reviews(client, "plc_kamo_turtles")
+def test_reviews_shape_and_order(client, visitor):
+    reviews = get_reviews(client, visitor, "plc_kamo_turtles")
     assert len(reviews) >= 4
     assert set(reviews[0]) == REVIEW_KEYS
     assert set(reviews[0]["user"]) == USER_KEYS
@@ -297,26 +307,26 @@ def test_reviews_shape_and_order(client):
 
 
 @pytest.mark.parametrize("role", ["local", "traveler"])
-def test_reviews_role_filter(client, role):
-    all_reviews = get_reviews(client, "plc_kamo_turtles")
-    filtered = get_reviews(client, "plc_kamo_turtles", role=role)
+def test_reviews_role_filter(client, visitor, role):
+    all_reviews = get_reviews(client, visitor, "plc_kamo_turtles")
+    filtered = get_reviews(client, visitor, "plc_kamo_turtles", role=role)
     assert filtered and all(r["author_role"] == role for r in filtered)
     assert [r["id"] for r in filtered] == [r["id"] for r in all_reviews if r["author_role"] == role]
 
 
-def test_reviews_errors(client):
+def test_reviews_errors(client, visitor):
     url = f"{API}/places/plc_kamo_turtles/reviews"
-    assert client.get(url, params={"role": "merchant", **at("plc_kamo_turtles")}).status_code == 422
-    assert client.get(f"{API}/places/plc_nope/reviews").status_code == 404
-    assert client.get(url, params={"lat": 35.0}).status_code == 400
-    assert client.get(url, params={"lat": 95, "lng": 135}).status_code == 422
-    assert client.get(url, params={"lat": 35, "lng": 181}).status_code == 422
+    assert client.get(url, params={"role": "merchant", **at("plc_kamo_turtles")}, headers=visitor).status_code == 422
+    assert client.get(f"{API}/places/plc_nope/reviews", headers=visitor).status_code == 404
+    assert client.get(url, params={"lat": 35.0}, headers=visitor).status_code == 400
+    assert client.get(url, params={"lat": 95, "lng": 135}, headers=visitor).status_code == 422
+    assert client.get(url, params={"lat": 35, "lng": 181}, headers=visitor).status_code == 422
 
 
-def test_seeded_author_roles_follow_role_rules(client):
+def test_seeded_author_roles_follow_role_rules(client, visitor):
     """Mika is local in Kyoto (home Demachiyanagi), An only in Shimokitazawa; Jay/Leo always travel."""
     def roles_of(place_id):
-        return {r["user"]["id"]: r["author_role"] for r in get_reviews(client, place_id)}
+        return {r["user"]["id"]: r["author_role"] for r in get_reviews(client, visitor, place_id)}
 
     kyoto = roles_of("plc_kamo_turtles")
     assert kyoto["u_mika"] == "local"
@@ -367,7 +377,7 @@ def test_post_review_validation(client, auth, payload):
     assert res.status_code == 422
 
 
-def test_post_review_local_snapshot(client, auth, cleanup_reviews):
+def test_post_review_local_snapshot(client, visitor, auth, cleanup_reviews):
     res = post_review(client, auth("u_mika"), "plc_kamo_koharu", rating=4,
                       body="  Today's grilled fish was Spanish mackerel  ")
     assert res.status_code == 201, res.text
@@ -381,7 +391,7 @@ def test_post_review_local_snapshot(client, auth, cleanup_reviews):
     assert review["user"]["id"] == "u_mika" and set(review["user"]) == USER_KEYS
     assert review["created_at"].endswith("Z")
     # newest first
-    first = get_reviews(client, "plc_kamo_koharu")[0]
+    first = get_reviews(client, visitor, "plc_kamo_koharu")[0]
     assert first["id"] == review["id"]
 
 
@@ -445,8 +455,11 @@ def test_place_8km_from_home_same_role_wherever_reviewer_stands(client, auth, ma
 
 
 # ---- viewer_role on GET /places/{id} ------------------------------------------------------
-def test_viewer_role_anonymous_is_null(client):
-    assert viewer_role(client, "plc_kamo_turtles") is None
+def test_viewer_role_without_home_is_traveler(client, visitor):
+    # Sign-in is required: an anonymous request gets no viewer_role, it gets 401. A member
+    # with no home and no footprints is a traveler everywhere (role rule 4).
+    assert client.get(f"{API}/places/plc_kamo_turtles").status_code == 401
+    assert viewer_role(client, "plc_kamo_turtles", visitor) == "traveler"
 
 
 @pytest.mark.parametrize("user_id,place_id,expected", [
@@ -477,8 +490,9 @@ def test_viewer_role_matches_posted_author_role(client, auth, cleanup_reviews):
         assert res.json()["review"]["author_role"] == expected, user_id
 
 
-def test_viewer_role_with_invalid_token_is_null(client):
-    assert viewer_role(client, "plc_kamo_turtles", {"Authorization": "Bearer nope"}) is None
+def test_viewer_role_with_invalid_token_is_refused(client):
+    res = client.get(f"{API}/places/plc_kamo_turtles", headers={"Authorization": "Bearer nope"})
+    assert res.status_code == 401
 
 
 def test_post_review_frequent_place_is_local(client, auth, add_trip, cleanup_reviews):
@@ -492,29 +506,29 @@ def test_post_review_frequent_place_is_local(client, auth, add_trip, cleanup_rev
     assert res.json()["review"]["author_role"] == "local"
 
 
-def test_post_review_updates_summary(client, auth, make_place, cleanup_reviews):
+def test_post_review_updates_summary(client, visitor, auth, make_place, cleanup_reviews):
     place = make_place()
     for user_id, rating in (("u_mika", 5), ("u_mika", 4), ("u_jay", 2)):
         res = post_review(client, auth(user_id), place["id"], rating=rating)
         assert res.status_code == 201
         cleanup_reviews.append(res.json()["review"]["id"])
-    summary = client.get(f"{API}/places/{place['id']}").json()["place"]["review_summary"]
+    summary = client.get(f"{API}/places/{place['id']}", headers=visitor).json()["place"]["review_summary"]
     assert summary == {"count": 3, "avg_rating": 3.67, "local_count": 2, "local_avg": 4.5,
                        "traveler_count": 1, "traveler_avg": 2.0}
 
 
-def test_review_snapshot_does_not_change_when_user_moves(client, auth, db, cleanup_reviews):
+def test_review_snapshot_does_not_change_when_user_moves(client, visitor, auth, db, cleanup_reviews):
     res = post_review(client, auth("u_mika"), "plc_kamo_turtles")
     review_id = res.json()["review"]["id"]
     cleanup_reviews.append(review_id)
     with moved_home(db, "u_mika", 0, 0):
-        reviews = get_reviews(client, "plc_kamo_turtles")
+        reviews = get_reviews(client, visitor, "plc_kamo_turtles")
         assert next(r for r in reviews if r["id"] == review_id)["author_role"] == "local"
 
 
 # ---- GET /merchants/{id} -----------------------------------------------------------------
-def test_public_merchant(client):
-    res = client.get(f"{API}/merchants/m_onomichi")
+def test_public_merchant(client, visitor):
+    res = client.get(f"{API}/merchants/m_onomichi", headers=visitor)
     assert res.status_code == 200
     body = res.json()
     assert set(body) == {"merchant", "places"}
@@ -525,25 +539,25 @@ def test_public_merchant(client):
     assert merchant["area_label"] == "Onomichi"
     assert merchant["place_count"] == len(body["places"]) >= 4
     assert all(set(p) == PLACE_KEYS and p["distance_m"] is None for p in body["places"])
-    # Anonymous, no position: hidden gems are locked, regular places are not.
+    # A viewer with nothing unlocked and no position: hidden gems are locked, regular places are not.
     for p in body["places"]:
         assert p["locked"] is p["hidden_gem"], p["id"]
         if not p["locked"]:
             assert p["merchant"]["id"] == "m_onomichi"
 
 
-def test_all_seeded_merchants_exist(client):
+def test_all_seeded_merchants_exist(client, visitor):
     expected = {"m_kamo": "Kamo Pour-Over Coffee", "m_nishijin": "Nishijin Machiya Tea House",
                 "m_onomichi": "Onomichi Slope Books", "m_shimokita": "Shimokita Vintage & Vinyl",
                 "m_fushimi": "Inari Lane Sake Kitchen"}
     for merchant_id, name in expected.items():
-        body = client.get(f"{API}/merchants/{merchant_id}").json()
+        body = client.get(f"{API}/merchants/{merchant_id}", headers=visitor).json()
         assert body["merchant"]["name"] == name
         assert 4 <= len([p for p in body["places"] if p["id"] in SEEDED_IDS]) <= 15
 
 
-def test_public_merchant_404(client):
-    assert client.get(f"{API}/merchants/m_nope").status_code == 404
+def test_public_merchant_404(client, visitor):
+    assert client.get(f"{API}/merchants/m_nope", headers=visitor).status_code == 404
 
 
 # ---- GET /merchant/me ----------------------------------------------------------------------
@@ -557,7 +571,7 @@ def test_merchant_me(client, auth):
 
 
 # ---- POST /merchant/places --------------------------------------------------------------------
-def test_create_place(client, auth, make_place):
+def test_create_place(client, visitor, auth, make_place):
     before = client.get(f"{API}/merchant/me", headers=auth("u_m_kamo")).json()["merchant"]["place_count"]
     place = make_place(name="  Riverside coffee cart  ", category="cafe",
                        tags=[" breakfast ", "breakfast", "", "takeaway"], hidden_gem=False)
@@ -574,7 +588,7 @@ def test_create_place(client, auth, make_place):
     after = client.get(f"{API}/merchant/me", headers=auth("u_m_kamo")).json()
     assert after["merchant"]["place_count"] == before + 1
     assert after["places"][0]["id"] == place["id"]  # newest first
-    nearby = get_places(client, lat=DEMACHI["lat"], lng=DEMACHI["lng"], radius_m=500)
+    nearby = get_places(client, visitor, lat=DEMACHI["lat"], lng=DEMACHI["lng"], radius_m=500)
     assert place["id"] in {p["id"] for p in nearby}
 
 
@@ -681,7 +695,7 @@ def test_patch_place_validation(client, auth, make_place, payload):
 
 
 # ---- DELETE /merchant/places/{id} -----------------------------------------------------------------
-def test_delete_place_removes_reviews(client, auth, db, make_place):
+def test_delete_place_removes_reviews(client, visitor, auth, db, make_place):
     place = make_place()
     res = post_review(client, auth("u_jay"), place["id"])
     review_id = res.json()["review"]["id"]
@@ -693,7 +707,7 @@ def test_delete_place_removes_reviews(client, auth, db, make_place):
     res = client.delete(url, headers=auth("u_m_kamo"))
     assert res.status_code == 200
     assert res.json() == {"ok": True}
-    assert client.get(f"{API}/places/{place['id']}").status_code == 404
+    assert client.get(f"{API}/places/{place['id']}", headers=visitor).status_code == 404
     assert db.execute("SELECT COUNT(*) FROM reviews WHERE id = ?", (review_id,)).fetchone()[0] == 0
     assert client.delete(url, headers=auth("u_m_kamo")).status_code == 404
 
@@ -762,74 +776,71 @@ def assert_revealed(place, place_id):
     assert (place["lat"], place["lng"]) == (seeded["lat"], seeded["lng"])
 
 
-def get_places_as(client, headers, **params):
-    res = client.get(f"{API}/places", params=params, headers=headers)
-    assert res.status_code == 200, res.text
-    return res.json()["places"]
-
-
-def test_regular_places_are_never_locked(client):
-    for p in get_places(client, hidden_gem="false"):
+def test_regular_places_are_never_locked(client, visitor):
+    for p in get_places(client, visitor, hidden_gem="false"):
         assert p["locked"] is False and p["approx_radius_m"] is None and p["name"]
 
 
-def test_hidden_gem_locked_without_position(client):
-    place = next(p for p in get_places(client) if p["id"] == "plc_kamo_turtles")
+def test_hidden_gem_locked_without_position(client, visitor):
+    place = next(p for p in get_places(client, visitor) if p["id"] == "plc_kamo_turtles")
     assert_locked(place, "plc_kamo_turtles")
     assert place["distance_m"] is None
-    body = client.get(f"{API}/places/plc_kamo_turtles").json()
+    body = client.get(f"{API}/places/plc_kamo_turtles", headers=visitor).json()
     assert_locked(body["place"], "plc_kamo_turtles")
     assert body["merchant"] is None
 
 
-def test_hidden_gem_locked_from_afar(client):
+def test_hidden_gem_locked_from_afar(client, visitor):
     # 600 m from the turtles, on the far side from the approximate centre: outside
     # both the 500 m reveal radius and the 400 m circle (whatever the secret is).
     lat, lng = behind_spot("plc_kamo_turtles", 600)
     assert haversine_m(lat, lng, *approx_of("plc_kamo_turtles")) > config.APPROX_RADIUS_M
-    body = client.get(f"{API}/places/plc_kamo_turtles", params={"lat": lat, "lng": lng}).json()
+    body = client.get(f"{API}/places/plc_kamo_turtles", params={"lat": lat, "lng": lng}, headers=visitor).json()
     place = body["place"]
     assert_locked(place, "plc_kamo_turtles")
     assert body["merchant"] is None
     # distance_m is measured to the approximate centre, not to the real spot.
     assert place["distance_m"] == round(haversine_m(lat, lng, *approx_of("plc_kamo_turtles")))
-    listed = next(p for p in get_places(client, lat=lat, lng=lng) if p["id"] == "plc_kamo_turtles")
+    listed = next(p for p in get_places(client, visitor, lat=lat, lng=lng) if p["id"] == "plc_kamo_turtles")
     assert listed == place
 
 
-def test_hidden_gem_revealed_within_500_m(client):
+def test_hidden_gem_revealed_within_500_m(client, visitor, db):
     real = SEEDED["plc_kamo_turtles"]
     lat, lng = offset_point(real["lat"], real["lng"], 450, 1.0)
-    body = client.get(f"{API}/places/plc_kamo_turtles", params={"lat": lat, "lng": lng}).json()
+    body = client.get(f"{API}/places/plc_kamo_turtles", params={"lat": lat, "lng": lng}, headers=visitor).json()
     assert_revealed(body["place"], "plc_kamo_turtles")
     assert body["place"]["distance_m"] == round(haversine_m(lat, lng, real["lat"], real["lng"]))
     assert body["merchant"]["id"] == "m_kamo"
-    listed = next(p for p in get_places(client, lat=lat, lng=lng) if p["id"] == "plc_kamo_turtles")
+    forget_my_unlocks(db)  # the list must reveal it by position, not by the stored unlock
+    listed = next(p for p in get_places(client, visitor, lat=lat, lng=lng) if p["id"] == "plc_kamo_turtles")
     assert_revealed(listed, "plc_kamo_turtles")
 
 
-def test_hidden_gem_revealed_anywhere_inside_its_circle(client):
+def test_hidden_gem_revealed_anywhere_inside_its_circle(client, visitor, db):
     """Walking into the drawn circle reveals the gem, even where the circle reaches
     beyond HIDDEN_GEM_REVEAL_RADIUS_M of the real spot (ARCHITECTURE §1)."""
     place_id = gem_with_farthest_centre()
     real = SEEDED[place_id]
     lat, lng = beyond_centre(place_id, config.APPROX_RADIUS_M - 10)  # just inside the circle
     assert haversine_m(lat, lng, real["lat"], real["lng"]) > config.HIDDEN_GEM_REVEAL_RADIUS_M
-    body = client.get(f"{API}/places/{place_id}", params={"lat": lat, "lng": lng}).json()
+    body = client.get(f"{API}/places/{place_id}", params={"lat": lat, "lng": lng}, headers=visitor).json()
     assert_revealed(body["place"], place_id)
-    listed = next(p for p in get_places(client, lat=lat, lng=lng) if p["id"] == place_id)
+    forget_my_unlocks(db)  # each endpoint must reveal it by position, not by the stored unlock
+    listed = next(p for p in get_places(client, visitor, lat=lat, lng=lng) if p["id"] == place_id)
     assert_revealed(listed, place_id)
-    assert client.get(f"{API}/places/{place_id}/reviews", params={"lat": lat, "lng": lng}).status_code == 200
+    forget_my_unlocks(db)
+    assert client.get(f"{API}/places/{place_id}/reviews", params={"lat": lat, "lng": lng}, headers=visitor).status_code == 200
 
 
-def test_hidden_gem_just_outside_its_circle_and_beyond_500_m_stays_locked(client):
+def test_hidden_gem_just_outside_its_circle_and_beyond_500_m_stays_locked(client, visitor):
     place_id = gem_with_farthest_centre()
     real = SEEDED[place_id]
     lat, lng = beyond_centre(place_id, config.APPROX_RADIUS_M + 10)  # just outside the circle
     assert haversine_m(lat, lng, real["lat"], real["lng"]) > config.HIDDEN_GEM_REVEAL_RADIUS_M
-    body = client.get(f"{API}/places/{place_id}", params={"lat": lat, "lng": lng}).json()
+    body = client.get(f"{API}/places/{place_id}", params={"lat": lat, "lng": lng}, headers=visitor).json()
     assert_locked(body["place"], place_id)
-    res = client.get(f"{API}/places/{place_id}/reviews", params={"lat": lat, "lng": lng})
+    res = client.get(f"{API}/places/{place_id}/reviews", params={"lat": lat, "lng": lng}, headers=visitor)
     assert res.status_code == 403 and res.json()["detail"] == LOCKED_DETAIL
 
 
@@ -864,7 +875,7 @@ def test_is_revealed_keeps_the_other_rules():
     assert service.is_revealed(dict(row, hidden_gem=0), *far) is True
 
 
-def test_unlocked_gem_stays_revealed_for_that_account_only(client, auth):
+def test_unlocked_gem_stays_revealed_for_that_account_only(client, visitor, auth):
     """Permanent unlocks: once revealed on site, a gem stays revealed for that account from anywhere."""
     an, jay = auth("u_an"), auth("u_jay")
     far = {"lat": HOME["lat"], "lng": HOME["lng"]}  # Shimokitazawa, ~370 km from the turtles
@@ -875,30 +886,31 @@ def test_unlocked_gem_stays_revealed_for_that_account_only(client, auth):
     assert_revealed(client.get(url, params=far, headers=an).json()["place"], "plc_kamo_turtles")
     assert_revealed(client.get(url, headers=an).json()["place"], "plc_kamo_turtles")
     assert client.get(f"{url}/reviews", params=far, headers=an).status_code == 200
-    listed = {p["id"]: p for p in get_places_as(client, an)}
+    listed = {p["id"]: p for p in get_places(client, an)}
     assert_revealed(listed["plc_kamo_turtles"], "plc_kamo_turtles")
     merchant_page = {p["id"]: p for p in client.get(f"{API}/merchants/m_kamo", headers=an).json()["places"]}
     assert_revealed(merchant_page["plc_kamo_turtles"], "plc_kamo_turtles")
     # ...but not for anyone else.
     assert_locked(client.get(url, params=far, headers=jay).json()["place"], "plc_kamo_turtles")
-    assert_locked(client.get(url, params=far).json()["place"], "plc_kamo_turtles")
+    assert_locked(client.get(url, params=far, headers=visitor).json()["place"], "plc_kamo_turtles")
     assert client.get(f"{url}/reviews", params=far, headers=jay).status_code == 403
 
 
 def test_unlock_is_recorded_once_from_any_read_endpoint(client, auth, db):
     an = auth("u_an")
     # The list endpoint records it too (not only the detail).
-    get_places_as(client, an, **at("plc_kamo_turtles"))
-    get_places_as(client, an, **at("plc_kamo_turtles"))  # again: still one row
+    get_places(client, an, **at("plc_kamo_turtles"))
+    get_places(client, an, **at("plc_kamo_turtles"))  # again: still one row
     rows = db.execute("SELECT user_id, unlocked_at FROM place_unlocks WHERE place_id = ?",
                       ("plc_kamo_turtles",)).fetchall()
     db.rollback()
     assert [r["user_id"] for r in rows] == ["u_an"] and rows[0]["unlocked_at"].endswith("Z")
 
 
-def test_anonymous_and_owner_views_record_nothing(client, auth, db):
-    client.get(f"{API}/places/plc_kamo_turtles", params=at("plc_kamo_turtles"))  # anonymous, on site
-    client.get(f"{API}/places/plc_kamo_turtles", headers=auth("u_m_kamo"))       # owner, always open
+def test_anonymous_is_refused_and_owner_views_record_nothing(client, auth, db):
+    on_site = client.get(f"{API}/places/plc_kamo_turtles", params=at("plc_kamo_turtles"))  # anonymous
+    assert on_site.status_code == 401
+    client.get(f"{API}/places/plc_kamo_turtles", headers=auth("u_m_kamo"))  # owner, always open
     assert db.execute("SELECT COUNT(*) FROM place_unlocks").fetchone()[0] == 0
     db.rollback()
 
@@ -922,17 +934,17 @@ def test_newly_unlocked_picks_first_time_position_reveals_only():
     assert service.newly_unlocked(places, frozenset()) == ["a", "d", "e"]
 
 
-def test_approximate_centre_is_near_stable_and_not_exact(client):
+def test_approximate_centre_is_near_stable_and_not_exact(client, visitor):
     for place_id in ("plc_kamo_turtles", "plc_shimo_bside", "plc_ono_ferry"):
         real = SEEDED[place_id]
-        first = client.get(f"{API}/places/{place_id}").json()["place"]
-        second = next(p for p in get_places(client) if p["id"] == place_id)
+        first = client.get(f"{API}/places/{place_id}", headers=visitor).json()["place"]
+        second = next(p for p in get_places(client, visitor) if p["id"] == place_id)
         assert (first["lat"], first["lng"]) == (second["lat"], second["lng"])  # stable
         offset = haversine_m(first["lat"], first["lng"], real["lat"], real["lng"])
         assert 0.25 * 400 - 1 <= offset <= 0.75 * 400 + 1  # inside the circle, never the real spot
 
 
-def test_small_radius_probe_uses_the_approximate_centre(client):
+def test_small_radius_probe_uses_the_approximate_centre(client, visitor):
     """A radius filter must not reveal the real spot: it checks the approximate centre."""
     place_id = "plc_kamo_turtles"
     real = SEEDED[place_id]
@@ -945,32 +957,32 @@ def test_small_radius_probe_uses_the_approximate_centre(client):
     assert d_real > config.HIDDEN_GEM_REVEAL_RADIUS_M and d_approx - d_real > 50
 
     between = (d_real + d_approx) / 2  # covers the real spot, not the centre
-    probe = get_places(client, lat=lat, lng=lng, radius_m=between)
+    probe = get_places(client, visitor, lat=lat, lng=lng, radius_m=between)
     assert place_id not in {p["id"] for p in probe}
 
-    wide = get_places(client, lat=lat, lng=lng, radius_m=d_approx + 5)
+    wide = get_places(client, visitor, lat=lat, lng=lng, radius_m=d_approx + 5)
     found = next(p for p in wide if p["id"] == place_id)
     assert found["locked"] is True and found["distance_m"] == round(d_approx)
     distances = [p["distance_m"] for p in wide]
     assert distances == sorted(distances)  # nearest first, by the centre for locked gems
 
 
-def test_locked_gem_far_outside_radius_is_not_returned(client):
+def test_locked_gem_far_outside_radius_is_not_returned(client, visitor):
     # From Demachi, Shimokitazawa's gems (~370 km away) are outside 8 km either way.
-    ids = {p["id"] for p in get_places(client, lat=DEMACHI["lat"], lng=DEMACHI["lng"])}
+    ids = {p["id"] for p in get_places(client, visitor, lat=DEMACHI["lat"], lng=DEMACHI["lng"])}
     assert "plc_shimo_bside" not in ids
 
 
-def test_reviews_locked_403_and_near_200(client):
+def test_reviews_locked_403_and_near_200(client, visitor):
     url = f"{API}/places/plc_kamo_turtles/reviews"
-    res = client.get(url)
+    res = client.get(url, headers=visitor)
     assert res.status_code == 403
     assert res.json()["detail"] == LOCKED_DETAIL
-    assert client.get(url, params={"lat": HOME["lat"], "lng": HOME["lng"]}).status_code == 403
-    res = client.get(url, params=at("plc_kamo_turtles"))
+    assert client.get(url, params={"lat": HOME["lat"], "lng": HOME["lng"]}, headers=visitor).status_code == 403
+    res = client.get(url, params=at("plc_kamo_turtles"), headers=visitor)
     assert res.status_code == 200 and res.json()["reviews"]
     # Regular places are never gated.
-    assert client.get(f"{API}/places/plc_nishi_tenjin/reviews").status_code == 200
+    assert client.get(f"{API}/places/plc_nishi_tenjin/reviews", headers=visitor).status_code == 200
 
 
 def test_merchant_owner_sees_own_gem_from_afar(client, auth):
@@ -980,7 +992,7 @@ def test_merchant_owner_sees_own_gem_from_afar(client, auth):
     assert_revealed(body["place"], "plc_kamo_turtles")
     assert body["merchant"]["id"] == "m_kamo"
     assert client.get(f"{API}/places/plc_kamo_turtles/reviews", headers=kamo).status_code == 200
-    listed = {p["id"]: p for p in get_places_as(client, kamo)}
+    listed = {p["id"]: p for p in get_places(client, kamo)}
     assert_revealed(listed["plc_kamo_turtles"], "plc_kamo_turtles")
     # Another merchant's gem stays locked for them, and a member gets no owner bypass.
     assert_locked(listed["plc_shimo_bside"], "plc_shimo_bside")
@@ -990,41 +1002,42 @@ def test_merchant_owner_sees_own_gem_from_afar(client, auth):
     assert all(p["locked"] is False and p["name"] for p in me["places"])
 
 
-def test_created_gem_is_unlocked_for_owner_and_locked_for_others(client, auth, make_place):
+def test_created_gem_is_unlocked_for_owner_and_locked_for_others(client, visitor, auth, make_place):
     place = make_place(lat=10.0, lng=10.0)  # hidden_gem=True by default
     assert place["locked"] is False and place["name"] == "Test corner shop"
     res = client.patch(f"{API}/merchant/places/{place['id']}", json={"name": "Renamed"}, headers=auth("u_m_kamo"))
     assert res.json()["place"]["locked"] is False and res.json()["place"]["name"] == "Renamed"
-    public = client.get(f"{API}/places/{place['id']}").json()["place"]
+    public = client.get(f"{API}/places/{place['id']}", headers=visitor).json()["place"]
     assert public["locked"] is True and public["name"] is None
     assert 99 <= haversine_m(public["lat"], public["lng"], 10.0, 10.0) <= 301
 
 
-def test_public_merchant_page_is_gated(client, auth):
+def test_public_merchant_page_is_gated(client, visitor, auth):
     url = f"{API}/merchants/m_onomichi"
-    anon = {p["id"]: p for p in client.get(url).json()["places"]}
-    assert_locked(anon["plc_ono_ferry"], "plc_ono_ferry")
-    assert anon["plc_ono_senkoji"]["locked"] is False  # a regular place
-    near = {p["id"]: p for p in client.get(url, params=at("plc_ono_ferry")).json()["places"]}
+    away = {p["id"]: p for p in client.get(url, headers=visitor).json()["places"]}  # no position
+    assert_locked(away["plc_ono_ferry"], "plc_ono_ferry")
+    assert away["plc_ono_senkoji"]["locked"] is False  # a regular place
+    near = {p["id"]: p for p in client.get(url, params=at("plc_ono_ferry"), headers=visitor).json()["places"]}
     assert_revealed(near["plc_ono_ferry"], "plc_ono_ferry")
     assert near["plc_ono_ferry"]["distance_m"] == 0
     owner = client.get(url, headers=auth("u_m_onomichi")).json()["places"]
     assert all(p["locked"] is False for p in owner)
     other = client.get(url, headers=auth("u_m_kamo")).json()["places"]
     assert any(p["locked"] for p in other)
-    assert client.get(url, params={"lat": 34.4}).status_code == 400
-    assert client.get(url, params={"lat": 34.4, "lng": 200}).status_code == 422
+    assert client.get(url, params={"lat": 34.4}, headers=visitor).status_code == 400
+    assert client.get(url, params={"lat": 34.4, "lng": 200}, headers=visitor).status_code == 422
 
 
 # ---- GET /places/areas ---------------------------------------------------------------
-def _areas(client, **params):
-    res = client.get(f"{API}/places/areas", params=params)
+def _areas(client, headers, **params):
+    res = client.get(f"{API}/places/areas", params=params, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()["areas"]
 
 
 def _grouped(places):
-    """What /places/areas must say about these (anonymous) places: count and mean position per label."""
+    """What /places/areas must say about these places (as a viewer with nothing unlocked
+    sees them): count and mean position per label."""
     groups = {}
     for p in places:
         g = groups.setdefault(p["area_label"], [0, 0.0, 0.0])
@@ -1035,11 +1048,12 @@ def _grouped(places):
 
 
 @pytest.mark.parametrize("params", [{}, {"category": "food"}, {"hidden_gem": "true"}, {"hidden_gem": "false"}])
-def test_areas_match_what_places_shows_anonymously(client, params):
-    """Counts and points come only from positions anonymous GET /places shows (a locked
-    gem at its approximate centre), grouped by area label: nothing more is revealed."""
-    expected = _grouped(get_places(client, **params))
-    areas = _areas(client, **params)
+def test_areas_match_what_places_shows_a_viewer_with_nothing_unlocked(client, visitor, params):
+    """Counts and points come only from positions GET /places shows a viewer who has
+    unlocked nothing (a locked gem at its approximate centre), grouped by area label:
+    nothing more is revealed."""
+    expected = _grouped(get_places(client, visitor, **params))
+    areas = _areas(client, visitor, **params)
     assert {a["label"] for a in areas} == set(expected)  # seeded places all lie in known areas
     for a in areas:
         n, lat, lng = expected[a["label"]]
@@ -1049,23 +1063,23 @@ def test_areas_match_what_places_shows_anonymously(client, params):
     assert counts == sorted(counts, reverse=True)
 
 
-def test_areas_never_use_a_locked_gems_real_spot(client, auth, make_place):
+def test_areas_never_use_a_locked_gems_real_spot(client, visitor, auth, make_place):
     # Far from every known area (central Nagano): its own cell, no label, the locked position only.
     gem = make_place(lat=36.2512, lng=137.9031, hidden_gem=True)
-    area = next(a for a in _areas(client) if a["label"] is None and a["count"] == 1
+    area = next(a for a in _areas(client, visitor) if a["label"] is None and a["count"] == 1
                 and abs(a["lat"] - 36.25) < 0.05 and abs(a["lng"] - 137.9) < 0.05)
-    shown = next(p for p in get_places(client) if p["id"] == gem["id"])
+    shown = next(p for p in get_places(client, visitor) if p["id"] == gem["id"])
     assert shown["locked"] is True
     assert (area["lat"], area["lng"]) == pytest.approx((shown["lat"], shown["lng"]), abs=1e-5)
     assert (area["lat"], area["lng"]) != pytest.approx((36.2512, 137.9031), abs=1e-4)
-    # Signing in (even as the owner) changes nothing: the endpoint is viewer-independent.
-    assert _areas(client) == client.get(f"{API}/places/areas", headers=auth("u_m_kamo")).json()["areas"]
+    # Another account (even the owner) sees the same: the endpoint is viewer-independent.
+    assert _areas(client, visitor) == client.get(f"{API}/places/areas", headers=auth("u_m_kamo")).json()["areas"]
 
 
-def test_areas_validation(client):
-    assert client.get(f"{API}/places/areas", params={"category": "nope"}).status_code == 422
-    assert client.get(f"{API}/places/areas", params={"hidden_gem": "maybe"}).status_code == 422
-    assert _areas(client, category="") == _areas(client)
+def test_areas_validation(client, visitor):
+    assert client.get(f"{API}/places/areas", params={"category": "nope"}, headers=visitor).status_code == 422
+    assert client.get(f"{API}/places/areas", params={"hidden_gem": "maybe"}, headers=visitor).status_code == 422
+    assert _areas(client, visitor, category="") == _areas(client, visitor)
 
 
 class _Rows:

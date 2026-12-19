@@ -292,11 +292,11 @@ def remove_friend(
     return {"ok": True}
 
 
-@router.get("/presets", response_model=Dict[str, List[Preset]])
+@router.get("/presets", response_model=Dict[str, List[Preset]], dependencies=[Depends(get_current_user)])
 def presets() -> Dict[str, Any]:
     return {"presets": PRESETS}
 
 
-@router.get("/areas/label")
+@router.get("/areas/label", dependencies=[Depends(get_current_user)])
 def area_label(lat: QLat, lng: QLng) -> Dict[str, str]:
     return {"area_label": area_label_for(lat, lng)}

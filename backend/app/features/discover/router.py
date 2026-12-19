@@ -17,7 +17,7 @@ from ...core import config, unlocks
 from ...core.access import require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
 from ...core.schemas import OptQLat, OptQLng
-from ...core.security import get_current_user, get_optional_user
+from ...core.security import get_current_user
 from ..users import role_service
 from . import service
 from .schemas import (
@@ -141,7 +141,7 @@ def list_places(
     radius_m: float = Query(service.DEFAULT_RADIUS_M, gt=0, le=config.MAX_QUERY_RADIUS_M),
     category: Optional[str] = Query(None),
     hidden_gem: Optional[bool] = Query(None),
-    user: Optional[Dict[str, Any]] = Depends(get_optional_user),
+    user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)
@@ -155,13 +155,13 @@ def list_places(
 
 
 # Before /places/{place_id}, which would otherwise take "areas" as an id.
-@router.get("/places/areas", response_model=AreasOut)
+@router.get("/places/areas", response_model=AreasOut, dependencies=[Depends(get_current_user)])
 def list_areas(
     category: Optional[str] = Query(None),
     hidden_gem: Optional[bool] = Query(None),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    """Area markers: counts and public positions only, so no session and no unlock state."""
+    """Area markers: counts and public positions only, the same for every viewer (no unlocks)."""
     return {"areas": service.list_areas(conn, category=_parse_category(category), hidden_gem=hidden_gem)}
 
 
@@ -170,7 +170,7 @@ def get_place(
     place_id: str,
     lat: OptQLat = None,
     lng: OptQLng = None,
-    user: Optional[Dict[str, Any]] = Depends(get_optional_user),
+    user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     place = _viewed_place(conn, place_id, lat, lng, user)
@@ -191,7 +191,7 @@ def list_reviews(
     role: ReviewRoleFilter = Query("all"),
     lat: OptQLat = None,
     lng: OptQLng = None,
-    user: Optional[Dict[str, Any]] = Depends(get_optional_user),
+    user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     place = _viewed_place(conn, place_id, lat, lng, user)
@@ -285,7 +285,7 @@ def get_merchant(
     merchant_id: str,
     lat: OptQLat = None,
     lng: OptQLng = None,
-    user: Optional[Dict[str, Any]] = Depends(get_optional_user),
+    user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
     _check_latlng_pair(lat, lng)

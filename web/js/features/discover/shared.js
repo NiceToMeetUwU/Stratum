@@ -10,6 +10,9 @@ export const RELOAD_DISTANCE_M = 1000; // reload places after moving this far
 export const GEM_REVEAL_M = 500;
 export const LOCKED_WATCH_M = 1500;
 export const LOCKED_RELOAD_M = 200;
+// The 50 m rule (ARCHITECTURE §1 "Local spots"): a member adds (or moves) a spot only
+// this close to where they are. The server checks the same (ADD_SPOT_RADIUS_M).
+export const ADD_SPOT_RADIUS_M = 50;
 
 // Category order = chip order (every category, including `other`, gets a chip).
 export const CATEGORIES = [
@@ -83,6 +86,21 @@ export function directionsUrl(place) {
 /** A hidden gem the viewer has not revealed yet (no name, approximate lat/lng). */
 export function isLocked(place) {
   return !!(place && place.locked);
+}
+
+/**
+ * A local spot no local has reviewed yet (a traveler tip, ARCHITECTURE §1 "Local spots"):
+ * drawn small and grey, not counted as a local pick. Strict: an older response
+ * without `verified` counts as verified.
+ */
+export function isUnverified(place) {
+  return !!place && place.verified === false;
+}
+
+/** "Local pick by An", or "Traveler tip by An" while no local has reviewed the spot. */
+export function addedByLabel(t, place) {
+  return t(isUnverified(place) ? 'discover.place.travelerTipBy' : 'discover.place.localPickBy',
+    { name: place.added_by.display_name });
 }
 
 /** The place's name, or the "undiscovered hidden gem" label while it is locked. */
@@ -316,7 +334,7 @@ export function placeCard(ctx, place, opts) {
   const meta = [];
   if (locked) meta.push(place.area_label);
   else if (options.showMerchant !== false && place.merchant) meta.push(place.merchant.name);
-  else if (place.added_by) meta.push(ctx.t('discover.place.localPickBy', { name: place.added_by.display_name }));
+  else if (place.added_by) meta.push(addedByLabel(t, place));
   if (options.showDistance !== false) {
     const d = distanceFromMe(ctx, place);
     if (d !== null && d !== undefined) meta.push(locked ? awayLabel(ctx, place, d) : ctx.geo.formatDistance(d));
@@ -345,5 +363,5 @@ export function placeCard(ctx, place, opts) {
       )
     )
   );
-  return h('li', { class: 'discover-card' + (locked ? ' is-locked' : ''), dataset: { placeId: place.id } }, main, options.actions ? h('div', { class: 'discover-card-actions' }, options.actions) : null);
+  return h('li', { class: 'discover-card' + (locked ? ' is-locked' : '') + (isUnverified(place) ? ' is-unverified' : ''), dataset: { placeId: place.id } }, main, options.actions ? h('div', { class: 'discover-card-actions' }, options.actions) : null);
 }

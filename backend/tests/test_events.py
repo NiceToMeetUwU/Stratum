@@ -28,6 +28,8 @@ def event(**overrides):
     body = {"name": "Rooftop jazz tonight", "category": "event", "rating": 5,
             "review": "Free set on the roof from 7 pm, bring a drink.", **NEAR_AN_HOME}
     body.update(overrides)
+    body.setdefault("here_lat", body["lat"])  # An stands at the spot (50 m rule)
+    body.setdefault("here_lng", body["lng"])
     return body
 
 

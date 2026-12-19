@@ -18,7 +18,6 @@ from ...core.access import require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
 from ...core.schemas import OptQLat, OptQLng
 from ...core.security import get_current_user
-from ..users import role_service
 from . import service
 from .schemas import (
     CATEGORIES,
@@ -255,9 +254,15 @@ def update_review(
 
 DUPLICATE_REVIEW_DETAIL = "You already reviewed this place: edit your review instead"
 EVENT_CATEGORY_DETAIL = "An event stays an event, and a place cannot become one: add a new place instead"
-NOT_LOCAL_DETAIL = ("You can only add spots where you are a local. Set your home area in your account,"
-                    " or add places you visit often.")
+TOO_FAR_DETAIL = (f"Too far away: you can only add a spot within {service.ADD_SPOT_RADIUS_M} m"
+                  " of where you are")
 DUPLICATE_DETAIL = "This place is already on the map: recommend it there instead"
+
+
+def _require_within_reach(lat: float, lng: float, here_lat: float, here_lng: float) -> None:
+    """The 50 m rule (ARCHITECTURE §1 "Local spots"): 403 unless the spot is near the user."""
+    if not service.within_reach(lat, lng, here_lat, here_lng):
+        raise HTTPException(status_code=403, detail=TOO_FAR_DETAIL)
 
 
 @router.post("/places", status_code=201, response_model=LocalSpotOut)
@@ -266,11 +271,12 @@ def add_local_spot(
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, Any]:
-    """A local adds a spot with their first recommendation (docs/API.md, ARCHITECTURE §1)."""
+    """A member (local or traveler) adds a spot where they are, with their first
+    recommendation (docs/API.md, ARCHITECTURE §1 "Local spots"). Whether it is verified
+    follows from that review's role (service.VERIFIED_SQL)."""
     if user["account_type"] == "merchant":
         raise HTTPException(status_code=403, detail="Merchant accounts add places in the merchant console")
-    if role_service.role_for(conn, user, body.lat, body.lng) != "local":
-        raise HTTPException(status_code=403, detail=NOT_LOCAL_DETAIL)
+    _require_within_reach(body.lat, body.lng, body.here_lat, body.here_lng)
     existing = service.find_duplicate_place(conn, body.name, body.lat, body.lng)
     if existing is not None:
         raise HTTPException(status_code=409, detail=DUPLICATE_DETAIL, headers={"X-Existing-Place": existing})
@@ -296,12 +302,14 @@ def update_local_spot(
 ) -> Dict[str, Any]:
     source = _require_own_spot(conn, place_id, user)
     updates = body.model_dump(exclude_unset=True)
+    # Where the user is now: only for the 50 m rule, never stored.
+    here_lat, here_lng = updates.pop("here_lat", None), updates.pop("here_lng", None)
     _reject_nulls(updates)
     _check_event_patch(source, updates)
     if "lat" in updates or "lng" in updates:
+        # LocalSpotPatch requires here_lat / here_lng with a move (422 otherwise).
         lat, lng = updates.get("lat", source["lat"]), updates.get("lng", source["lng"])
-        if role_service.role_for(conn, user, lat, lng) != "local":
-            raise HTTPException(status_code=403, detail=NOT_LOCAL_DETAIL)
+        _require_within_reach(lat, lng, here_lat, here_lng)
     with transaction(conn):
         place = service.update_place(conn, place_id, updates)
     return {"place": place}

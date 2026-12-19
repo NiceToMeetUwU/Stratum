@@ -17,8 +17,8 @@ HOME = preset_by_id("home_shimokita")
 ONOMICHI = preset_by_id("onomichi")
 
 PLACE_KEYS = {"id", "name", "category", "description", "lat", "lng", "area_label", "hidden_gem",
-              "tags", "photo_url", "merchant", "added_by", "distance_m", "locked", "approx_radius_m",
-              "review_summary", "expires_at", "created_at"}
+              "tags", "photo_url", "merchant", "added_by", "verified", "distance_m", "locked",
+              "approx_radius_m", "review_summary", "expires_at", "created_at"}
 SUMMARY_KEYS = {"count", "avg_rating", "local_count", "local_avg", "traveler_count", "traveler_avg"}
 MERCHANT_KEYS = {"id", "owner_user_id", "name", "category", "description", "lat", "lng",
                  "address", "area_label", "place_count"}
@@ -164,6 +164,7 @@ def test_place_shape(client, visitor):
     assert (place["lat"], place["lng"]) == (35.0297, 135.7723)
     assert set(place["review_summary"]) == SUMMARY_KEYS
     assert place["merchant"] == {"id": "m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe"}
+    assert place["verified"] is True  # a shop's place always is
     assert place["hidden_gem"] is True
     assert isinstance(place["tags"], list) and "early morning" in place["tags"]
     assert place["area_label"] == "Kyoto · Demachiyanagi"

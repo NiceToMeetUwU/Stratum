@@ -151,20 +151,22 @@ def test_area(monkeypatch):
 
 @pytest.fixture
 def make_place(db):
-    """make_place(lat, lng, category='food', local=(), traveler=(), hidden_gem=False) -> place id.
-    Inserted directly (m_kamo's place, reviews by seed users with a fixed role); deleted
-    after the test with its reviews, collections and unlocks (cascade)."""
+    """make_place(lat, lng, category='food', local=(), traveler=(), hidden_gem=False, added_by=None)
+    -> place id. Inserted directly (m_kamo's place, or with added_by a member's local spot;
+    reviews by seed users with a fixed role); deleted after the test with its reviews,
+    collections and unlocks (cascade)."""
     created = []
 
-    def _make(lat, lng, category="food", local=(), traveler=(), hidden_gem=False, name=None):
+    def _make(lat, lng, category="food", local=(), traveler=(), hidden_gem=False, name=None, added_by=None):
         place_id = new_id("plc")
         with transaction(db):
             db.execute(
-                "INSERT INTO places (id, merchant_id, name, category, description, lat, lng, area_label,"
-                " hidden_gem, tags, photo_url, expires_at, created_at)"
-                " VALUES (?, 'm_kamo', ?, ?, 'A test place', ?, ?, 'Test', ?, '[]', NULL, ?, ?)",
-                (place_id, name or f"Test place {len(created)}", category, lat, lng,
-                 1 if hidden_gem else 0, event_expiry(1) if category == "event" else None, now_iso()),
+                "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"
+                " area_label, hidden_gem, tags, photo_url, expires_at, created_at)"
+                " VALUES (?, ?, ?, ?, ?, 'A test place', ?, ?, 'Test', ?, '[]', NULL, ?, ?)",
+                (place_id, None if added_by else "m_kamo", added_by, name or f"Test place {len(created)}",
+                 category, lat, lng, 1 if hidden_gem else 0,
+                 event_expiry(1) if category == "event" else None, now_iso()),
             )
             # One review per person and place: enough distinct members for every rating.
             reviewers = iter(["u_an", "u_jay", "u_mika", "u_leo", "u_sora", "u_noor", "u_elena", "u_tomas",
@@ -296,6 +298,17 @@ def test_an_event_is_never_a_stamp(db, test_area, make_place):
     place = make_place(*spot(200), local=[3])
     make_place(*spot(400), "event", local=[5, 5, 5, 5])
     assert ids(service.stamp_set(db, TEST_AREA)) == [place]
+
+
+def test_an_unverified_local_spot_is_never_a_stamp(db, test_area, make_place):
+    """A member's spot no local has reviewed yet (a traveler tip) is not a candidate, however
+    well travelers rate it; one local review makes it one (ARCHITECTURE §1 "Local spots")."""
+    shop = make_place(*spot(200), local=[3])
+    tip = make_place(*spot(400), "cafe", traveler=[5, 5, 5], added_by="u_jay")
+    assert ids(service.stamp_set(db, TEST_AREA)) == [shop]
+    assert tip not in {c["id"] for c in service.candidates(db, TEST_AREA)}
+    verified = make_place(*spot(600), "nature", local=[4], traveler=[5], added_by="u_jay")
+    assert set(ids(service.stamp_set(db, TEST_AREA))) == {shop, verified}
 
 
 def test_collecting_a_hidden_gem_reveals_it_for_good(client, collector, db, test_area, make_place):

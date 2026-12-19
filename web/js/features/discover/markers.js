@@ -3,13 +3,18 @@
 // DOM tooltip, so merchant-supplied text is never parsed as markup.
 // A locked hidden gem (place.locked) is drawn as a dashed circle of
 // approx_radius_m around its approximate centre plus a "?" mystery pin.
+// An unverified local spot (a traveler tip, place.verified === false) gets a smaller,
+// greyed-out pin (.is-unverified, same tip position) and a "waiting for a local" tooltip line.
 
-import { categoryEmoji, eventTiming, hasEnded, isLocked, placeName } from './shared.js';
+import { categoryEmoji, eventTiming, hasEnded, isLocked, isUnverified, placeName } from './shared.js';
 
 const LAYER_NAME = 'discover.places';
 // The pin is a 34px rotated square inside a 40x48 box; its tip sits at ~(20, 44).
 export const PIN_SIZE = [40, 48];
 export const PIN_ANCHOR = [20, 44];
+// Tooltip above the pin's top: a regular pin is ~44px tall, an unverified one ~34px.
+const TOOLTIP_OFFSET = [0, -44];
+const TOOLTIP_OFFSET_SMALL = [0, -34];
 // New pins drop in one after another: 30ms apart, the whole wave within ~0.4s.
 const ENTER_STAGGER_MS = 30;
 const ENTER_MAX_DELAY_MS = 360;
@@ -31,9 +36,10 @@ export function createMarkers(ctx, onSelect) {
     // Events: a dotted pin, muted until their last day, then highlighted.
     const event = eventTiming(place);
     const eventClass = event ? ' is-event' + (event.lastDay ? ' is-last-day' : '') : '';
+    const unverifiedClass = isUnverified(place) ? ' is-unverified' : '';
     return h(
       'div',
-      { class: 'discover-pin discover-cat--' + place.category + (place.hidden_gem ? ' is-gem' : '') + eventClass },
+      { class: 'discover-pin discover-cat--' + place.category + (place.hidden_gem ? ' is-gem' : '') + eventClass + unverifiedClass },
       h('span', { class: 'discover-pin-emoji' }, categoryEmoji(place.category)),
       place.hidden_gem ? h('span', { class: 'discover-pin-gem' }, '✨') : null
     );
@@ -44,7 +50,11 @@ export function createMarkers(ctx, onSelect) {
     const name = placeName(ctx.t, place);
     const icon = L.divIcon({ className: 'discover-pin-wrap', html: el, iconSize: PIN_SIZE, iconAnchor: PIN_ANCHOR });
     const marker = L.marker([place.lat, place.lng], { icon: icon, title: name, alt: name, riseOnHover: true });
-    marker.bindTooltip(h('span', null, name), { direction: 'top', offset: [0, -44], className: 'discover-tooltip' });
+    const unverified = isUnverified(place);
+    const tip = unverified
+      ? h('span', null, name, h('span', { class: 'discover-tooltip-sub' }, ctx.t('discover.unverified.tooltip')))
+      : h('span', null, name);
+    marker.bindTooltip(tip, { direction: 'top', offset: unverified ? TOOLTIP_OFFSET_SMALL : TOOLTIP_OFFSET, className: 'discover-tooltip' });
     marker.on('click', function () {
       // Markers don't bubble clicks to the map, so a pending location pick would
       // otherwise open the detail panel (and close e.g. the merchant console).

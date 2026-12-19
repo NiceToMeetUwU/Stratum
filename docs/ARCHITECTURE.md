@@ -18,7 +18,7 @@ Stratum opens straight onto a map. The map has two modes, and you can switch bet
   - `local`: near home, or at a place the user visits often.
   - `traveler`: anywhere else.
   - `merchant`: merchant accounts always have this role.
-- Roles **only** affect the badge shown on reviews and chat messages (and the filters and stats built on it).
+- Roles **only** affect the badge shown on reviews and chat messages (and the filters, stats and checks built on it: whether a local spot is verified, see "Local spots", and which places can be stamps).
 - The role is **snapshotted** when the row is written (`reviews.author_role`, `chat_messages.author_role`); it does not change later, for example if the user moves house.
 - Which location the role is computed for:
   - **Role badge / `GET /me/context`**: the user's current position.
@@ -31,11 +31,14 @@ One review per person and place (unique index on `reviews(place_id, user_id)`). 
 
 ### Local spots
 
-Places come from partner merchants **or from locals**. A member can add a *local spot* (`POST /places`) only where they are a `local` for the spot's location (rule 2 or 3 below); it is stored with `merchant_id = NULL` and `added_by_user_id`, is never a hidden gem, and its first review (role `local`) is the adder's recommendation and the spot's only text (`description` stays empty; older and seeded spots keep theirs). Discover shows it as "Local pick by <name>". Other users review it like any place.
+Places come from partner merchants **or from members**. Any member, local or traveler, can add a *local spot* (`POST /places`); merchant accounts use their console instead. It is stored with `merchant_id = NULL` and `added_by_user_id`, is never a hidden gem, and its first review (role relative to the spot, as for any review) is the adder's recommendation and the spot's only text (`description` stays empty; older and seeded spots keep theirs). Other users review it like any place.
+
+- **50 m rule**: you can only add a spot (or move your own) within `ADD_SPOT_RADIUS_M` (50 m, `discover/service.py`) of where you are: the request carries the current position (`here_lat`/`here_lng`), and the add-spot form keeps its pin inside a 50 m circle around the user. Reviews of existing places have no distance limit.
+- **Verified or not**: a user-added spot is *unverified* until at least one of its reviews has `author_role = 'local'`; a merchant's place is always verified. This is computed on every read (`verified` in the API, an `EXISTS` on reviews), never stored, so a local's spot is verified at once, a traveler's spot is promoted as soon as a local of that area reviews it, and demoted again if that review's role changes. Discover shows a verified spot as "Local pick by <name>"; an unverified one is shown to everyone but drawn smaller and greyed out ("Traveler tip · waiting for a local"), is not counted in "{n} local picks nearby", and is never a stamp.
 
 ### Events
 
-An *event* is a temporary local recommendation (category `event`): a local adds it like a local spot, or a shop like its other places, and picks how long it stays on the map (a slider, 1 day by default, at most a week). It is stored as a place with `expires_at`; once that has passed, every query leaves it out (`discover/service.py` `LIVE_SQL`) and its page is 404, so it disappears without a clean-up job (the row stays). On the map its pin is dotted and muted, and on its last day (the final 24 hours) it is highlighted; the client also drops it when it ends while the map stays open. Events have no joining or RSVP. An event stays an event, and other places never become one; a shop's own category is never `event`.
+An *event* is a temporary local recommendation (category `event`): a member adds it like a local spot (same 50 m rule; a traveler's event is unverified until a local reviews it), or a shop like its other places, and picks how long it stays on the map (a slider, 1 day by default, at most a week). It is stored as a place with `expires_at`; once that has passed, every query leaves it out (`discover/service.py` `LIVE_SQL`) and its page is 404, so it disappears without a clean-up job (the row stays). On the map its pin is dotted and muted, and on its last day (the final 24 hours) it is highlighted; the client also drops it when it ends while the map stays open. Events have no joining or RSVP. An event stays an event, and other places never become one; a shop's own category is never `event`.
 
 ### Role rules (`backend/app/features/users/role_service.py`)
 
@@ -69,7 +72,7 @@ Rules:
 
 A collecting game on top of Discover. Five **stamp areas**, each a circle defined in code (`STAMP_AREAS` in `backend/app/features/stamps/areas.py`): Ookayama & Jiyugaoka, Central Tokyo (Shibuya, Shinjuku and Shimokitazawa), Funabashi (with Nishi-Funabashi), Kyoto (Demachiyanagi, Nishijin, Fushimi) and Onomichi. The circles do not overlap and stay more than 300 m apart.
 
-- Each area has up to 6 **stamps**: places inside its circle (never an event, which is temporary), picked by a score that weighs locals' reviews twice as much as travelers' (a Bayesian average, so one 5-star review does not win), the best place of each category first, then the best of the rest (`stamps/scoring.py`, docs/API.md "stamps"). The set is computed from current data on every request and never stored.
+- Each area has up to 6 **stamps**: places inside its circle (never an event, which is temporary, nor an unverified local spot, see "Local spots"), picked by a score that weighs locals' reviews twice as much as travelers' (a Bayesian average, so one 5-star review does not win), the best place of each category first, then the best of the rest (`stamps/scoring.py`, docs/API.md "stamps"). The set is computed from current data on every request and never stored.
 - Stamps are **secret** until collected: the API only tells how many stamps an area has, never which places they are.
 - You **collect** a stamp by being within `COLLECT_RADIUS_M` (150 m) of its place's real spot (`POST /stamps/check` with the current position); the collection is stored per account and place (`stamp_collections`). For a hidden gem that is inside the 500 m reveal radius, so collecting it also stores its `place_unlocks` row.
 - Progress counts the collected places that are in the area's current set; collect every stamp of an area and you have its **badge**. If new reviews change the set, a collected place can drop out of it (its row is kept).

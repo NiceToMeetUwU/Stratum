@@ -1,9 +1,10 @@
 """Helpers shared by the demo seeds: the features' seed.py files and backend/app/seed/
 (ARCHITECTURE §6).
 
-Seeds write their rows directly (not through the services) so they can keep fixed IDs
-and dates. They never commit (run_seed() commits once) and stay idempotent. Table and
-column names passed here are constants from the seed modules, never user input.
+Most seeds insert their rows directly, with fixed IDs and dates; footprint imports go
+through the footprints service instead. Seeds never commit (run_seed() commits once) and
+stay idempotent. Table and column names passed here are constants from the seed
+modules, never user input.
 """
 from typing import Any, Dict, Iterable, Sequence
 

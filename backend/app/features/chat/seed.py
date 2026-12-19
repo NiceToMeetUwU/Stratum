@@ -29,99 +29,86 @@ ONOMICHI = preset_by_id("onomichi")
 MESSAGES = [
     # ---- Kyoto · Demachiyanagi ----
     (DEMACHI, "u_leo", 120, -80, 185,
-     "Hi! First time in Demachiyanagi. Where are the turtle stepping stones on the Kamo River?"),
+     "First time in Demachiyanagi! Where are the turtle stepping stones?"),
     (DEMACHI, "u_mika", 40, 30, 181,
-     "Right at the Kamo River delta, just out of Demachiyanagi Station. Walk down the "
-     "riverbank and you'll see them. Careful, they get slippery 😆"),
-    (DEMACHI, "u_leo", 110, -70, 176, "Found them! So cute, thank you 🙏 arigatou!"),
+     "Right at the delta, just out of the station. Walk down the bank and you'll see them. Careful, "
+     "they're slippery 😆"),
+    (DEMACHI, "u_leo", 110, -70, 176, "Found them! So cute, arigatou 🙏"),
     (DEMACHI, "u_m_kamo", -50, -80, 140,
-     "Today only at Kamo Pour-Over Coffee: Uji matcha latte, and the first 20 cups come "
-     "with a homemade cookie ☕"),
+     "Today only: Uji matcha latte, and the first 20 cups come with a homemade cookie ☕"),
     (DEMACHI, "u_an", 300, 150, 95,
-     "Any breakfast recommendations around here? Ideally somewhere open before 8"),
+     "Breakfast around here? Somewhere open before 8 ideally"),
     (DEMACHI, "u_mika", 30, 20, 91,
-     "The line at Demachi Futaba in the shopping arcade starts around 7:30, and you have "
-     "to try their mame daifuku! For breakfast, the bakery across the street opens at 7"),
+     "Demachi Futaba in the arcade gets a line from about 7:30, get the mame daifuku! For actual "
+     "breakfast, the bakery across the street opens at 7"),
     (DEMACHI, "u_jay", -400, 600, 64,
-     "Is Shimogamo Shrine busy right now? I'd love a walk through Tadasu no Mori"),
+     "Is Shimogamo Shrine busy right now? Want a walk through Tadasu no Mori"),
     (DEMACHI, "u_mika", 20, 10, 60,
-     "It's pretty calm at this hour. On weekday mornings it's mostly locals out for a "
-     "walk, and the forest is cool and lovely"),
+     "Pretty calm at this hour. Weekday mornings it's mostly locals out walking, and the forest is lovely "
+     "and cool"),
     (DEMACHI, "u_m_nishijin", -300, -1900, 33,
-     "Fresh chestnut yokan at Nishijin Machiya Tea House today. After Shimogamo Shrine, "
-     "hop on the bus and come over for a cup of tea 🍵"),
+     "Fresh chestnut yokan today 🍵 After Shimogamo, hop on the bus and come over for tea"),
     (DEMACHI, "u_leo", 150, -60, 12,
-     "Loads of people picnicking by the Kamo River right now. Any local tips for a "
-     "takeout bento?"),
+     "Everyone's picnicking by the river. Where do locals get takeout bento?"),
     (DEMACHI, "u_m_kamo", -40, -70, 8,
-     "We do sandwiches to go! Add an iced coffee and you're all set for lunch by the river 😊"),
+     "We do sandwiches to go! Add an iced coffee and lunch by the river is sorted 😊"),
     # ---- Kyoto · Fushimi Inari ----
     (FUSHIMI, "u_an", 50, -120, 230,
-     "The Senbon Torii are packed right now… is there a quieter route?"),
+     "Senbon Torii is packed right now… is there a quieter way up?"),
     (FUSHIMI, "u_jay", 200, 80, 226,
-     "When I was here three years ago I kept climbing up to Yotsutsuji. Past that point "
-     "the crowds drop by half"),
-    (FUSHIMI, "u_leo", -60, -200, 205, "Anyone know if the summit is worth it? It's getting hot"),
+     "When I was here three years ago I kept going up to Yotsutsuji. The crowds drop by half after that"),
+    (FUSHIMI, "u_leo", -60, -200, 205, "Is the summit worth it? It's getting hot"),
     (FUSHIMI, "u_jay", 210, 90, 200,
-     "The view at Yotsutsuji is already worth the climb. There isn't much to see from "
-     "the summit, honestly. Just bring water"),
-    (FUSHIMI, "u_an", 30, -150, 120, "Does anyone know a good place for inari sushi?"),
+     "The view at Yotsutsuji is the payoff. Honestly not much to see at the summit. Bring water"),
+    (FUSHIMI, "u_an", 30, -150, 120, "Anyone know a good place for inari sushi?"),
     (FUSHIMI, "u_jay", -150, -300, 116,
-     "The old shop on the approach does a sweet-style inari sushi. I had it once three "
-     "years ago and still think about it. Takeout is quicker"),
+     "The old shop on the approach does a sweet one. Had it once three years ago and still think about it. "
+     "Takeout is quicker"),
     (FUSHIMI, "u_leo", -80, -250, 70,
-     "The fox-shaped ema plaques are adorable. What is everyone writing on theirs?"),
+     "The fox-shaped ema are adorable. What's everyone writing on theirs?"),
     (FUSHIMI, "u_an", 40, -140, 66,
-     "I drew a fox face, haha. Someone next to me turned theirs into Pikachu"),
+     "I drew a fox face haha. The person next to me turned theirs into Pikachu"),
     (FUSHIMI, "u_jay", 180, 60, 25,
-     "Just came down the mountain. The JR Inari platform is jammed right now, so walk "
-     "over to Keihan Fushimi-Inari Station instead"),
+     "Just came down. JR Inari platform is jammed, walk over to Keihan Fushimi-Inari instead"),
     # ---- Tokyo · Shimokitazawa ----
     (SHIMOKITA, "u_leo", 150, 200, 300,
-     "Spending the weekend vintage shopping in Shimokitazawa. Any shops you'd recommend?"),
+     "Vintage shopping in Shimokita this weekend. Any shops you'd recommend?"),
     (SHIMOKITA, "u_an", 60, -40, 296,
-     "The little shops along Ichibangai are cheaper, and the big chains by the South "
-     "Exit have more choice. Depends on your style!"),
+     "The little shops on Ichibangai are cheaper, the big ones by the South Exit have more choice. Depends "
+     "on your style!"),
     (SHIMOKITA, "u_m_shimokita", -60, 50, 240,
-     "20% off all vinyl at Shimokita Vintage & Vinyl today! A fresh batch of 80s Japanese "
-     "city pop just came in 💿"),
+     "20% off all vinyl today! A fresh batch of 80s Japanese city pop just came in 💿"),
     (SHIMOKITA, "u_mika", 250, 100, 180,
-     "First time on this side of Tokyo. Is the wait long at the famous curry places?"),
+     "First time on this side of Tokyo. Are the waits long at the famous curry places?"),
     (SHIMOKITA, "u_an", 20, -30, 175,
-     "On weekdays at lunch it's about 20 minutes. After 2 pm you barely have to wait"),
-    (SHIMOKITA, "u_jay", -200, 300, 110, "Is there a market on at Shimokita Senrogai right now?"),
+     "About 20 min at weekday lunch. After 2 you barely wait"),
+    (SHIMOKITA, "u_jay", -200, 300, 110, "Is the Senrogai market on right now?"),
     (SHIMOKITA, "u_an", 30, -20, 104,
-     "Yes! There's one every weekend. Today it's handmade crafts and old books, right "
-     "next to reload"),
+     "Yep, every weekend! Handmade stuff and old books today, right next to reload"),
     (SHIMOKITA, "u_mika", 240, 110, 47,
-     "It just started raining. Anywhere I can shelter and browse at the same time?"),
+     "It just started raining. Anywhere to hide and browse at the same time?"),
     (SHIMOKITA, "u_m_shimokita", -70, 40, 43,
-     "Come wait out the rain at our shop and listen to some records. The basement is "
-     "nice and quiet ☔"),
+     "Come wait out the rain with us and listen to some records. The basement's nice and quiet ☔"),
     (SHIMOKITA, "u_an", 10, -10, 6,
-     "Tonight the little bars around Honda Theater have live jazz. Worth a look if "
-     "you're visiting 🎷"),
+     "Live jazz in the little bars around Honda Theater tonight. Worth it if you're visiting 🎷"),
     # ---- Onomichi ----
-    (ONOMICHI, "u_jay", -120, 80, 260, "Where should I start walking Cat Alley in Onomichi?"),
+    (ONOMICHI, "u_jay", -120, 80, 260, "Where do I start Cat Alley?"),
     (ONOMICHI, "u_m_onomichi", 30, -40, 255,
-     "Easiest is to take the ropeway up to Senkoji and walk down. You'll pass our "
-     "bookshop on the way, and the cat is sunbathing by the door today 🐈"),
-    (ONOMICHI, "u_leo", -300, -150, 190, "Rented a bike for Shimanami Kaido tomorrow, any tips?"),
+     "Easiest: ropeway up to Senkoji, then walk down. You'll pass our shop, and the cat's sunbathing by "
+     "the door today 🐈"),
+    (ONOMICHI, "u_leo", -300, -150, 190, "Rented a bike for the Shimanami Kaido tomorrow, any tips?"),
     (ONOMICHI, "u_m_onomichi", 40, -30, 184,
-     "Set off early while it's cool. The ferry to Mukaishima takes your bike for about "
-     "100 yen, so bring some coins!"),
+     "Leave early while it's cool. The Mukaishima ferry takes bikes for about 100 yen, so bring coins!"),
     (ONOMICHI, "u_mika", -250, 200, 130,
-     "Any Onomichi ramen places you'd recommend? I'd rather not queue too long"),
+     "Onomichi ramen without a huge queue?"),
     (ONOMICHI, "u_jay", -110, 90, 126,
-     "I went to the one next to the station yesterday. Lovely rich pork-fat broth, and "
-     "no line on a weekday before 11"),
-    (ONOMICHI, "u_an", 100, 50, 75, "What time is the sunset best from Senkoji?"),
+     "Went to the one by the station yesterday. Rich pork-fat broth, no line on a weekday before 11"),
+    (ONOMICHI, "u_an", 100, 50, 75, "What time's the sunset best from Senkoji?"),
     (ONOMICHI, "u_m_onomichi", 30, -35, 70,
-     "This time of year, around 5. If the observation deck is crowded, wander along the "
-     "Path of Literature next to it. The view is just as beautiful"),
+     "Around 5 this time of year. If the deck is crowded, walk the Path of Literature next to it. Same "
+     "view"),
     (ONOMICHI, "u_m_onomichi", 35, -40, 20,
-     "Used book market at Onomichi Slope Books today: out-of-print paperbacks, 100 yen "
-     "each 📚"),
+     "Used book market today: out-of-print paperbacks, 100 yen each 📚"),
 ]
 
 

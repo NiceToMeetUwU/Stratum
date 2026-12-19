@@ -281,7 +281,7 @@ Note: because of `imp_an_tokyo2026`, **An counts as a local in Tokyo · Kichijoj
 
 A second, self-contained cast whose content comes from the area research in `docs/research/areas/` (real public spots, paraphrased local knowledge; the three shops are fictional and no real business gets a review). Nobody in it is An's friend: the casts meet only as strangers, through public capsules (`cap_tomas_benzaiten` and `cap_yui_nekojarashi` are ~6 km from `home_shimokita`, so An sees them with the switch on) and the nearby chat. Log in as one of them to demo their side.
 
-Unlike the first cast's seeds, `kanto` is **additive**: it inserts its own fixed-ID rows unless `u_tomas` already exists, so a database seeded with the first cast picks it up from `python -m backend.app.seed` without `--reset` (`SEED_CONTENT_VERSION` is unchanged). Chat times are relative to when it runs.
+Unlike the first cast's seeds, `kanto` is **additive**: it inserts its own fixed-ID rows unless `u_tomas` already exists, so a database seeded with the first cast picks it up from `python -m backend.app.seed` without `--reset`. Its rows are never rewritten either: when its text changes, a `SEED_CONTENT_VERSION` bump and `--reset` bring it up to date, like the first cast. Chat times are relative to when it runs.
 
 | id | Display name | Type | Home | Color | Notes |
 |---|---|---|---|---|---|

@@ -16,64 +16,61 @@ FUNABASHI = preset_by_id("funabashi")
 MESSAGES = [
     # ---- Ookayama + Senzoku-ike ----
     (OOKAYAMA, "u_sam", 150, -60, 200,
-     "Hi! Walking from Ookayama to Senzoku-ike. Anything worth a detour on the way?"),
+     "Walking from Ookayama to Senzoku-ike. Anything worth a detour on the way?"),
     (OOKAYAMA, "u_haru", -500, 600, 196,
-     "Take the small street north of the station and look for the steps down to Shimizukubo Benzaiten: "
-     "a spring and a little waterfall. Go in daylight, they switch the water off in the evening."),
+     "Take the small street north of the station and look for the steps down to Shimizukubo Benzaiten. A "
+     "spring and a little waterfall. Go in daylight, they turn the water off in the evening."),
     (OOKAYAMA, "u_sam", 420, 10, 160, "Found it. Can't believe that's hiding behind a row of houses 🙏"),
     (OOKAYAMA, "u_m_ookayama", 240, 0, 140,
-     "Hillside Sourdough: walnut loaves just out of the oven. Students, show your ID for the lab-coat "
-     "discount 🥖"),
+     "Walnut loaves just out of the oven. Students, show your ID for the lab-coat discount 🥖"),
     (OOKAYAMA, "u_tomas", -250, -150, 115,
-     "Cafeteria already closed 😩 Anything decent and cheap near the north exit right now?"),
+     "Cafeteria's closed already 😩 Anything cheap near the north exit?"),
     (OOKAYAMA, "u_haru", -470, 620, 111,
-     "The set-meal place halfway up the north shopping street does lunch until three. And the butcher "
-     "fries croquettes to order."),
+     "The set-meal place halfway up the north shopping street does lunch till three. Or the butcher fries "
+     "croquettes to order."),
     (OOKAYAMA, "u_megan", 60, 20, 80,
-     "Visiting from Funabashi. Where's the best place to watch the sunset over the pond?"),
+     "Visiting from Funabashi. Best spot for sunset over the pond?"),
     (OOKAYAMA, "u_tomas", -240, -140, 76,
-     "East side boardwalk at Senzoku-ike. Get there twenty minutes before sunset and stay on the "
-     "boardwalk, not the bridge."),
-    (OOKAYAMA, "u_haru", -560, 640, 30, "Boats are out today, the wind has dropped. Swan boats go fast on fine afternoons."),
+     "East side boardwalk at Senzoku-ike. Get there 20 min before sunset, and stay on the boardwalk, not "
+     "the bridge."),
+    (OOKAYAMA, "u_haru", -560, 640, 30, "Boats are out, the wind's dropped. Swan boats will go fast today."),
     # ---- Jiyugaoka + Kuhonbutsu ----
-    (JIYUGAOKA, "u_sam", 50, 40, 230, "Is Kuhonbutsu walkable from here, or should I take the train?"),
+    (JIYUGAOKA, "u_sam", 50, 40, 230, "Can I walk to Kuhonbutsu from here, or should I take the train?"),
     (JIYUGAOKA, "u_yui", -300, 150, 226,
-     "Easy walk! Follow the greenway west from the south exit, past Nekojarashi Park. 10 to 15 minutes, "
-     "flat all the way."),
+     "Easy walk! Greenway west from the south exit, past Nekojarashi Park. 10 to 15 min, flat the whole "
+     "way."),
     (JIYUGAOKA, "u_m_jiyugaoka", 180, 30, 170,
-     "Sunset Lane Chestnut Atelier: the chestnut Mont Blanc tart is back today, 30 pieces only 🌰"),
-    (JIYUGAOKA, "u_megan", 20, 80, 150, "Where can I sit and eat takeout? Every bench on the greenway is full"),
+     "Chestnut Mont Blanc tart is back today, only 30 of them 🌰"),
+    (JIYUGAOKA, "u_megan", 20, 80, 150, "Where can I sit and eat takeout? Every greenway bench is full"),
     (JIYUGAOKA, "u_kenji", 200, 120, 146,
-     "Try Kumano Shrine, three minutes north. There's a bench by the ginkgo. Take your trash home, "
-     "there are almost no bins in town."),
-    (JIYUGAOKA, "u_tomas", 40, 60, 95, "Is the Hikari-gai arcade open today? Need rice, and Kenji said to come by"),
+     "Kumano Shrine, three minutes north. Bench by the ginkgo. Take your trash home, there are almost no "
+     "bins around here."),
+    (JIYUGAOKA, "u_tomas", 40, 60, 95, "Is Hikari-gai open today? Need rice, and Kenji said to come by"),
     (JIYUGAOKA, "u_kenji", 210, 110, 91,
-     "Open! Only Wednesdays are closed. Second shop from the station end, I'll put the kettle on"),
+     "Open! Only closed Wednesdays. Second shop from the station end, I'll put the kettle on"),
     (JIYUGAOKA, "u_sam", -260, -820, 45,
-     "Got off at Kuhonbutsu Station and my door didn't open?! Had to ride one more stop 😅"),
+     "Got off at Kuhonbutsu and my door didn't open?! Had to ride one more stop 😅"),
     (JIYUGAOKA, "u_yui", -320, 160, 41,
-     "Classic! The platform is shorter than the train. Move toward the Oimachi end before Kuhonbutsu."),
+     "Classic! The platform's shorter than the train. Move to the Oimachi end before Kuhonbutsu."),
     # ---- Funabashi ----
     (FUNABASHI, "u_tomas", -60, 120, 250, "Can I walk to the clam-digging beach from Funabashi Station?"),
     (FUNABASHI, "u_megan", -150, 250, 246,
-     "Sadly no. Take the bus from Keisei Funabashi to the seaside park. And buy tickets at a 7-Eleven "
-     "beforehand, there's no ticket desk at the gate."),
+     "Sadly no. Bus from Keisei Funabashi to the seaside park. Get tickets at a 7-Eleven first, there's no "
+     "ticket desk at the gate."),
     (FUNABASHI, "u_m_funabashi", -420, 430, 200,
-     "Ebigawa Chowder Stand: hon-binos chowder with Funabashi carrots today. Bring your own cup and the "
-     "bread is free 🐚"),
-    (FUNABASHI, "u_sam", 80, 0, 160, "Breakfast recommendations? Ideally seafood, ideally now"),
+     "Hon-binos chowder with Funabashi carrots today. Bring your own cup and the bread's free 🐚"),
+    (FUNABASHI, "u_sam", 80, 0, 160, "Breakfast? Seafood ideally, now ideally"),
     (FUNABASHI, "u_daichi", 400, 1000, 156,
-     "The canteens in the wholesale market, fifteen minutes along the river. Go after 8, once the "
-     "buyers have left."),
+     "The canteens in the wholesale market, 15 min along the river. Go after 8, once the buyers have left."),
     (FUNABASHI, "u_aoi", -1300, -100, 120,
-     "Boats are back in, it was rough this morning. If you're heading to the fishers' shop at the port, "
-     "call first: there isn't much today."),
-    (FUNABASHI, "u_tomas", -70, 130, 70, "What's actually local food here? Not chain stuff"),
+     "Boats are back, it was rough this morning. Heading to the fishers' shop at the port? Call first, not "
+     "much today."),
+    (FUNABASHI, "u_tomas", -70, 130, 70, "What's actual local food here? Not chain stuff"),
     (FUNABASHI, "u_megan", -140, 260, 66,
-     "Hon-binos clams steamed in sake, sauce ramen (yes, Worcester sauce, trust me) and a komatsuna "
+     "Hon-binos clams steamed in sake, sauce ramen (yes, Worcester sauce, trust me), and a komatsuna "
      "highball if you're brave"),
     (FUNABASHI, "u_daichi", 350, 950, 25,
-     "Heads up: the south exit is busy with touts tonight. Just keep walking, the main street is fine."),
+     "Heads up, lots of touts at the south exit tonight. Just keep walking, the main street's fine."),
 ]
 
 

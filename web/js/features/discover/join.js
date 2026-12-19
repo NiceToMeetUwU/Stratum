@@ -6,7 +6,7 @@
 // emitted (ARCHITECTURE §5), so every feature sees the new merchant account and the merchant
 // console FAB replaces this one. Demo (seed) accounts are refused by the server.
 
-import { categorySelect, field, setPanelBody } from './shared.js';
+import { categorySelect, field, focusIfMouse, setPanelBody } from './shared.js';
 import { createLocationField, resetLocationPick } from './location.js';
 
 const JOIN_PANEL = 'discover-join';
@@ -165,7 +165,7 @@ export function createJoin(app) {
       h('div', { class: 'discover-form-actions' }, submit)
     ), true);
     location.set(start);
-    code.focus();
+    focusIfMouse(code);
   }
 
   return { open: open, toggle: toggle, onSessionChanged: onSessionChanged };

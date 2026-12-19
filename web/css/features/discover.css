@@ -277,10 +277,13 @@
   font-weight: 700;
 }
 
+/* Up to two lines: on a phone one line cut most place names. */
 .discover-card-title {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .discover-gem-dot {
@@ -355,6 +358,15 @@
 }
 
 /* ---- place detail -------------------------------------------------------------------- */
+/* The title is the place name: up to three lines instead of shell.css's one cut line. */
+.panel[data-panel="discover-place"] .panel-title {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .discover-hero {
   aspect-ratio: 16 / 10;
   margin: 0 0 var(--space-3);

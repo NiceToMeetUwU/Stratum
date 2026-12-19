@@ -8,7 +8,7 @@
 // location of their own spot (PATCH /places/{id}); no rating / review fields.
 // Emits data:changed {kind:'places'} after saving, then opens the place.
 
-import { categorySelect, field, setPanelBody } from './shared.js';
+import { categorySelect, field, focusIfMouse, setPanelBody } from './shared.js';
 import { createLocationField, resetLocationPick } from './location.js';
 
 const SPOT_PANEL = 'discover-spot';
@@ -151,7 +151,7 @@ export function createSpotForm(app) {
       h('div', { class: 'discover-form-actions' }, submit)
     ));
     location.set(editing || ctx.store.get().position || ctx.map.leaflet.getCenter());
-    name.focus();
+    focusIfMouse(name);
   }
 
   return { open: open, toggle: toggle, close: close };

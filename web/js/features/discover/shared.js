@@ -175,6 +175,21 @@ export function field(ctx, id, label, control, hint) {
     hint ? h('span', { class: 'field-hint muted' }, hint) : null);
 }
 
+/** Wide screens show panels beside the map; narrower ones a bottom sheet over it (shell.css, 900px). */
+export function isWideScreen() {
+  return !!(window.matchMedia && window.matchMedia('(min-width: 900px)').matches);
+}
+
+/**
+ * Focus a form's first field only with a mouse: on a touch screen, focusing it when
+ * the form opens pops the keyboard up over the form before it has been read. On touch,
+ * `fallback` (optional) gets the focus instead, so a screen reader keeps its place.
+ */
+export function focusIfMouse(el, fallback) {
+  if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) el.focus();
+  else if (fallback) fallback.focus();
+}
+
 /** The category <select> of the place forms. */
 export function categorySelect(ctx, id, selected) {
   const h = ctx.dom.h;

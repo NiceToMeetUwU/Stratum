@@ -24,6 +24,30 @@
   background: var(--border-strong);
 }
 
+/* Places of this category near the position (toolbar.js sorts the chips by it). */
+.discover-chip-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.discover-chip.is-active .discover-chip-count {
+  background: rgba(255, 255, 255, 0.25);
+  color: inherit;
+}
+
+/* No places of this category nearby: still tappable, but sorted last and dimmed. */
+.discover-chip.is-empty:not(.is-active) {
+  opacity: 0.5;
+}
+
 .discover-chip--gem.is-active {
   background: linear-gradient(135deg, #7c3aed, var(--accent));
 }

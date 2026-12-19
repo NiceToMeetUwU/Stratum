@@ -8,10 +8,10 @@ Work is split by feature, with the same names on the backend and the frontend. U
 
 | Area | Backend | Frontend | Notes |
 |---|---|---|---|
-| Accounts / roles / location simulator | `backend/app/features/users/`, `backend/app/seed/users.py` | `web/js/features/session/`, `web/css/features/session.css` | Role rules in `role_service.py` |
-| Discover (recommendations, reviews, merchants) | `backend/app/features/discover/` | `web/js/features/discover/`, `web/css/features/discover.css`, `web/assets/places/` | Place illustrations (style guide in that folder's README) |
+| Accounts / roles / location simulator | `backend/app/features/users/`, `backend/app/seed/curated.py` (admin account) | `web/js/features/session/`, `web/css/features/session.css` | Role rules in `role_service.py` |
+| Discover (recommendations, reviews, merchants) | `backend/app/features/discover/` | `web/js/features/discover/`, `web/css/features/discover.css` | |
 | Nearby chat | `backend/app/features/chat/` | `web/js/features/chat/`, `web/css/features/chat.css` | WebSocket in `ws.py` |
-| Footprints | `backend/app/features/footprints/`, `samples/google-timeline/`, `scripts/gen_sample_*.py` | `web/js/features/footprints/`, `web/css/features/footprints.css`, `web/dev/` | Import formats in `parsers.py`. The seed and the tests load sample files by name: keep them. `web/dev/trips.html` is the trip finder's developer page |
+| Footprints | `backend/app/features/footprints/`, `samples/google-timeline/`, `scripts/gen_sample_*.py` | `web/js/features/footprints/`, `web/css/features/footprints.css`, `web/dev/` | Import formats in `parsers.py`. The tests load sample files by name: keep them. `web/dev/trips.html` is the trip finder's developer page |
 | Time capsules | `backend/app/features/capsules/` | `web/js/features/capsules/`, `web/css/features/capsules.css` | |
 | Stamps (stamp areas, collection, badges) | `backend/app/features/stamps/` | `web/js/features/stamps/`, `web/css/features/stamps.css` | Areas in `areas.py`, stamp picks in `scoring.py` |
 | Onboarding (welcome sheet, one-time tips) | none (client only) | `web/js/features/onboarding/`, `web/css/features/onboarding.css` | Design in `docs/design/onboarding.md` |
@@ -26,9 +26,9 @@ Features **never import each other**. The backend depends only on `core/` (plus 
 **English is the project language.** Use it for code, identifiers, comments and docstrings, log messages, API error `detail` strings, tests, seed / demo content, docs, commit messages, branch names, issues and PRs.
 
 - **UI strings always go through i18n** (`t('<feature>.<key>')`), never hard-coded in JS or HTML. Every key needs an `en` string (the default language) **and** `zh-TW` and `ja` strings (the maintained secondary languages) with the same keys. The i18n dictionaries are the only place where non-English text belongs.
-- Japanese place names in seed data and samples are written in romanized English (for example "Fushimi Inari Taisha", "Kamo River delta", "Senkoji").
-- Use the canonical English names from `backend/app/core/areas.py` (area labels such as "Kyoto · Demachiyanagi") and `backend/app/seed/users.py` (users and merchants) instead of inventing variants.
-- If code must match non-English user input (for example CJK keywords in the chat demo auto-reply), write those strings as `\u` escapes with an English comment saying what they mean.
+- Japanese place names in seed data and samples are written in romanized English (for example "Senzokuike Park", "Kaminarimon Gate").
+- Use the canonical English names from `backend/app/core/areas.py` (area labels such as "Tokyo · Ookayama") and `backend/app/seed/places.py` (the curated places) instead of inventing variants.
+- If code must match non-English user input (for example CJK keywords matched in chat text), write those strings as `\u` escapes with an English comment saying what they mean.
 
 ## 3. Workflow: API-first
 

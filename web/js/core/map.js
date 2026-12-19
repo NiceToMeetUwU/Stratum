@@ -55,7 +55,7 @@ function safeCall(fn, label) {
 /** Create the Leaflet map inside #<elementId>. Call once from main.js. */
 function init(elementId, opts) {
   const options = opts || {};
-  const center = options.center || { lat: 35.6618, lng: 139.6675 };
+  const center = options.center || { lat: 35.6074, lng: 139.6857 };
   const leaflet = L.map(elementId, {
     zoomControl: false,
     center: [center.lat, center.lng],

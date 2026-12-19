@@ -16,15 +16,13 @@ from backend.app.core.geo import approximate_point, bbox_around, bbox_sql, downs
 from backend.app.core.ids import new_id, now_iso, parse_iso, to_iso
 from backend.app.core.middleware import BodySizeLimitMiddleware
 from backend.app.core.security import hash_token
-from backend.app.features.discover import seed as discover_seed
-from backend.app.features.footprints import seed as footprints_seed
+from backend.app.features.stamps import seed as stamps_seed
 from backend.app.features.users import role_service
-from backend.app.features.users import service as users_service
 from backend.app.seed import SEED_CONTENT_VERSION, SEEDS, run_seed, seed_status
+from backend.app.seed import curated as curated_seed
 from backend.app.seed.cli import main as seed_main
+from backend.app.seed.places import PLACES
 from conftest import API, CJK, bearer, demo_login, session_token
-
-KICHIJOJI = (35.7030, 139.5795)  # An is local here only via the 'frequent' rule
 
 
 # ---- geo: bbox_around / bbox_sql ------------------------------------------------
@@ -154,8 +152,14 @@ def _days_ago_iso(days):
     return to_iso(datetime.now(timezone.utc) - timedelta(days=days))
 
 
-def test_expired_session_token_is_rejected(client, db):
-    token = session_token(client, demo_login(client, "u_leo"))
+@pytest.fixture
+def member(make_user):
+    """A demo account (no password), so demo login signs it in."""
+    return make_user("Session Tester")
+
+
+def test_expired_session_token_is_rejected(client, db, member):
+    token = session_token(client, demo_login(client, member["id"]))
     headers = bearer(token)
     assert client.get(f"{API}/me", headers=headers).status_code == 200
 
@@ -166,19 +170,20 @@ def test_expired_session_token_is_rejected(client, db):
     assert res.status_code == 401, "a token older than SESSION_TTL_DAYS must not authenticate"
 
 
-def test_recent_session_token_still_works(client, db):
-    token = session_token(client, demo_login(client, "u_leo"))
+def test_recent_session_token_still_works(client, db, member):
+    token = session_token(client, demo_login(client, member["id"]))
     db.execute("UPDATE sessions SET created_at = ? WHERE token = ?",
                (_days_ago_iso(config.SESSION_TTL_DAYS - 1), hash_token(token)))
     db.commit()
     assert client.get(f"{API}/me", headers=bearer(token)).status_code == 200
 
 
-def test_login_prunes_expired_sessions(client, db):
+def test_login_prunes_expired_sessions(client, db, make_user):
+    old, other = make_user("Old Session"), make_user("New Session")
     db.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
-               ("expired-token-for-pruning", "u_leo", _days_ago_iso(config.SESSION_TTL_DAYS + 5)))
+               ("expired-token-for-pruning", old["id"], _days_ago_iso(config.SESSION_TTL_DAYS + 5)))
     db.commit()
-    token = session_token(client, demo_login(client, "u_jay"))
+    token = session_token(client, demo_login(client, other["id"]))
 
     def exists(tok):
         return db.execute("SELECT 1 FROM sessions WHERE token = ?", (tok,)).fetchone() is not None
@@ -324,7 +329,7 @@ def test_app_installs_body_limit(client):
     }
 
 
-def test_app_body_limits_before_auth(client, auth):
+def test_app_body_limits_before_auth(client, member):
     """An anonymous client never gets a large body read: the default limit applies to
     every route, and the import's large limit needs a live session."""
     big = "x" * (config.MAX_REQUEST_BODY_BYTES + 1)
@@ -336,37 +341,30 @@ def test_app_body_limits_before_auth(client, auth):
     res = client.post(f"{API}/footprints/import", json=payload, headers=bearer("not-a-session"))
     assert res.status_code == 401
     # Signed in, the same body reaches the route (and fails there as an unknown format).
-    res = client.post(f"{API}/footprints/import", json=payload, headers=auth("u_jay"))
+    res = client.post(f"{API}/footprints/import", json=payload, headers=member["headers"])
     assert res.status_code == 400, res.text
     assert "Unrecognized file format" in res.json()["detail"]
 
 
 # ---- seeding ------------------------------------------------------------------------
-def test_seed_order_footprints_before_discover():
-    order = [m.__name__ for m in SEEDS]
-    assert SEEDS.index(footprints_seed) < SEEDS.index(discover_seed), order
+def test_seed_order_curated_before_stamps():
+    assert SEEDS == (curated_seed, stamps_seed), [m.__name__ for m in SEEDS]
 
 
-def test_discover_seed_sees_footprints(monkeypatch, empty_db):
-    """When discover seeds reviews, the 'frequent place' rule must already have data."""
+def test_stamps_seed_sees_the_curated_places(monkeypatch, empty_db):
+    """The stamps seed ranks today's picks from the seeded places, so every place and
+    review must already be there when it runs."""
     seen = {}
-    original = discover_seed.seed
+    original = stamps_seed.seed
 
     def spy(conn):
-        seen["points"] = conn.execute("SELECT COUNT(*) FROM footprint_points").fetchone()[0]
-        an = dict(conn.execute("SELECT * FROM users WHERE id = 'u_an'").fetchone())
-        seen["an_kichijoji"] = role_service.compute_context(conn, an, *KICHIJOJI)
-        seen["an_kichijoji_days"] = users_service.count_footprint_days_near(
-            conn, "u_an", *KICHIJOJI, config.FREQUENT_RADIUS_M)
+        seen["places"] = conn.execute("SELECT COUNT(*) FROM places").fetchone()[0]
+        seen["reviews"] = conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
         original(conn)
 
-    monkeypatch.setattr(discover_seed, "seed", spy)
+    monkeypatch.setattr(stamps_seed, "seed", spy)
     run_seed(empty_db)
-    assert seen["points"] > 0, "footprints must be seeded before discover"
-    assert seen["an_kichijoji"]["role"] == "local"
-    # Kichijoji is also within HOME_RADIUS_M of An's home (reason=home), but her footprints
-    # there must already count, or the 'frequent' rule would see nothing.
-    assert seen["an_kichijoji_days"] >= config.FREQUENT_MIN_DAYS
+    assert seen == {"places": len(PLACES), "reviews": len(PLACES)}
 
 
 def test_seeded_review_roles_match_role_rules_at_the_place(empty_db):
@@ -376,11 +374,29 @@ def test_seeded_review_roles_match_role_rules_at_the_place(empty_db):
         "SELECT r.id, r.user_id, r.author_role, p.lat, p.lng FROM reviews r"
         " JOIN places p ON p.id = r.place_id"
     ).fetchall()
-    assert rows, "the demo seed should contain reviews"
+    assert rows, "the seed should contain reviews"
     for r in rows:
         user = dict(conn.execute("SELECT * FROM users WHERE id = ?", (r["user_id"],)).fetchone())
         expected = role_service.role_for(conn, user, r["lat"], r["lng"])
         assert r["author_role"] == expected, f"{r['id']}: {r['author_role']} != {expected}"
+
+
+def _add_old_content(conn):
+    """Make a seeded database look like one from an older seed version: no marker, and a
+    place that is not a curated one (as the old demo cast's places were)."""
+    conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
+    conn.execute(
+        "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"
+        " area_label, hidden_gem, tags, photo_url, expires_at, created_at)"
+        " VALUES ('plc_old_content', NULL, ?, 'Old place', 'food', 'From an older seed', 35.6, 139.68,"
+        " 'Tokyo', 0, '[]', NULL, NULL, ?)",
+        (curated_seed.ADMIN_ID, now_iso()),
+    )
+    conn.commit()
+
+
+def _has_old_place(conn):
+    return conn.execute("SELECT 1 FROM places WHERE id = 'plc_old_content'").fetchone() is not None
 
 
 def _status_at(url):
@@ -401,14 +417,19 @@ def test_seed_command_reset_rebuilds_outdated_content(empty_db_url):
     assert seed_main([], url=empty_db_url) == 0
     conn = connect(empty_db_url)
     try:
-        conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
-        conn.commit()
+        _add_old_content(conn)
     finally:
         conn.close()
     assert seed_main([], url=empty_db_url) == 3  # outdated content is reported, not touched
     assert _status_at(empty_db_url) == "outdated"
     assert seed_main(["--reset"], url=empty_db_url) == 0
     assert _status_at(empty_db_url) == "current"
+    conn = connect(empty_db_url)
+    try:
+        assert not _has_old_place(conn), "--reset must delete the old content"
+        assert conn.execute("SELECT COUNT(*) FROM places").fetchone()[0] == len(PLACES)
+    finally:
+        conn.close()
 
 
 def test_seed_command_refuses_to_reset_a_remote_database_without_opt_in():
@@ -418,7 +439,7 @@ def test_seed_command_refuses_to_reset_a_remote_database_without_opt_in():
 
 
 def test_run_seed_is_idempotent_and_marks_the_database_current(caplog, empty_db):
-    """Seeding twice changes no table (each seed skips a non-empty table), and a freshly
+    """Seeding twice changes no table (each seed skips the rows that exist), and a freshly
     seeded DB never asks for a reset."""
     conn = empty_db
 
@@ -434,25 +455,32 @@ def test_run_seed_is_idempotent_and_marks_the_database_current(caplog, empty_db)
 
 
 def test_old_seed_content_is_reported_and_left_alone(caplog, empty_db):
-    """A DB seeded before SEED_CONTENT_VERSION existed keeps its old demo rows
-    (seeds skip non-empty tables), so the seed must say a reset is needed."""
+    """A DB seeded by an older version (no SEED_CONTENT_VERSION marker, places that are not
+    curated ones) keeps its old rows, so the seed must say a reset is needed."""
     conn = empty_db
     assert seed_status(conn) == "empty"
     run_seed(conn)
     assert seed_status(conn) == "current"
+    # Without the marker but with only curated places, the seed marks it current again.
     conn.execute("DELETE FROM schema_migrations WHERE version = ?", (SEED_CONTENT_VERSION,))
     conn.commit()
+    assert seed_status(conn) == "outdated"
+    assert run_seed(conn) is True and seed_status(conn) == "current"
+    # A place that is not a curated one is older content: reported, never fixed silently.
+    _add_old_content(conn)
     assert seed_status(conn) == "outdated"
     with caplog.at_level("WARNING", logger="stratum.seed"):
         assert run_seed(conn) is False
     assert any("backend.app.seed --reset" in r.getMessage() for r in caplog.records)
+    assert seed_status(conn) == "outdated"
     # Warning only: existing rows are never touched.
+    assert _has_old_place(conn)
     assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
 
 
 def test_seeded_text_is_english(empty_db):
     """Demo content is English (CLAUDE.md): no text column of a freshly seeded database
-    holds kana, CJK ideographs or full-width forms, whichever feature or cast wrote it."""
+    holds kana, CJK ideographs or full-width forms, whichever seed step wrote it."""
     conn = empty_db
     run_seed(conn)
     columns = conn.execute(
@@ -467,7 +495,7 @@ def test_seeded_text_is_english(empty_db):
         ).fetchall()
         multibyte += len(rows)
         offenders += [(table, column, r["v"][:40]) for r in rows if CJK.search(r["v"])]
-    assert multibyte, "the seeded emoji avatars must get through the multibyte filter"
+    assert multibyte, "the seeded emoji avatar must get through the multibyte filter"
     assert offenders == []
 
 

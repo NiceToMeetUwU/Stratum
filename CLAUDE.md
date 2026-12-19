@@ -17,8 +17,8 @@ Windows (PowerShell). On macOS/Linux use `.venv/bin/python` instead of `.\.venv\
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python -m backend.app.seed              # fill empty tables with demo data (separate from the server)
-.\.venv\Scripts\python -m backend.app.seed --reset      # wipe + reseed (a non-local DB also needs --allow-remote-reset: ask first)
+.\.venv\Scripts\python -m backend.app.seed              # add the curated places + admin account (separate from the server)
+.\.venv\Scripts\python -m backend.app.seed --reset      # wipe + reseed; --keep-user NAME keeps an account (a non-local DB also needs --allow-remote-reset: ask first)
 .\.venv\Scripts\python run.py                         # http://127.0.0.1:8000
 ```
 
@@ -42,7 +42,7 @@ Never claim that tests or checks pass unless you ran them in this session and sa
 - Do not reformat, rename, or "tidy up" code unrelated to your task. Unrelated diffs cause merge conflicts for everyone else.
 - Never edit an already-merged migration (add one with `npx supabase migration new <desc>` instead).
 - Never change the shared Supabase project's schema or data directly (dashboard, SQL editor, MCP `execute_sql` / `apply_migration`) unless the user explicitly asks; schema changes go through `supabase/migrations/`.
-- Never change existing seed IDs (`u_*`, `m_*`, `plc_*`, `imp_*`, `cap_*`, ...). Other features and tests depend on them.
+- Never change existing seed IDs (`u_admin`, the curated `plc_*` / `rev_*`, ARCHITECTURE §6). Tests depend on them. Don't add invented demo people or content to the seed: it holds only real recommendations; tests make their own data (`backend/tests/conftest.py` factories).
 - An API change starts in `docs/API.md` (API-first, CONTRIBUTING.md §3).
 
 ## Hard rules (the checks enforce some of these, not all)

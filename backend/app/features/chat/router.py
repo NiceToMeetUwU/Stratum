@@ -19,7 +19,7 @@ from ...core.schemas import Lat, Lng, QLat, QLng, Role, UserPublic, user_public
 from ...core.areas import area_label_for
 from ...core.config import MAX_QUERY_RADIUS_M
 from ...core.security import get_current_user, user_from_websocket
-from . import demo_autoreply, popups_router, rooms, service
+from . import popups_router, rooms, service
 from .ws import MIN_RADIUS_M, manager, parse_position
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -144,7 +144,6 @@ async def post_message(
     # Broadcast only after the commit, so a client that refetches the room
     # right after receiving the WS frame always finds the message.
     await manager.broadcast_message(message)
-    demo_autoreply.maybe_schedule(message, user)  # prototype-only, no-op unless enabled
     return {"message": message}
 
 

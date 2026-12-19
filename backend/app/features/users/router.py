@@ -65,6 +65,7 @@ def signup(body: SignupIn, request: Request, response: Response, conn: Connectio
                                            body.is_shop_owner)
         if user is None:
             raise HTTPException(status_code=409, detail=USERNAME_TAKEN)
+        service.befriend_admins(conn, user["id"])  # every new account starts as the admins' friend
         return _issue_session(request, response, conn, user)
 
 

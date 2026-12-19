@@ -12,7 +12,7 @@ from backend.app.core import config
 from backend.app.features.users import passwords
 from backend.app.features.users.usernames import demo_username, normalize_username
 from backend.app.seed import run_seed
-from conftest import API, VISITOR_ID, bearer, session_token
+from conftest import ADMIN_ID, API, VISITOR_ID, bearer, session_token
 
 
 # ---- passwords and usernames (no database) ------------------------------------------
@@ -57,8 +57,8 @@ def test_invalid_usernames(typed):
 
 
 def test_demo_username():
-    assert demo_username("u_an") == "an"
-    assert demo_username("u_m_kamo") == "kamo"
+    assert demo_username(ADMIN_ID) == "admin"
+    assert demo_username("u_0123456789AB") == "0123456789ab"
 
 
 # ---- endpoints ------------------------------------------------------------------------
@@ -156,7 +156,7 @@ def test_password_is_case_sensitive_and_untrimmed(client, accounts):
     assert login(client, name, " Secret ").status_code == 200
 
 
-@pytest.mark.parametrize("demo_name", ["an", "AN", "kamo", "tomas"])
+@pytest.mark.parametrize("demo_name", ["admin", "ADMIN", "Admin"])
 def test_demo_account_names_are_taken(client, accounts, demo_name):
     res = accounts(demo_name, "pw", expect=409)
     assert res.json()["detail"] == "This username is taken"
@@ -166,7 +166,7 @@ def test_wrong_credentials_same_answer(client, accounts):
     name = "wc-" + uuid.uuid4().hex[:8]
     accounts(name, "right")
     for username, password in [(name, "wrong"), ("nobody-" + uuid.uuid4().hex[:8], "right"),
-                               ("an", ""), ("an", "anything"), ("a b", "")]:
+                               ("admin", ""), ("admin", "anything"), ("a b", "")]:
         res = login(client, username, password)
         assert res.status_code == 401, (username, res.text)
         assert res.json()["detail"] == "Wrong username or password"
@@ -174,7 +174,7 @@ def test_wrong_credentials_same_answer(client, accounts):
 
 def test_demo_users_cannot_use_password_login_even_in_production(client, monkeypatch):
     monkeypatch.setenv("STRATUM_DEMO_LOGIN", "0")
-    assert login(client, "an", "").status_code == 401
+    assert login(client, "admin", "").status_code == 401
 
 
 @pytest.mark.parametrize("username", ["", "   ", "a b", "me@example.com", "x" * 31, "hi!"])
@@ -203,11 +203,15 @@ def test_logout_ends_the_session(client, accounts):
     assert client.post(f"{API}/auth/logout", headers=bearer(token)).json() == {"ok": True}
 
 
-def test_demo_login_never_reaches_real_accounts(client, accounts):
+def test_demo_login_never_reaches_real_accounts(client, accounts, make_user, visitor):
     user = accounts(password="").json()["user"]
+    real = make_user("Real Account", password=True)
+    demo = make_user("Demo Account")  # no password: a demo account
     listed = {u["id"] for u in client.get(f"{API}/auth/demo-accounts").json()["accounts"]}
-    assert user["id"] not in listed and VISITOR_ID not in listed and "u_an" in listed
-    assert client.post(f"{API}/auth/demo-login", json={"user_id": user["id"]}).status_code == 404
+    assert ADMIN_ID in listed and demo["id"] in listed
+    assert user["id"] not in listed and real["id"] not in listed and VISITOR_ID not in listed
+    for user_id in (user["id"], real["id"], VISITOR_ID):
+        assert client.post(f"{API}/auth/demo-login", json={"user_id": user_id}).status_code == 404
 
 
 def test_real_accounts_work_in_production(client, accounts, monkeypatch):
@@ -222,14 +226,16 @@ def test_real_accounts_work_in_production(client, accounts, monkeypatch):
 def test_demo_login_off_in_production(client, monkeypatch):
     monkeypatch.setenv("STRATUM_DEMO_LOGIN", "0")
     assert client.get(f"{API}/auth/demo-accounts").status_code == 404
-    assert client.post(f"{API}/auth/demo-login", json={"user_id": "u_an"}).status_code == 404
+    assert client.post(f"{API}/auth/demo-login", json={"user_id": ADMIN_ID}).status_code == 404
     assert client.get(f"{API}/auth/config").json()["demo_login"] is False
+    monkeypatch.delenv("STRATUM_DEMO_LOGIN")
+    assert config.demo_login_enabled() is False  # production is the default
 
 
-def test_production_ends_seed_sessions_but_keeps_real_ones(client, auth, visitor, monkeypatch):
-    """With demo login off, a seed user's session (from demo mode) no longer signs anyone in,
-    also over the WebSocket's lookup; a real account's session keeps working."""
-    seed = auth("u_an")
+def test_production_ends_seed_sessions_but_keeps_real_ones(client, make_user, visitor, monkeypatch):
+    """With demo login off, a demo account's session (no password, from demo mode) no longer
+    signs anyone in, also over the WebSocket's lookup; a real account's session keeps working."""
+    seed = make_user("Demo Account")["headers"]
     assert client.get(f"{API}/me", headers=seed).status_code == 200
     monkeypatch.setenv("STRATUM_DEMO_LOGIN", "0")
     assert client.get(f"{API}/me", headers=seed).status_code == 401
@@ -238,16 +244,6 @@ def test_production_ends_seed_sessions_but_keeps_real_ones(client, auth, visitor
     assert client.get(f"{API}/places", headers=visitor).status_code == 200
     monkeypatch.setenv("STRATUM_DEMO_LOGIN", "1")
     assert client.get(f"{API}/me", headers=seed).status_code == 200  # demo mode back: valid again
-
-
-def test_demo_autoreply_needs_demo_mode(monkeypatch):
-    monkeypatch.setenv("STRATUM_DEMO_AUTOREPLY", "1")
-    monkeypatch.setenv("STRATUM_DEMO_LOGIN", "1")
-    assert config.demo_autoreply() is True
-    monkeypatch.setenv("STRATUM_DEMO_LOGIN", "0")
-    assert config.demo_autoreply() is False
-    monkeypatch.delenv("STRATUM_DEMO_LOGIN")
-    assert config.demo_login_enabled() is False  # production is the default
 
 
 # ---- the migration's backfill ---------------------------------------------------------
@@ -259,6 +255,7 @@ def test_seed_users_get_usernames_and_no_password(empty_db):
     rows = empty_db.execute("SELECT id, username, password_hash FROM users").fetchall()
     assert rows and all(r["password_hash"] is None for r in rows)
     assert all(r["username"] == demo_username(r["id"]) for r in rows)
+    assert {r["id"]: r["username"] for r in rows}[ADMIN_ID] == "admin"
 
 
 def test_migration_backfill_matches_the_seed(empty_db, empty_db_url):
@@ -268,9 +265,9 @@ def test_migration_backfill_matches_the_seed(empty_db, empty_db_url):
     seeded = {r["id"]: r["username"] for r in empty_db.execute("SELECT id, username FROM users")}
     empty_db.execute("DROP INDEX users_username_key")
     empty_db.execute("UPDATE users SET username = NULL")
-    # u_kamo would clash with u_m_kamo ("kamo"): the newer row gets "kamo2".
+    # u_ADMIN would clash with u_admin ("admin"): the newer row gets "admin2".
     empty_db.execute("INSERT INTO users (id, account_type, display_name, created_at)"
-                     " VALUES ('u_kamo', 'member', 'Another Kamo', '2026-01-01T00:00:00Z')")
+                     " VALUES ('u_ADMIN', 'member', 'Another Admin', '2026-01-01T00:00:00Z')")
     # An account from the old Supabase Auth sign-in must not become a demo account.
     empty_db.execute("INSERT INTO users (id, account_type, display_name, created_at, auth_user_id)"
                      " VALUES ('u_0123456789ab', 'member', 'Old Email Account', '2026-01-02T00:00:00Z',"
@@ -281,8 +278,23 @@ def test_migration_backfill_matches_the_seed(empty_db, empty_db_url):
         for _ in range(2):  # re-runnable
             raw.execute(sql)
     got = {r["id"]: r["username"] for r in empty_db.execute("SELECT id, username FROM users")}
-    assert got.pop("u_kamo") == "kamo2"
+    assert got.pop("u_ADMIN") == "admin2"
     assert got.pop("u_0123456789ab") == "0123456789ab"
     assert got == seeded
     hashes = {r["id"]: r["password_hash"] for r in empty_db.execute("SELECT id, password_hash FROM users")}
     assert hashes.pop("u_0123456789ab") == "!" and set(hashes.values()) == {None}
+
+
+def test_signup_makes_you_a_friend_of_every_admin(client, accounts, db, make_user):
+    """ARCHITECTURE §1 "Admins": a new account starts as the friend of every curator account
+    (the seeded admin included), in both directions; other accounts are not added."""
+    team_admin = make_user("Team admin", curator=True, developer=True)
+    someone = make_user("Someone")
+    res = accounts()
+    new_id = res.json()["user"]["id"]
+    token = session_token(client, res)
+    friends = {f["id"] for f in client.get(f"{API}/me/friends", headers=bearer(token)).json()["friends"]}
+    assert {ADMIN_ID, team_admin["id"]} <= friends
+    assert someone["id"] not in friends
+    theirs = {f["id"] for f in client.get(f"{API}/me/friends", headers=team_admin["headers"]).json()["friends"]}
+    assert new_id in theirs

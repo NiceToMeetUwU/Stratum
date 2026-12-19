@@ -285,10 +285,27 @@ def is_local_url(url: str) -> bool:
     return host in ("localhost", "127.0.0.1", "::1", "host.docker.internal")
 
 
-def reset_database(conn: Connection) -> None:
-    """Delete every app row (seed --reset). Commits. The schema is kept."""
-    conn.execute(f"TRUNCATE {', '.join(APP_TABLES)} RESTART IDENTITY CASCADE")
+def reset_database(conn: Connection, keep_usernames: Sequence[str] = ()) -> List[str]:
+    """Delete every app row (seed --reset). Commits. The schema is kept.
+
+    keep_usernames (seed --reset --keep-user): those accounts survive with what is theirs
+    alone (sessions, footprints, capsules, chat messages, friendships among them); every
+    other account goes with everything it owns (every foreign key to users cascades), and
+    so do every place (with its reviews, unlocks and collections), every daily pick and the
+    seed markers. Returns the kept usernames that exist."""
+    if not keep_usernames:
+        conn.execute(f"TRUNCATE {', '.join(APP_TABLES)} RESTART IDENTITY CASCADE")
+        conn.commit()
+        return []
+    names = list(keep_usernames)
+    marks = placeholders(len(names))
+    kept = [r["username"] for r in conn.execute(
+        f"SELECT username FROM users WHERE username IN ({marks}) ORDER BY username", names)]
+    conn.execute(f"DELETE FROM users WHERE username IS NULL OR username NOT IN ({marks})", names)
+    for table in ("places", "merchants", "daily_picks", "daily_pick_runs", "schema_migrations"):
+        conn.execute(f"DELETE FROM {table}")
     conn.commit()
+    return kept
 
 
 def placeholders(n: int) -> str:

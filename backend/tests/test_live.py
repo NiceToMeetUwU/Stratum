@@ -6,7 +6,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from backend.app.core import live
-from conftest import API
+from conftest import API, OOKAYAMA, at
 
 
 class FakeSocket:
@@ -27,7 +27,7 @@ def run(coro):
 # ---- hub logic (no database) ------------------------------------------------------
 def test_subscribe_keeps_valid_topics_only_and_caps_them():
     hub = live.LiveHub()
-    conn = live.LiveConnection(websocket=FakeSocket(), user_id="u_an")
+    conn = live.LiveConnection(websocket=FakeSocket(), user_id="u_a")
     hub.subscribe(conn, ["place:plc_a", "capsule:cap_b", "nope", "place:", 7, "place:" + "x" * 65])
     assert conn.topics == {"place:plc_a", "capsule:cap_b"}
     hub.subscribe(conn, ["place:p%d" % i for i in range(50)])
@@ -42,11 +42,11 @@ def test_recipients_by_topic_and_by_distance():
     hub = live.LiveHub()
 
     async def scenario():
-        a = hub.add(FakeSocket(), "u_an")
-        b = hub.add(FakeSocket(), "u_sora")
-        c = hub.add(FakeSocket(), "u_mika")
+        a = hub.add(FakeSocket(), "u_a")
+        b = hub.add(FakeSocket(), "u_b")
+        c = hub.add(FakeSocket(), "u_c")
         hub.subscribe(a, ["place:plc_x"])
-        hub.set_position(b, 35.6618, 139.6675)        # Shimokitazawa
+        hub.set_position(b, 35.6618, 139.6675)        # Tokyo
         hub.set_position(c, 34.9671, 135.7727)        # Kyoto: far away
         hub.set_position(a, "35", 139)                # invalid: ignored
         assert hub.recipients(topic="place:plc_x") == [a]
@@ -67,7 +67,7 @@ def test_dead_socket_is_dropped():
     hub = live.LiveHub()
 
     async def scenario():
-        dead = hub.add(FakeSocket(fail=True), "u_an")
+        dead = hub.add(FakeSocket(fail=True), "u_a")
         hub.subscribe(dead, ["place:plc_x"])
         assert await hub.send_event("place:plc_x", {"kind": "x"}) == 0
         assert hub.connection_count() == 0
@@ -81,7 +81,7 @@ def test_publish_from_a_worker_thread_reaches_the_loop():
     loop = asyncio.new_event_loop()
 
     async def scenario():
-        conn = hub.add(FakeSocket(), "u_an")
+        conn = hub.add(FakeSocket(), "u_a")
         hub.subscribe(conn, ["capsule:cap_1"])
         worker = threading.Thread(target=hub.publish, args=("capsule:cap_1", {"kind": "comments_changed"}))
         worker.start()
@@ -106,9 +106,9 @@ def test_publish_without_listeners_is_a_quiet_noop(recwarn):
 
 
 # ---- WebSocket (database: session cookie) ------------------------------------------
-def live_connect(client, auth, user_id):
-    token = auth.token(user_id)
-    return client.websocket_connect(f"{API}/live", headers={"cookie": f"stratum_session={token}"})
+def live_connect(client, user):
+    """The live socket as `user` (a make_user dict), authenticated by its session cookie."""
+    return client.websocket_connect(f"{API}/live", headers={"cookie": f"stratum_session={user['token']}"})
 
 
 def sync(ws):
@@ -125,8 +125,8 @@ def test_live_ws_rejects_missing_or_bad_session(client, headers):
     assert exc.value.code == 4401
 
 
-def test_live_ws_delivers_topic_and_nearby_events(client, auth):
-    with live_connect(client, auth, "u_an") as ws:
+def test_live_ws_delivers_topic_and_nearby_events(client, make_user):
+    with live_connect(client, make_user("Listener")) as ws:
         ws.send_json({"type": "subscribe", "topics": ["place:plc_live_test"]})
         ws.send_json({"type": "position", "lat": 35.6618, "lng": 139.6675})
         ws.send_text("not json")  # ignored
@@ -143,30 +143,33 @@ def test_live_ws_delivers_topic_and_nearby_events(client, auth):
 
 
 # ---- feature hooks: writes publish after they commit --------------------------------
-def test_review_edit_reaches_viewers_of_the_place(client, auth):
-    home = {"lat": 35.6618, "lng": 139.6675}
-    mine = client.get(f"{API}/places/plc_shimo_bside", params=home, headers=auth("u_an")).json()["my_review"]
+def test_review_edit_reaches_viewers_of_the_place(client, make_user, make_place):
+    reviewer = make_user("Reviewer", home=OOKAYAMA)
+    viewer = make_user("Viewer")
+    place_id = make_place(OOKAYAMA["lat"], OOKAYAMA["lng"], added_by=reviewer["id"],
+                          reviews=[(reviewer["id"], 4, "local")])
+    mine = client.get(f"{API}/places/{place_id}", params=at(OOKAYAMA), headers=reviewer["headers"]).json()["my_review"]
     assert mine is not None
-    with live_connect(client, auth, "u_mika") as ws:
-        ws.send_json({"type": "subscribe", "topics": ["place:plc_shimo_bside"]})
+    with live_connect(client, viewer) as ws:
+        ws.send_json({"type": "subscribe", "topics": [f"place:{place_id}"]})
         sync(ws)
-        res = client.patch(f"{API}/places/plc_shimo_bside/reviews/{mine['id']}",
-                           json={"rating": mine["rating"]}, headers=auth("u_an"))
+        res = client.patch(f"{API}/places/{place_id}/reviews/{mine['id']}",
+                           json={"rating": mine["rating"]}, headers=reviewer["headers"])
         assert res.status_code == 200, res.text
-        assert ws.receive_json() == {"type": "event", "topic": "place:plc_shimo_bside",
-                                     "event": {"kind": "reviews_changed", "place_id": "plc_shimo_bside"}}
+        assert ws.receive_json() == {"type": "event", "topic": f"place:{place_id}",
+                                     "event": {"kind": "reviews_changed", "place_id": place_id}}
 
 
-def test_capsule_comment_reaches_viewers_of_the_capsule(client, auth, make_capsule):
-    from backend.app.core.areas import preset_by_id
-    fushimi = preset_by_id("kyoto_fushimi")
-    c = make_capsule("u_an")
-    with live_connect(client, auth, "u_an") as ws:
+def test_capsule_comment_reaches_viewers_of_the_capsule(client, make_user, befriend, make_capsule):
+    author = make_user("Author", home=OOKAYAMA)
+    friend = make_user("Friend", home=OOKAYAMA)
+    befriend(author["id"], friend["id"])
+    c = make_capsule(author["id"], visibility="friends")
+    with live_connect(client, author) as ws:
         ws.send_json({"type": "subscribe", "topics": [f"capsule:{c['id']}"]})
         sync(ws)
         res = client.post(f"{API}/capsules/{c['id']}/comments",
-                          json={"body": "live!", "lat": fushimi["lat"], "lng": fushimi["lng"]},
-                          headers=auth("u_mika"))
+                          json={"body": "live!", **at(OOKAYAMA)}, headers=friend["headers"])
         assert res.status_code == 201, res.text
         assert ws.receive_json() == {"type": "event", "topic": f"capsule:{c['id']}",
                                      "event": {"kind": "comments_changed", "capsule_id": c["id"]}}

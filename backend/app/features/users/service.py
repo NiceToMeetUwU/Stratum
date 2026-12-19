@@ -141,6 +141,16 @@ def make_friends(conn: Connection, a: str, b: str) -> None:
     )
 
 
+def befriend_admins(conn: Connection, user_id: str) -> List[str]:
+    """Make user_id a friend of every admin (a curator account, ARCHITECTURE §1 "Admins")
+    other than itself; returns their ids. New accounts get this at sign-up. No commit."""
+    admins = [r["id"] for r in conn.execute(
+        "SELECT id FROM users WHERE is_curator AND id != ? ORDER BY id", (user_id,))]
+    for admin_id in admins:
+        make_friends(conn, user_id, admin_id)
+    return admins
+
+
 def remove_friend(conn: Connection, a: str, b: str) -> int:
     cur = conn.execute(
         "DELETE FROM friendships WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)",

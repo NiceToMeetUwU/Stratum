@@ -28,6 +28,6 @@ _SEED_PREFIX = re.compile(r"^u_(m_)?")
 
 
 def demo_username(user_id: str) -> str:
-    """A seed user's username: its id without "u_" / "u_m_" (u_an -> "an", u_m_kamo -> "kamo"),
+    """A seed user's username: its id without "u_" / "u_m_" (u_admin -> "admin"),
     the name the demo sign-in form takes. The users migration backfills the same rule."""
     return _SEED_PREFIX.sub("", user_id).lower()

@@ -13,8 +13,6 @@ const messages = {
     'stamps.area.ookayama_jiyugaoka': 'Ookayama & Jiyugaoka',
     'stamps.area.central_tokyo': 'Central Tokyo',
     'stamps.area.funabashi': 'Funabashi',
-    'stamps.area.kyoto': 'Kyoto',
-    'stamps.area.onomichi': 'Onomichi',
 
     'stamps.card.title': '{area} stamps',
     'stamps.card.progress': '{n} of {total} stamps collected',
@@ -48,8 +46,6 @@ const messages = {
     'stamps.area.ookayama_jiyugaoka': '大岡山・自由之丘',
     'stamps.area.central_tokyo': '東京市中心',
     'stamps.area.funabashi': '船橋',
-    'stamps.area.kyoto': '京都',
-    'stamps.area.onomichi': '尾道',
 
     'stamps.card.title': '{area}集章',
     'stamps.card.progress': '已收集 {n}／{total} 枚印章',
@@ -83,8 +79,6 @@ const messages = {
     'stamps.area.ookayama_jiyugaoka': '大岡山・自由が丘',
     'stamps.area.central_tokyo': '東京都心',
     'stamps.area.funabashi': '船橋',
-    'stamps.area.kyoto': '京都',
-    'stamps.area.onomichi': '尾道',
 
     'stamps.card.title': '{area}のスタンプ',
     'stamps.card.progress': '{total} 個中 {n} 個を集めました',

@@ -1,23 +1,29 @@
-"""footprints feature: parsers (pure) + every endpoint in docs/API.md "footprints"."""
+"""footprints feature: parsers (pure) + every endpoint in docs/API.md "footprints".
+
+The endpoint tests make their own people (make_user, befriend) and trips (POST
+/footprints/import, mostly in points mode); nothing here relies on seeded footprints.
+"""
 import json
 from pathlib import Path
 
 import pytest
 
 from backend.app.core import config
-from backend.app.core.areas import preset_by_id
 from backend.app.core.geo import haversine_m
-from backend.app.core.ids import parse_iso
-from backend.app.features.footprints import parsers, seed as fp_seed, service
+from backend.app.features.footprints import parsers, service
 from backend.app.features.users import service as users_service
-from conftest import API, context
+from conftest import API, FUNABASHI, OOKAYAMA, SHIBUYA, context
 
 FOOTPRINTS = f"{API}/footprints"
 SAMPLES = Path(__file__).resolve().parents[2] / "samples" / "google-timeline"
-ONOMICHI = (34.4090, 133.2050)
+# The Semantic Location History sample: three days in Kyoto, Nov 18-20, 2023 (samples/README.md).
+(SEMANTIC_SAMPLE,) = (p.name for p in SAMPLES.glob("*_semantic.json"))
 GION = (35.0037, 135.7788)
 ARASHIYAMA = (35.0094, 135.6668)
-SHIMOKITA = (35.6618, 139.6675)
+TOKYO = (OOKAYAMA["lat"], OOKAYAMA["lng"])         # the test people's home
+FAR_EAST = (FUNABASHI["lat"], FUNABASHI["lng"])    # ~29 km from home: outside the home radius
+DOWNTOWN = (SHIBUYA["lat"], SHIBUYA["lng"])
+FRIEND_COLOR = "#ea580c"
 IMPORT_KEYS = {"id", "user", "title", "source", "started_at", "ended_at", "point_count",
                "visit_count", "visibility", "created_at", "utc_offset_hours"}
 TRAIL_KEYS = IMPORT_KEYS | {"points", "hidden_point_count", "hint"}
@@ -64,30 +70,81 @@ def trail_by_id(result, import_id):
     return next((t for t in result if t["id"] == import_id), None)
 
 
+def walk(position, day="2024-05-05", n=4, name="Test spot"):
+    """A short walk in points mode: a visit at `position` at 03:00Z on `day`, then n - 1
+    path points ~110 m apart to the north, ten minutes apart (n <= 6)."""
+    lat, lng = position
+    points = [pt(lat, lng, f"{day}T03:00:00Z", "visit", name)]
+    points += [pt(round(lat + i * 0.001, 6), lng, f"{day}T03:{i}0:00Z") for i in range(1, n)]
+    return points
+
+
 @pytest.fixture
-def make_import(client, auth, db):
-    """make_import(user_id, data, **body) -> response JSON; deletes everything it created afterwards."""
+def make_import(client, db):
+    """make_import(user, data, expect=201, **body) -> response JSON of POST /footprints/import
+    as `user` (a make_user dict); data=None is points mode. Deleted after the test."""
     created = []
 
-    def _make(user_id, data, expect=201, **body):
+    def _make(user, data, expect=201, **body):
         payload = dict(body) if data is None else {"data": data, **body}  # None: points mode
-        res = client.post(f"{FOOTPRINTS}/import", json=payload, headers=auth(user_id))
+        res = client.post(f"{FOOTPRINTS}/import", json=payload, headers=user["headers"])
         assert res.status_code == expect, res.text
         if expect == 201:
             created.append(res.json()["import"]["id"])
         return res.json()
 
     yield _make
+    db.rollback()
     for imp_id in created:
         db.execute("DELETE FROM footprint_imports WHERE id = ?", (imp_id,))
     db.commit()
+
+
+@pytest.fixture
+def make_trip(make_import):
+    """make_trip(user, points, **body) -> the new import (points mode, source gpx)."""
+    def _make(user, points, **body):
+        return make_import(user, None, points=points, source=body.pop("source", "gpx"), **body)["import"]
+    return _make
+
+
+@pytest.fixture
+def me(make_user):
+    """The viewer: a member who lives in Tokyo (Ookayama)."""
+    return make_user("Viewer", home=TOKYO)
+
+
+@pytest.fixture
+def friend(make_user, befriend, me):
+    user = make_user("Friend", home=TOKYO, color=FRIEND_COLOR)
+    befriend(me["id"], user["id"])
+    return user
+
+
+@pytest.fixture
+def friend2(make_user, befriend, me):
+    user = make_user("Second friend", home=TOKYO)
+    befriend(me["id"], user["id"])
+    return user
+
+
+@pytest.fixture
+def stranger(make_user):
+    """Nobody's friend."""
+    return make_user("Stranger", home=TOKYO)
+
+
+@pytest.fixture
+def friend_kyoto(make_import, friend):
+    """The friend's three days in Kyoto (the Semantic Location History sample), visible to friends."""
+    return make_import(friend, sample(SEMANTIC_SAMPLE), title="Kyoto in autumn")["import"]
 
 
 # =============================================================================
 # parsers.py (pure functions)
 # =============================================================================
 @pytest.mark.parametrize("name,fmt", [
-    ("jay_kyoto_2023_semantic.json", "google_semantic"),
+    (SEMANTIC_SAMPLE, "google_semantic"),
     ("sample_records.json", "google_records"),
     ("sample_device_timeline.json", "google_device"),
     ("sample_ios_timeline.json", "google_ios"),
@@ -113,8 +170,8 @@ def test_samples_detect_and_parse(name, fmt):
             assert p["place_name"] is None
 
 
-def test_canonical_kyoto_sample_story():
-    points = parsers.parse(sample("jay_kyoto_2023_semantic.json"))["points"]
+def test_semantic_sample_parses_the_whole_trip():
+    points = parsers.parse(sample(SEMANTIC_SAMPLE))["points"]
     names = [p["place_name"] for p in points if p["kind"] == "visit"]
     for expected in ("Kyoto Station", "Fushimi Inari Taisha", "Senbon Torii", "Tofuku-ji (Tsutenkyo Bridge)",
                      "Kiyomizu-dera", "Hanamikoji Street", "Yasaka Shrine", "Shimogamo Shrine (Tadasu no Mori)",
@@ -552,91 +609,62 @@ def test_mean_longitude(lngs, expected):
 # =============================================================================
 # endpoints
 # =============================================================================
-# ---- seed ---------------------------------------------------------------------
-def test_seed_imports(client, db):
-    rows = {r["id"]: dict(r) for r in db.execute("SELECT * FROM footprint_imports")}
-    jay = rows[fp_seed.JAY_KYOTO]
-    assert (jay["user_id"], jay["title"], jay["source"], jay["visibility"]) == \
-        ("u_jay", "Kyoto in autumn, 2023", "google_semantic", "friends")
-    assert jay["started_at"].startswith("2023-11-18") and jay["ended_at"].startswith("2023-11-20")
-    assert jay["point_count"] == db.execute(
-        "SELECT COUNT(*) FROM footprint_points WHERE import_id = ?", (fp_seed.JAY_KYOTO,)).fetchone()[0]
-    assert rows[fp_seed.LEO_PRIVATE]["visibility"] == "private"
-    assert rows[fp_seed.AN_ONOMICHI]["source"] == "gpx"
-    tokyo_days = {r[0][:10] for r in db.execute(
-        "SELECT recorded_at FROM footprint_points WHERE import_id = ?", (fp_seed.AN_TOKYO,))}
-    assert len(tokyo_days) >= 20 and all(d.startswith("2026") for d in tokyo_days)
+# ---- footprints and the role rule (ARCHITECTURE §1) --------------------------------
+def test_home_radius_wins_and_trip_days_still_count(client, db, me, add_trip):
+    """Inside the home radius the context says reason=home; footprint days there are
+    still counted, and would make the person a 'frequent' local on their own."""
+    spot = (35.6077, 139.6684)  # Jiyugaoka, ~1.6 km from home
+    add_trip(me["id"], *spot, [f"2026-01-0{d}T03:00:00Z" for d in range(1, 8)])
+    ctx = context(client, me["headers"], *spot)
+    assert (ctx["role"], ctx["reason"]) == ("local", "home")
+    days = users_service.count_footprint_days_near(db, me["id"], *spot, config.FREQUENT_RADIUS_M)
+    assert days == 7 >= config.FREQUENT_MIN_DAYS
 
 
-def test_seeded_trips_keep_their_place_names(db):
-    """The seed reads the sample files through the real parser, place names included."""
-    names = [r[0] for r in db.execute("SELECT DISTINCT place_name FROM footprint_points WHERE place_name IS NOT NULL")]
-    assert "Fushimi Inari Taisha" in names and "Onomichi Slope Books" in names
-
-
-def test_seed_gives_an_frequent_days_in_kichijoji(client, auth, db):
-    # Kichijoji is within HOME_RADIUS_M of An's home, so the context says reason=home;
-    # her 7 seeded days there would make her a 'frequent' local on their own.
-    ctx = context(client, auth("u_an"), 35.7030, 139.5798)
-    assert ctx["role"] == "local"
-    days = users_service.count_footprint_days_near(db, "u_an", 35.7030, 139.5798, config.FREQUENT_RADIUS_M)
-    assert days >= config.FREQUENT_MIN_DAYS
-
-
-def test_seed_friends_trips(client, db):
-    expected = {
-        fp_seed.JAY_TOKYO: ("u_jay", "Tokyo layover, winter 2024", {"2024-12-14", "2024-12-15"}),
-        fp_seed.MIKA_TOKYO: ("u_mika", "Cherry blossoms in Tokyo with An, 2025", {"2025-04-05", "2025-04-06"}),
-        fp_seed.AN_KYOTO: ("u_an", "Kyoto with Mika, autumn 2025", {"2025-10-25", "2025-10-26", "2025-10-27"}),
-    }
-    for imp_id, (user_id, title, days) in expected.items():
-        row = db.execute("SELECT user_id, title, visibility FROM footprint_imports WHERE id = ?",
-                         (imp_id,)).fetchone()
-        assert (row["user_id"], row["title"], row["visibility"]) == (user_id, title, "friends")
-        local_days = {parsers.local_date(parse_iso(p["recorded_at"]), offset_hours=9).isoformat()
-                      for p in service.list_points(db, imp_id)}
-        assert local_days == days
-    names = {p["place_name"] for p in service.list_points(db, fp_seed.AN_KYOTO)}
-    assert {"Demachiyanagi Station", "Nishijin Textile Center", "Shimogamo Shrine (Tadasu no Mori)"} <= names
-
-
-def test_an_never_made_it_to_fushimi(db):
-    """Story rule: An's 2025 trip skipped Fushimi, so Jay's capsule is her first find in the demo."""
-    fushimi = preset_by_id("kyoto_fushimi")
-    rows = db.execute("SELECT lat, lng FROM footprint_points WHERE user_id = 'u_an'").fetchall()
-    assert not [r for r in rows if haversine_m(fushimi["lat"], fushimi["lng"], r["lat"], r["lng"]) <= 1500]
-
-
-@pytest.mark.parametrize("preset", ["kyoto_demachi", "kyoto_fushimi", "kyoto_nishijin"])
-def test_an_kyoto_trip_keeps_her_a_traveler_in_kyoto(client, auth, preset):
-    p = preset_by_id(preset)
-    ctx = context(client, auth("u_an"), p["lat"], p["lng"])
+@pytest.mark.parametrize("days", [1, 2, config.FREQUENT_MIN_DAYS - 1])
+def test_a_short_trip_keeps_a_traveler_away(client, me, make_trip, days):
+    """Fewer than FREQUENT_MIN_DAYS days of footprints far from home: still a traveler there."""
+    points = [p for d in range(1, days + 1) for p in walk(FAR_EAST, day=f"2025-10-2{d}")]
+    make_trip(me, points)
+    ctx = context(client, me["headers"], *FAR_EAST)
+    assert ctx["distance_from_home_m"] > config.HOME_RADIUS_M
     assert (ctx["role"], ctx["reason"]) == ("traveler", "away")
 
 
-@pytest.mark.parametrize("user_id", ["u_jay", "u_mika"])
-def test_friends_tokyo_trips_keep_them_travelers_in_tokyo(client, auth, user_id):
-    for lat, lng in (SHIMOKITA, (35.6689, 139.6795), (35.6717, 139.6949), (35.6930, 139.6997)):
-        assert context(client, auth(user_id), lat, lng)["role"] == "traveler", (user_id, lat, lng)
+@pytest.mark.parametrize("home", [GION, None])
+def test_a_two_day_trip_keeps_a_visitor_a_traveler_on_every_spot(client, make_user, make_trip, home):
+    visitor = make_user("Visitor from afar", home=home)
+    spots = [DOWNTOWN, (35.6618, 139.6675), (35.6717, 139.6949), (35.6930, 139.6997)]
+    points = [pt(lat, lng, f"2024-12-1{4 + i // 2}T0{3 + i}:00:00Z", "visit", f"Stop {i + 1}")
+              for i, (lat, lng) in enumerate(spots)]
+    make_trip(visitor, points)
+    for lat, lng in spots:
+        assert context(client, visitor["headers"], lat, lng)["role"] == "traveler", (lat, lng)
 
 
-def test_friends_trails_at_an_home(client, auth):
-    drawn = {t["id"]: t for t in trails(client, auth("u_an"), **at(SHIMOKITA))}
-    for imp_id in (fp_seed.JAY_TOKYO, fp_seed.MIKA_TOKYO):
-        assert drawn[imp_id]["points"], imp_id  # within 5 km of home
-    names = {p["place_name"] for imp_id in (fp_seed.JAY_TOKYO, fp_seed.MIKA_TOKYO) for p in drawn[imp_id]["points"]}
-    assert {"Yoyogi-Uehara Station", "Kitazawagawa Ryokudo (cherry blossom path)"} <= names
-    assert drawn[fp_seed.JAY_KYOTO]["points"] == []  # Kyoto is still only a hint from Tokyo
+def test_friends_trails_near_the_viewer(client, me, friend, make_trip):
+    """Standing at home, a friend's walk nearby is drawn with its place names; a friend's
+    trip farther than 5 km is only a hint."""
+    near = make_trip(friend, walk((35.6016, 139.6902), name="Pond path")
+                     + walk((35.6077, 139.6684), day="2024-05-06", name="Station square"))
+    far = make_trip(friend, walk(FAR_EAST, day="2024-06-01"))
+    drawn = {t["id"]: t for t in trails(client, me["headers"], **at(TOKYO))}
+    assert len(drawn[near["id"]]["points"]) == near["point_count"]  # all within 5 km of home
+    assert {"Pond path", "Station square"} <= {p["place_name"] for p in drawn[near["id"]]["points"]}
+    assert drawn[far["id"]]["points"] == [] and drawn[far["id"]]["hint"] is not None
 
 
 # ---- GET /footprints ------------------------------------------------------------
-def test_trails_default_me_and_friends(client, auth):
-    result = trails(client, auth("u_an"), **at(GION))
+def test_trails_default_me_and_friends(client, me, friend, friend2, stranger, make_trip, friend_kyoto):
+    make_trip(me, walk(TOKYO))
+    make_trip(friend2, walk(TOKYO))
+    make_trip(stranger, walk(TOKYO))  # visible to friends, but nobody here is one
+    result = trails(client, me["headers"], **at(GION))
     owners = {t["user"]["id"] for t in result}
-    assert owners == {"u_an", "u_jay", "u_mika"}
-    trail = trail_by_id(result, fp_seed.JAY_KYOTO)
+    assert owners == {me["id"], friend["id"], friend2["id"]}
+    trail = trail_by_id(result, friend_kyoto["id"])
     assert set(trail) == TRAIL_KEYS
-    assert set(trail["user"]) == USER_KEYS and trail["user"]["color"] == "#ea580c"
+    assert set(trail["user"]) == USER_KEYS and trail["user"]["color"] == FRIEND_COLOR
     assert set(trail["points"][0]) == POINT_KEYS
     times = [p["t"] for p in trail["points"]]
     assert times == sorted(times)
@@ -644,51 +672,63 @@ def test_trails_default_me_and_friends(client, auth):
     assert trail["point_count"] == len(trail["points"]) + trail["hidden_point_count"]
 
 
-def test_trails_never_include_non_friends_or_private(client, auth):
-    for viewer in ("u_an", "u_jay", "u_mika"):
-        ids = {t["id"] for t in trails(client, auth(viewer))}
-        assert fp_seed.LEO_PRIVATE not in ids
-        ids = {t["id"] for t in trails(client, auth(viewer), user_ids="u_leo")}
+def test_trails_never_include_non_friends_or_private(client, me, friend, stranger, make_trip):
+    make_trip(me, walk(TOKYO))
+    make_trip(friend, walk(TOKYO))
+    private = make_trip(stranger, walk(TOKYO), visibility="private")
+    for viewer in (me, friend):
+        ids = {t["id"] for t in trails(client, viewer["headers"])}
+        assert private["id"] not in ids
+        ids = {t["id"] for t in trails(client, viewer["headers"], user_ids=stranger["id"])}
         assert ids == set()  # non-friend id is silently ignored
-    assert [t["id"] for t in trails(client, auth("u_leo"))] == [fp_seed.LEO_PRIVATE]  # owner sees own private
-    assert trails(client, auth("u_leo"), user_ids="u_an,u_jay") == []
+    assert [t["id"] for t in trails(client, stranger["headers"])] == [private["id"]]  # owner sees own private
+    assert trails(client, stranger["headers"], user_ids=f"{me['id']},{friend['id']}") == []
 
 
-def test_trails_user_ids_filter(client, auth):
-    assert {t["user"]["id"] for t in trails(client, auth("u_an"), user_ids="u_jay")} == {"u_jay"}
-    assert {t["user"]["id"] for t in trails(client, auth("u_an"), user_ids=" u_an , u_mika,,u_nobody")} == \
-        {"u_an", "u_mika"}
-    assert {t["user"]["id"] for t in trails(client, auth("u_an"), user_ids="")} == {"u_an", "u_jay", "u_mika"}
+def test_trails_user_ids_filter(client, me, friend, friend2, make_trip):
+    for user in (me, friend, friend2):
+        make_trip(user, walk(TOKYO))
+
+    def owners(**params):
+        return {t["user"]["id"] for t in trails(client, me["headers"], **params)}
+
+    assert owners(user_ids=friend["id"]) == {friend["id"]}
+    assert owners(user_ids=f" {me['id']} , {friend2['id']},,u_nobody") == {me["id"], friend2["id"]}
+    assert owners(user_ids="") == {me["id"], friend["id"], friend2["id"]}
 
 
-def test_trails_hide_friends_private_imports(client, auth, make_import):
+def test_trails_hide_friends_private_imports(client, me, friend, make_import):
     doc = gpx(trkpts=[(35.0, 135.7, "2024-01-01T00:00:00Z"), (35.001, 135.7, "2024-01-01T00:01:00Z")])
-    imp = make_import("u_jay", doc, visibility="private")["import"]
+    imp = make_import(friend, doc, visibility="private")["import"]
     assert imp["visibility"] == "private"
-    assert imp["id"] not in {t["id"] for t in trails(client, auth("u_an"))}
-    assert imp["id"] in {t["id"] for t in trails(client, auth("u_jay"))}
+    assert imp["id"] not in {t["id"] for t in trails(client, me["headers"])}
+    assert imp["id"] in {t["id"] for t in trails(client, friend["headers"])}
 
 
-def test_trails_bbox(client, auth):
+def test_trails_bbox(client, me, friend, make_trip, friend_kyoto):
+    own_kyoto = make_trip(me, walk(GION))
+    own_tokyo = make_trip(me, walk(TOKYO))
     kyoto = "34.90,135.60,35.10,135.85"
-    result = trails(client, auth("u_an"), bbox=kyoto, **at(GION))
-    assert {t["user"]["id"] for t in result} == {"u_an", "u_jay", "u_mika"}  # An's own Kyoto trip too
+    result = trails(client, me["headers"], bbox=kyoto, **at(GION))
+    assert {t["id"] for t in result} == {own_kyoto["id"], friend_kyoto["id"]}  # own trip too, not Tokyo
+    assert own_tokyo["id"] not in {t["id"] for t in result}
     for t in result:
+        assert t["points"]
         assert all(34.90 <= p["lat"] <= 35.10 and 135.60 <= p["lng"] <= 135.85 for p in t["points"])
-    assert trails(client, auth("u_an"), bbox="-10,-10,-5,-5") == []
+    assert trails(client, me["headers"], bbox="-10,-10,-5,-5") == []
     # a box crossing the antimeridian (minLng > maxLng) still works
-    assert trails(client, auth("u_an"), bbox="-10,170,-5,-170") == []
+    assert trails(client, me["headers"], bbox="-10,170,-5,-170") == []
 
 
 @pytest.mark.parametrize("bbox", ["1,2,3", "a,b,c,d", "35,135,34,136", "0,0,95,10", "0,-200,1,1"])
-def test_trails_bad_bbox_400(client, auth, bbox):
-    res = client.get(FOOTPRINTS, params={"bbox": bbox}, headers=auth("u_an"))
+def test_trails_bad_bbox_400(client, visitor, bbox):
+    res = client.get(FOOTPRINTS, params={"bbox": bbox}, headers=visitor)
     assert res.status_code == 400 and "bbox" in res.json()["detail"]
 
 
-def test_trails_max_points_keeps_visits(client, auth):
-    full = trail_by_id(trails(client, auth("u_an"), **at(GION)), fp_seed.JAY_KYOTO)
-    thin = trail_by_id(trails(client, auth("u_an"), max_points=30, **at(GION)), fp_seed.JAY_KYOTO)
+def test_trails_max_points_keeps_visits(client, me, friend_kyoto):
+    full = trail_by_id(trails(client, me["headers"], **at(GION)), friend_kyoto["id"])
+    thin = trail_by_id(trails(client, me["headers"], max_points=30, **at(GION)), friend_kyoto["id"])
     visits = [p for p in full["points"] if p["kind"] == "visit"]
     assert len(full["points"]) > 30 >= len(thin["points"]) >= len(visits)
     assert [p for p in thin["points"] if p["kind"] == "visit"] == visits
@@ -698,8 +738,8 @@ def test_trails_max_points_keeps_visits(client, auth):
 
 
 @pytest.mark.parametrize("value", [0, 9, 20001, "many"])
-def test_trails_max_points_validation(client, auth, value):
-    assert client.get(FOOTPRINTS, params={"max_points": value}, headers=auth("u_an")).status_code == 422
+def test_trails_max_points_validation(client, visitor, value):
+    assert client.get(FOOTPRINTS, params={"max_points": value}, headers=visitor).status_code == 422
 
 
 # ---- GET /footprints: unlock on site (ARCHITECTURE §1) ----------------------------
@@ -715,174 +755,187 @@ def _on_grid(value):
     return abs(value * 10 - round(value * 10)) < 1e-6
 
 
-def test_own_trails_are_never_gated(client, auth):
-    for params in ({}, at(GION), at(ONOMICHI)):
-        own = [t for t in trails(client, auth("u_an"), **params) if t["user"]["id"] == "u_an"]
-        assert {t["id"] for t in own} == {fp_seed.AN_TOKYO, fp_seed.AN_KYOTO, fp_seed.AN_ONOMICHI}
-        for t in own:
+def test_own_trails_are_never_gated(client, me, make_trip):
+    kyoto = make_trip(me, walk(GION, day="2025-10-25"))
+    own = {make_trip(me, walk(TOKYO))["id"], kyoto["id"], make_trip(me, walk(FAR_EAST, day="2025-08-12"))["id"]}
+    for params in ({}, at(GION), at(FAR_EAST)):
+        result = trails(client, me["headers"], **params)
+        assert {t["id"] for t in result} == own
+        for t in result:
             assert t["hidden_point_count"] == 0 and t["hint"] is None
-            assert len(t["points"]) > 0
-    onomichi = trail_by_id(trails(client, auth("u_an"), **at(SHIMOKITA)), fp_seed.AN_ONOMICHI)
-    assert len(onomichi["points"]) == onomichi["point_count"]  # 600 km away, all returned
+            assert len(t["points"]) == t["point_count"] > 0  # all returned, however far away
+    trip = trail_by_id(trails(client, me["headers"], **at(TOKYO)), kyoto["id"])
+    assert len(trip["points"]) == trip["point_count"]  # 370 km away, all returned
 
 
-def test_friend_trail_far_away_is_only_a_hint(client, auth):
-    for params in ({}, at(SHIMOKITA)):  # no position, or in Tokyo
-        jay = trail_by_id(trails(client, auth("u_an"), **params), fp_seed.JAY_KYOTO)
-        assert set(jay) == TRAIL_KEYS
-        assert jay["points"] == []
-        assert jay["hidden_point_count"] == jay["point_count"] > 0
-        assert jay["title"] == "Kyoto in autumn, 2023" and jay["user"]["id"] == "u_jay"
+def test_friend_trail_far_away_is_only_a_hint(client, me, friend, make_trip, friend_kyoto):
+    make_trip(friend, walk(FAR_EAST))
+    for params in ({}, at(TOKYO)):  # no position, or at home in Tokyo
+        trip = trail_by_id(trails(client, me["headers"], **params), friend_kyoto["id"])
+        assert set(trip) == TRAIL_KEYS
+        assert trip["points"] == []
+        assert trip["hidden_point_count"] == trip["point_count"] > 0
+        assert trip["title"] == "Kyoto in autumn" and trip["user"]["id"] == friend["id"]
         # mean of the trip (34.995, 135.755) rounded to 0.1 degree: not the exact spot
-        assert jay["hint"] == {"lat": 35.0, "lng": 135.8, "area_label": "Kyoto · Gion"}
-    for t in trails(client, auth("u_an")):  # every friend trail without a position
-        if t["user"]["id"] != "u_an":
-            assert t["points"] == [] and t["hint"] and _on_grid(t["hint"]["lat"]) and _on_grid(t["hint"]["lng"])
+        assert trip["hint"] == {"lat": 35.0, "lng": 135.8, "area_label": "Kyoto · Gion"}
+    result = trails(client, me["headers"])
+    assert len(result) == 2
+    for t in result:  # every friend trail without a position
+        assert t["points"] == [] and t["hint"] and _on_grid(t["hint"]["lat"]) and _on_grid(t["hint"]["lng"])
 
 
-def test_friend_trail_nearby_returns_points_within_5_km(client, auth, db):
-    stored = service.list_points(db, fp_seed.JAY_KYOTO)
-    jay = trail_by_id(trails(client, auth("u_an"), **at(GION)), fp_seed.JAY_KYOTO)
+def test_friend_trail_nearby_returns_points_within_5_km(client, db, me, friend_kyoto):
+    stored = service.list_points(db, friend_kyoto["id"])
+    trip = trail_by_id(trails(client, me["headers"], **at(GION)), friend_kyoto["id"])
     near = [(p["lat"], p["lng"], p["recorded_at"]) for p in stored
             if haversine_m(GION[0], GION[1], p["lat"], p["lng"]) <= 5000]
-    assert [(p["lat"], p["lng"], p["t"]) for p in jay["points"]] == near
+    assert [(p["lat"], p["lng"], p["t"]) for p in trip["points"]] == near
     count, hint_lat, hint_lng = _withheld_hint(stored, GION)
-    assert jay["hidden_point_count"] == count == len(stored) - len(near) > 0  # Arashiyama is ~10 km away
-    assert (jay["hint"]["lat"], jay["hint"]["lng"]) == (hint_lat, hint_lng)
-    assert jay["hint"]["area_label"].startswith("Kyoto")
+    assert trip["hidden_point_count"] == count == len(stored) - len(near) > 0  # Arashiyama is ~10 km away
+    assert (trip["hint"]["lat"], trip["hint"]["lng"]) == (hint_lat, hint_lng)
+    assert trip["hint"]["area_label"].startswith("Kyoto")
 
 
 @pytest.mark.parametrize("params,code", [
     ({"lat": 35.0}, 400), ({"lng": 135.7}, 400),
     ({"lat": 91, "lng": 0}, 422), ({"lat": 0, "lng": 181}, 422), ({"lat": "x", "lng": 0}, 422),
 ])
-def test_trails_position_validation(client, auth, params, code):
-    assert client.get(FOOTPRINTS, params=params, headers=auth("u_an")).status_code == code
+def test_trails_position_validation(client, visitor, params, code):
+    assert client.get(FOOTPRINTS, params=params, headers=visitor).status_code == code
 
 
 def _box(lat, lng, half):
     return f"{lat - half},{lng - half},{lat + half},{lng + half}"
 
 
-def test_trails_bbox_and_gating_combined(client, auth, db):
+def test_trails_bbox_and_gating_combined(client, db, me, friend_kyoto):
     box = (34.99, 135.65, 35.03, 135.70)  # around Arashiyama
     bbox = ",".join(str(x) for x in box)
-    stored = service.list_points(db, fp_seed.JAY_KYOTO)
+    stored = service.list_points(db, friend_kyoto["id"])
     in_box = [p for p in stored if box[0] <= p["lat"] <= box[2] and box[1] <= p["lng"] <= box[3]]
     assert in_box
     # standing in Arashiyama: everything in the box is returned (all within 5 km);
     # the withheld count and hint still cover the whole trail, not just the box
-    jay = trail_by_id(trails(client, auth("u_an"), bbox=bbox, **at(ARASHIYAMA)), fp_seed.JAY_KYOTO)
-    assert len(jay["points"]) == len(in_box)
+    trip = trail_by_id(trails(client, me["headers"], bbox=bbox, **at(ARASHIYAMA)), friend_kyoto["id"])
+    assert len(trip["points"]) == len(in_box)
     count, hint_lat, hint_lng = _withheld_hint(stored, ARASHIYAMA)
-    assert jay["hidden_point_count"] == count > 0
-    assert (jay["hint"]["lat"], jay["hint"]["lng"]) == (hint_lat, hint_lng)
+    assert trip["hidden_point_count"] == count > 0
+    assert (trip["hint"]["lat"], trip["hint"]["lng"]) == (hint_lat, hint_lng)
 
 
-def test_withheld_summary_ignores_bbox(client, auth):
+def test_withheld_summary_ignores_bbox(client, me, friend_kyoto):
     """Regression: shrinking the bbox must not reveal where withheld points are."""
-    for position in (None, GION, ARASHIYAMA, SHIMOKITA):
+    for position in (None, GION, ARASHIYAMA, TOKYO):
         params = at(position) if position else {}
-        whole = trail_by_id(trails(client, auth("u_an"), **params), fp_seed.JAY_KYOTO)
+        whole = trail_by_id(trails(client, me["headers"], **params), friend_kyoto["id"])
         assert whole["hint"] and whole["hidden_point_count"] > 0
         hint = whole["hint"]
         for bbox in (None, "34.90,135.60,35.10,135.85", "30,130,40,140",
                      _box(hint["lat"], hint["lng"], 0.01), _box(hint["lat"], hint["lng"], 0.0001)):
             extra = {"bbox": bbox} if bbox else {}
-            jay = trail_by_id(trails(client, auth("u_an"), **params, **extra), fp_seed.JAY_KYOTO)
-            assert jay is not None, (position, bbox)  # the hint is inside every one of these boxes
-            assert (jay["hidden_point_count"], jay["hint"]) == (whole["hidden_point_count"], hint), (position, bbox)
+            trip = trail_by_id(trails(client, me["headers"], **params, **extra), friend_kyoto["id"])
+            assert trip is not None, (position, bbox)  # the hint is inside every one of these boxes
+            assert (trip["hidden_point_count"], trip["hint"]) == (whole["hidden_point_count"], hint), (position, bbox)
 
 
-def test_tiny_bbox_around_a_withheld_point_omits_the_trail(client, auth, db):
+def test_tiny_bbox_around_a_withheld_point_omits_the_trail(client, db, me, friend_kyoto):
     """Presence in the response cannot be used to probe for withheld points either."""
-    stored = service.list_points(db, fp_seed.JAY_KYOTO)
+    stored = service.list_points(db, friend_kyoto["id"])
     far = next(p for p in stored if p["place_name"] == "Arashiyama Bamboo Grove")
     assert haversine_m(GION[0], GION[1], far["lat"], far["lng"]) > 5000
     for params in ({}, at(GION)):
-        hint = trail_by_id(trails(client, auth("u_an"), **params), fp_seed.JAY_KYOTO)["hint"]
+        hint = trail_by_id(trails(client, me["headers"], **params), friend_kyoto["id"])["hint"]
         bbox = _box(far["lat"], far["lng"], 0.001)
         assert not (abs(hint["lat"] - far["lat"]) < 0.001 and abs(hint["lng"] - far["lng"]) < 0.001)
-        assert trail_by_id(trails(client, auth("u_an"), bbox=bbox, **params), fp_seed.JAY_KYOTO) is None
+        assert trail_by_id(trails(client, me["headers"], bbox=bbox, **params), friend_kyoto["id"]) is None
 
 
-def test_trail_included_by_hint_across_the_antimeridian_bbox(client, auth, make_import):
+def test_trail_included_by_hint_across_the_antimeridian_bbox(client, me, friend, make_import):
     fiji = gpx(trkpts=[(-17.0, 179.8, "2024-06-01T00:00:00Z"), (-17.0, -179.6, "2024-06-01T01:00:00Z")])
-    imp = make_import("u_jay", fiji)["import"]  # hint (-17.0, -179.9)
-    ids = {t["id"] for t in trails(client, auth("u_an"), user_ids="u_jay", bbox="-18,179,-16,-179")}
+    imp = make_import(friend, fiji)["import"]  # hint (-17.0, -179.9)
+    ids = {t["id"] for t in trails(client, me["headers"], user_ids=friend["id"], bbox="-18,179,-16,-179")}
     assert imp["id"] in ids  # box crossing the antimeridian contains the hint
-    ids = {t["id"] for t in trails(client, auth("u_an"), user_ids="u_jay", bbox="-18,179.7,-16,179.9")}
+    ids = {t["id"] for t in trails(client, me["headers"], user_ids=friend["id"], bbox="-18,179.7,-16,179.9")}
     assert imp["id"] not in ids  # contains a withheld point (179.8), not the hint
 
 
-def test_trail_omitted_when_bbox_excludes_everything(client, auth):
-    tokyo = "35.60,139.50,35.75,139.80"
-    for params in ({}, at(SHIMOKITA), at(GION)):
-        ids = {t["id"] for t in trails(client, auth("u_an"), bbox=tokyo, **params)}
-        # Kyoto / Onomichi trips have nothing in this box (no point, no hint): omitted
-        assert ids == {fp_seed.AN_TOKYO, fp_seed.JAY_TOKYO, fp_seed.MIKA_TOKYO}
+def test_trail_omitted_when_bbox_excludes_everything(client, me, friend, make_trip, friend_kyoto):
+    own_tokyo = make_trip(me, walk(TOKYO))
+    make_trip(me, walk(GION, day="2025-10-25"))
+    friend_tokyo = make_trip(friend, walk(TOKYO, day="2024-12-14"))
+    tokyo = "35.55,139.50,35.75,139.80"
+    for params in ({}, at(TOKYO), at(GION)):
+        ids = {t["id"] for t in trails(client, me["headers"], bbox=tokyo, **params)}
+        # the Kyoto trips have nothing in this box (no point, no hint): omitted
+        assert ids == {own_tokyo["id"], friend_tokyo["id"]}, params
 
 
-def test_hint_across_the_antimeridian(client, auth, make_import):
+def test_hint_across_the_antimeridian(client, me, friend, make_import):
     fiji = gpx(trkpts=[(-17.0, 179.8, "2024-06-01T00:00:00Z"), (-17.0, -179.6, "2024-06-01T01:00:00Z")])
-    imp = make_import("u_jay", fiji)["import"]
-    trail = trail_by_id(trails(client, auth("u_an"), user_ids="u_jay"), imp["id"])
+    imp = make_import(friend, fiji)["import"]
+    trail = trail_by_id(trails(client, me["headers"], user_ids=friend["id"]), imp["id"])
     assert trail["points"] == [] and trail["hidden_point_count"] == 2
     assert (trail["hint"]["lat"], trail["hint"]["lng"]) == (-17.0, -179.9)  # mean 180.1 on 0..360, not 0.1
     assert trail["hint"]["area_label"] == "-17.000, -179.900"
-    near = trail_by_id(trails(client, auth("u_an"), user_ids="u_jay", lat=-17.0, lng=179.81), imp["id"])
+    near = trail_by_id(trails(client, me["headers"], user_ids=friend["id"], lat=-17.0, lng=179.81), imp["id"])
     assert [p["lng"] for p in near["points"]] == [179.8] and near["hidden_point_count"] == 1
     assert (near["hint"]["lat"], near["hint"]["lng"]) == (-17.0, -179.6)
 
 
 # ---- GET /footprints/imports ------------------------------------------------------
-def test_my_imports_only_mine(client, auth):
-    imports = client.get(f"{FOOTPRINTS}/imports", headers=auth("u_an")).json()["imports"]
-    assert [i["id"] for i in imports] == [fp_seed.AN_TOKYO, fp_seed.AN_KYOTO, fp_seed.AN_ONOMICHI]  # newest first
-    assert all(set(i) == IMPORT_KEYS and i["user"]["id"] == "u_an" for i in imports)
-    leo = client.get(f"{FOOTPRINTS}/imports", headers=auth("u_leo")).json()["imports"]
-    assert [i["id"] for i in leo] == [fp_seed.LEO_PRIVATE]
-    assert client.get(f"{FOOTPRINTS}/imports", headers=auth("u_m_kamo")).json() == {"imports": []}
+def test_my_imports_only_mine(client, me, friend, make_trip, make_merchant):
+    oldest = make_trip(me, walk(FAR_EAST, day="2025-08-12"))
+    newest = make_trip(me, walk(TOKYO, day="2026-03-01"))
+    middle = make_trip(me, walk(GION, day="2025-10-25"))
+    make_trip(friend, walk(TOKYO))
+    imports = client.get(f"{FOOTPRINTS}/imports", headers=me["headers"]).json()["imports"]
+    assert [i["id"] for i in imports] == [newest["id"], middle["id"], oldest["id"]]  # newest trip first
+    assert all(set(i) == IMPORT_KEYS and i["user"]["id"] == me["id"] for i in imports)
+    shop = make_merchant("Shop")
+    assert client.get(f"{FOOTPRINTS}/imports", headers=shop["headers"]).json() == {"imports": []}
 
 
-def test_imports_carry_the_trip_utc_offset(client, auth):
-    imports = client.get(f"{FOOTPRINTS}/imports", headers=auth("u_an")).json()["imports"]
-    assert {i["id"]: i["utc_offset_hours"] for i in imports} == \
-        {fp_seed.AN_TOKYO: 9, fp_seed.AN_KYOTO: 9, fp_seed.AN_ONOMICHI: 9}
-    for trail in trails(client, auth("u_an")):
-        assert trail["utc_offset_hours"] == 9  # every seed trip is in Japan
+def test_imports_carry_the_trip_utc_offset(client, me, make_trip):
+    ids = {make_trip(me, walk(position))["id"] for position in (TOKYO, GION, FAR_EAST)}
+    imports = client.get(f"{FOOTPRINTS}/imports", headers=me["headers"]).json()["imports"]
+    assert {i["id"]: i["utc_offset_hours"] for i in imports} == {imp_id: 9 for imp_id in ids}
+    result = trails(client, me["headers"])
+    assert {t["id"] for t in result} == ids
+    for trail in result:
+        assert trail["utc_offset_hours"] == 9  # every trip is in Japan
 
 
-def test_utc_offset_from_mean_longitude_and_across_antimeridian(client, auth, make_import):
+def test_utc_offset_from_mean_longitude_and_across_antimeridian(client, me, make_import):
     sf = gpx(trkpts=[(37.77, -122.42, "2024-03-01T06:00:00Z"), (37.78, -122.41, "2024-03-01T07:00:00Z")])
-    imp = make_import("u_leo", sf, visibility="private")["import"]
+    imp = make_import(me, sf, visibility="private")["import"]
     assert imp["utc_offset_hours"] == -8 and imp["title"] == "Footprints · Feb 29, 2024"
     fiji = gpx(trkpts=[(-17.0, 179.5, "2024-06-01T00:00:00Z"), (-17.0, -179.5, "2024-06-01T01:00:00Z")])
-    imp = make_import("u_leo", fiji, visibility="private")["import"]
+    imp = make_import(me, fiji, visibility="private")["import"]
     assert imp["utc_offset_hours"] == 12  # mean longitude 180, not 0
-    listed = {i["id"]: i for i in client.get(f"{FOOTPRINTS}/imports", headers=auth("u_leo")).json()["imports"]}
+    listed = {i["id"]: i for i in client.get(f"{FOOTPRINTS}/imports", headers=me["headers"]).json()["imports"]}
     assert listed[imp["id"]]["utc_offset_hours"] == 12
 
 
-def test_service_never_commits(client, db):
+def test_service_never_commits(client, db, me, make_trip):
     doc = gpx(trkpts=[(35.0, 135.7, "2024-01-01T00:00:00Z")])
     points = parsers.parse(doc)["points"]
-    imp_id = service.create_import(db, "u_leo", points, source="gpx", visibility="private")
+    db.rollback()
+    imp_id = service.create_import(db, me["id"], points, source="gpx", visibility="private")
     service.update_import(db, imp_id, {"title": "Renamed"})
     db.rollback()
     assert service.get_import(db, imp_id) is None
-    seeded = fp_seed.LEO_PRIVATE
-    service.delete_import(db, seeded)
+    existing = make_trip(me, walk(TOKYO), visibility="private")["id"]
+    service.delete_import(db, existing)
     db.rollback()
-    assert service.get_import(db, seeded) is not None
+    assert service.get_import(db, existing) is not None
 
 
 # ---- POST /footprints/import --------------------------------------------------------
-def test_import_semantic_sample_with_default_title(client, auth, make_import, db):
-    body = make_import("u_mika", sample("jay_kyoto_2023_semantic.json"), filename="2023_NOVEMBER.json")
+def test_import_semantic_sample_with_default_title(client, db, me, friend, make_import):
+    body = make_import(friend, sample(SEMANTIC_SAMPLE), filename="2023_NOVEMBER.json")
     imp, stats = body["import"], body["stats"]
     assert set(body) == {"import", "stats"}
-    assert set(imp) == IMPORT_KEYS and imp["user"]["id"] == "u_mika"
+    assert set(imp) == IMPORT_KEYS and imp["user"]["id"] == friend["id"]
     assert imp["id"].startswith("imp_")
     assert imp["title"] == "Footprints · Nov 18–20, 2023"
     assert imp["utc_offset_hours"] == 9  # Kyoto
@@ -896,8 +949,9 @@ def test_import_semantic_sample_with_default_title(client, auth, make_import, db
     assert len(stored) == imp["point_count"]
     assert {r["recorded_at"] for r in stored} >= {"2023-11-19T05:25:00.000Z"}
     # shows up in "my imports" and in a friend's trails
-    assert imp["id"] in [i["id"] for i in client.get(f"{FOOTPRINTS}/imports", headers=auth("u_mika")).json()["imports"]]
-    assert imp["id"] in {t["id"] for t in trails(client, auth("u_an"))}
+    mine = client.get(f"{FOOTPRINTS}/imports", headers=friend["headers"]).json()["imports"]
+    assert imp["id"] in [i["id"] for i in mine]
+    assert imp["id"] in {t["id"] for t in trails(client, me["headers"])}
 
 
 @pytest.mark.parametrize("name,fmt", [
@@ -906,33 +960,33 @@ def test_import_semantic_sample_with_default_title(client, auth, make_import, db
     ("sample_ios_timeline.json", "google_ios"),
     ("sample_route.gpx", "gpx"),
 ])
-def test_import_every_format(make_import, name, fmt):
-    body = make_import("u_leo", sample(name), title="  Test   import ", visibility="private")
+def test_import_every_format(make_import, me, name, fmt):
+    body = make_import(me, sample(name), title="  Test   import ", visibility="private")
     assert body["stats"]["detected_format"] == fmt and body["import"]["source"] == fmt
     assert body["import"]["title"] == "Test import"  # whitespace normalised
     assert body["import"]["visibility"] == "private"
     assert body["import"]["point_count"] == body["stats"]["points"] > 0
 
 
-def test_import_blank_title_uses_default(make_import):
+def test_import_blank_title_uses_default(make_import, me):
     doc = gpx(trkpts=[(35.0, 135.7, "2024-03-01T01:00:00Z"), (35.001, 135.7, "2024-03-01T02:00:00Z")])
-    assert make_import("u_leo", doc, title="   ")["import"]["title"] == "Footprints · Mar 1, 2024"
+    assert make_import(me, doc, title="   ")["import"]["title"] == "Footprints · Mar 1, 2024"
 
 
-def test_import_json_string_payload(make_import):
+def test_import_json_string_payload(make_import, me):
     data = json.dumps(records({"latitudeE7": 350000000, "longitudeE7": 1357000000, "timestamp": "2024-01-01T00:00:00Z"}))
-    assert make_import("u_leo", data)["stats"]["detected_format"] == "google_records"
+    assert make_import(me, data)["stats"]["detected_format"] == "google_records"
 
 
 @pytest.mark.parametrize("name,fmt", [
-    ("jay_kyoto_2023_semantic.json", "google_semantic"),
+    (SEMANTIC_SAMPLE, "google_semantic"),
     ("sample_device_timeline.json", "google_device"),
     ("sample_ios_timeline.json", "google_ios"),
 ])
-def test_import_raw_file_text_like_the_web_client(make_import, name, fmt):
+def test_import_raw_file_text_like_the_web_client(make_import, me, name, fmt):
     """The web client sends the file's raw text (with a BOM if the file has one) as `data`."""
     text = "\ufeff" + (SAMPLES / name).read_text(encoding="utf-8")
-    body = make_import("u_leo", text, filename=name, visibility="private")
+    body = make_import(me, text, filename=name, visibility="private")
     assert body["stats"]["detected_format"] == fmt
     assert body["stats"] == parsers.parse(sample(name))["stats"]  # same result as parsed JSON
 
@@ -943,12 +997,12 @@ def test_import_raw_file_text_like_the_web_client(make_import, name, fmt):
     ({"locations": []}, "no usable location records"),
     ('<!DOCTYPE x><gpx/>', "DOCTYPE"),
 ])
-def test_import_bad_data_400(make_import, data, needle):
-    detail = make_import("u_leo", data, expect=400)["detail"]
+def test_import_bad_data_400(make_import, me, data, needle):
+    detail = make_import(me, data, expect=400)["detail"]
     assert needle in detail
 
 
-def test_import_skips_out_of_range_entries_instead_of_failing(make_import):
+def test_import_skips_out_of_range_entries_instead_of_failing(make_import, me):
     # NaN / huge minute offsets and out-of-range times used to give 400 / 500 for the whole file.
     data = [
         {"startTime": "2024-04-03T10:40:00.000+09:00", "endTime": "2024-04-03T10:55:00.000+09:00",
@@ -957,11 +1011,11 @@ def test_import_skips_out_of_range_entries_instead_of_failing(make_import):
                           {"point": "geo:35.0100,135.7900", "durationMinutesOffsetFromStartTime": "1e12"}]},
         {"startTime": "0001-01-01T00:00:00+01:00", "visit": {"topCandidate": {"placeLocation": "geo:35.01,135.79"}}},
     ]
-    stats = make_import("u_leo", data)["stats"]
+    stats = make_import(me, data)["stats"]
     assert stats["points"] == 1 and stats["skipped"] == 3
 
 
-def test_import_date_range_keeps_only_that_trip(make_import):
+def test_import_date_range_keeps_only_that_trip(make_import, me):
     # A multi-year export: Kyoto trip in 2023 (UTC+9) + home points in 2024.
     doc = gpx(trkpts=[
         (35.0, 135.70, "2023-11-17T16:00:00Z"),   # 2023-11-18 01:00 local -> kept
@@ -970,32 +1024,32 @@ def test_import_date_range_keeps_only_that_trip(make_import):
         (35.0, 135.73, "2023-11-20T15:30:00Z"),   # 2023-11-21 00:30 local -> dropped
         (35.6, 139.60, "2024-05-01T03:00:00Z"),   # another year -> dropped
     ])
-    body = make_import("u_leo", doc, date_from="2023-11-18", date_to="2023-11-20")
+    body = make_import(me, doc, date_from="2023-11-18", date_to="2023-11-20")
     assert body["stats"]["points"] == 3 and body["stats"]["skipped"] == 0
     assert body["import"]["started_at"] == "2023-11-17T16:00:00.000Z"
     assert body["import"]["ended_at"] == "2023-11-20T14:30:00.000Z"
     # only one bound given
-    assert make_import("u_leo", doc, date_from="2024-01-01")["stats"]["points"] == 1
+    assert make_import(me, doc, date_from="2024-01-01")["stats"]["points"] == 1
 
 
-def test_import_date_range_cap_applies_after_filter(make_import, monkeypatch):
+def test_import_date_range_cap_applies_after_filter(make_import, me, monkeypatch):
     monkeypatch.setattr(parsers, "MAX_POINTS", 2)
     doc = gpx(trkpts=[(35.0, 135.7 + i / 1000, f"2024-01-0{i + 1}T03:00:00Z") for i in range(4)])
-    assert make_import("u_leo", doc, date_from="2024-01-03")["stats"]["points"] == 2
+    assert make_import(me, doc, date_from="2024-01-03")["stats"]["points"] == 2
 
 
-def test_import_date_range_errors(make_import, client, auth):
+def test_import_date_range_errors(make_import, client, me):
     doc = gpx(trkpts=[(35.0, 135.7, "2024-01-01T03:00:00Z")])
-    assert "selected date range" in make_import("u_leo", doc, expect=400, date_from="2025-01-01")["detail"]
+    assert "selected date range" in make_import(me, doc, expect=400, date_from="2025-01-01")["detail"]
     for bad in ({"date_from": "2024-02-01", "date_to": "2024-01-01"}, {"date_from": "not a date"}):
-        res = client.post(f"{FOOTPRINTS}/import", json={"data": doc, **bad}, headers=auth("u_leo"))
+        res = client.post(f"{FOOTPRINTS}/import", json={"data": doc, **bad}, headers=me["headers"])
         assert res.status_code == 422
 
 
-def test_import_too_many_points_400(make_import, monkeypatch):
+def test_import_too_many_points_400(make_import, me, monkeypatch):
     monkeypatch.setattr(parsers, "MAX_POINTS", 2)
     doc = gpx(trkpts=[(35.0, 135.7 + i / 1000, f"2024-01-01T00:0{i}:00Z") for i in range(3)])
-    assert "at most 2 points" in make_import("u_leo", doc, expect=400)["detail"]
+    assert "at most 2 points" in make_import(me, doc, expect=400)["detail"]
 
 
 @pytest.mark.parametrize("body", [
@@ -1005,18 +1059,18 @@ def test_import_too_many_points_400(make_import, monkeypatch):
     {"data": {"locations": []}, "visibility": "public"},
     {"data": {"locations": []}, "title": "x" * 81},
 ])
-def test_import_validation_422(client, auth, body):
-    assert client.post(f"{FOOTPRINTS}/import", json=body, headers=auth("u_leo")).status_code == 422
+def test_import_validation_422(client, visitor, body):
+    assert client.post(f"{FOOTPRINTS}/import", json=body, headers=visitor).status_code == 422
 
 
-def test_import_points_mode(make_import, client, auth):
+def test_import_points_mode(client, make_import, me):
     """One trip picked on the device: only its points are sent (docs/design/trip-import.md)."""
     points = [
-        pt(34.4090, 133.2050, "2025-08-12T06:00:00Z", "visit", "Onomichi Station"),
+        pt(34.4090, 133.2050, "2025-08-12T06:00:00Z", "visit", "Test station"),
         pt(34.4095, 133.2060, "2025-08-12T06:10:00Z"),
         pt(34.4100, 133.2070, "2025-08-13T01:00:00Z"),
     ]
-    body = make_import("u_leo", None, points=points, source="google_device", visibility="private")
+    body = make_import(me, None, points=points, source="google_device", visibility="private")
     imp = body["import"]
     assert set(imp) == IMPORT_KEYS
     assert imp["source"] == "google_device" and imp["visibility"] == "private"
@@ -1024,15 +1078,14 @@ def test_import_points_mode(make_import, client, auth):
     assert imp["started_at"] == "2025-08-12T06:00:00.000Z" and imp["ended_at"] == "2025-08-13T01:00:00.000Z"
     assert imp["title"] == "Footprints · Aug 12–13, 2025" and imp["utc_offset_hours"] == 9
     assert body["stats"] == {"detected_format": "google_device", "points": 3, "visits": 1, "paths": 2, "skipped": 0}
-    trail = next(tr for tr in client.get(FOOTPRINTS, params={"user_ids": "u_leo"}, headers=auth("u_leo")).json()["trails"]
-                 if tr["id"] == imp["id"])
-    assert [p["place_name"] for p in trail["points"]] == ["Onomichi Station", None, None]
+    trail = trail_by_id(trails(client, me["headers"], user_ids=me["id"]), imp["id"])
+    assert [p["place_name"] for p in trail["points"]] == ["Test station", None, None]
 
 
-def test_import_points_mode_cap_400(make_import, monkeypatch):
+def test_import_points_mode_cap_400(make_import, me, monkeypatch):
     monkeypatch.setattr(parsers, "MAX_POINTS", 2)
     pts = [pt(35.0, 135.7 + i / 1000, f"2024-01-01T00:0{i}:00Z") for i in range(3)]
-    assert "at most 2 points" in make_import("u_leo", None, expect=400, points=pts, source="gpx")["detail"]
+    assert "at most 2 points" in make_import(me, None, expect=400, points=pts, source="gpx")["detail"]
 
 
 GOOD_POINT = {"lat": 35.0, "lng": 135.7, "t": "2024-01-01T00:00:00Z", "kind": "path"}
@@ -1053,61 +1106,62 @@ GOOD_POINT = {"lat": 35.0, "lng": 135.7, "t": "2024-01-01T00:00:00Z", "kind": "p
     {"points": [{**GOOD_POINT, "place_name": "x" * 201}], "source": "gpx"},
     {"points": [{k: v for k, v in GOOD_POINT.items() if k != "t"}], "source": "gpx"},
 ])
-def test_import_points_mode_validation_422(client, auth, body):
-    assert client.post(f"{FOOTPRINTS}/import", json=body, headers=auth("u_leo")).status_code == 422
+def test_import_points_mode_validation_422(client, visitor, body):
+    assert client.post(f"{FOOTPRINTS}/import", json=body, headers=visitor).status_code == 422
 
 
-def test_import_makes_owner_a_frequent_local(client, auth, make_import):
+def test_import_makes_owner_a_frequent_local(client, me, make_import):
     """Imported footprints feed the role rule (ARCHITECTURE §1 rule 3)."""
     nagasaki = (32.7448, 129.8737)
-    ctx = context(client, auth("u_leo"), *nagasaki)
+    ctx = context(client, me["headers"], *nagasaki)
     assert ctx["role"] == "traveler"
     wpts = [(nagasaki[0], nagasaki[1], f"2024-02-0{d}T03:00:00Z", "Megane Bridge") for d in (1, 2, 3, 4)]
-    make_import("u_leo", gpx(wpts=wpts), visibility="private")
-    ctx = context(client, auth("u_leo"), *nagasaki)
+    make_import(me, gpx(wpts=wpts), visibility="private")
+    ctx = context(client, me["headers"], *nagasaki)
     assert ctx["role"] == "local" and ctx["reason"] == "frequent"
 
 
 # ---- PATCH / DELETE /footprints/imports/{id} ---------------------------------------------
 @pytest.fixture
-def jay_trip(make_import):
+def friend_trip(make_import, friend):
     doc = gpx(wpts=[(35.0, 135.7, "2024-05-05T03:00:00Z", "Test spot")],
               trkpts=[(35.001, 135.7, "2024-05-05T03:10:00Z")])
-    return make_import("u_jay", doc, title="Original title")["import"]
+    return make_import(friend, doc, title="Original title")["import"]
 
 
-def test_patch_rename_and_visibility(client, auth, jay_trip):
-    url = f"{FOOTPRINTS}/imports/{jay_trip['id']}"
-    res = client.patch(url, json={"title": "  New title  "}, headers=auth("u_jay"))
+def test_patch_rename_and_visibility(client, me, friend, friend_trip):
+    url = f"{FOOTPRINTS}/imports/{friend_trip['id']}"
+    res = client.patch(url, json={"title": "  New title  "}, headers=friend["headers"])
     assert res.status_code == 200
     imp = res.json()["import"]
     assert set(res.json()) == {"import"} and set(imp) == IMPORT_KEYS
     assert imp["title"] == "New title" and imp["visibility"] == "friends"
-    assert imp["id"] in {t["id"] for t in trails(client, auth("u_an"))}
+    assert imp["id"] in {t["id"] for t in trails(client, me["headers"])}
 
-    res = client.patch(url, json={"visibility": "private"}, headers=auth("u_jay"))
+    res = client.patch(url, json={"visibility": "private"}, headers=friend["headers"])
     assert res.json()["import"]["visibility"] == "private" and res.json()["import"]["title"] == "New title"
-    assert imp["id"] not in {t["id"] for t in trails(client, auth("u_an"))}
+    assert imp["id"] not in {t["id"] for t in trails(client, me["headers"])}
 
-    res = client.patch(url, json={}, headers=auth("u_jay"))  # nothing to change
+    res = client.patch(url, json={}, headers=friend["headers"])  # nothing to change
     assert res.status_code == 200 and res.json()["import"]["visibility"] == "private"
 
 
-def test_patch_permissions_and_validation(client, auth, jay_trip):
-    url = f"{FOOTPRINTS}/imports/{jay_trip['id']}"
-    assert client.patch(url, json={"title": "hack"}, headers=auth("u_an")).status_code == 403  # friend
-    assert client.patch(url, json={"title": "hack"}, headers=auth("u_leo")).status_code == 404  # stranger: not visible
-    assert client.patch(f"{FOOTPRINTS}/imports/imp_missing", json={"title": "x"}, headers=auth("u_jay")).status_code == 404
+def test_patch_permissions_and_validation(client, me, friend, stranger, friend_trip):
+    url = f"{FOOTPRINTS}/imports/{friend_trip['id']}"
+    assert client.patch(url, json={"title": "hack"}, headers=me["headers"]).status_code == 403  # friend
+    assert client.patch(url, json={"title": "hack"}, headers=stranger["headers"]).status_code == 404  # not visible
+    missing = client.patch(f"{FOOTPRINTS}/imports/imp_missing", json={"title": "x"}, headers=friend["headers"])
+    assert missing.status_code == 404
     for body in ({"title": "   "}, {"title": "x" * 81}, {"visibility": "everyone"}, {"title": 5}):
-        assert client.patch(url, json=body, headers=auth("u_jay")).status_code == 422
-    mine = client.get(f"{FOOTPRINTS}/imports", headers=auth("u_jay")).json()["imports"]
-    assert next(i for i in mine if i["id"] == jay_trip["id"])["title"] == "Original title"
+        assert client.patch(url, json=body, headers=friend["headers"]).status_code == 422
+    mine = client.get(f"{FOOTPRINTS}/imports", headers=friend["headers"]).json()["imports"]
+    assert next(i for i in mine if i["id"] == friend_trip["id"])["title"] == "Original title"
 
 
-def test_delete_import(client, auth, db, jay_trip):
-    url = f"{FOOTPRINTS}/imports/{jay_trip['id']}"
-    assert client.delete(url, headers=auth("u_an")).status_code == 403
-    assert client.delete(url, headers=auth("u_jay")).json() == {"ok": True}
-    assert client.delete(url, headers=auth("u_jay")).status_code == 404
-    assert service.list_points(db, jay_trip["id"]) == []  # points cascade
-    assert jay_trip["id"] not in {t["id"] for t in trails(client, auth("u_jay"))}
+def test_delete_import(client, db, me, friend, friend_trip):
+    url = f"{FOOTPRINTS}/imports/{friend_trip['id']}"
+    assert client.delete(url, headers=me["headers"]).status_code == 403
+    assert client.delete(url, headers=friend["headers"]).json() == {"ok": True}
+    assert client.delete(url, headers=friend["headers"]).status_code == 404
+    assert service.list_points(db, friend_trip["id"]) == []  # points cascade
+    assert friend_trip["id"] not in {t["id"] for t in trails(client, friend["headers"])}

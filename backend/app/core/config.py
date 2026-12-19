@@ -104,12 +104,6 @@ def demo_login_enabled() -> bool:
     return _flag("STRATUM_DEMO_LOGIN", "0")
 
 
-def demo_autoreply() -> bool:
-    """STRATUM_DEMO_AUTOREPLY (default on) while demo login is on: seeded users reply in
-    chat for demos. Never in production, where seed users are content, not people."""
-    return demo_login_enabled() and _flag("STRATUM_DEMO_AUTOREPLY", "1")
-
-
 def daily_picks_timer() -> bool:
     """STRATUM_DAILY_PICKS_TIMER (default on): an in-process timer ranks the day's stamps and
     hidden gems at each 00:00 Japan time (features/stamps/daily.py). Start-up and the first

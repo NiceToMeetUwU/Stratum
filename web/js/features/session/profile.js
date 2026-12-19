@@ -166,7 +166,7 @@ export function createProfileUI(ctx) {
     }
     const buttons = h('div', { class: 'session-auth-actions', hidden: true },
       // The real device location, never store.position: that is the simulator's spot,
-      // which for a new account is the default (Shimokitazawa) until they move.
+      // which for a new account is the default (Ookayama) until they move.
       h('button', { type: 'button', class: 'btn btn--sm', 'on:click': function (e) { useRealLocation(e.currentTarget); } }, t('session.home.useGps')),
       h('button', { type: 'button', class: 'btn btn--ghost btn--sm', 'on:click': function () {
         ctx.map.startPick(t('session.home.pickPrompt')).then(function (picked) {

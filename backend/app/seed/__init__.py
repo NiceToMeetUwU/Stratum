@@ -1,18 +1,17 @@
-"""Demo seed runner. Order matters (docs/ARCHITECTURE.md §6):
-users -> footprints -> discover -> capsules -> chat -> kanto (the second cast) -> stamps.
-Every seed is idempotent; shared helpers live in core/seeding.py.
-footprints must run before discover: review roles use the 'frequent place' rule,
-which reads footprint_points. stamps runs last: it ranks today's stamps and hidden
-gems from every seeded place and review.
+"""Seed runner (docs/ARCHITECTURE.md §6): curated -> stamps.
+
+curated adds the admin account and the places our first user group recommended, each with
+the admin's review; stamps runs last and ranks today's stamps and hidden gems from them.
+Both are idempotent row by row (fixed IDs), so seeding twice changes nothing and a
+database that still has other accounts (seed --reset --keep-user) is filled all the same.
 
 Seeding is its own step (`python -m backend.app.seed`, see cli.py); the server only
-reads seed_status() on start-up and never writes demo data.
+reads seed_status() on start-up and never writes seed data.
 
-Seeds only fill empty tables, so a database seeded by an older version keeps its
-old demo content. run_seed records SEED_CONTENT_VERSION (a row in
-public.schema_migrations, which now only holds seed markers; Supabase tracks schema
-migrations itself) when it seeds a fresh database, and logs a warning when an
-existing database lacks it: run `python -m backend.app.seed --reset` once.
+run_seed records SEED_CONTENT_VERSION (a row in public.schema_migrations, which only
+holds seed markers; Supabase tracks schema migrations itself) and logs a warning when a
+database with accounts lacks it, for example one that still has the old synthetic demo
+cast: run `python -m backend.app.seed --reset` once.
 """
 from typing import Literal
 
@@ -21,26 +20,17 @@ import logging
 from ..core.db import Connection
 from ..core.ids import now_iso
 from ..core.seeding import table_is_empty
-from ..features.capsules import seed as capsules_seed
-from ..features.chat import seed as chat_seed
-from ..features.discover import seed as discover_seed
-from ..features.footprints import seed as footprints_seed
 from ..features.stamps import seed as stamps_seed
-from . import kanto as kanto_seed
-from . import users as users_seed
+from . import curated as curated_seed
+from .places import PLACES as _CURATED_PLACES
 
 log = logging.getLogger("stratum.seed")
 
-# kanto_seed (the second cast) is additive and runs after the first cast: it fills its own fixed-ID
-# rows even when the first cast's tables are already seeded, so existing databases pick it up
-# without --reset. stamps_seed runs last: it ranks today's picks from every seeded place.
-SEEDS = (users_seed, footprints_seed, discover_seed, capsules_seed, chat_seed, kanto_seed, stamps_seed)
+SEEDS = (curated_seed, stamps_seed)
 
-# Bump when the demo content changes in a way an existing database should pick up.
-# "seed:en-1" = English demo content + place-relative review roles.
-# "seed:en-4" = shorter, more natural demo texts (descriptions, reviews, capsules, chat, bios).
-# "seed:en-5" = review roles computed with the 20 km home radius.
-SEED_CONTENT_VERSION = "seed:en-5"
+# Bump when the seed content changes in a way an existing database should pick up.
+# "seed:curated-1" = the admin account and the first user group's 112 places (no demo cast).
+SEED_CONTENT_VERSION = "seed:curated-1"
 
 
 def _has_marker(conn: Connection) -> bool:
@@ -52,11 +42,11 @@ def _has_marker(conn: Connection) -> bool:
 SeedStatus = Literal["empty", "current", "outdated"]
 
 RESET_HINT = ("Run `python -m backend.app.seed --reset` once to rebuild it with the current "
-              "demo data (this deletes every app row).")
+              "seed data (this deletes every app row; --keep-user NAME keeps an account).")
 
 
 def seed_status(conn: Connection) -> SeedStatus:
-    """Read-only: "empty" (no users yet), "current" or "outdated" (older demo content)."""
+    """Read-only: "empty" (no users yet), "current" or "outdated" (older seed content)."""
     try:
         if table_is_empty(conn, "users"):
             return "empty"
@@ -65,11 +55,18 @@ def seed_status(conn: Connection) -> SeedStatus:
         conn.rollback()
 
 
+def _only_curated_places(conn: Connection) -> bool:
+    """True when every place is a curated one (or there is none): no older seed content."""
+    ids = [p[0] for p in _CURATED_PLACES]
+    marks = ",".join("?" * len(ids))
+    return conn.execute(f"SELECT 1 FROM places WHERE id NOT IN ({marks}) LIMIT 1", ids).fetchone() is None
+
+
 def run_seed(conn: Connection) -> bool:
-    """Seed empty tables and commit once. Returns False when the database holds demo
-    content from an older seed version (a warning has been logged)."""
+    """Seed (row by row, existing rows are kept) and commit once. Returns False when the
+    database holds content from an older seed version (a warning has been logged)."""
     try:
-        fresh = table_is_empty(conn, "users")
+        fresh = _only_curated_places(conn)
         for module in SEEDS:
             module.seed(conn)
         if fresh:
@@ -86,6 +83,6 @@ def run_seed(conn: Connection) -> bool:
         return True
     log.warning(
         "This database was seeded by an older Stratum version, so it still has the old "
-        "demo content (and review roles from the old rule). " + RESET_HINT
+        "demo content (the synthetic cast). " + RESET_HINT
     )
     return False

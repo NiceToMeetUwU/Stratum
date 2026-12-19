@@ -159,25 +159,21 @@ def get_message(
 
 def create_message(
     conn: Connection, user: Mapping[str, Any], body: str, lat: float, lng: float,
-    room_id: Optional[str] = None, keep_room: bool = False,
+    room_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Insert a message; author_role is snapshotted from the author's role at (lat, lng).
     The stored position is coarse_position(lat, lng); the role uses the exact position, the
     area label the snapped one (public_area_label).
 
     The room is the one for (lat, lng), keeping room_id (the client's current room) while
-    the position is within rooms.HYSTERESIS_M of it. keep_room=True posts into room_id
-    regardless of the position: only the prototype demo auto-reply uses it.
+    the position is within rooms.HYSTERESIS_M of it.
 
     The returned distance_m is relative to the author (0 up to ~106 m, from the snapping). Does NOT commit:
     the caller owns the transaction (`with transaction(conn): ...`).
     """
     message_id = new_id("msg")
     role = role_service.role_for(conn, user, lat, lng)
-    if keep_room and room_id and rooms.room_by_id(room_id):
-        room = room_id
-    else:
-        room = rooms.room_for(lat, lng, room_id)["id"]
+    room = rooms.room_for(lat, lng, room_id)["id"]
     conn.execute(
         "INSERT INTO chat_messages (id, user_id, body, lat, lng, area_label, author_role, room_id, created_at)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -186,31 +182,3 @@ def create_message(
     )
     return get_message(conn, message_id, lat, lng)
 
-
-def find_demo_responders(
-    conn: Connection,
-    lat: float,
-    lng: float,
-    radius_m: float,
-    exclude_user_id: Optional[str] = None,
-) -> List[Dict[str, Any]]:
-    """Seeded people who 'live' near (lat, lng): members whose home is within radius_m
-    and merchants whose shop (or home, if no shop row) is within radius_m. Real accounts
-    (password_hash set) never qualify: canned replies must not appear under their names.
-
-    Each dict is a full users row plus `at_lat` / `at_lng` (where they would post from),
-    sorted nearest first. Used only by the prototype demo auto-reply.
-    """
-    rows = conn.execute(
-        "SELECT u.*, COALESCE(mc.lat, u.home_lat) AS at_lat, COALESCE(mc.lng, u.home_lng) AS at_lng"
-        " FROM users u LEFT JOIN merchants mc ON mc.owner_user_id = u.id"
-        " WHERE u.password_hash IS NULL AND COALESCE(mc.lat, u.home_lat) IS NOT NULL AND u.id != ?",
-        (exclude_user_id or "",),
-    )
-    found = []
-    for row in rows:
-        d = haversine_m(lat, lng, row["at_lat"], row["at_lng"])
-        if d <= radius_m:
-            found.append((d, dict(row)))
-    found.sort(key=lambda pair: pair[0])
-    return [user for _, user in found]

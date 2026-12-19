@@ -1,9 +1,9 @@
 // features/session/wall.js — the sign-in wall. Everyone signs in (ARCHITECTURE §4):
 // without a session the app shows only this over the map, and session.init() waits
 // for it, so no feature starts (or asks the server for anything) before sign-in.
-// It offers the email form when the server has real accounts and the demo account
-// list in demo mode (both from signin.js); if /auth/config can't be read it offers a
-// retry and nothing else (fail closed).
+// It offers the email form when the server has real accounts, the demo account list
+// in demo mode, and the language switch (all from signin.js). If /auth/config can't
+// be read it offers a retry and nothing else (fail closed).
 
 /**
  * Show the wall until the store has a signed-in user. signin: createSignIn(...);
@@ -18,7 +18,8 @@ export function signInWall(ctx, signin, authConfig) {
       h('div', { class: 'card session-wall-card' },
         h('h1', { id: 'session-wall-title', class: 'session-wall-title' }, t('session.wall.title')),
         h('p', { class: 'session-wall-lead' }, t('session.wall.lead')),
-        body));
+        body,
+        signin.languageSection()));
     document.body.appendChild(el);
 
     function done() {

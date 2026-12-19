@@ -1,11 +1,34 @@
 // features/session/signin.js — the sign-in pieces shared by the sign-in wall (wall.js)
-// and the account panel (account.js): the email sign-in / sign-up form and the demo
-// account list (demo mode only). Both call onDone() after an attempt; the caller
+// and the account panel (account.js): the email sign-in / sign-up form, the demo
+// account list (demo mode only) and the language switch. Both call onDone() after an attempt; the caller
 // decides what to show next.
+
+import { setLang, getLang } from '../../core/i18n.js';
+
+// English first (default). `script` is the BCP 47 tag used to name the language in
+// its own script (Intl.DisplayNames), so a reader can find it whatever the UI language.
+const LANG_OPTIONS = [
+  { id: 'en', script: 'en' },
+  { id: 'zh-TW', script: 'zh-Hant' },
+  { id: 'ja', script: 'ja' },
+];
+
+/** The language's own name ("English", Traditional Chinese in its own script), or null. */
+function nativeLanguageName(tag) {
+  try {
+    if (typeof Intl === 'object' && typeof Intl.DisplayNames === 'function') {
+      const name = new Intl.DisplayNames([tag], { type: 'language' }).of(tag);
+      if (name && name !== tag) return name.charAt(0).toUpperCase() + name.slice(1);
+    }
+  } catch (err) {
+    /* older browser: fall back to the translated name */
+  }
+  return null;
+}
 
 let demoAccounts = null; // cached /auth/demo-accounts result
 
-/** actions: {login(email, pw), signup(email, pw, name), switchAccount(userId)} → {authForm, demoSection} */
+/** actions: {login(email, pw), signup(email, pw, name), switchAccount(userId)} → {authForm, demoSection, languageSection} */
 export function createSignIn(ctx, actions) {
   const h = ctx.dom.h;
   const t = ctx.t;
@@ -135,9 +158,32 @@ export function createSignIn(ctx, actions) {
     listHost.classList.add('is-busy');
     actions.switchAccount(user.id).then(onDone, function (err) {
       ctx.ui.toastError(err);
+      // Usable again (the wall stays and does not re-render; the panel re-renders anyway).
+      ctx.dom.qsa('button', listHost).forEach(function (b) { b.disabled = b.classList.contains('is-current'); });
+      listHost.classList.remove('is-busy');
       onDone();
     });
   }
 
-  return { authForm: authForm, demoSection: demoSection };
+  function languageSection() {
+    const current = getLang();
+    return h('section', { class: 'session-section' },
+      h('h3', { class: 'section-title' }, t('session.lang.title')),
+      h('div', { class: 'segmented', role: 'group', 'aria-label': t('session.lang.title') }, LANG_OPTIONS.map(function (opt) {
+        const active = opt.id === current;
+        const translated = t('session.lang.name.' + opt.id);
+        const native = nativeLanguageName(opt.script);
+        return h('button', {
+          type: 'button',
+          class: 'segmented-btn' + (active ? ' is-active' : ''),
+          'aria-pressed': active ? 'true' : 'false',
+          lang: native ? opt.id : null,
+          title: active ? translated : t('session.lang.switchTo', { name: translated }),
+          'on:click': function () { setLang(opt.id); },
+        }, native || translated);
+      }))
+    );
+  }
+
+  return { authForm: authForm, demoSection: demoSection, languageSection: languageSection };
 }

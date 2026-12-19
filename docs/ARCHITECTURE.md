@@ -8,7 +8,7 @@ Stratum opens straight onto a map. The map has two modes, and you can switch bet
 
 | Mode | Purpose | Data source |
 |---|---|---|
-| 🧭 **Discover** (public) | Hidden gems recommended by local merchants, reviews, nearby group chat | Partner merchants (they provide local recommendations, we provide exposure) |
+| 🧭 **Discover** (shared: every signed-in account sees the same places and nearby chat) | Hidden gems recommended by local merchants, reviews, nearby group chat | Partner merchants (they provide local recommendations, we provide exposure) |
 | 👣 **Footprints** (private) | Your own and your friends' travel trails, time capsules (plus strangers' public capsules nearby under **All**, the default; **Friends** or **Me** narrow the map) | Google Maps Timeline exports imported by users, capsules created by users |
 
 ### Account types and roles

@@ -8,7 +8,7 @@ import time
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from backend.app.core.areas import preset_by_id
+from backend.app.core.areas import area_label_for, preset_by_id
 from backend.app.core.db import get_conn
 from backend.app.core.geo import haversine_m
 from backend.app.core.ids import new_id, now_iso, parse_iso
@@ -378,6 +378,20 @@ def test_ws_unpositioned_connection_gets_no_messages(client, auth):
         assert nearby(client, DEMACHI)["online_count"] == 0  # not positioned -> not counted
 
 
+def test_presence_counts_the_snapped_position_only(client, auth):
+    """online_count is public (no sign-in): a 50 m circle around someone's real spot must not
+    find them. They are counted at their position snapped to PRESENCE_GRID_M."""
+    from backend.app.features.chat.ws import PRESENCE_GRID_M
+    centre = service.coarse_position(DEMACHI["lat"], DEMACHI["lng"], PRESENCE_GRID_M)
+    exact = {"lat": centre[0] + 400 / 111320.0, "lng": centre[1]}  # ~400 m from its presence point
+    assert service.coarse_position(exact["lat"], exact["lng"], PRESENCE_GRID_M) == centre
+    with ws_connect(client, auth, "u_mika") as mika:
+        send_position(mika, exact)
+        assert mika.receive_json() == {"type": "presence", "online_count": 1}
+        assert nearby(client, exact, radius_m=50)["online_count"] == 0
+        assert nearby(client, {"lat": centre[0], "lng": centre[1]}, radius_m=50)["online_count"] == 1
+
+
 def test_parse_position():
     assert parse_position({"lat": 35, "lng": 135}) == {"lat": 35.0, "lng": 135.0, "radius_m": 3000.0}
     assert parse_position({"lat": 35, "lng": 135, "radius_m": 10})["radius_m"] == 50
@@ -576,3 +590,32 @@ def test_stored_message_has_only_the_coarse_position(client, auth, db):
     row = db.execute("SELECT lat, lng FROM chat_messages WHERE id = ?", (msg["id"],)).fetchone()
     assert (row["lat"], row["lng"]) == service.coarse_position(exact["lat"], exact["lng"])
     assert (row["lat"], row["lng"]) != (exact["lat"], exact["lng"])
+
+
+ASAHIKAWA = {"lat": 43.77062, "lng": 142.36498}  # outside every known area: labels are coordinates
+
+
+def test_area_label_is_computed_from_the_published_position(client, auth):
+    """Outside the known areas the label is a coordinate: it must be the snapped point's,
+    or it would say where the author stood more precisely than lat/lng do."""
+    published = service.coarse_position(ASAHIKAWA["lat"], ASAHIKAWA["lng"])
+    assert area_label_for(*published) != area_label_for(ASAHIKAWA["lat"], ASAHIKAWA["lng"])
+    msg = post(client, auth("u_leo"), "Anyone around?", ASAHIKAWA).json()["message"]
+    assert msg["area_label"] == area_label_for(*published)
+    listed = nearby(client, ASAHIKAWA)["messages"]
+    assert [m["area_label"] for m in listed if m["id"] == msg["id"]] == [area_label_for(*published)]
+
+
+def test_old_exact_coordinate_labels_are_relabelled(client, db):
+    """Rows written before the fix hold the exact spot (lat/lng and a coordinate label);
+    both are published from the snapped point only."""
+    message_id = new_id("msg")
+    db.execute("INSERT INTO chat_messages (id, user_id, body, lat, lng, area_label, author_role, created_at)"
+               " VALUES (?, 'u_leo', 'stored exactly', ?, ?, ?, 'traveler', ?)",
+               (message_id, ASAHIKAWA["lat"], ASAHIKAWA["lng"],
+                area_label_for(ASAHIKAWA["lat"], ASAHIKAWA["lng"]), now_iso()))
+    db.commit()
+    published = service.coarse_position(ASAHIKAWA["lat"], ASAHIKAWA["lng"])
+    listed = [m for m in nearby(client, ASAHIKAWA)["messages"] if m["id"] == message_id]
+    assert [(m["lat"], m["lng"], m["area_label"]) for m in listed] == [
+        (published[0], published[1], area_label_for(*published))]

@@ -9,7 +9,9 @@
 // Data flow: GET /chat/nearby fills the list when the panel opens (and when the
 // position changes while it is open); the WebSocket streams new messages and the
 // online count; POST /chat/messages sends. The POST response and the WS echo are
-// the same message, deduped by id.
+// the same message, deduped by id. After the socket reconnects, the list is
+// fetched again (messages posted while it was down are never pushed); with the
+// panel closed, the missed ones count as unread.
 //
 // Area anchor: the cached messages (and the unread badge) belong to the position
 // they were loaded around (state.anchor). Small moves keep them; once the user is
@@ -77,6 +79,7 @@ export function init(ctx) {
     getPosition: function () { return ctx.store.get().position; },
     radiusM: RADIUS_M,
     onMessage: onLiveMessage,
+    onReconnect: catchUp,
     onPresence: function (n) {
       state.online = n;
       if (view) view.setOnline(n);
@@ -133,7 +136,18 @@ export function init(ctx) {
     state.liveDuringFetch = null;
   }
 
-  function fetchNearby(forceScroll) {
+  /** Messages in `list` posted after everything cached, not by me: what a closed panel missed. */
+  function countMissed(list) {
+    const cached = messages.list('all', null);
+    const newest = cached.length ? cached[cached.length - 1].created_at : '';
+    const me = myId();
+    return list.filter(function (m) {
+      return m.created_at > newest && (!m.user || m.user.id !== me);
+    }).length;
+  }
+
+  /** opts.countUnread: the panel is closed and the response may hold missed messages. */
+  function fetchNearby(forceScroll, opts) {
     const pos = ctx.store.get().position;
     if (!pos) return;
     window.clearTimeout(refetchTimer);
@@ -147,12 +161,17 @@ export function init(ctx) {
     ctx.api.get('/chat/nearby', { lat: at.lat, lng: at.lng, radius_m: RADIUS_M, limit: FETCH_LIMIT })
       .then(function (res) {
         if (seq !== state.fetchSeq) return; // superseded: newer fetch, move, account switch or close
+        const missed = opts && opts.countUnread && !view ? countMissed(res.messages) : 0;
         messages.reset(res.messages, state.liveDuringFetch);
         state.liveDuringFetch = null;
         state.anchor = at;
         state.areaLabel = res.area_label;
         state.online = res.online_count;
         state.loadState = 'ready';
+        if (missed) {
+          state.unread += missed;
+          updateBadge();
+        }
         if (!view) return;
         panel.setTitle(headerTitle());
         view.setOnline(state.online);
@@ -162,7 +181,7 @@ export function init(ctx) {
         if (seq !== state.fetchSeq) return;
         state.liveDuringFetch = null;
         state.loadState = messages.size() ? 'ready' : 'error'; // empty cache -> error + retry
-        ctx.ui.toastError(err, t('chat.loadFailed'));
+        if (view) ctx.ui.toastError(err, t('chat.loadFailed')); // a closed panel's catch-up fails quietly
         render();
       });
   }
@@ -218,6 +237,16 @@ export function init(ctx) {
       state.unread += 1;
       updateBadge();
     }
+  }
+
+  /**
+   * The socket is live again after a drop: reload what it missed. With the panel open the
+   * list refreshes; closed, only a cache that exists is refreshed (opening the panel fetches
+   * anyway), and the new messages count as unread.
+   */
+  function catchUp() {
+    if (view) fetchNearby(false);
+    else if (state.anchor) fetchNearby(false, { countUnread: true });
   }
 
   function sendMessage(body) {

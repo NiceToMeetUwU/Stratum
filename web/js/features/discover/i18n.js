@@ -91,7 +91,8 @@ const messages = {
     'discover.merchant.places': '他們推薦的地點',
     'discover.merchant.loadFailed': '無法載入商家資訊',
 
-    'discover.console.fab': '商家後台',
+    'discover.account.group': '商家',
+    'discover.console.entry': '商家後台',
     'discover.console.title': '🏪 商家後台',
     'discover.console.intro': '你推薦的地點會出現在附近使用者的地圖上，並標示為你的在地推薦。',
     'discover.console.add': '＋ 新增推薦地點',
@@ -148,7 +149,7 @@ const messages = {
     'discover.spot.deleteConfirm': '要刪除 {name} 嗎？它的評論也會一起刪除，且無法復原。',
     'discover.spot.deleted': '已刪除 {name}',
 
-    'discover.join.fab': '商家加入',
+    'discover.join.entry': '商家加入',
     'discover.join.title': '🏪 給商家',
     'discover.join.intro': '在地商家推薦自己喜愛的附近好去處，旅人就能在這裡找到。商家可以用 Stratum 團隊提供的代碼加入。',
     'discover.join.step1': '用你自己的帳號登入（不能用共用的示範帳號）。',
@@ -269,7 +270,8 @@ const messages = {
     'discover.merchant.places': 'Their picks',
     'discover.merchant.loadFailed': 'Could not load this merchant',
 
-    'discover.console.fab': 'Merchant console',
+    'discover.account.group': 'Shop',
+    'discover.console.entry': 'Merchant console',
     'discover.console.title': '🏪 Merchant console',
     'discover.console.intro': 'Places you recommend appear on nearby users\' maps, credited to you.',
     'discover.console.add': '+ Add a recommendation',
@@ -326,7 +328,7 @@ const messages = {
     'discover.spot.deleteConfirm': 'Delete {name}? Its reviews are deleted too. This cannot be undone.',
     'discover.spot.deleted': '{name} was deleted',
 
-    'discover.join.fab': 'For shop owners',
+    'discover.join.entry': 'For shop owners',
     'discover.join.title': '🏪 For shop owners',
     'discover.join.intro': 'Local shops recommend the places they love nearby, and travelers find them here. A shop joins with a code from the Stratum team.',
     'discover.join.step1': 'Sign in with your own account (not a shared demo account).',
@@ -443,7 +445,8 @@ const messages = {
     'discover.merchant.places': 'このお店のおすすめ',
     'discover.merchant.loadFailed': 'このお店を読み込めませんでした',
 
-    'discover.console.fab': 'お店の管理画面',
+    'discover.account.group': 'お店',
+    'discover.console.entry': 'お店の管理画面',
     'discover.console.title': '🏪 お店の管理画面',
     'discover.console.intro': 'あなたがおすすめした場所は、近くの人の地図に、あなたのおすすめとして表示されます。',
     'discover.console.add': '＋ おすすめを追加',
@@ -500,7 +503,7 @@ const messages = {
     'discover.spot.deleteConfirm': '「{name}」を削除しますか？口コミも削除されます。元に戻せません。',
     'discover.spot.deleted': '「{name}」を削除しました',
 
-    'discover.join.fab': 'お店の方へ',
+    'discover.join.entry': 'お店の方へ',
     'discover.join.title': '🏪 お店の方へ',
     'discover.join.intro': '地元のお店が近くのお気に入りの場所をおすすめし、旅行者はここでそれを見つけます。お店は、Stratumチームが渡すコードで参加できます。',
     'discover.join.step1': '自分のアカウントでログインします（共用のデモアカウントは使えません）。',

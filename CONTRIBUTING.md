@@ -67,7 +67,7 @@ Using `photos` as an example:
 **Frontend**
 1. Create `web/js/features/photos/index.js` (`export function init(ctx) {...}`) and `i18n.js` (`registerMessages({ en: {...}, 'zh-TW': {...}, ja: {...} })`, keys starting with `photos.`).
 2. Add it to `FEATURES` in `web/js/main.js`; put styles in `web/css/features/photos.css` (class prefix `.photos-`) and add a `<link>` in `web/index.html`.
-3. Use `ctx.map.layer('photos')` for map layers and add/remove them on `mode:changed`; `ctx.ui.addFab({..., modes: ['discover']})` for buttons; `ctx.ui.openPanel()` for panels.
+3. Use `ctx.map.layer('photos')` for map layers and add/remove them on `mode:changed`; `ctx.ui.addFab({..., modes: ['discover']})` for map buttons; `ctx.ui.addAccountItem({...})` for a page people open from the account panel; `ctx.ui.openPanel()` for panels.
 4. Guard every fetch that can be superseded with a sequence number, bumped as soon as its inputs change (ARCHITECTURE §5, "Async UI state").
 5. After changing data, `ctx.events.emit('data:changed', {kind: 'photos'})`.
 

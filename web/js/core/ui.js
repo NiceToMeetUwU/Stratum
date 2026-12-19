@@ -1,6 +1,6 @@
 // core/ui.js — shared UI building blocks (ARCHITECTURE §5).
 //   toast, openPanel/closePanel, openModal/closeModal, confirm, addFab,
-//   roleBadge, avatar, timeAgo, stars, starInput, formatDate.
+//   addAccountItem/accountItems, roleBadge, avatar, timeAgo, stars, starInput, formatDate.
 // Hosts (#panel-host, #modal-host, #toast-host, #fab-stack) live in index.html.
 
 import { store } from './store.js';
@@ -12,6 +12,8 @@ const ANIM_MS = 240;
 let panelState = null; // {id, el, onClose, returnFocus}
 let modalState = null; // {el, dialog, onClose, returnFocus}
 const fabs = new Map(); // id -> {el, modes}
+const accountEntries = new Map(); // id -> {id, group, icon, label, onClick, visible, order, seq}
+let accountSeq = 0;              // registration counter: ties in `order` keep this order
 
 function reducedMotion() {
   return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -356,6 +358,41 @@ function addFab(opts) {
   };
 }
 
+// ---- account panel entries -------------------------------------------------
+// Features put their own pages ("My footprints", "For shop owners", ...) into the
+// account panel without importing the session feature: they register entries here,
+// and the account panel lists them.
+
+/**
+ * ui.addAccountItem({id, group, icon, label, onClick, visible?, order?}) → {remove()}.
+ * `group` is a heading shared by entries; `visible(state)` decides per render
+ * (default: signed in); lower `order` comes first (default 0, then registration
+ * order). Clicking an entry closes the account panel, then calls onClick.
+ */
+function addAccountItem(opts) {
+  const options = opts || {};
+  const id = options.id || 'account-' + accountSeq;
+  const previous = accountEntries.get(id); // re-registering an id keeps its place
+  accountEntries.set(id, {
+    id: id,
+    group: options.group || '',
+    icon: options.icon || '•',
+    label: options.label || id,
+    onClick: options.onClick || function () {},
+    visible: options.visible || function (state) { return !!state.me; },
+    order: options.order || 0,
+    seq: previous ? previous.seq : accountSeq++,
+  });
+  return { remove: function () { accountEntries.delete(id); } };
+}
+
+/** The account entries visible for store state `state`, by order, then registration. */
+function accountItems(state) {
+  return Array.from(accountEntries.values())
+    .filter(function (item) { return item.visible(state); })
+    .sort(function (a, b) { return a.order - b.order || a.seq - b.seq; });
+}
+
 // ---- small display helpers -----------------------------------------------
 
 const ROLE_ICONS = { local: '🏠', traveler: '🧳', merchant: '🏪' };
@@ -500,6 +537,8 @@ export const ui = {
   closeModal,
   confirm,
   addFab,
+  addAccountItem,
+  accountItems,
   roleIcon,
   roleBadge,
   avatar,

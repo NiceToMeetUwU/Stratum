@@ -37,17 +37,10 @@ export function createConsole(app) {
         if (view !== v) return;
         view = null;
         resetLocationPick(ctx);
-        app.setConsoleActive(false);
       },
     });
     view = v;
-    app.setConsoleActive(true);
     loadList(v);
-  }
-
-  function toggle() {
-    if (ui.currentPanel() === CONSOLE_PANEL) ui.closePanel(CONSOLE_PANEL);
-    else open();
   }
 
   /** Account switched: close for non-merchants, reload for the new merchant. */
@@ -191,5 +184,5 @@ export function createConsole(app) {
     focusIfMouse(name, back); // the button that opened this form is gone
   }
 
-  return { open: open, toggle: toggle, onSessionChanged: onSessionChanged, isMerchant: isMerchant };
+  return { open: open, onSessionChanged: onSessionChanged, isMerchant: isMerchant };
 }

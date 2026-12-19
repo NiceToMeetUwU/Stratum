@@ -1,6 +1,8 @@
 // features/session/account.js — avatar button in the top bar and the account
-// panel: current user card, profile + home area + friends (profile.js), sign out,
-// email sign-in / sign-up, demo account switcher (demo mode only), language toggle.
+// panel: current user card, profile + home area + bio + friends (profile.js), the
+// entries other features add with ui.addAccountItem (e.g. "My footprints", "For shop
+// owners"), sign out, email sign-in / sign-up, demo account switcher (demo mode only),
+// language toggle.
 
 import { setLang, getLang } from '../../core/i18n.js';
 import { createProfileUI } from './profile.js';
@@ -62,12 +64,14 @@ export function createAccountUI(ctx, actions) {
   }
 
   function renderPanel(content) {
+    function rerender() {
+      if (ctx.ui.currentPanel() === PANEL_ID) renderPanel(content);
+    }
     ctx.dom.clear(content);
-    content.appendChild(currentUserCard());
+    content.appendChild(currentUserCard(rerender));
     if (ctx.store.get().me) {
-      content.appendChild(profile.profileSection(function () {
-        if (ctx.ui.currentPanel() === PANEL_ID) renderPanel(content);
-      }));
+      content.appendChild(profile.profileSection(rerender));
+      entrySections().forEach(function (section) { content.appendChild(section); });
       content.appendChild(profile.friendsSection());
     }
     const authHost = h('div');
@@ -78,6 +82,35 @@ export function createAccountUI(ctx, actions) {
     actions.authConfig().then(function (cfg) {
       if (cfg.accounts) authHost.appendChild(authSection(content));
       if (cfg.demo_login) demoHost.appendChild(demoSection(content));
+    });
+  }
+
+  /** One section per group of the entries features registered (ui.addAccountItem). */
+  function entrySections() {
+    const groups = [];
+    ctx.ui.accountItems(ctx.store.get()).forEach(function (item) {
+      let group = groups.filter(function (g) { return g.title === item.group; })[0];
+      if (!group) {
+        group = { title: item.group, items: [] };
+        groups.push(group);
+      }
+      group.items.push(item);
+    });
+    return groups.map(function (group) {
+      return h('section', { class: 'session-section' },
+        group.title ? h('h3', { class: 'section-title' }, group.title) : null,
+        h('ul', { class: 'session-account-list' }, group.items.map(function (item) {
+          return h('li', null, h('button', {
+            type: 'button',
+            class: 'session-account-row',
+            'on:click': function () {
+              ctx.ui.closePanel(PANEL_ID);
+              item.onClick();
+            },
+          },
+            h('span', { class: 'session-entry-icon', 'aria-hidden': 'true' }, item.icon),
+            h('span', { class: 'session-account-name' }, item.label)));
+        })));
     });
   }
 
@@ -186,7 +219,8 @@ export function createAccountUI(ctx, actions) {
     return form;
   }
 
-  function currentUserCard() {
+  /** Avatar, name, account type and bio (edited in place); onDone re-renders the panel. */
+  function currentUserCard(onDone) {
     const me = ctx.store.get().me;
     if (!me) return h('div', { class: 'card session-me' }, h('p', { class: 'muted' }, t('session.account.notSignedIn')));
     const typeEl = me.account_type === 'merchant'
@@ -197,7 +231,7 @@ export function createAccountUI(ctx, actions) {
       h('div', { class: 'session-me-info' },
         h('div', { class: 'session-me-name' }, me.display_name),
         h('div', { class: 'session-me-meta' }, typeEl), // home area: profile.js
-        me.bio ? h('p', { class: 'session-me-bio' }, me.bio) : null
+        profile.bioControls(onDone)
       )
     );
   }

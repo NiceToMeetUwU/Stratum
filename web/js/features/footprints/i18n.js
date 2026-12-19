@@ -48,7 +48,7 @@ const messages = {
     'footprints.memories.failed': 'Could not load nearby memories',
 
     // import
-    'footprints.import.fab': 'Import footprints',
+    'footprints.import.entry': 'Import footprints',
     'footprints.import.title': '⬆ Import footprints',
     'footprints.import.guideTitle': 'How do I export my Google Maps timeline?',
     'footprints.import.guideAndroid': 'Android: phone Settings › Location › Location services › Timeline › Export Timeline data',
@@ -142,7 +142,7 @@ const messages = {
     'footprints.source.manual': 'Added manually',
 
     // my imports
-    'footprints.mine.fab': 'My footprints',
+    'footprints.mine.entry': 'My footprints',
     'footprints.mine.title': '🗂 My footprints',
     'footprints.mine.empty': 'You have not imported any footprints yet',
     'footprints.mine.emptyCta': '⬆ Import your first trip',
@@ -206,7 +206,7 @@ const messages = {
     'footprints.memories.failed': '無法載入附近的回憶',
 
     // import
-    'footprints.import.fab': '匯入足跡',
+    'footprints.import.entry': '匯入足跡',
     'footprints.import.title': '⬆ 匯入足跡',
     'footprints.import.guideTitle': '怎麼從 Google 地圖匯出時間軸？',
     'footprints.import.guideAndroid': 'Android：手機「設定」› 位置 › 位置資訊服務 › 時間軸 › 匯出時間軸資料',
@@ -292,7 +292,7 @@ const messages = {
     'footprints.source.manual': '手動新增',
 
     // my imports
-    'footprints.mine.fab': '我的足跡',
+    'footprints.mine.entry': '我的足跡',
     'footprints.mine.title': '🗂 我的足跡',
     'footprints.mine.empty': '你還沒有匯入任何足跡',
     'footprints.mine.emptyCta': '⬆ 匯入第一段旅程',
@@ -349,7 +349,7 @@ const messages = {
     'footprints.memories.intro': '友だちがこのあたりで訪れた場所（{radius}以内）',
     'footprints.memories.failed': '近くの思い出を読み込めませんでした',
 
-    'footprints.import.fab': '足あとを取り込む',
+    'footprints.import.entry': '足あとを取り込む',
     'footprints.import.title': '⬆ 足あとを取り込む',
     'footprints.import.guideTitle': 'Google マップのタイムラインを書き出すには？',
     'footprints.import.guideAndroid': 'Android：スマホの設定 › 位置情報 › 位置情報サービス › タイムライン › タイムライン データをエクスポート',
@@ -434,7 +434,7 @@ const messages = {
     'footprints.source.seed': 'デモデータ',
     'footprints.source.manual': '手動で追加',
 
-    'footprints.mine.fab': '自分の足あと',
+    'footprints.mine.entry': '自分の足あと',
     'footprints.mine.title': '🗂 自分の足あと',
     'footprints.mine.empty': 'まだ足あとを取り込んでいません',
     'footprints.mine.emptyCta': '⬆ 最初の旅を取り込む',

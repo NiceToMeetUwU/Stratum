@@ -13,7 +13,12 @@ from ..core.seeding import SEED_CREATED_AT, insert_rows, table_is_empty
 from ..features.users.usernames import demo_username
 
 USER_COLUMNS = ("id", "account_type", "display_name", "avatar", "color",
-                "home_label", "home_lat", "home_lng", "bio", "created_at", "username")
+                "home_label", "home_lat", "home_lng", "bio", "created_at", "username",
+                "is_developer")
+
+# Developer accounts (ARCHITECTURE §4 "Developer accounts"): they keep the development
+# tools. Every other seed user, like every new account, is a normal user.
+DEVELOPER_IDS = frozenset({"u_an", "u_mika", "u_sora", "u_megan", "u_sam"})
 
 # (id, account_type, display_name, avatar, color, home_label, home_lat, home_lng, bio)
 USERS = [
@@ -54,9 +59,10 @@ FRIEND_PAIRS = [("u_an", "u_jay"), ("u_an", "u_mika"), ("u_jay", "u_mika")]
 
 def insert_users(conn: Connection, users: Sequence[tuple], skip_existing: bool = False) -> None:
     """Users given as (id, account_type, display_name, avatar, color, home_label, home_lat,
-    home_lng, bio)."""
+    home_lng, bio). is_developer follows DEVELOPER_IDS."""
     insert_rows(conn, "users", USER_COLUMNS,
-                [u + (SEED_CREATED_AT, demo_username(u[0])) for u in users], skip_existing)
+                [u + (SEED_CREATED_AT, demo_username(u[0]), u[0] in DEVELOPER_IDS) for u in users],
+                skip_existing)
 
 
 def insert_friendships(conn: Connection, pairs: Sequence[Tuple[str, str]]) -> None:

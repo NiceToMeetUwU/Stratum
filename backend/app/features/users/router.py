@@ -16,7 +16,9 @@ from ...core import access, config
 from ...core.areas import PRESETS, area_label_for
 from ...core.db import Connection, conn_dep, transaction
 from ...core.schemas import Context, QLat, QLng, UserMe, UserPublic, user_me, user_public
-from ...core.security import clear_session_cookie, get_current_user, request_token, set_session_cookie
+from ...core.security import (
+    clear_session_cookie, get_current_user, get_developer_user, request_token, set_session_cookie,
+)
 from . import passwords, role_service, service
 from .schemas import (
     AuthConfigOut, DemoLoginIn, FriendRequestIn, FriendRequestsOut, FriendStatusOut,
@@ -269,8 +271,9 @@ def remove_friend(
     return {"ok": True}
 
 
-@router.get("/presets", response_model=Dict[str, List[Preset]], dependencies=[Depends(get_current_user)])
+@router.get("/presets", response_model=Dict[str, List[Preset]], dependencies=[Depends(get_developer_user)])
 def presets() -> Dict[str, Any]:
+    """Location simulator presets: a developer tool (403 for other accounts)."""
     return {"presets": PRESETS}
 
 

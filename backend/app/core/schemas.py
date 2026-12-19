@@ -40,6 +40,8 @@ class UserMe(UserPublic):
     home_lng: Optional[float] = None
     bio: str = ""
     is_shop_owner: bool = False
+    # Developer account (ARCHITECTURE §4 "Developer accounts"): gets the development tools.
+    is_developer: bool = False
 
 
 class Context(BaseModel):
@@ -64,4 +66,5 @@ def user_me(row: Mapping[str, Any]) -> Dict[str, Any]:
     data.update({f: row[f] for f in _ME_EXTRA_FIELDS})
     # "I'm a shop owner" (users.is_shop_owner, 0/1); a merchant always is one.
     data["is_shop_owner"] = bool(row["is_shop_owner"]) or row["account_type"] == "merchant"
+    data["is_developer"] = bool(row["is_developer"])
     return data

@@ -1,5 +1,7 @@
 /* tokens.css — design tokens (SHARED: core owner). Features use these variables;
    never hard-code brand colors in feature CSS. */
+/* For now css/polish.css (loaded last) overrides the colour values below: change colours there
+   until they move back here after the pitch. */
 
 :root {
   /* Mode accents */

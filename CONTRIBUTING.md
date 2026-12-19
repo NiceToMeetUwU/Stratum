@@ -15,7 +15,7 @@ Work is split by feature, with the same names on the backend and the frontend. U
 | Time capsules | `backend/app/features/capsules/` | `web/js/features/capsules/`, `web/css/features/capsules.css` | |
 | Stamps (stamp areas, collection, badges) | `backend/app/features/stamps/` | `web/js/features/stamps/`, `web/css/features/stamps.css` | Areas in `areas.py`, stamp picks in `scoring.py` |
 | Onboarding (welcome sheet, one-time tips) | none (client only) | `web/js/features/onboarding/`, `web/css/features/onboarding.css` | Design in `docs/design/onboarding.md` |
-| **Shared (core)** | `backend/app/core/`, `backend/app/main.py`, `backend/app/seed/__init__.py` and `cli.py`, `supabase/` (migrations and config) | `web/index.html`, `web/manifest.webmanifest`, `web/icons/`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell}.css` | Call out changes in the PR description and tell everyone |
+| **Shared (core)** | `backend/app/core/`, `backend/app/main.py`, `backend/app/seed/__init__.py` and `cli.py`, `supabase/` (migrations and config) | `web/index.html`, `web/manifest.webmanifest`, `web/icons/`, `web/js/main.js`, `web/js/core/`, `web/js/i18n/core.js`, `web/css/{tokens,base,shell,polish}.css` | Call out changes in the PR description and tell everyone |
 | **Shared (project and deploy)** | `render.yaml`, `.github/workflows/`, `requirements*.txt`, `.env.example`, `CLAUDE.md` | | The same callout. Deploy settings change the public demo |
 | Docs and tooling | `docs/`, `README.md`, `CONTRIBUTING.md`, `scripts/check_*.py`, `.claude/launch.json` | | Update the docs first when a cross-module contract changes |
 

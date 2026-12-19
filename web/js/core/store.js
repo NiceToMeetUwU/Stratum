@@ -1,7 +1,7 @@
 // core/store.js — single app state object with change subscriptions.
 //
 // Shared keys (ARCHITECTURE §5): me, friends, position, context, mode,
-// lang, pickingLocation, showStrangerCapsules. Feature keys use a prefix, e.g. 'discover.category'.
+// lang, pickingLocation, peopleScope. Feature keys use a prefix, e.g. 'discover.category'.
 //
 // Persistence: every key in `store.persistKeys` is mirrored to localStorage.
 // A feature that wants its own key persisted should do, during init():
@@ -9,6 +9,8 @@
 //     store.restore(['discover.category']);   // load the saved value now
 
 const STORAGE_PREFIX = 'stratum:';
+// Keys no longer used; restore() removes their saved values.
+const RETIRED_KEYS = ['showStrangerCapsules']; // replaced by peopleScope
 
 /** UI language before the user picks one: Japanese when the browser's first language is Japanese (a phone set to
  *  Japanese), otherwise English. A language picked in the account menu is saved and always wins over this. */
@@ -31,10 +33,13 @@ let state = {
   mode: 'discover',
   lang: initialLang(), // UI language: 'en' (default), 'zh-TW' or 'ja'
   pickingLocation: false,
+  // Whose trails and capsules the Footprints map shows: 'all' (you, friends and strangers'
+  // public capsules nearby), 'friends' or 'me'. Set by the Footprints bar, read by capsules.
+  peopleScope: 'all',
 };
 
 const subscribers = new Set();
-const persistKeys = new Set(['lang', 'position', 'mode']);
+const persistKeys = new Set(['lang', 'position', 'mode', 'peopleScope']);
 
 function storageGet(key) {
   try {
@@ -91,6 +96,7 @@ function subscribe(fn) {
 
 /** Load persisted values from localStorage (all persistKeys, or only `keys`). */
 function restore(keys) {
+  if (!keys) RETIRED_KEYS.forEach(function (k) { storageSet(k, null); });
   const list = keys || Array.from(persistKeys);
   const partial = {};
   list.forEach(function (k) {

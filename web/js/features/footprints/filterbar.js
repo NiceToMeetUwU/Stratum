@@ -1,18 +1,47 @@
-// features/footprints/filterbar.js — friend filter chips in #mode-toolbar (footprints mode only).
+// features/footprints/filterbar.js — the Footprints bar in #mode-toolbar (footprints mode only)
+// and the rules for which trails the map draws.
 //
-// One avatar chip per person (me + store.friends) toggles their trails on/off.
-// Hidden owners persist in store key 'footprints.hiddenUserIds', per signed-in
-// account: { [meId]: [hidden userIds] } (switching account never inherits them).
-// A status slot shows loading / retry; "All trips" fits the map to visible trails.
-// The "Strangers" chip sets the shared store key 'showStrangerCapsules' (ARCHITECTURE §5):
-// off by default, persisted on this device; the capsules feature reads it.
+//   [All | Friends | Me]  whose trails and capsules show: the shared store key 'peopleScope'
+//                         (ARCHITECTURE §5; default 'all', which adds strangers' public
+//                         capsules nearby; the capsules feature reads it too)
+//   [👣 Trails]           trails on/off ('footprints.showTrails'): off leaves only the capsules
+//   [Trips ▾]             opens the trips dropdown (details.js): single people and trips
+//   status slot           loading spinner, or "Retry" after a failed load
+//
+// A trail is drawn when trailFilter(store)(trail) is true: trails on, its owner in the
+// scope, and neither the owner nor the trip hidden in the dropdown. Hidden owners and
+// trips persist per signed-in account ({[meId]: ids}): switching account never inherits them.
 
-export const HIDDEN_KEY = 'footprints.hiddenUserIds';
-export const STRANGERS_KEY = 'showStrangerCapsules';
+export const SCOPE_KEY = 'peopleScope';
+export const TRAILS_KEY = 'footprints.showTrails';
+export const HIDDEN_USERS_KEY = 'footprints.hiddenUserIds';
+export const HIDDEN_TRIPS_KEY = 'footprints.hiddenTripIds';
+/** The feature's own keys that persist on this device (the shared scope key persists in core). */
+export const PERSISTED_KEYS = [TRAILS_KEY, HIDDEN_USERS_KEY, HIDDEN_TRIPS_KEY];
 
-/** The persisted {meId: ids[]} map (older array-shaped values are ignored). */
-function hiddenByAccount(store) {
-  const v = store.get()[HIDDEN_KEY];
+const SCOPES = ['all', 'friends', 'me'];
+
+/** 'all' | 'friends' | 'me' ('all' for a missing or unknown value). */
+export function scopeOf(store) {
+  const v = store.get()[SCOPE_KEY];
+  return SCOPES.indexOf(v) > 0 ? v : 'all';
+}
+
+export function trailsOn(store) {
+  return store.get()[TRAILS_KEY] !== false;
+}
+
+/** Does the scope include `userId`'s trails? (Trails only ever belong to me or a friend.) */
+export function personInScope(store, userId) {
+  const scope = scopeOf(store);
+  if (scope === 'all') return true;
+  const me = store.get().me;
+  return (scope === 'me') === (!!me && me.id === userId);
+}
+
+/** The persisted {meId: ids[]} map of `key` (older array-shaped values are ignored). */
+function byAccount(store, key) {
+  const v = store.get()[key];
   return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 }
 
@@ -21,93 +50,119 @@ function accountKey(store) {
   return me ? me.id : '';
 }
 
-/** Owners hidden by the current account. */
-export function getHidden(store) {
-  const ids = hiddenByAccount(store)[accountKey(store)];
+/** Ids hidden by the current account under `key` (HIDDEN_USERS_KEY or HIDDEN_TRIPS_KEY). */
+export function getHidden(store, key) {
+  const ids = byAccount(store, key)[accountKey(store)];
   return Array.isArray(ids) ? ids : [];
 }
 
-export function setHidden(store, ids) {
-  const all = Object.assign({}, hiddenByAccount(store));
+/** The store.set() patch that makes `ids` the current account's hidden list under `key`. */
+function hiddenPatch(store, key, ids) {
+  const all = Object.assign({}, byAccount(store, key));
   all[accountKey(store)] = ids.slice();
-  store.set({ [HIDDEN_KEY]: all });
+  const patch = {};
+  patch[key] = all;
+  return patch;
+}
+
+/** Hide or show one id under `key`. */
+export function setHidden(store, key, id, hidden) {
+  const ids = getHidden(store, key).filter(function (x) { return x !== id; });
+  store.set(hiddenPatch(store, key, hidden ? ids.concat([id]) : ids));
+}
+
+/** trail → is it drawn? Snapshot of the current settings, cheap to call per trail. */
+export function trailFilter(store) {
+  const on = trailsOn(store);
+  const hiddenUsers = getHidden(store, HIDDEN_USERS_KEY);
+  const hiddenTrips = getHidden(store, HIDDEN_TRIPS_KEY);
+  return function (trail) {
+    const userId = trail.user && trail.user.id;
+    return on && personInScope(store, userId) &&
+      hiddenUsers.indexOf(userId) < 0 && hiddenTrips.indexOf(trail.id) < 0;
+  };
+}
+
+/** Make `userId`'s trip `tripId` drawable again (after an import or "Show on map"), in one store.set. */
+export function revealTrip(store, userId, tripId) {
+  const patch = {};
+  if (!personInScope(store, userId)) patch[SCOPE_KEY] = 'all';
+  if (!trailsOn(store)) patch[TRAILS_KEY] = true;
+  [[HIDDEN_USERS_KEY, userId], [HIDDEN_TRIPS_KEY, tripId]].forEach(function (pair) {
+    const ids = getHidden(store, pair[0]);
+    if (ids.indexOf(pair[1]) >= 0) {
+      Object.assign(patch, hiddenPatch(store, pair[0], ids.filter(function (x) { return x !== pair[1]; })));
+    }
+  });
+  store.set(patch);
 }
 
 /**
- * deps: { onFitAll(), onRetry(), trailOwners() → Set<userId> of owners with trails in the loaded map area }
- * → { el, render(), setStatus('loading'|'ready'|'empty'|'error') }
+ * deps: { onRetry(), onToggleDetails(), detailsId }
+ * → { el, detailsBtn, render(detailsOpen), setStatus('loading'|'ready'|'empty'|'error') }
  */
 export function createFilterBar(ctx, deps) {
   const h = ctx.dom.h;
   const t = ctx.t;
-  const chips = h('div', { class: 'fp-filter-chips', role: 'group', 'aria-label': t('footprints.toolbar.label') });
-  const status = h('span', { class: 'fp-filter-status', 'aria-live': 'polite' });
-  const allBtn = h(
-    'button',
-    { type: 'button', class: 'chipbar-chip fp-filter-all', title: t('footprints.toolbar.allLabel'), 'on:click': function () { deps.onFitAll(); } },
-    t('footprints.toolbar.all')
-  );
-  const strangersBtn = h('button', {
-    type: 'button',
-    class: 'chipbar-chip fp-chip fp-strangers',
-    title: t('footprints.toolbar.strangersLabel'),
-    'aria-label': t('footprints.toolbar.strangersLabel'),
-    'on:click': function () {
-      ctx.store.set({ [STRANGERS_KEY]: !ctx.store.get()[STRANGERS_KEY] });
-    },
-  }, h('span', { class: 'fp-strangers-icon', 'aria-hidden': 'true' }, '🌐'),
-  h('span', { class: 'fp-chip-name' }, t('footprints.toolbar.strangers')));
-  const el = h('div', { class: 'chipbar fp-filter', dataset: { modeOnly: 'footprints' } }, chips, strangersBtn, status, allBtn);
+  const store = ctx.store;
 
-  function renderStrangers() {
-    const on = !!ctx.store.get()[STRANGERS_KEY];
-    strangersBtn.classList.toggle('is-on', on);
-    strangersBtn.classList.toggle('is-off', !on);
-    strangersBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  }
-
-  function people() {
-    const s = ctx.store.get();
-    const list = s.me ? [s.me] : [];
-    return list.concat(s.friends || []);
-  }
-
-  function toggle(userId) {
-    const hidden = getHidden(ctx.store);
-    const i = hidden.indexOf(userId);
-    setHidden(ctx.store, i >= 0 ? hidden.filter(function (id) { return id !== userId; }) : hidden.concat([userId]));
-  }
-
-  function chip(user, isMe, owners, hidden) {
-    const on = hidden.indexOf(user.id) < 0;
-    const hasTrail = owners.has(user.id);
-    const name = isMe ? t('footprints.toolbar.me') : user.display_name;
-    return h(
-      'button',
-      {
-        type: 'button',
-        class: ['chipbar-chip', 'fp-chip', on ? 'is-on' : 'is-off', hasTrail ? '' : 'is-empty'],
-        style: { '--fp-color': user.color || 'var(--accent)' },
-        'aria-pressed': on ? 'true' : 'false',
-        'aria-label': t('footprints.toolbar.toggle', { name: user.display_name }),
-        title: hasTrail ? user.display_name : t('footprints.toolbar.noTrail', { name: user.display_name }),
-        'on:click': function () { toggle(user.id); },
+  const scopeButtons = SCOPES.map(function (scope) {
+    return h('button', {
+      type: 'button',
+      class: 'chipbar-chip fp-scope-btn',
+      title: t('footprints.scope.' + scope + 'Title'),
+      'on:click': function () {
+        const patch = {};
+        patch[SCOPE_KEY] = scope;
+        store.set(patch);
       },
-      ctx.ui.avatar(user, 22),
-      h('span', { class: 'fp-chip-name' }, name)
-    );
-  }
+    }, t('footprints.scope.' + scope));
+  });
+  const scopeGroup = h('div', { class: 'fp-scope', role: 'group', 'aria-label': t('footprints.scope.label') }, scopeButtons);
 
-  function render() {
-    const me = ctx.store.get().me;
-    const owners = deps.trailOwners();
-    const hidden = getHidden(ctx.store);
-    ctx.dom.clear(chips);
-    people().forEach(function (user) {
-      chips.appendChild(chip(user, !!me && user.id === me.id, owners, hidden));
+  const trailsBtn = h('button', {
+    type: 'button',
+    class: 'chipbar-chip fp-trails-btn',
+    title: t('footprints.trails.title'),
+    'aria-label': t('footprints.trails.title'),
+    'on:click': function () {
+      const patch = {};
+      patch[TRAILS_KEY] = !trailsOn(store);
+      store.set(patch);
+    },
+  }, h('span', { class: 'fp-trails-icon', 'aria-hidden': 'true' }, '👣'),
+  h('span', { class: 'fp-trails-name' }, t('footprints.trails.label')));
+
+  const detailsBtn = h('button', {
+    type: 'button',
+    class: 'chipbar-chip fp-details-btn',
+    'aria-controls': deps.detailsId,
+    'aria-expanded': 'false',
+    'on:click': function () { deps.onToggleDetails(); },
+  }, t('footprints.details.button'), h('span', { class: 'fp-caret', 'aria-hidden': 'true' }, '▾'));
+
+  const status = h('span', { class: 'fp-filter-status', 'aria-live': 'polite' });
+  const el = h('div', {
+    class: 'chipbar fp-filter',
+    role: 'toolbar',
+    'aria-label': t('footprints.toolbar.label'),
+    dataset: { modeOnly: 'footprints' },
+  }, scopeGroup, trailsBtn, detailsBtn, status);
+
+  function render(detailsOpen) {
+    const scope = scopeOf(store);
+    scopeButtons.forEach(function (btn, i) {
+      const on = SCOPES[i] === scope;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    renderStrangers();
-    el.hidden = !me;
+    const on = trailsOn(store);
+    trailsBtn.classList.toggle('is-off', !on);
+    trailsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    detailsBtn.disabled = !on; // with the trails off there is nothing to pick
+    detailsBtn.classList.toggle('is-active', !!detailsOpen);
+    detailsBtn.setAttribute('aria-expanded', detailsOpen ? 'true' : 'false');
+    el.hidden = !store.get().me;
   }
 
   function setStatus(kind) {
@@ -121,5 +176,5 @@ export function createFilterBar(ctx, deps) {
     }
   }
 
-  return { el: el, render: render, setStatus: setStatus };
+  return { el: el, detailsBtn: detailsBtn, render: render, setStatus: setStatus };
 }

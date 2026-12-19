@@ -1,8 +1,8 @@
 // features/session/account.js — avatar button in the top bar and the account
 // panel: current user card, profile + home area + bio + friends (profile.js), the
 // entries other features add with ui.addAccountItem (e.g. "My footprints", "For shop
-// owners"), sign out, the demo account switcher (demo mode only; signin.js) and the
-// language toggle. Signing in happens on the sign-in wall (wall.js).
+// owners"), sign out and the language toggle. Accounts never switch in place: signing
+// in happens on the sign-in wall (wall.js), after signing out.
 
 import { createProfileUI } from './profile.js';
 import { createSignIn } from './signin.js';
@@ -56,14 +56,11 @@ export function createAccountUI(ctx, actions) {
       content.appendChild(profile.friendsSection());
     }
     const authHost = h('div');
-    const demoHost = h('div');
     content.appendChild(authHost);
-    content.appendChild(demoHost);
     content.appendChild(signin.languageSection());
     actions.authConfig().then(function (cfg) {
-      // Sign out always; the email form only where real accounts exist.
-      if (ctx.store.get().me || cfg.accounts) authHost.appendChild(authSection(content));
-      if (cfg.demo_login) demoHost.appendChild(signin.demoSection(rerender));
+      // Sign out always; the sign-in form only where someone can sign in.
+      if (ctx.store.get().me || cfg.accounts || cfg.demo_login) authHost.appendChild(authSection(content, cfg));
     });
   }
 
@@ -98,7 +95,7 @@ export function createAccountUI(ctx, actions) {
 
   /** Signed in: sign out (accounts never switch in place). Signed out (a session that
    * ended while the app was open): the email form. */
-  function authSection(content) {
+  function authSection(content, cfg) {
     const section = h('section', { class: 'session-section session-auth' },
       h('h3', { class: 'section-title' }, t('session.auth.title')));
     if (ctx.store.get().me) {
@@ -108,7 +105,8 @@ export function createAccountUI(ctx, actions) {
           actions.logout(); // reloads into the sign-in wall
         } }, t('session.auth.signOut'))));
     } else {
-      section.appendChild(signin.authForm(function () { rerenderIfOpen(content); }, 'login'));
+      section.appendChild(signin.authForm(function () { rerenderIfOpen(content); }, 'login',
+        { accounts: cfg.accounts, demo: cfg.demo_login }));
     }
     return section;
   }

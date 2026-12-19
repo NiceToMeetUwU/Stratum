@@ -184,15 +184,6 @@
   background: var(--surface-2);
 }
 
-.session-account-row.is-current {
-  background: var(--accent-soft);
-}
-
-.session-accounts.is-busy .session-account-row:not(.is-current) {
-  opacity: 0.55;
-  cursor: progress;
-}
-
 .session-account-name {
   flex: 1;
   min-width: 0;
@@ -547,3 +538,33 @@ body {
 .session-wall-body > * + * { margin-top: 16px; }
 .session-wall-note { margin: 0 0 12px; }
 .session-wall-card > .session-section { margin-top: 20px; }
+
+.session-demo {
+  margin-top: var(--space-3);
+}
+
+.session-demo-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  margin-bottom: var(--space-2);
+}
+
+.session-demo-names .session-group-title {
+  margin: 0 var(--space-1) 0 0;
+}
+
+.session-demo-name {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  font-family: inherit;
+  color: var(--text);
+}
+
+.session-demo-name:hover {
+  background: var(--surface-2);
+}

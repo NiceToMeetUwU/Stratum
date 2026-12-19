@@ -1,8 +1,8 @@
 // features/session/wall.js — the sign-in wall. Everyone signs in (ARCHITECTURE §4):
 // without a session the app shows only this over the map, and session.init() waits
 // for it, so no feature starts (or asks the server for anything) before sign-in.
-// It offers the email form when the server has real accounts, the demo account list
-// in demo mode, and the language switch (all from signin.js). If /auth/config can't
+// It offers the sign-in form (email accounts and, in demo mode, demo names) and the
+// language switch, both from signin.js. If /auth/config can't
 // be read it offers a retry and nothing else (fail closed).
 
 /**
@@ -30,8 +30,9 @@ export function signInWall(ctx, signin, authConfig) {
 
     authConfig().then(function (cfg) {
       ctx.dom.clear(body);
-      if (cfg.accounts) body.appendChild(signin.authForm(done, 'login'));
-      if (cfg.demo_login) body.appendChild(signin.demoSection(done));
+      if (cfg.accounts || cfg.demo_login) {
+        body.appendChild(signin.authForm(done, 'login', { accounts: cfg.accounts, demo: cfg.demo_login }));
+      }
       if (!cfg.accounts && !cfg.demo_login) {
         body.appendChild(h('p', { class: 'session-wall-note' }, t(cfg.failed ? 'session.wall.offline' : 'session.wall.closed')));
         body.appendChild(h('button', {

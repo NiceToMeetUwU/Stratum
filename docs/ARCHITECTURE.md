@@ -38,7 +38,7 @@ Places come from partner merchants **or from members**. Any member, local or tra
 
 ### Events
 
-An *event* is a temporary local recommendation (category `event`): a local adds it like a local spot, or a shop like its other places, and picks how long it stays on the map (a slider, 1 day by default, at most a week). It is stored as a place with `expires_at`; once that has passed, every query leaves it out (`discover/service.py` `LIVE_SQL`) and its page is 404, so it disappears without a clean-up job (the row stays). On the map its pin is dotted and muted, and on its last day (the final 24 hours) it is highlighted; the client also drops it when it ends while the map stays open. Events have no joining or RSVP. An event stays an event, and other places never become one; a shop's own category is never `event`.
+An *event* is a temporary local recommendation (category `event`): a member adds it like a local spot (same 50 m rule; a traveler's event is unverified until a local reviews it), or a shop like its other places, and picks how long it stays on the map (a slider, 1 day by default, at most a week). It is stored as a place with `expires_at`; once that has passed, every query leaves it out (`discover/service.py` `LIVE_SQL`) and its page is 404, so it disappears without a clean-up job (the row stays). On the map its pin is dotted and muted, and on its last day (the final 24 hours) it is highlighted; the client also drops it when it ends while the map stays open. Events have no joining or RSVP. An event stays an event, and other places never become one; a shop's own category is never `event`.
 
 ### Role rules (`backend/app/features/users/role_service.py`)
 

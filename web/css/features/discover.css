@@ -932,59 +932,6 @@
   cursor: default;
 }
 
-/* ---- unverified spots (traveler tips, ARCHITECTURE §1 "Local spots") ------------------ */
-/* Smaller and greyed out, still clickable. The pin is 24px instead of 34px, placed so
-   its tip stays at the marker anchor (20, 44): no transform, which the hover, selected
-   and drop-in rules already use. */
-.discover-pin.is-unverified {
-  --cat: #9ca3af;
-  left: 8px;
-  top: 15px;
-  width: 24px;
-  height: 24px;
-  border-width: 2px;
-  background: var(--surface-2, var(--surface));
-  opacity: 0.75;
-  filter: grayscale(0.9);
-  box-shadow: 0 2px 5px rgba(60, 40, 20, 0.25);
-}
-
-.discover-pin.is-unverified .discover-pin-emoji {
-  font-size: 12px;
-}
-
-.discover-pin.is-unverified.is-selected,
-.leaflet-marker-icon:hover .discover-pin.is-unverified {
-  opacity: 1;
-  filter: grayscale(0.4);
-}
-
-.discover-tooltip-sub {
-  display: block;
-  font-weight: 400;
-  color: var(--text-muted);
-}
-
-.discover-card.is-unverified .discover-card-thumb,
-.discover-local-pick.is-unverified .avatar {
-  filter: grayscale(0.9);
-  opacity: 0.8;
-}
-
-.discover-unverified-note {
-  margin: var(--space-1) 0 var(--space-2);
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-}
-
-/* The 50 m circle around the user while adding a spot (location.js `reach`). */
-.discover-reach-area {
-  stroke: var(--accent);
-  fill: var(--accent);
-  stroke-opacity: 0.8;
-  fill-opacity: 0.08;
-}
-
 /* ---- shop sign-up ("For shop owners", join.js) ---- */
 .discover-join-intro p {
   margin: 0 0 var(--space-2);
@@ -1104,4 +1051,64 @@
   font-size: var(--fs-xs);
   color: var(--text-muted);
   font-style: italic;
+}
+
+/* ---- unverified spots (traveler tips, ARCHITECTURE §1 "Local spots") ------------------ */
+/* Smaller and greyed out, still clickable. The pin is 24px instead of 34px, placed so
+   its tip stays at the marker anchor (20, 44): no transform, which the hover, selected
+   and drop-in rules already use. After the events rules, so a traveler's event is grey
+   too (only its last-day highlight, which is more specific, still shows). */
+.discover-pin.is-unverified {
+  --cat: #9ca3af;
+  left: 8px;
+  top: 15px;
+  width: 24px;
+  height: 24px;
+  border-width: 2px;
+  background: var(--surface-2, var(--surface));
+  opacity: 0.75;
+  filter: grayscale(0.9);
+  box-shadow: 0 2px 5px rgba(60, 40, 20, 0.25);
+}
+
+.discover-pin.is-unverified .discover-pin-emoji {
+  font-size: 12px;
+}
+
+.leaflet-marker-icon:hover .discover-pin.is-unverified {
+  opacity: 1;
+  filter: grayscale(0.4);
+}
+
+.discover-pin.is-unverified.is-selected {
+  opacity: 1;
+  filter: grayscale(0.4);
+  background: var(--cat-soft, var(--accent-soft));
+  box-shadow: 0 0 0 3px var(--accent), 0 4px 10px rgba(60, 40, 20, 0.35);
+}
+
+.discover-tooltip-sub {
+  display: block;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.discover-card.is-unverified .discover-card-thumb,
+.discover-local-pick.is-unverified .avatar {
+  filter: grayscale(0.9);
+  opacity: 0.8;
+}
+
+.discover-unverified-note {
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* The 50 m circle around the user while adding a spot (location.js `reach`). */
+.discover-reach-area {
+  stroke: var(--accent);
+  fill: var(--accent);
+  stroke-opacity: 0.8;
+  fill-opacity: 0.08;
 }

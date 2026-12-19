@@ -1,14 +1,15 @@
 // features/discover/spot.js — "Add local spot" (POST /places): a local adds a place
 // together with their first recommendation (ARCHITECTURE §1 "Local spots").
 //
-// The location starts at the user's position; "Pick on the map" moves it. For each
+// The location starts at the user's position; "Pick on the map" (or dragging the
+// preview pin, which shows the chosen category) moves it. For each
 // location the form asks /me/context whether the user is a local there and only
 // enables "Add spot" if so (the server checks the same rule).
 // Edit mode (open({place})): the adder changes name, category, description or
 // location of their own spot (PATCH /places/{id}); no rating / review fields.
 // Emits data:changed {kind:'places'} after saving, then opens the place.
 
-import { categorySelect, field, focusIfMouse, setPanelBody } from './shared.js';
+import { categoryEmoji, categorySelect, field, focusIfMouse, setPanelBody } from './shared.js';
 import { createLocationField, resetLocationPick } from './location.js';
 
 const SPOT_PANEL = 'discover-spot';
@@ -60,12 +61,14 @@ export function createSpotForm(app) {
       label: t('discover.form.location'),
       pickPrompt: t('discover.spot.pickPrompt'),
       note: roleNote,
+      pin: categoryEmoji(category.value),
       isOpen: function () { return view === v; },
       onChange: checkRole,
     });
+    category.addEventListener('change', function () { location.setPin(categoryEmoji(category.value)); });
 
     /** Is the user a local at this spot? Only then can it be saved (the server checks the same). */
-    function checkRole(loc, value) {
+    function checkRole(loc) {
       v.loc = loc;
       v.isLocal = false;
       submit.disabled = true;
@@ -74,7 +77,6 @@ export function createSpotForm(app) {
       const seq = ++v.roleSeq;
       ctx.api.get('/me/context', { lat: loc.lat, lng: loc.lng }).then(function (c) {
         if (view !== v || seq !== v.roleSeq) return; // a newer location was chosen
-        value.textContent = c.area_label;
         v.isLocal = c.role === 'local';
         submit.disabled = !v.isLocal;
         roleNote.className = 'discover-spot-role ' + (v.isLocal ? 'is-ok' : 'is-warn');
@@ -106,10 +108,11 @@ export function createSpotForm(app) {
       try {
         const res = await ctx.api.post('/places', payload);
         ui.toast(t('discover.spot.added', { name: res.place.name }), { type: 'success' });
+        app.keepPlace(res.place);
         ctx.events.emit('data:changed', { kind: 'places' });
         if (view !== v) return; // closed meanwhile: don't open panels over what the user opened since
         close();
-        app.openPlace(res.place.id);
+        app.showPlace(res.place);
       } catch (err) {
         submit.disabled = !v.isLocal;
         if (err && err.status === 409) ui.toast(t('discover.spot.duplicate'), { type: 'warning' });
@@ -128,10 +131,11 @@ export function createSpotForm(app) {
       try {
         const res = await ctx.api.patch('/places/' + encodeURIComponent(editing.id), payload);
         ui.toast(t('discover.console.updated', { name: res.place.name }), { type: 'success' });
+        app.keepPlace(res.place);
         ctx.events.emit('data:changed', { kind: 'places' });
         if (view !== v) return; // closed meanwhile (see saveNew)
         close();
-        app.openPlace(res.place.id);
+        app.showPlace(res.place);
       } catch (err) {
         submit.disabled = !v.isLocal;
         ui.toastError(err);

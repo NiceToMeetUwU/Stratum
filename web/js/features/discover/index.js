@@ -80,6 +80,9 @@ export function init(ctx) {
     // true once state.places reflects the current session: only then is a
     // locked -> revealed change a "found it" moment (not a login or first load).
     lockBaseline: false,
+    // A place the user just saved (app.keepPlace): the next load shows its pin even if
+    // it lies beyond RADIUS_M of the position, then it behaves like any other place.
+    keep: null,
   };
 
   const app = { ctx: ctx, state: state };
@@ -125,6 +128,22 @@ export function init(ctx) {
         nearby.refresh();
         return;
       }
+    }
+  };
+  /**
+   * A place the user just created or moved: make sure its pin shows up. Clears a
+   * category / hidden-gem filter that would hide it, and the next load adds it even
+   * beyond the search radius. Call before emitting data:changed {kind:'places'}.
+   */
+  app.keepPlace = function (place) {
+    state.keep = place;
+    const f = app.getFilter();
+    const next = {};
+    if (f.category !== 'all' && f.category !== place.category) next[KEY_CATEGORY] = 'all';
+    if (f.hiddenOnly && !place.hidden_gem) next[KEY_GEM] = false;
+    if (Object.keys(next).length) {
+      store.set(next);
+      toolbar.render();
     }
   };
   app.selectMarker = markers.select;
@@ -231,7 +250,7 @@ export function init(ctx) {
       });
       if (seq !== state.loadSeq) return; // a newer load superseded this one
       const before = state.places;
-      state.places = res.places || [];
+      state.places = withKept(res.places || []);
       state.status = 'ready';
       state.loadedAt = at;
       markers.render(state.places);
@@ -253,6 +272,14 @@ export function init(ctx) {
       ctx.ui.toastError(err, t('discover.loadFailed'));
     }
     nearby.refresh();
+  }
+
+  /** Add the place from app.keepPlace if the server's list lacks it (beyond the radius); once. */
+  function withKept(places) {
+    const keep = state.keep;
+    state.keep = null;
+    if (!keep || places.some(function (p) { return p.id === keep.id; })) return places;
+    return places.concat([keep]);
   }
 
   /**

@@ -445,13 +445,13 @@ def test_tokyo_local_reviewing_kyoto_place_from_home_is_traveler(client, auth, c
     assert res.json()["review"]["author_role"] == "traveler"
 
 
-def test_place_8km_from_home_same_role_wherever_reviewer_stands(client, auth, make_place, cleanup_reviews):
-    # A place 8 km north of Mika's home: outside HOME_RADIUS_M, so she is a traveler
-    # there, whether she writes the review at the place or from her sofa at home.
-    lat = DEMACHI["lat"] + 8000 / 111320
+def test_place_beyond_home_radius_same_role_wherever_reviewer_stands(client, auth, make_place, cleanup_reviews):
+    # A place 3 km beyond HOME_RADIUS_M north of Mika's home: she is a traveler there,
+    # whether she writes the review at the place or from her sofa at home.
+    lat = DEMACHI["lat"] + (config.HOME_RADIUS_M + 3000) / 111320
     place = make_place(lat=lat, lng=DEMACHI["lng"])
     distance = haversine_m(DEMACHI["lat"], DEMACHI["lng"], place["lat"], place["lng"])
-    assert config.HOME_RADIUS_M < distance < 8100
+    assert config.HOME_RADIUS_M < distance < config.HOME_RADIUS_M + 3100
     roles = set()
     for pos in ({"lat": place["lat"], "lng": place["lng"]}, {"lat": DEMACHI["lat"], "lng": DEMACHI["lng"]}):
         res = post_review(client, auth("u_mika"), place["id"], lat=pos["lat"], lng=pos["lng"])

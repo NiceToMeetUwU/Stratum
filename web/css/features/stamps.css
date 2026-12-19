@@ -1,0 +1,382 @@
+/* features/stamps.css — stamp button, area card, overview and the collect animation.
+   Classes use the .stamps- prefix. Colours come from tokens.css. */
+
+.stamps-fab,
+.stamps-card,
+.stamps-overview,
+.stamps-celebrate {
+  --stamps-ink: var(--accent-strong);
+  --stamps-ink-soft: var(--accent-soft);
+  --stamps-gold: var(--star);
+  --stamps-gold-deep: var(--warning);
+}
+
+/* ---- the stamp button (a FAB at the bottom of the FAB column) ---------------------- */
+/* Last in the column whatever order the FABs were added in, so it sits bottom right
+   and moves with the column when a panel opens. */
+.fab.stamps-fab {
+  order: 99;
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 4px;
+}
+
+/* Outside every stamp area. A class, not `hidden`: ui.js rewrites `hidden` on mode changes. */
+.fab.stamps-fab--away {
+  display: none;
+}
+
+.stamps-fab .fab-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px dashed var(--stamps-ink);
+  border-radius: 50%;
+  color: var(--stamps-ink);
+  font-size: 11px;
+}
+
+.stamps-fab-bar {
+  display: block;
+  width: 28px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.stamps-fab-bar-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--stamps-ink);
+  transition: width var(--dur-slow) var(--ease);
+}
+
+.stamps-fab .fab-badge {
+  background: var(--stamps-ink);
+}
+
+/* Complete: the gold badge. */
+.fab.stamps-fab--complete {
+  background: linear-gradient(135deg, var(--stamps-gold), var(--stamps-gold-deep));
+  color: #fff;
+}
+
+.stamps-fab--complete .fab-icon {
+  width: 26px;
+  height: 26px;
+  border: 2px solid #fff;
+  color: #fff;
+  font-size: 14px;
+}
+
+.stamps-fab--complete .stamps-fab-bar {
+  display: none;
+}
+
+.fab.stamps-fab--bump {
+  animation: stamps-bump 0.7s var(--ease);
+}
+
+@keyframes stamps-bump {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.18) rotate(-6deg); }
+  60% { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
+
+/* ---- stamp symbol / badge icon ------------------------------------------------------ */
+.stamps-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px dashed var(--stamps-ink);
+  border-radius: 50%;
+  color: var(--stamps-ink);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.stamps-icon--gold {
+  border: 2px solid #fff;
+  background: linear-gradient(135deg, var(--stamps-gold), var(--stamps-gold-deep));
+  box-shadow: 0 0 0 2px var(--stamps-gold), var(--shadow-sm);
+  color: #fff;
+}
+
+.stamps-icon--large {
+  width: 48px;
+  height: 48px;
+  font-size: 22px;
+}
+
+/* ---- progress bar --------------------------------------------------------------------- */
+.stamps-bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.stamps-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--stamps-ink);
+  transition: width var(--dur-slow) var(--ease);
+}
+
+.stamps-bar--gold .stamps-bar-fill {
+  background: linear-gradient(90deg, var(--stamps-gold), var(--stamps-gold-deep));
+}
+
+/* ---- area card (opened from the stamp button or the overview) -------------------------- */
+.stamps-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  transform-origin: bottom right;
+  animation: stamps-grow var(--dur) var(--ease);
+}
+
+@keyframes stamps-grow {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.stamps-card-badge {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+}
+
+.stamps-card-badge-title {
+  display: block;
+}
+
+.stamps-card-badge-date {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.stamps-card-progress {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.stamps-card-percent {
+  font-weight: 700;
+}
+
+.stamps-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stamps-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  text-align: center;
+}
+
+/* Placeholder stamp design: a round ink stamp with the category's emoji. */
+.stamps-mark {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border: 3px dashed var(--stamps-ink);
+  border-radius: 50%;
+  background: var(--stamps-ink-soft);
+  box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 6px var(--stamps-ink);
+  transform: rotate(var(--stamps-tilt, 0deg));
+}
+
+.stamps-mark-emoji {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.stamps-mark--missing {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  box-shadow: none;
+  color: var(--text-faint);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.stamps-slot-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.stamps-slot--missing .stamps-slot-name {
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+.stamps-slot-date {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.stamps-card-hint,
+.stamps-card-empty,
+.stamps-overview-intro {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.stamps-card-all {
+  align-self: flex-start;
+}
+
+/* ---- overview (account panel: "My stamps") ----------------------------------------------- */
+.stamps-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.stamps-overview-badges {
+  margin: 0;
+  font-weight: 700;
+}
+
+.stamps-overview-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stamps-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-1);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.stamps-row:hover {
+  background: var(--surface-2);
+}
+
+.stamps-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stamps-row-name {
+  font-weight: 600;
+}
+
+.stamps-row-count {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.stamps-overview-status {
+  color: var(--text-muted);
+}
+
+/* ---- collect animation: a stamp pressed onto the screen ------------------------------------ */
+.stamps-celebrate {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-toast);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.stamps-celebrate-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 168px;
+  height: 168px;
+  padding: var(--space-4);
+  border: 4px dashed var(--stamps-ink);
+  border-radius: 50%;
+  background: rgba(255, 252, 246, 0.94);
+  box-shadow: inset 0 0 0 6px var(--surface), inset 0 0 0 9px var(--stamps-ink), var(--shadow-lg);
+  color: var(--stamps-ink);
+  text-align: center;
+  animation: stamps-thump 1.9s var(--ease) forwards;
+}
+
+.stamps-celebrate-emoji {
+  font-size: 46px;
+  line-height: 1;
+}
+
+.stamps-celebrate-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+@keyframes stamps-thump {
+  0% { opacity: 0; transform: scale(2.2) rotate(-24deg); }
+  16% { opacity: 1; transform: scale(0.94) rotate(-10deg); }
+  24% { transform: scale(1) rotate(-10deg); }
+  78% { opacity: 1; transform: scale(1) rotate(-10deg); }
+  100% { opacity: 0; transform: scale(1.04) rotate(-10deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fab.stamps-fab--bump,
+  .stamps-card {
+    animation: none;
+  }
+
+  .stamps-celebrate {
+    display: none;
+  }
+
+  .stamps-fab-bar-fill,
+  .stamps-bar-fill {
+    transition: none;
+  }
+}

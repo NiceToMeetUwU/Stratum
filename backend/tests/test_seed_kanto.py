@@ -5,6 +5,7 @@ from the shared session database after each of its tests, and this pack adds som
 """
 import re
 
+from backend.app.core import config
 from backend.app.core.areas import preset_by_id
 from backend.app.core.geo import haversine_m
 from backend.app.features.discover import seed as discover_seed
@@ -49,14 +50,17 @@ def test_review_roles_follow_home_and_trips(empty_db):
     assert len(rows) == sum(len(p["reviews"]) for p in places.PLACES) + len(places.EXTRA_REVIEWS)
     for r in rows:
         u = users[r["user_id"]]
-        home = haversine_m(u["home_lat"], u["home_lng"], r["lat"], r["lng"]) <= 5000
+        home = haversine_m(u["home_lat"], u["home_lng"], r["lat"], r["lng"]) <= config.HOME_RADIUS_M
         assert r["author_role"] == ("local" if home else "traveler"), (r["user_id"], r["place_id"])
     roles = {(r["user_id"], r["place_id"]): r["author_role"] for r in rows}
     assert roles[("u_tomas", "plc_fushimi_backtrail")] == "traveler"     # 2-day Kyoto trip
     assert roles[("u_megan", "plc_ono_ferry")] == "traveler"             # Onomichi by bike
     assert roles[("u_tomas", "plc_funa_sanbanze")] == "traveler"         # visiting a friend
     assert roles[("u_aoi", "plc_funa_port")] == "local"
-    assert {role for (uid, _), role in roles.items() if uid == "u_sam"} == {"traveler"}
+    # Sam lives in central Tokyo: a local anywhere in Tokyo, a traveler in Funabashi.
+    sam = {pid: role for (uid, pid), role in roles.items() if uid == "u_sam"}
+    assert {role for pid, role in sam.items() if pid.startswith("plc_funa")} <= {"traveler"}
+    assert {role for pid, role in sam.items() if pid.startswith("plc_ooka") or pid.startswith("plc_jiyu")} <= {"local"}
 
 
 def test_trips_never_make_anyone_a_frequent_local(empty_db):
@@ -66,9 +70,12 @@ def test_trips_never_make_anyone_a_frequent_local(empty_db):
     for user_id, preset in trips.items():
         p = preset_by_id(preset)
         assert role_service.role_for(empty_db, users[user_id], p["lat"], p["lng"]) == "traveler", user_id
+    # Sam's day visits never make him a 'frequent' local (he may still be a local by
+    # home: Funabashi station is just inside 20 km of Ochanomizu).
     for preset in ("tokyo_ookayama", "tokyo_jiyugaoka", "funabashi"):
         p = preset_by_id(preset)
-        assert role_service.role_for(empty_db, users["u_sam"], p["lat"], p["lng"]) == "traveler", preset
+        ctx = role_service.compute_context(empty_db, users["u_sam"], p["lat"], p["lng"])
+        assert ctx["reason"] != "frequent", preset
     ookayama = preset_by_id("tokyo_ookayama")
     assert role_service.role_for(empty_db, users["u_tomas"], ookayama["lat"], ookayama["lng"]) == "local"
 

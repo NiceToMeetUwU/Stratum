@@ -126,9 +126,9 @@ def test_merchant_is_always_merchant(client, auth, lat, lng):
 
 
 def test_home_radius_boundary(client, auth):
-    # ~4.4 km north of home -> still local; ~5.6 km -> not home.
-    inside = context(client, auth("u_an"), HOME["lat"] + 0.04, HOME["lng"])
-    outside = context(client, auth("u_an"), HOME["lat"] + 0.05, HOME["lng"])
+    # 400 m inside HOME_RADIUS_M north of home -> still local; 600 m beyond -> not home.
+    inside = context(client, auth("u_an"), HOME["lat"] + (config.HOME_RADIUS_M - 400) / 111320, HOME["lng"])
+    outside = context(client, auth("u_an"), HOME["lat"] + (config.HOME_RADIUS_M + 600) / 111320, HOME["lng"])
     assert inside["reason"] == "home"
     assert outside["role"] == "traveler"
 
@@ -158,6 +158,6 @@ def test_frequent_place_rule(client, auth, add_trip):
 
 def test_decide_role_pure():
     assert decide_role("merchant", 0, 10) == ("merchant", "merchant")
-    assert decide_role("member", 4999, 0) == ("local", "home")
+    assert decide_role("member", config.HOME_RADIUS_M - 1, 0) == ("local", "home")
     assert decide_role("member", None, 4) == ("local", "frequent")
-    assert decide_role("member", 10_000, 3) == ("traveler", "away")
+    assert decide_role("member", config.HOME_RADIUS_M + 1, 3) == ("traveler", "away")

@@ -13,7 +13,7 @@ The UI is in English by default (Japanese when the browser's first language is J
 
 - **Account types**: members and merchants. Merchants provide local recommendations; we give them exposure.
 - **Contextual role** (members only, computed from a location):
-  - 🏠 **Local**: within 5 km of home, or at a place you visit often (your own footprints within 1.5 km on 4 or more different days).
+  - 🏠 **Local**: within 20 km of home (about the size of Tokyo), or at a place you visit often (your own footprints within 1.5 km on 4 or more different days).
   - 🧳 **Traveler**: anywhere else.
   - 🏪 Merchant accounts are always merchants.
 - The role badge in the top bar follows your current position. A **chat message** records your role where you sent it; a **review** records your role *relative to the reviewed place* (are you a local there?), wherever you are when you post it.

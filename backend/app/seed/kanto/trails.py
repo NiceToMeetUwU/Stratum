@@ -1,6 +1,6 @@
 """Second demo cast: footprint imports (everyday walks at home + trips around Japan).
 
-Role math (config.HOME_RADIUS_M / FREQUENT_*): everyone is a local within 5 km of home.
+Role math (config.HOME_RADIUS_M / FREQUENT_*): everyone is a local within 20 km of home.
 Trips last at most 3 days and Sam visits each home area on at most 2 days, so nobody
 becomes a 'frequent' local away from home (that needs 4 days within 1.5 km).
 Stations, streets, parks, shrines and temples are real; the shops are the fictional

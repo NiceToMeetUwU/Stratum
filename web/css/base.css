@@ -226,6 +226,16 @@ a {
   font-size: var(--fs-sm);
 }
 
+/* Touch screens: 16px text in fields. iPhones zoom the page in when a field with
+   smaller text is tapped (chat.css's composer already uses 16px for this). */
+@media (pointer: coarse) {
+  .input,
+  .select,
+  .textarea {
+    font-size: 16px;
+  }
+}
+
 /* Toggle switch: <label class="switch"><input class="switch-input" type="checkbox">
    <span class="switch-track"></span><span class="switch-label">…</span></label> */
 .switch {

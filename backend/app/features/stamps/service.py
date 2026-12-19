@@ -4,7 +4,9 @@ An area's stamps are computed from the current places and reviews on every call
 (scoring.pick_stamps), never stored. The candidates are every place in the area: the
 places whose spot lies inside the area's circle (_CANDIDATES_SQL with a bbox prefilter,
 then a haversine check), except events: they are temporary (expires_at set), so they
-never become stamps. That WHERE clause is the one place to narrow the rule.
+never become stamps; and except unverified local spots (ARCHITECTURE §1 "Local spots":
+added by a member, merchant_id NULL, and no review by a local yet). That WHERE clause is
+the one place to narrow the rule.
 
 Only collections are stored (stamp_collections, one row per account and place).
 Progress counts the collected places that are in the area's current stamp set, so a
@@ -27,7 +29,9 @@ from . import areas
 from .scoring import pick_stamps
 
 # Stamp candidates with what the score needs (per-role review counts and rating sums).
-# Stored reviews are only 'local' or 'traveler' (merchants cannot review).
+# Stored reviews are only 'local' or 'traveler' (merchants cannot review). A local spot
+# counts only once verified: the same rule as Discover's `verified` (written out here,
+# features never import each other).
 _CANDIDATES_SQL = """
     SELECT p.id, p.category, p.lat, p.lng, p.hidden_gem,
            COUNT(r.id) FILTER (WHERE r.author_role = 'local')                AS local_count,
@@ -37,6 +41,8 @@ _CANDIDATES_SQL = """
       FROM places p
       LEFT JOIN reviews r ON r.place_id = p.id
      WHERE {in_box} AND p.expires_at IS NULL
+       AND (p.merchant_id IS NOT NULL OR EXISTS
+            (SELECT 1 FROM reviews vr WHERE vr.place_id = p.id AND vr.author_role = 'local'))
      GROUP BY p.id
 """
 

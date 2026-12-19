@@ -10,6 +10,10 @@ revealed that way (place_unlocks), so it stays revealed from anywhere.
 Every place-returning function applies that gate; a locked gem has no name,
 description, tags, photo or merchant, and its lat/lng is an approximate centre.
 
+Verified (ARCHITECTURE §1 "Local spots"): a shop's place always is; a local spot
+(merchant_id NULL) is once one of its reviews has author_role 'local'. Computed in
+_PLACE_SELECT on every read (VERIFIED_SQL), never stored.
+
 Services never commit: the router wraps every write in `with transaction(conn):`.
 """
 import json
@@ -43,8 +47,15 @@ _REVIEW_STATS_SQL = """
      GROUP BY place_id
 """
 
+# A shop's place, or a local spot with at least one review by a local (computed, never stored).
+VERIFIED_SQL = (
+    "(p.merchant_id IS NOT NULL OR EXISTS"
+    " (SELECT 1 FROM reviews vr WHERE vr.place_id = p.id AND vr.author_role = 'local'))"
+)
+
 _PLACE_SELECT = f"""
     SELECT p.*, m.name AS m_name, m.category AS m_category, {user_columns("a", "a_")},
+           {VERIFIED_SQL} AS verified,
            COALESCE(rs.rs_count, 0)          AS rs_count,          rs.rs_avg,
            COALESCE(rs.rs_local_count, 0)    AS rs_local_count,    rs.rs_local_avg,
            COALESCE(rs.rs_traveler_count, 0) AS rs_traveler_count, rs.rs_traveler_avg
@@ -159,6 +170,7 @@ def place_from_row(
             "id": row["merchant_id"], "name": row["m_name"], "category": row["m_category"],
         },
         "added_by": None if locked or row["added_by_user_id"] is None else user_public(row, "a_"),
+        "verified": bool(row["verified"]),
         "distance_m": distance,
         "locked": locked,
         "approx_radius_m": config.APPROX_RADIUS_M if locked else None,
@@ -498,6 +510,14 @@ def update_review(conn: Connection, review_id: str, place_id: str, user: Mapping
 
 # ---- local spots ------------------------------------------------------------------
 DUPLICATE_RADIUS_M = 50
+# The 50 m rule (ARCHITECTURE §1 "Local spots"): a new (or moved) local spot must lie
+# this close to where the user is. The web client mirrors it (discover/shared.js).
+ADD_SPOT_RADIUS_M = 50
+
+
+def within_reach(lat: float, lng: float, here_lat: float, here_lng: float) -> bool:
+    """Whether a spot at (lat, lng) is within ADD_SPOT_RADIUS_M of the user at (here_lat, here_lng)."""
+    return haversine_m(lat, lng, here_lat, here_lng) <= ADD_SPOT_RADIUS_M
 
 
 def find_duplicate_place(conn: Connection, name: str, lat: float, lng: float) -> Optional[str]:
@@ -515,8 +535,8 @@ def find_duplicate_place(conn: Connection, name: str, lat: float, lng: float) ->
 
 
 def create_local_spot(conn: Connection, user: Mapping[str, Any], data: Mapping[str, Any]) -> str:
-    """Insert a place added by a local (no merchant, never a hidden gem); returns its id.
-    The caller adds the first review and checks the local rule."""
+    """Insert a place added by a member (no merchant, never a hidden gem); returns its id.
+    The caller checks the 50 m rule and adds the first review."""
     place_id = new_id("plc")
     conn.execute(
         "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"

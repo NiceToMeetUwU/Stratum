@@ -53,6 +53,7 @@ class Place(BaseModel):
     photo_url: Optional[str] = None
     merchant: Optional[MerchantRef] = None
     added_by: Optional[UserPublic] = None  # local spot: who added it (merchant is then null)
+    verified: bool  # false = a local spot no local has reviewed yet (a traveler tip)
     distance_m: Optional[int] = None
     locked: bool
     approx_radius_m: Optional[int] = None
@@ -237,10 +238,12 @@ class _NewPlace(BaseModel):
 
 
 class LocalSpotIn(_NewPlace):
-    """POST /places: a local adds a spot together with their first recommendation. The
+    """POST /places: a member adds a spot together with their first recommendation. The
     recommendation is the spot's only text (it becomes the first review); the place's
-    description stays empty."""
+    description stays empty. here_lat / here_lng is where the user is now (50 m rule)."""
 
+    here_lat: Lat
+    here_lng: Lng
     rating: int = Field(..., ge=1, le=5)
     review: str = Field(..., min_length=1, max_length=1000)
 
@@ -250,8 +253,9 @@ class LocalSpotIn(_NewPlace):
         return _strip_required(value)
 
 
-class LocalSpotPatch(BaseModel):
-    """PATCH /places/{id}: partial edit of your own local spot (explicit nulls rejected in the router)."""
+class _PlacePatch(BaseModel):
+    """Fields both a local spot's and a shop's place PATCH may change (explicit nulls
+    rejected in the router)."""
 
     name: Optional[str] = Field(None, min_length=1, max_length=80)
     category: Optional[PlaceCategory] = None
@@ -264,6 +268,21 @@ class LocalSpotPatch(BaseModel):
     @classmethod
     def _strip_text(cls, value: Optional[str]) -> Optional[str]:
         return None if value is None else _strip_required(value)
+
+
+class LocalSpotPatch(_PlacePatch):
+    """PATCH /places/{id}: partial edit of your own local spot. Moving it (lat / lng) needs
+    here_lat / here_lng, where the user is now (50 m rule); without a move they are ignored."""
+
+    here_lat: Optional[Lat] = None
+    here_lng: Optional[Lng] = None
+
+    @model_validator(mode="after")
+    def _here_for_a_move(self) -> "LocalSpotPatch":
+        moving = self.lat is not None or self.lng is not None
+        if moving and (self.here_lat is None or self.here_lng is None):
+            raise ValueError("here_lat and here_lng (where you are now) are required to move a spot")
+        return self
 
 
 class PlaceIn(_NewPlace):
@@ -282,7 +301,7 @@ class PlaceIn(_NewPlace):
         return _clean_tags(value)
 
 
-class PlacePatch(LocalSpotPatch):
+class PlacePatch(_PlacePatch):
     """Partial update: only fields present in the JSON body are changed.
 
     Explicit nulls are rejected in the router (every column is NOT NULL).

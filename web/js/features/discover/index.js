@@ -37,7 +37,7 @@
 // session, a "You found a hidden gem" toast is shown.
 
 import { registerDiscoverMessages } from './i18n.js';
-import { CATEGORIES, hasEnded, isLocked, LOCKED_RELOAD_M, LOCKED_WATCH_M, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
+import { CATEGORIES, hasEnded, isLocked, isUnverified, LOCKED_RELOAD_M, LOCKED_WATCH_M, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
 import { createToolbar } from './toolbar.js';
 import { createMarkers } from './markers.js';
 import { createAreas } from './areas.js';
@@ -124,6 +124,9 @@ export function init(ctx) {
         if (isLocked(old) !== isLocked(place)) {
           markers.render(state.places); // swap the mystery circle for the real pin (or back)
           if (state.lockBaseline) announceFound([old], [place]);
+        } else if (isUnverified(old) !== isUnverified(place)) {
+          markers.render(state.places); // a local's review verified the spot: full-size pin (or back)
+          if (state.status === 'ready') showStatus();
         }
         nearby.refresh();
         return;
@@ -171,11 +174,15 @@ export function init(ctx) {
     return found;
   }
 
-  /** Pins status; with no pins nearby it names the nearest area that has places. */
+  /**
+   * Pins status; with no pins nearby it names the nearest area that has places. The count
+   * is of local picks only: unverified spots (traveler tips) are on the map but not counted.
+   */
   function showStatus() {
     const pos = store.get().position;
-    const n = state.places.length;
-    toolbar.setStatus(n ? 'ready' : 'empty', n, !n && pos ? areas.nearest(pos) : null);
+    const any = state.places.length > 0;
+    const picks = state.places.filter(function (p) { return !isUnverified(p); }).length;
+    toolbar.setStatus(any ? 'ready' : 'empty', picks, !any && pos ? areas.nearest(pos) : null);
   }
   /** "Nearest: …" in the empty status: zoom out until that area's bubble is on screen too. */
   function showNearest(found) {

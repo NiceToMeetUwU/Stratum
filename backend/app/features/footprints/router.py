@@ -7,14 +7,11 @@ from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from ...core import config
 from ...core.access import are_friends, require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
-from ...core.schemas import QLat, QLng
 from ...core.security import get_current_user
 from . import parsers, service
-from .schemas import (ImportCreatedOut, ImportIn, ImportOut, ImportPatchIn, ImportsOut,
-                      MemoriesOut, TrailsOut)
+from .schemas import ImportCreatedOut, ImportIn, ImportOut, ImportPatchIn, ImportsOut, TrailsOut
 
 router = APIRouter(prefix="/footprints", tags=["footprints"])
 
@@ -112,14 +109,3 @@ def delete_import(import_id: str, user: User, conn: Conn) -> Dict[str, bool]:
     with transaction(conn):
         service.delete_import(conn, import_id)
     return {"ok": True}
-
-
-@router.get("/nearby-memories", response_model=MemoriesOut)
-def nearby_memories(
-    user: User,
-    conn: Conn,
-    lat: QLat,
-    lng: QLng,
-    radius_m: float = Query(1500, gt=0, le=config.MAX_QUERY_RADIUS_M),
-) -> Dict[str, Any]:
-    return {"memories": service.nearby_memories(conn, user["id"], lat, lng, radius_m)}

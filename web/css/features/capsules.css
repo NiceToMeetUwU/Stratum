@@ -154,32 +154,6 @@
   font-size: var(--fs-xs);
 }
 
-/* ---- toolbar chip ("💌 n") ----------------------------------------------- */
-.capsule-toolbar-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 34px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: var(--shadow);
-  color: var(--accent-ink);
-  font-size: var(--fs-sm);
-  font-weight: 700;
-}
-
-.capsule-toolbar-chip.has-unlocked {
-  border-color: var(--accent-footprints);
-  background: var(--accent-footprints-soft);
-}
-
-.capsule-toolbar-chip:hover {
-  background: var(--surface);
-}
-
 /* ---- shared chips -------------------------------------------------------- */
 .capsule-status--unlocked {
   background: var(--accent-footprints-soft);
@@ -400,113 +374,6 @@
   cursor: pointer;
 }
 
-/* ---- list panel ---------------------------------------------------------- */
-.capsule-list-intro {
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-  margin-bottom: var(--space-3);
-}
-
-.capsule-list-items {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-}
-
-.capsule-list-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: left;
-  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
-}
-
-.capsule-list-item:hover {
-  border-color: var(--accent-footprints);
-}
-
-.capsule-list-item--unlocked {
-  background: var(--accent-footprints-soft);
-  border-color: rgba(217, 119, 6, 0.35);
-}
-
-.capsule-list-glyph {
-  font-size: 22px;
-  line-height: 1;
-}
-
-.capsule-list-item--locked .capsule-list-glyph {
-  filter: grayscale(0.6);
-}
-
-.capsule-list-item--approx .capsule-list-glyph {
-  position: relative;
-}
-
-.capsule-list-item--approx .capsule-list-glyph::after {
-  content: "?";
-  position: absolute;
-  top: -6px;
-  right: -8px;
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--accent-footprints);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 800;
-}
-
-.capsule-list-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.capsule-list-title {
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.capsule-list-sub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  min-width: 0;
-}
-
-.capsule-list-sub > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.capsule-list-dist {
-  flex: none;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-
-.capsule-list-empty-icon {
-  font-size: 36px;
-  margin-bottom: var(--space-2);
-}
-
 /* ---- create form --------------------------------------------------------- */
 .capsule-form-intro {
   color: var(--text-muted);
@@ -548,11 +415,6 @@
 
 .capsule-form-vis-hint {
   max-width: 36em;
-}
-
-.capsule-list-public {
-  flex: none;
-  font-size: 0.85em;
 }
 
 .capsule-vis--public {
@@ -673,5 +535,4 @@
   display: block; width: 100%; max-height: 420px; object-fit: contain;
   border-radius: var(--radius); background: var(--surface-2);
 }
-.capsule-list-photo { font-size: 0.85em; }
 .capsule-gif-toggle { display: flex; gap: var(--space-2); align-items: center; cursor: pointer; }

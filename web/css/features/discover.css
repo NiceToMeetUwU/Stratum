@@ -263,16 +263,11 @@
   color: var(--role-merchant);
 }
 
-.discover-empty-icon {
-  font-size: 32px;
-  margin-bottom: var(--space-2);
-}
-
 .discover-danger {
   color: var(--danger);
 }
 
-/* ---- place cards (nearby list, merchant panel, console) ------------------------ */
+/* ---- place cards (merchant panel, console) ------------------------ */
 .discover-list {
   display: flex;
   flex-direction: column;
@@ -523,13 +518,6 @@
   text-align: right;
   color: var(--text-muted);
   font-size: var(--fs-xs);
-}
-
-.discover-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-3);
 }
 
 .discover-actions {
@@ -810,18 +798,6 @@
   font-size: var(--fs-xs);
 }
 
-/* ---- nearby panel -------------------------------------------------------------------------- */
-.discover-nearby-sub {
-  margin-bottom: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-}
-
-.discover-nearby-filter {
-  display: inline-flex;
-  margin-bottom: var(--space-3);
-}
-
 /* ---- merchant console -------------------------------------------------------------------- */
 .discover-console-intro {
   margin: var(--space-3) 0;
@@ -950,10 +926,6 @@
 
 .discover-spot-role.is-tip {
   color: var(--text-muted);
-}
-
-.discover-local-pick {
-  cursor: default;
 }
 
 /* ---- shop sign-up ("For shop owners", join.js) ---- */
@@ -1117,8 +1089,7 @@
   color: var(--text-muted);
 }
 
-.discover-card.is-unverified .discover-card-thumb,
-.discover-local-pick.is-unverified .avatar {
+.discover-card.is-unverified .discover-card-thumb {
   filter: grayscale(0.9);
   opacity: 0.8;
 }

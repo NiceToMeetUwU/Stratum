@@ -5,7 +5,6 @@
 // Files:  index.js   state, data loading, event wiring (this file)
 //         markers.js pins + unlock-radius circles
 //         detail.js  capsule panel (locked / unlocked views, reactions, comments, delete)
-//         list.js    "💌 n" toolbar chip + list panel
 //         form.js    create form with live radius preview + map pick
 //         util.js    shared helpers / constants
 //         i18n.js    en, zh-TW and ja strings ("capsules." keys)
@@ -25,7 +24,6 @@
 import { registerCapsuleMessages } from './i18n.js';
 import { createMarkers } from './markers.js';
 import { createDetail } from './detail.js';
-import { createList } from './list.js';
 import { createForm } from './form.js';
 import { PANEL_IDS, SCOPE_KEY, inScope, isApprox, scopeOf } from './util.js';
 
@@ -58,18 +56,15 @@ export function init(ctx) {
     ctx: ctx,
     position: function () { return ctx.store.get().position; },
     openCapsule: function (id) { return detail.open(id); },
-    openCreate: function () { form.open(); },
     showOnMap: function (c) {
       const zoom = isApprox(c) ? APPROX_ZOOM : Math.max(SPOT_ZOOM, ctx.map.leaflet.getZoom());
       ctx.map.flyTo(c.lat, c.lng, zoom);
     },
     notifyChanged: function () { ctx.events.emit('data:changed', { kind: 'capsules' }); },
-    patchSummary: patchSummary,
   };
 
   const markers = createMarkers(feature);
   const detail = createDetail(feature);
-  const list = createList(feature);
   const form = createForm(feature);
 
   ctx.ui.addFab({
@@ -101,7 +96,7 @@ export function init(ctx) {
       if (seq !== state.seq || !state.active) return;
       // Only compare against a list of the same user: no toasts on the first load.
       const prev = state.loadedFor === userId ? state.capsules : null;
-      // Narrowed once, here: pins, list, count, unlock toasts and the open timer all agree.
+      // Narrowed once, here: pins, unlock toasts and the open timer all agree.
       state.capsules = (res.capsules || []).filter(function (c) { return inScope(c, scope); });
       state.loadedFor = userId;
       state.failed = false;
@@ -171,15 +166,6 @@ export function init(ctx) {
 
   function render() {
     markers.render(state.capsules);
-    list.update(state.capsules);
-  }
-
-  /** Local update after a reaction / comment, so the list stays consistent without a refetch. */
-  function patchSummary(id, partial) {
-    state.capsules.forEach(function (c) {
-      if (c.id === id) Object.assign(c, partial);
-    });
-    list.update(state.capsules);
   }
 
   function toastNewUnlocks(prev, next) {
@@ -245,7 +231,6 @@ export function init(ctx) {
     if (state.active) return;
     state.active = true;
     markers.show();
-    list.mount();
     refresh();
   }
 
@@ -254,7 +239,6 @@ export function init(ctx) {
     state.active = false;
     stopPending(); // a response landing after we left the mode must not render
     markers.hide();
-    list.unmount();
     ctx.ui.closePanel(PANEL_IDS.detail);
     ctx.ui.closePanel(PANEL_IDS.create);
   }

@@ -91,7 +91,7 @@ Terms follow the existing dictionaries: Discover 探索 / 探す, Footprints 足
 ### Empty states that teach (small copy changes in their own features)
 
 - **Footprints with no trips** (every new account): the line becomes a **⬆ Import a trip** button (footprints owns the import dialog) plus "Add friends in the account menu to see their trips here." Features cannot open each other's panels, so friends get a pointer, not a button.
-- **Discover with nothing nearby:** the status pill already names the nearest area that has places (`discover.status.nearest`) and zooms out to it.
+- **Discover with nothing nearby:** the status pill already names the nearest area that has places (`discover.status.nearest`); tapping it zooms out to that area.
 
 ### Never taught
 

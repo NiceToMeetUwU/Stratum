@@ -24,7 +24,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
    - Dashed circles with a **?** are hidden gems you haven't found yet. Tap one: no name, just "somewhere around here, get within 500 m to reveal it".
 2. Tap a regular pin, e.g. **B-Side, a late-night record bar**: illustration, the merchant's insider tip, and reviews split into locals vs travelers.
 3. Switch to **Footprints**. Without searching for anything, Jay's (orange) and Mika's (pink) trails show around the neighbourhood: Jay's winter layover (Dec 2024) and Mika's cherry-blossom weekend (Apr 2025). Tap a dot for the place and date.
-4. Tap the 💌 pin around the corner: **"Thank you for the weekend, An"** from Mika is already open, because it was left right here. Read it, the comments (An's reply, Jay's), and add a reaction.
+4. Tap the 💌 pin around the corner: **"Thank you for the weekend, An"** from Mika is already open, because it was left within reach. Read it, the comments (An's reply, Jay's), and add a reaction.
 
 5. **Strangers' capsules.** The Footprints bar starts on **All**: you, your friends and strangers' public capsules nearby. Tap **Friends** or **Me** to narrow it, and **All** again: a toast says how many public capsules from strangers are nearby; they appear as teal pins with a small globe, below your friends' ones. **👣 Trails** off leaves only the capsules.
    - **"New to Shimokita? Start here"** is An's own **public** capsule by the station. Open it: Noor (a traveler from Kuala Lumpur) and Sora (a local skater) replied, strangers talking to each other through a capsule.

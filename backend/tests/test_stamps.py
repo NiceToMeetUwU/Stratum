@@ -22,7 +22,7 @@ from backend.app.core.geo import haversine_m, offset_point
 from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover.seed import PLACES as FIRST_CAST_PLACES
 from backend.app.features.discover.service import event_expiry
-from backend.app.features.stamps import areas, service
+from backend.app.features.stamps import areas, daily, service
 from backend.app.features.stamps.scoring import MAX_PER_CATEGORY, pick_stamps, place_score, rank_places
 from backend.app.seed import run_seed
 from backend.app.seed.kanto.places import PLACES as KANTO_PLACES
@@ -608,3 +608,37 @@ def test_a_database_without_places_records_no_run(empty_db):
     assert empty_db.execute("SELECT COUNT(*) FROM daily_pick_runs").fetchone()[0] == 0
     run_seed(empty_db)
     assert empty_db.execute("SELECT COUNT(*) FROM daily_pick_runs").fetchone()[0] == 1
+
+
+def test_the_first_request_of_a_new_day_ranks_it(client, collector, db, monkeypatch, _one_day_for_the_whole_run):
+    """A server that slept over midnight: the first stamps or Discover request of the new day
+    ranks it (router.ensure_daily_picks), and so does the timer's refresh_now()."""
+    pinned = _one_day_for_the_whole_run
+    new_days = ("2099-07-07", "2099-07-08")
+
+    def runs():
+        rows = db.execute("SELECT day FROM daily_pick_runs WHERE day LIKE '2099-07-%' ORDER BY day").fetchall()
+        db.rollback()
+        return [r["day"] for r in rows]
+
+    try:
+        monkeypatch.setattr(service, "current_day", lambda: new_days[0])
+        res = client.get(f"{API}/places/areas", headers=collector)
+        assert res.status_code == 200, res.text
+        assert runs() == [new_days[0]]
+        picked = {r["place_id"] for r in db.execute("SELECT place_id FROM daily_picks WHERE day = ?", (new_days[0],))}
+        gems = {r["id"] for r in db.execute("SELECT id FROM places WHERE hidden_gem = 1")}
+        db.rollback()
+        assert picked and gems == picked
+        assert client.get(f"{API}/stamps", headers=collector).status_code == 200
+        assert runs() == [new_days[0]]  # ranked once
+
+        monkeypatch.setattr(service, "current_day", lambda: new_days[1])
+        assert daily.refresh_now() is True
+        assert daily.refresh_now() is False
+        assert runs() == list(new_days)
+    finally:
+        db.rollback()
+        with transaction(db):
+            db.execute("DELETE FROM daily_pick_runs WHERE day LIKE '2099-07-%'")
+            service.apply_hidden_gems(db, pinned)

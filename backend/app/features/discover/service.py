@@ -457,7 +457,7 @@ def create_local_spot(conn: Connection, user: Mapping[str, Any], data: Mapping[s
         "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"
         " area_label, hidden_gem, tags, photo_url, created_at)"
         " VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, 0, '[]', NULL, ?)",
-        (place_id, user["id"], data["name"], data["category"], data["description"],
+        (place_id, user["id"], data["name"], data["category"], data.get("description", ""),
          data["lat"], data["lng"], area_label_for(data["lat"], data["lng"]), now_iso()),
     )
     return place_id

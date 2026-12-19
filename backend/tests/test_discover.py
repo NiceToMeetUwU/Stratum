@@ -365,8 +365,6 @@ def test_post_review_unknown_place(client, auth):
     {"rating": 0, "body": "ok", "lat": 35, "lng": 135},
     {"rating": 6, "body": "ok", "lat": 35, "lng": 135},
     {"rating": 4.5, "body": "ok", "lat": 35, "lng": 135},
-    {"rating": 5, "body": "", "lat": 35, "lng": 135},
-    {"rating": 5, "body": "   \n ", "lat": 35, "lng": 135},
     {"rating": 5, "body": "x" * 1001, "lat": 35, "lng": 135},
     {"rating": 5, "body": "ok", "lat": 91, "lng": 135},
     {"rating": 5, "body": "ok", "lng": 181},
@@ -375,6 +373,16 @@ def test_post_review_unknown_place(client, auth):
 def test_post_review_validation(client, auth, payload):
     res = client.post(f"{API}/places/plc_kamo_turtles/reviews", json=payload, headers=auth("u_an"))
     assert res.status_code == 422
+
+
+@pytest.mark.parametrize("payload", [{"rating": 4}, {"rating": 4, "body": ""}, {"rating": 4, "body": "  \n "}])
+def test_post_review_without_text(client, auth, cleanup_reviews, payload):
+    # A rating alone is a review; whitespace counts as no text.
+    res = client.post(f"{API}/places/plc_kamo_turtles/reviews", json=payload, headers=auth("u_an"))
+    assert res.status_code == 201, res.text
+    review = res.json()["review"]
+    cleanup_reviews.append(review["id"])
+    assert review["rating"] == 4 and review["body"] == ""
 
 
 def test_post_review_local_snapshot(client, visitor, auth, cleanup_reviews):

@@ -27,7 +27,7 @@ Stratum opens straight onto a map. The map has two modes, and you can switch bet
 
 ### Local spots
 
-Places come from partner merchants **or from locals**. A member can add a *local spot* (`POST /places`) only where they are a `local` for the spot's location (rule 2 or 3 below); it is stored with `merchant_id = NULL` and `added_by_user_id`, is never a hidden gem, and its first review (role `local`) is the adder's recommendation. Discover shows it as "Local pick by <name>". Other users review it like any place.
+Places come from partner merchants **or from locals**. A member can add a *local spot* (`POST /places`) only where they are a `local` for the spot's location (rule 2 or 3 below); it is stored with `merchant_id = NULL` and `added_by_user_id`, is never a hidden gem, and its first review (role `local`) is the adder's recommendation and the spot's only text (`description` stays empty; older and seeded spots keep theirs). Discover shows it as "Local pick by <name>". Other users review it like any place.
 
 ### Role rules (`backend/app/features/users/role_service.py`)
 

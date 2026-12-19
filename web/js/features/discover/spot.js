@@ -5,8 +5,10 @@
 // preview pin, which shows the chosen category) moves it. For each
 // location the form asks /me/context whether the user is a local there and only
 // enables "Add spot" if so (the server checks the same rule).
-// Edit mode (open({place})): the adder changes name, category, description or
-// location of their own spot (PATCH /places/{id}); no rating / review fields.
+// The spot has one text: the recommendation, saved as its first review (the place's
+// description stays empty). Edit mode (open({place})): the adder changes name,
+// category or location of their own spot (PATCH /places/{id}); a description only
+// shows up for older spots that have one. No rating / review fields there.
 // Emits data:changed {kind:'places'} after saving, then opens the place.
 
 import { categoryEmoji, categorySelect, field, focusIfMouse, setPanelBody } from './shared.js';
@@ -52,9 +54,12 @@ export function createSpotForm(app) {
     const editing = v.editing;
     const name = h('input', { class: 'input', id: 'discover-s-name', maxlength: 80, required: true, placeholder: t('discover.spot.namePlaceholder'), value: editing ? editing.name : '' });
     const category = categorySelect(ctx, 'discover-s-category', editing ? editing.category : 'food');
-    const description = h('textarea', { class: 'textarea', id: 'discover-s-desc', rows: 3, maxlength: 2000, required: true, placeholder: t('discover.spot.descriptionPlaceholder'), value: editing ? editing.description : '' });
+    // Older spots (and the seeded ones) have a description; new ones keep all text in the review.
+    const description = editing && editing.description
+      ? h('textarea', { class: 'textarea', id: 'discover-s-desc', rows: 3, maxlength: 2000, required: true, placeholder: t('discover.spot.descriptionPlaceholder'), value: editing.description })
+      : null;
     const stars = ui.starInput(0);
-    const review = h('textarea', { class: 'textarea', id: 'discover-s-review', rows: 3, maxlength: 1000, required: true, placeholder: t('discover.spot.reviewPlaceholder') });
+    const review = h('textarea', { class: 'textarea', id: 'discover-s-review', rows: 4, maxlength: 1000, required: true, placeholder: t('discover.spot.reviewPlaceholder') });
     const roleNote = h('p', { class: 'discover-spot-role muted' });
     const submit = h('button', { type: 'submit', class: 'btn btn--primary', disabled: true }, t(editing ? 'discover.form.save' : 'discover.spot.submit'));
     const location = createLocationField(ctx, {
@@ -96,13 +101,12 @@ export function createSpotForm(app) {
       const payload = {
         name: name.value.trim(),
         category: category.value,
-        description: description.value.trim(),
         lat: v.loc.lat,
         lng: v.loc.lng,
         rating: stars.get(),
         review: review.value.trim(),
       };
-      if (!payload.name || !payload.description || !payload.review) return ui.toast(t('discover.form.required'), { type: 'warning' });
+      if (!payload.name || !payload.review) return ui.toast(t('discover.form.required'), { type: 'warning' });
       if (!payload.rating) return ui.toast(t('discover.review.needRating'), { type: 'warning' });
       submit.disabled = true;
       try {
@@ -121,8 +125,9 @@ export function createSpotForm(app) {
     }
 
     async function saveEdit() {
-      const payload = { name: name.value.trim(), category: category.value, description: description.value.trim() };
-      if (!payload.name || !payload.description) return ui.toast(t('discover.form.required'), { type: 'warning' });
+      const payload = { name: name.value.trim(), category: category.value };
+      if (description) payload.description = description.value.trim();
+      if (!payload.name || payload.description === '') return ui.toast(t('discover.form.required'), { type: 'warning' });
       if (v.loc.lat !== editing.lat || v.loc.lng !== editing.lng) {
         payload.lat = v.loc.lat;
         payload.lng = v.loc.lng;
@@ -149,7 +154,7 @@ export function createSpotForm(app) {
       location.el,
       field(ctx, 'discover-s-name', t('discover.form.name'), name),
       field(ctx, 'discover-s-category', t('discover.form.category'), category),
-      field(ctx, 'discover-s-desc', t('discover.spot.description'), description),
+      description ? field(ctx, 'discover-s-desc', t('discover.spot.description'), description) : null,
       editing ? null : h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('discover.spot.rating')), stars.el),
       editing ? null : field(ctx, 'discover-s-review', t('discover.spot.review'), review),
       h('div', { class: 'discover-form-actions' }, submit)

@@ -295,6 +295,11 @@
   resize: none;
 }
 
+/* The one-row input never shows a wrapped second placeholder line (it would be clipped). */
+.chat-input::placeholder {
+  white-space: nowrap;
+}
+
 .chat-input:focus {
   outline: none;
   border-color: var(--accent);

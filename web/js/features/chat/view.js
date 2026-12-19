@@ -4,7 +4,7 @@
 //
 //   const view = createChatView(ctx, { initialFilter, maxChars, quickPrompts, onSend(text) → Promise, onFilter(f), onRetry() })
 //   view.el · view.setOnline(n) · view.setStatus(status, info) · view.setRole(me, context)
-//   view.renderMessages({ messages, total, myId, filter, loadState, radiusLabel, forceScroll })
+//   view.renderMessages({ messages, total, myId, filter, loadState, roomLabel, forceScroll })
 
 const FILTERS = ['all', 'local', 'traveler'];
 const NEAR_BOTTOM_PX = 80;
@@ -62,7 +62,9 @@ export function createChatView(ctx, opts) {
     input, sendBtn);
   const composer = h('div', { class: 'chat-composer' }, roleLine, quickBar, form, counter);
 
-  const el = h('div', { class: 'chat-panel' }, head, listWrap, composer);
+  // CC BY 4.0 credit for the area boundaries the rooms are cut from.
+  const credit = h('p', { class: 'chat-credit' }, t('chat.credit'));
+  const el = h('div', { class: 'chat-panel' }, head, listWrap, composer, credit);
   updateFilterButtons();
 
   // ---- filter -------------------------------------------------------------------
@@ -223,7 +225,7 @@ export function createChatView(ctx, opts) {
         h('button', { type: 'button', class: 'btn btn--sm', 'on:click': opts.onRetry }, t('core.retry')));
     }
     const key = data.filter && data.filter !== 'all' && data.total ? 'chat.emptyFiltered' : 'chat.empty';
-    return h('li', { class: 'chat-placeholder empty-state' }, h('span', { class: 'chat-placeholder-icon', 'aria-hidden': 'true' }, '💬'), h('span', null, t(key, { radius: data.radiusLabel })));
+    return h('li', { class: 'chat-placeholder empty-state' }, h('span', { class: 'chat-placeholder-icon', 'aria-hidden': 'true' }, '💬'), h('span', null, t(key, { room: data.roomLabel })));
   }
 
   function messageItem(m, myId, isNew) {

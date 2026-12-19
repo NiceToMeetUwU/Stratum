@@ -1,14 +1,13 @@
-// features/chat/i18n.js — strings for the nearby group chat. Keys use the "chat." prefix.
+// features/chat/i18n.js — strings for the area chat rooms. Keys use the "chat." prefix.
 
 import { registerMessages } from '../../core/i18n.js';
 
 const messages = {
   'zh-TW': {
-    'chat.fab': '附近聊天',
-    'chat.fabUnread': '附近聊天（{n} 則未讀）',
-    'chat.title': '附近聊天',
-    'chat.header': '附近 {radius} · {area}',
-    'chat.headerNoArea': '附近 {radius}',
+    'chat.fab': '地區聊天',
+    'chat.fabUnread': '地區聊天（{n} 則未讀）',
+    'chat.title': '地區聊天',
+    'chat.roomHeader': '{room} 聊天室',
     'chat.online': '{n} 人在線',
     'chat.status.connecting': '連線中…',
     'chat.status.live': '即時',
@@ -20,9 +19,10 @@ const messages = {
     'chat.filter.local': '在地人＋店家', // merchants are local recommenders too; own messages always shown
     'chat.filter.traveler': '只看旅人',
 
-    'chat.loading': '載入附近的對話…',
+    'chat.loading': '載入這一區的對話…',
     'chat.loadFailed': '無法載入聊天訊息',
-    'chat.empty': '附近 {radius} 內還沒有人聊天，來打聲招呼吧！',
+    'chat.empty': '{room} 還沒有人聊天，來打聲招呼吧！',
+    'chat.credit': '地區界線：依國土交通省國土數值情報（行政區域）加工製作；名稱：Wikidata',
     'chat.emptyFiltered': '目前沒有符合篩選條件的訊息',
     'chat.distance': '距離 {dist}',
     'chat.you': '你',
@@ -30,8 +30,8 @@ const messages = {
 
     'chat.speakingAs': '你目前以 {role} 身分發言',
     'chat.speakingAsLoading': '判斷你的身分中…',
-    'chat.loginToChat': '登入後即可加入附近聊天',
-    'chat.placeholder': '跟附近的人說點什麼…',
+    'chat.loginToChat': '登入後即可加入地區聊天',
+    'chat.placeholder': '跟這一區的人說點什麼…',
     'chat.inputLabel': '訊息內容',
     'chat.send': '送出',
     'chat.sending': '傳送中…',
@@ -45,11 +45,10 @@ const messages = {
     'chat.quick.secret': '有什麼在地人才知道的地方？',
   },
   en: {
-    'chat.fab': 'Nearby chat',
-    'chat.fabUnread': 'Nearby chat ({n} unread)',
-    'chat.title': 'Nearby chat',
-    'chat.header': 'Within {radius} · {area}',
-    'chat.headerNoArea': 'Within {radius}',
+    'chat.fab': 'Area chat',
+    'chat.fabUnread': 'Area chat ({n} unread)',
+    'chat.title': 'Area chat',
+    'chat.roomHeader': '{room} chat',
     'chat.online': '{n} online',
     'chat.status.connecting': 'Connecting…',
     'chat.status.live': 'Live',
@@ -61,9 +60,10 @@ const messages = {
     'chat.filter.local': 'Locals & shops',
     'chat.filter.traveler': 'Travelers only',
 
-    'chat.loading': 'Loading nearby conversation…',
+    'chat.loading': 'Loading this area\'s conversation…',
     'chat.loadFailed': 'Could not load chat messages',
-    'chat.empty': 'Nobody is chatting within {radius} yet. Say hi!',
+    'chat.empty': 'Nobody has posted in {room} yet. Say hi!',
+    'chat.credit': 'Area boundaries processed from MLIT National Land Numerical Information (administrative areas); names from Wikidata',
     'chat.emptyFiltered': 'No messages match this filter',
     'chat.distance': '{dist} away',
     'chat.you': 'You',
@@ -71,8 +71,8 @@ const messages = {
 
     'chat.speakingAs': 'You are speaking as {role}',
     'chat.speakingAsLoading': 'Checking your role…',
-    'chat.loginToChat': 'Sign in to join the nearby chat',
-    'chat.placeholder': 'Say something to people nearby…',
+    'chat.loginToChat': 'Sign in to join the area chat',
+    'chat.placeholder': 'Say something to people in this area…',
     'chat.inputLabel': 'Message',
     'chat.send': 'Send',
     'chat.sending': 'Sending…',
@@ -86,11 +86,10 @@ const messages = {
     'chat.quick.secret': 'Any spots only locals know?',
   },
   ja: {
-    'chat.fab': '近くのチャット',
-    'chat.fabUnread': '近くのチャット（未読{n}件）',
-    'chat.title': '近くのチャット',
-    'chat.header': '{radius}以内・{area}',
-    'chat.headerNoArea': '{radius}以内',
+    'chat.fab': 'エリアチャット',
+    'chat.fabUnread': 'エリアチャット（未読{n}件）',
+    'chat.title': 'エリアチャット',
+    'chat.roomHeader': '{room} のチャット',
     'chat.online': '{n}人がオンライン',
     'chat.status.connecting': '接続中…',
     'chat.status.live': 'ライブ',
@@ -102,9 +101,10 @@ const messages = {
     'chat.filter.local': '地元の人とお店',
     'chat.filter.traveler': '旅行者のみ',
 
-    'chat.loading': '近くの会話を読み込み中…',
+    'chat.loading': 'このエリアの会話を読み込み中…',
     'chat.loadFailed': 'チャットのメッセージを読み込めませんでした',
-    'chat.empty': '{radius}以内でチャットしている人はまだいません。あいさつしてみましょう！',
+    'chat.empty': '{room} ではまだ誰も投稿していません。あいさつしてみましょう！',
+    'chat.credit': 'エリア境界：国土交通省「国土数値情報（行政区域データ）」を加工して作成、名称：Wikidata',
     'chat.emptyFiltered': 'この条件に合うメッセージはありません',
     'chat.distance': '{dist}先',
     'chat.you': 'あなた',
@@ -112,8 +112,8 @@ const messages = {
 
     'chat.speakingAs': '{role}として発言しています',
     'chat.speakingAsLoading': '役割を確認中…',
-    'chat.loginToChat': '近くのチャットに参加するには、ログインしてください',
-    'chat.placeholder': '近くの人に話しかけてみましょう…',
+    'chat.loginToChat': 'エリアチャットに参加するには、ログインしてください',
+    'chat.placeholder': 'このエリアの人に話しかけてみましょう…',
     'chat.inputLabel': 'メッセージ',
     'chat.send': '送信',
     'chat.sending': '送信中…',

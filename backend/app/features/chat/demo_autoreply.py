@@ -267,6 +267,8 @@ def _create_reply(question: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         responder = random.choice(responders)
         body = pick_reply(question["body"], responder, question["area_label"])
         with transaction(conn):  # commit before reply_to() broadcasts it
-            return service.create_message(conn, responder, body, responder["at_lat"], responder["at_lng"])
+            # The reply goes into the question's room, even if the responder lives next door.
+            return service.create_message(conn, responder, body, responder["at_lat"], responder["at_lng"],
+                                          room_id=question.get("room_id"), keep_room=True)
     finally:
         conn.close()

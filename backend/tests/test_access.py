@@ -20,8 +20,8 @@ PUBLIC = {
     ("POST", "/auth/callback"), ("GET", "/auth/demo-accounts"), ("POST", "/auth/demo-login"),
     ("POST", "/auth/logout"),  # always succeeds and clears the cookie, also with an expired session
     ("GET", "/presets"), ("GET", "/areas/label"),
-    # Public by product decision (docs/API.md): nearby chat is part of public Discover.
-    ("GET", "/chat/nearby"),
+    # Public by product decision (docs/API.md): reading the chat is part of public Discover.
+    ("GET", "/chat/nearby"), ("GET", "/chat/rooms/current"), ("GET", "/chat/rooms/{room_id}/messages"),
 }
 OPTIONAL = {  # anonymous allowed; a session only changes what is revealed (hidden gems, viewer_role)
     ("GET", "/places"), ("GET", "/places/{place_id}"), ("GET", "/places/{place_id}/reviews"),

@@ -1,8 +1,8 @@
 // features/chat/socket.js — WebSocket client for /chat/ws (docs/API.md).
 //
-//   const sock = createChatSocket({ url, getPosition, radiusM, onMessage, onPresence, onStatus });
+//   const sock = createChatSocket({ url, getPosition, getRoomId, onRoom, onMessage, onPresence, onStatus, onReconnect });
 //   sock.connect()        open (or re-open, e.g. after an account switch)
-//   sock.sendPosition()   push the current position (also sent on every (re)connect)
+//   sock.sendPosition()   push the current position and room id (also sent on every (re)connect)
 //
 // Reconnects with exponential backoff (1 s → 30 s, with jitter), pings every
 // 25 s, and gives up on close code 4401 (no valid session).
@@ -45,7 +45,10 @@ export function createChatSocket(opts) {
   function sendPosition() {
     const pos = opts.getPosition();
     if (!pos) return false;
-    return send({ type: 'position', lat: pos.lat, lng: pos.lng, radius_m: opts.radiusM });
+    const frame = { type: 'position', lat: pos.lat, lng: pos.lng };
+    const roomId = opts.getRoomId ? opts.getRoomId() : null;
+    if (roomId) frame.room_id = roomId; // the server keeps it while we are near it
+    return send(frame);
   }
 
   function clearTimers() {
@@ -72,6 +75,7 @@ export function createChatSocket(opts) {
     if (!data || typeof data !== 'object') return;
     if (data.type === 'message' && data.message && opts.onMessage) opts.onMessage(data.message);
     else if (data.type === 'presence' && opts.onPresence) opts.onPresence(data.online_count);
+    else if (data.type === 'room' && data.room && opts.onRoom) opts.onRoom(data.room);
     // 'pong' needs no handling: the ping only keeps proxies from idling us out.
   }
 

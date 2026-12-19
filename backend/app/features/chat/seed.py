@@ -16,8 +16,9 @@ from ...core.areas import area_label_for, preset_by_id
 from ...core.ids import new_id, to_iso
 from ...core.seeding import insert_rows, table_is_empty, users_by_id
 from ..users import role_service
+from . import rooms, service
 
-MESSAGE_COLUMNS = ("id", "user_id", "body", "lat", "lng", "area_label", "author_role", "created_at")
+MESSAGE_COLUMNS = ("id", "user_id", "body", "lat", "lng", "area_label", "author_role", "room_id", "created_at")
 
 # Area centers (ARCHITECTURE §6 presets).
 DEMACHI = preset_by_id("kyoto_demachi")
@@ -146,6 +147,7 @@ def insert_messages(conn: Connection, messages: Sequence[tuple]) -> None:
         rows.append((
             new_id("msg"), user_id, body, lat, lng, area_label_for(lat, lng),
             role_service.role_for(conn, user, lat, lng),
+            rooms.room_id_for(*service.coarse_position(lat, lng)),
             to_iso(now - timedelta(minutes=minutes_ago)),
         ))
     insert_rows(conn, "chat_messages", MESSAGE_COLUMNS, rows)

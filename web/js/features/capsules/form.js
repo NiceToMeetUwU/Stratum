@@ -378,7 +378,10 @@ export function createForm(feature) {
     refs.location.render();
     drawPreview();
     fitPreview();
-    window.setTimeout(function () { refs.title.focus({ preventScroll: true }); }, 50);
+    // Only with a mouse: on a touch screen it pops the keyboard up over the form before it has been read.
+    if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+      window.setTimeout(function () { refs.title.focus({ preventScroll: true }); }, 50);
+    }
   }
 
   function buildForm(s) {

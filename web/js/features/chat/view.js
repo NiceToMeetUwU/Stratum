@@ -2,8 +2,10 @@
 // message list (auto-scroll + "new messages" pill) and the composer.
 // Pure view: it never calls the API; index.js passes data in and handles actions.
 //
-//   const view = createChatView(ctx, { initialFilter, maxChars, quickPrompts, onSend(text) → Promise, onFilter(f), onRetry() })
+//   const view = createChatView(ctx, { initialFilter, maxChars, quickPrompts, onSend(text) → Promise, onFilter(f), onRetry(),
+//                                      onlineKey?, credit? (default true), headExtra? (element), emptyKey? })
 //   view.el · view.setOnline(n) · view.setStatus(status, info) · view.setRole(me, context)
+//   view.setBlocked(text|null)   disable the composer with a reason (e.g. too far from a pop-up chat)
 //   view.renderMessages({ messages, total, myId, filter, loadState, roomLabel, forceScroll })
 
 const FILTERS = ['all', 'local', 'traveler'];
@@ -18,6 +20,8 @@ export function createChatView(ctx, opts) {
   let filter = opts.initialFilter || 'all'; // mirrors index.js state.filter across reopenings
   let sending = false;
   let lastIds = [];
+  let blocked = null; // reason the composer is disabled (pop-up chats: too far), or null
+  let signedIn = false;
 
   // ---- status row + filters ---------------------------------------------------
   const onlineEl = h('span', { class: 'chat-online', hidden: true });
@@ -32,7 +36,8 @@ export function createChatView(ctx, opts) {
   });
   const head = h('div', { class: 'chat-head' },
     h('div', { class: 'chat-status-row' }, onlineEl, statusEl),
-    h('div', { class: 'segmented chat-filters', role: 'group', 'aria-label': t('chat.filter.label') }, filterButtons)
+    h('div', { class: 'segmented chat-filters', role: 'group', 'aria-label': t('chat.filter.label') }, filterButtons),
+    opts.headExtra || null
   );
 
   // ---- message list -----------------------------------------------------------
@@ -43,6 +48,7 @@ export function createChatView(ctx, opts) {
 
   // ---- composer ---------------------------------------------------------------
   const roleLine = h('div', { class: 'chat-speaking-as' });
+  const blockedLine = h('div', { class: 'chat-blocked', hidden: true });
   const quickChips = (opts.quickPrompts || []).map(function (text) {
     return h('button', { type: 'button', class: 'chat-quick-chip', 'on:click': function () { submit(text); } }, text);
   });
@@ -60,10 +66,10 @@ export function createChatView(ctx, opts) {
   const sendBtn = h('button', { type: 'submit', class: 'btn btn--primary chat-send', disabled: true }, t('chat.send'));
   const form = h('form', { class: 'chat-form', 'on:submit': function (e) { e.preventDefault(); submit(input.value); } },
     input, sendBtn);
-  const composer = h('div', { class: 'chat-composer' }, roleLine, quickBar, form, counter);
+  const composer = h('div', { class: 'chat-composer' }, blockedLine, roleLine, quickBar, form, counter);
 
-  // CC BY 4.0 credit for the area boundaries the rooms are cut from.
-  const credit = h('p', { class: 'chat-credit' }, t('chat.credit'));
+  // CC BY 4.0 credit for the area boundaries the area rooms are cut from.
+  const credit = opts.credit === false ? null : h('p', { class: 'chat-credit' }, t('chat.credit'));
   const el = h('div', { class: 'chat-panel' }, head, listWrap, composer, credit);
   updateFilterButtons();
 
@@ -155,7 +161,7 @@ export function createChatView(ctx, opts) {
   function setOnline(n) {
     const known = typeof n === 'number' && n >= 0;
     onlineEl.hidden = !known;
-    onlineEl.textContent = known ? t('chat.online', { n: n }) : '';
+    onlineEl.textContent = known ? t(opts.onlineKey || 'chat.online', { n: n }) : '';
   }
 
   function setStatus(status, info) {
@@ -172,7 +178,8 @@ export function createChatView(ctx, opts) {
   /** "You are speaking as [badge]"; the badge element is spliced into the translated sentence. */
   function setRole(me, context) {
     ctx.dom.clear(roleLine);
-    input.disabled = !me;
+    signedIn = !!me;
+    input.disabled = !signedIn || !!blocked;
     updateSendButton();
     if (!me) {
       roleLine.appendChild(h('span', { class: 'muted' }, t('chat.loginToChat')));
@@ -224,7 +231,7 @@ export function createChatView(ctx, opts) {
         h('span', null, t('chat.loadFailed')),
         h('button', { type: 'button', class: 'btn btn--sm', 'on:click': opts.onRetry }, t('core.retry')));
     }
-    const key = data.filter && data.filter !== 'all' && data.total ? 'chat.emptyFiltered' : 'chat.empty';
+    const key = data.filter && data.filter !== 'all' && data.total ? 'chat.emptyFiltered' : opts.emptyKey || 'chat.empty';
     return h('li', { class: 'chat-placeholder empty-state' }, h('span', { class: 'chat-placeholder-icon', 'aria-hidden': 'true' }, '💬'), h('span', null, t(key, { room: data.roomLabel })));
   }
 
@@ -248,8 +255,17 @@ export function createChatView(ctx, opts) {
     );
   }
 
+  function setBlocked(text) {
+    blocked = text || null;
+    blockedLine.hidden = !blocked;
+    blockedLine.textContent = blocked || '';
+    input.disabled = !signedIn || !!blocked;
+    updateSendButton();
+  }
+
   return {
     el: el,
+    setBlocked: setBlocked,
     setOnline: setOnline,
     setStatus: setStatus,
     setRole: setRole,

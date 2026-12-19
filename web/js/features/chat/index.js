@@ -4,6 +4,8 @@
 //         view.js      panel DOM (status, role filter, message list, composer)
 //         socket.js    /chat/ws client (backoff reconnect, ping, position + room updates)
 //         messages.js  deduped chronological message list
+//         popups.js    pop-up chat bubbles on the map (+ their cards)
+//         popup-chat.js  the pop-up chat panel and its start form
 //         i18n.js      en (default), zh-TW and ja strings ("chat." keys)
 //
 // Rooms: the chat is the room of the ward or municipality the user is in (docs/API.md
@@ -19,12 +21,18 @@
 // reconnects, the list is fetched again (messages posted while it was down are never
 // pushed); with the panel closed, the missed ones count as unread.
 //
+// Pop-up chats (docs/API.md "Pop-up chats"): signed-in users see bubbles within 5 km in
+// discover mode and can join one (one at a time, over the same socket). The area chat panel
+// has the "Start a pop-up chat" button (or "Open my pop-up chat" while yours is running).
+//
 // Stale responses: room lookups carry state.roomSeq and message fetches state.fetchSeq;
 // both are bumped as soon as an input changes (account, position, room, panel close),
 // so a late response for an old account / position / room is dropped.
 
 import { registerChatMessages } from './i18n.js';
 import { createMessageList } from './messages.js';
+import { createPopupChat } from './popup-chat.js';
+import { createPopupBubbles, hasEnded } from './popups.js';
 import { createChatSocket } from './socket.js';
 import { createChatView } from './view.js';
 
@@ -53,6 +61,7 @@ export function init(ctx) {
     liveDuringFetch: null, // WS messages that arrived while a fetch was in flight
     cacheRoomId: null, // room the cached messages belong to; null = empty cache
     cacheEpoch: 0, // bumps whenever the cache is thrown away (account switch, room change)
+    myPopup: null, // my active pop-up chat (ChatPopup), if I have one
   };
   let view = null; // non-null while the panel is open
   let panel = null;
@@ -77,6 +86,7 @@ export function init(ctx) {
     onRoom: setRoom,
     onMessage: onLiveMessage,
     onReconnect: catchUp,
+    onPopupFrame: onPopupFrame,
     onPresence: function (n) {
       state.online = n;
       if (view) view.setOnline(n);
@@ -87,6 +97,63 @@ export function init(ctx) {
       if (view) view.setStatus(status, info);
     },
   });
+
+  // ---- pop-up chats -----------------------------------------------------------------
+  const popupChat = createPopupChat(ctx, {
+    socket: socket,
+    onEnded: function (id) {
+      bubbles.remove(id);
+      if (state.myPopup && state.myPopup.id === id) setMyPopup(null);
+    },
+    onCreated: function (popup) {
+      setMyPopup(popup);
+      bubbles.refresh();
+    },
+    onMembers: function (id, n) { bubbles.setMembers(id, n); },
+  });
+  const bubbles = createPopupBubbles(ctx, {
+    onJoin: function (popup) { popupChat.open(popup); },
+    onList: function (list) {
+      const me = myId();
+      const mine = list.filter(function (p) { return p.creator && p.creator.id === me; })[0];
+      if (mine) setMyPopup(mine);
+      else if (state.myPopup && hasEnded(state.myPopup)) setMyPopup(null);
+    },
+  });
+  const popupButton = ctx.dom.h('button', {
+    type: 'button',
+    class: 'btn btn--sm chat-popup-start',
+    'on:click': function () {
+      if (state.myPopup && !hasEnded(state.myPopup)) popupChat.open(state.myPopup);
+      else popupChat.openForm();
+    },
+  });
+
+  function setMyPopup(popup) {
+    state.myPopup = popup;
+    updatePopupButton();
+  }
+
+  function updatePopupButton() {
+    const mine = state.myPopup && !hasEnded(state.myPopup);
+    popupButton.hidden = !ctx.store.get().me;
+    popupButton.textContent = mine ? t('chat.popup.openMine') : t('chat.popup.startButton');
+  }
+
+  function onPopupFrame(data) {
+    if (data.type === 'popups_changed') {
+      bubbles.scheduleRefresh();
+      return;
+    }
+    popupChat.onFrame(data);
+  }
+
+  /** Bubbles show in discover mode for signed-in users. */
+  function updateBubbles() {
+    const s = ctx.store.get();
+    if (s.me && s.mode === 'discover') bubbles.show();
+    else bubbles.hide();
+  }
 
   // ---- helpers ------------------------------------------------------------------
   function myId() {
@@ -305,7 +372,9 @@ export function init(ctx) {
         render(true);
       },
       onRetry: function () { fetchMessages(true); },
+      headExtra: popupButton,
     });
+    updatePopupButton();
     panel = ctx.ui.openPanel({ id: PANEL_ID, title: headerTitle(), content: newView.el, onClose: onPanelClosed });
     view = newView; // set after openPanel: it may close another panel synchronously
 
@@ -332,6 +401,11 @@ export function init(ctx) {
   ctx.events.on('session:changed', function () {
     clearCache(); // the previous account's messages, badge and in-flight fetch (the room stays)
     socket.connect(); // new session -> new socket
+    popupChat.close();
+    setMyPopup(null);
+    bubbles.clear();
+    updateBubbles();
+    bubbles.refresh();
     if (!view) return;
     const s = ctx.store.get();
     view.setOnline(null);
@@ -342,6 +416,8 @@ export function init(ctx) {
   ctx.events.on('position:changed', function () {
     socket.sendPosition(); // signed in: the server may answer with a "room" frame
     scheduleRoomLookup(); // also for signed-out readers, who have no socket
+    bubbles.scheduleRefresh();
+    popupChat.onPositionChanged();
   });
 
   ctx.events.on('context:changed', function (payload) {
@@ -350,9 +426,14 @@ export function init(ctx) {
   });
 
   ctx.events.on('mode:changed', function (payload) {
-    if (payload && payload.mode !== 'discover') ctx.ui.closePanel(PANEL_ID);
+    if (payload && payload.mode !== 'discover') {
+      ctx.ui.closePanel(PANEL_ID);
+      popupChat.close();
+    }
+    updateBubbles();
   });
 
   // session:changed already fired before features were initialised (main.js order).
   if (ctx.store.get().me) socket.connect();
+  updateBubbles();
 }

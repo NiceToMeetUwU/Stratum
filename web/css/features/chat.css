@@ -349,3 +349,99 @@
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
+
+/* ---- pop-up chats: map bubbles, card, panel bits ---- */
+.chat-popup-marker {
+  background: none;
+  border: 0;
+}
+
+.chat-popup-bubble {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50% 50% 50% 6px;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow);
+  font-size: 20px;
+}
+
+.chat-popup-marker--event .chat-popup-bubble {
+  border-color: var(--role-merchant);
+  background: var(--warning-soft);
+}
+
+.chat-popup-count {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.chat-popup-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 200px;
+}
+
+.chat-popup-card-topic {
+  font-size: var(--fs-base);
+  overflow-wrap: anywhere;
+}
+
+.chat-popup-card-by,
+.chat-popup-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.chat-popup-card-far,
+.chat-blocked {
+  font-size: var(--fs-xs);
+  color: var(--warning);
+}
+
+.chat-popup-event-label {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--role-merchant);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.chat-popup-head-extra {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chat-blocked {
+  padding-bottom: var(--space-1);
+}
+
+.chat-popup-form .segmented-btn.is-active {
+  font-weight: 700;
+}
+
+.chat-popup-form-note {
+  font-size: var(--fs-xs);
+}

@@ -5,6 +5,11 @@ Protocol (docs/API.md):
   server -> client  {"type":"room","room": ChatRoom}                 (when the connection's room changes)
                     {"type":"message","message": ChatMessage}      (distance_m per recipient)
                     {"type":"presence","online_count": n}           {"type":"pong"}
+Pop-up chats (docs/API.md "Pop-up chats"):
+  client -> server  {"type":"popup_join","popup_id"}   {"type":"popup_leave"}
+  server -> client  {"type":"popup_joined"|"popup_members","popup_id","member_count"}
+                    {"type":"popup_message","message"}  {"type":"popup_ended","popup_id","reason"}
+                    {"type":"popups_changed"}
 
 Each positioned connection is in one room (rooms.room_for, keeping the client's room_id
 while the position is near it). Messages and presence are per room.
@@ -40,6 +45,7 @@ class ChatConnection:
     presence_lat: Optional[float] = None
     presence_lng: Optional[float] = None
     room_id: Optional[str] = None  # the connection's chat room, once positioned
+    popup_id: Optional[str] = None  # the pop-up chat it has joined, if any
     last_presence: Optional[int] = None  # last online_count sent, to skip duplicates
 
     @property
@@ -51,6 +57,9 @@ class ChatConnection:
 # really are: each connection is counted at its position snapped to this grid (at most
 # ~707 m off). Otherwise sweeping small circles would locate anyone with the chat open.
 PRESENCE_GRID_M = 1000.0
+# "popups_changed" hints go to connections within this distance of a pop-up that opened or ended
+# (the map lists pop-ups within at most 20 km).
+POPUP_HINT_RADIUS_M = 20000.0
 
 
 class ConnectionManager:
@@ -71,6 +80,9 @@ class ConnectionManager:
         """
         if conn in self._connections:
             self._connections.remove(conn)
+        popup_id, conn.popup_id = conn.popup_id, None
+        if popup_id:
+            await self.push_popup_members(popup_id)
         await self.push_presence()
 
     def connection_count(self) -> int:
@@ -132,6 +144,60 @@ class ConnectionManager:
             if await self._send(conn, payload):
                 sent += 1
         return sent
+
+    # ---- pop-up chats ------------------------------------------------------------
+    def popup_member_count(self, popup_id: str) -> int:
+        """Distinct users with a connection joined to the pop-up."""
+        return len({c.user["id"] for c in self._connections if c.popup_id == popup_id})
+
+    async def join_popup(self, conn: ChatConnection, popup_id: str) -> None:
+        """Join a pop-up (the caller checked it is active), leaving any other one."""
+        previous = conn.popup_id
+        conn.popup_id = popup_id
+        if previous and previous != popup_id:
+            await self.push_popup_members(previous)
+        count = self.popup_member_count(popup_id)
+        await self._send(conn, {"type": "popup_joined", "popup_id": popup_id, "member_count": count})
+        await self.push_popup_members(popup_id, skip=conn)
+
+    async def leave_popup(self, conn: ChatConnection) -> None:
+        popup_id, conn.popup_id = conn.popup_id, None
+        if popup_id:
+            await self.push_popup_members(popup_id)
+
+    async def push_popup_members(self, popup_id: str, skip: Optional[ChatConnection] = None) -> None:
+        count = self.popup_member_count(popup_id)
+        frame = {"type": "popup_members", "popup_id": popup_id, "member_count": count}
+        for conn in list(self._connections):
+            if conn.popup_id == popup_id and conn is not skip:
+                await self._send(conn, frame)
+
+    async def broadcast_popup_message(self, message: Mapping[str, Any]) -> int:
+        """Send a ChatPopupMessage to the pop-up's members. Returns the number of recipients."""
+        sent = 0
+        frame = {"type": "popup_message", "message": dict(message)}
+        for conn in list(self._connections):
+            if conn.popup_id == message["popup_id"] and await self._send(conn, frame):
+                sent += 1
+        return sent
+
+    async def popup_ended(self, popup_id: str, reason: str) -> None:
+        """Tell the members a pop-up ended ("expired" | "closed"); they are no longer in it."""
+        frame = {"type": "popup_ended", "popup_id": popup_id, "reason": reason}
+        for conn in list(self._connections):
+            if conn.popup_id == popup_id:
+                conn.popup_id = None
+                await self._send(conn, frame)
+
+    async def popups_changed(self, lat: float, lng: float) -> None:
+        """Hint connections near (lat, lng) to refetch the pop-up list."""
+        for conn in list(self._connections):
+            if conn.has_position and haversine_m(lat, lng, conn.lat, conn.lng) <= POPUP_HINT_RADIUS_M:
+                await self._send(conn, {"type": "popups_changed"})
+
+    async def send_popup_gone(self, conn: ChatConnection, popup_id: str) -> None:
+        """Answer to joining an ended or unknown pop-up."""
+        await self._send(conn, {"type": "popup_ended", "popup_id": popup_id, "reason": "expired"})
 
     async def send_pong(self, conn: ChatConnection) -> None:
         await self._send(conn, {"type": "pong"})

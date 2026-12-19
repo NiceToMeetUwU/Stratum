@@ -170,6 +170,49 @@ Implementation details (chat):
 - The ConnectionManager lives in memory and supports a single process only (see ROADMAP for scaling).
 - `STRATUM_DEMO_AUTOREPLY=1` (default on, off in tests): about 2.5 s after a member asks a question (contains `?` or the full-width question mark U+FF1F), a seeded local member or merchant within 3 km posts a canned reply into the question's room (even if they live in the next ward). Replies are English; questions are matched by topic in English, Chinese or Japanese. Merchant replies end with an invitation to drop in at their shop. Prototype only (`demo_autoreply.py`).
 
+### Pop-up chats (`features/chat`)
+
+A **pop-up chat** is a small, time-limited chat a signed-in user opens where they stand (docs/design/pop-up-chats.md). It shows as a bubble on the map; other signed-in users can join it. It ends after 15, 30 or 60 minutes, or when its creator closes it, and is then **deleted with all its messages**. Everything here needs sign-in.
+
+```jsonc
+// ChatPopup
+{ "id": "pop_…", "topic": "Ramen run, anyone?", "creator": UserPublic,
+  "creator_role": "local"|"traveler"|"merchant",  // snapshot at the creator's position
+  "is_event": false,                       // opened by a merchant account: shown as an event
+  "lat": 35.03, "lng": 135.77,             // the creator's position snapped to the ~150 m chat grid
+  "distance_m": 420,                       // from the requester's lat/lng
+  "can_post": true,                        // requester within 1000 m (POPUP_POST_RADIUS_M) of lat/lng
+  "member_count": 3,                       // distinct users joined over the WebSocket right now
+  "created_at": "…Z", "expires_at": "…Z" }
+
+// ChatPopupMessage (no position)
+{ "id": "pmsg_…", "popup_id": "pop_…", "user": UserPublic, "body": "…",
+  "author_role": "local"|"traveler"|"merchant", "created_at": "…Z" }
+```
+
+| Method | Path | Description |
+|---|---|---|
+| GET 🔒 | `/chat/popups?lat=&lng=&radius_m=5000` | Active pop-ups whose point is within `radius_m` (50..20000) of lat/lng, newest first. `{"popups": ChatPopup[]}` |
+| POST 🔒 | `/chat/popups` | Body `{"topic":"1-40 chars","duration_min":15\|30\|60,"lat","lng"}` → 201 `{"popup": ChatPopup}`. You already have an active one → 409 `"You already have an active pop-up chat"` with the header `X-Existing-Popup: <id>`. |
+| GET 🔒 | `/chat/popups/{popup_id}?lat=&lng=` | `{"popup": ChatPopup, "messages": ChatPopupMessage[]}` (oldest to newest, all of them). Ended or unknown → 404. |
+| POST 🔒 | `/chat/popups/{popup_id}/messages` | Body `{"body":"1-500 chars","lat","lng"}` → 201 `{"message": ChatPopupMessage}`, committed before it is sent to the members over the WebSocket. More than 1000 m from the pop-up's point → 403 `"Get within 1 km of this chat to post"`. Ended or unknown → 404. |
+| DELETE 🔒 | `/chat/popups/{popup_id}` | Creator only (anyone else gets 404). Ends it now and deletes its messages → `{"ok": true}`. |
+
+WebSocket (`/chat/ws`) additions:
+- client → server: `{"type":"popup_join","popup_id":..}` (a connection is in at most one pop-up; joining another leaves the first), `{"type":"popup_leave"}`.
+- server → client:
+  - `{"type":"popup_joined","popup_id","member_count"}`: answer to `popup_join`; an ended or unknown pop-up gets `popup_ended` with `reason: "expired"` instead.
+  - `{"type":"popup_members","popup_id","member_count"}`: to its members when someone joins or leaves.
+  - `{"type":"popup_message","message": ChatPopupMessage}`: to its members.
+  - `{"type":"popup_ended","popup_id","reason":"expired"|"closed"}`: to its members, who are then no longer in it.
+  - `{"type":"popups_changed"}`: a hint to refetch `GET /chat/popups`, sent to connections whose last position is within 20 km of a pop-up that opened or ended.
+
+Implementation details (pop-up chats):
+- The topic and body are trimmed; blank → 422. `duration_min` must be 15, 30 or 60.
+- Only the snapped position is stored. Messages store no position: the request's lat/lng is used for the 1 km check and the `author_role` snapshot only.
+- Ending: rows with `expires_at` ≤ now are deleted at the start of every pop-up request, and a timer started when the pop-up is created deletes it at `expires_at` and sends `popup_ended`. Timers live in memory (a restart loses them; the lazy delete still applies).
+- The 1 km check uses the client's position, which is as trustworthy as any client position today (ROADMAP §3).
+
 ## footprints (`features/footprints`)
 
 ```jsonc

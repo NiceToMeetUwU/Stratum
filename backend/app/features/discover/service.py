@@ -130,11 +130,12 @@ def newly_unlocked(
     viewer_merchant_id: Optional[str] = None,
 ) -> List[str]:
     """Ids of hidden gems these API places show revealed for the first time: not in
-    `unlocked` already and not the viewer's own merchant's (those are always open)."""
+    `unlocked` already and not the viewer's own merchant's (those are always open). A local
+    spot has no merchant (`merchant` is None), so it is never the viewer's own."""
     return [
         p["id"] for p in places
         if p["hidden_gem"] and not p["locked"] and p["id"] not in unlocked
-        and (viewer_merchant_id is None or p["merchant"]["id"] != viewer_merchant_id)
+        and (viewer_merchant_id is None or (p["merchant"] or {}).get("id") != viewer_merchant_id)
     ]
 
 

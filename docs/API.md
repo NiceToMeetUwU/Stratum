@@ -18,12 +18,13 @@
 // UserMe = UserPublic +
 { "home_label": "Tokyo · Shimokitazawa", "home_lat": 35.6618, "home_lng": 139.6675, "bio": "...",
   "is_shop_owner": false,    // opted in to shop sign-up (signup checkbox or PATCH /me); always true for merchants
-  "is_developer": false }    // true only for developer accounts (ARCHITECTURE §4 "Developer accounts"):
+  "is_developer": false,     // true only for developer accounts (ARCHITECTURE §4 "Developer accounts"):
                              // they get the development tools (location simulator, /presets, /dev/*)
+  "is_curator": false }      // true only for curator accounts (ARCHITECTURE §1 "Curators"): a local everywhere
 
 // Context (result of the role rules, docs/ARCHITECTURE.md §1)
 { "role": "local" | "traveler" | "merchant",
-  "reason": "home" | "frequent" | "away" | "merchant",
+  "reason": "home" | "frequent" | "away" | "merchant" | "curator",
   "area_label": "Kyoto · Demachiyanagi",
   "distance_from_home_m": 371234,       // null for merchants or users without a home
   "home_label": "Tokyo · Shimokitazawa" }
@@ -69,7 +70,7 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 | POST | `/auth/login` | body `{"username","password"}` → `{"user": UserMe}` + session cookie. Unknown username, wrong password, or a demo account (it has no password: demo accounts sign in only through `/auth/demo-login`) → 401 `"Wrong username or password"` (one message for all three). The username is matched like at signup (case-insensitive). |
 | POST | `/auth/logout` | Ends this session if there is one (the token stops working) and clears the cookie → `{"ok": true}`; also without a valid session, so signing out always works |
 | GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}`: the seeded demo users only (never real accounts), members first. **404 when demo login is off** (`STRATUM_DEMO_LOGIN=0`, see ARCHITECTURE §4 "Authentication"). |
-| POST | `/auth/demo-login` | body `{"user_id":"u_an"}` → `{"user": UserMe}` + session cookie; unknown user, or a real (username) account → 404; demo login off → 404. Also deletes expired sessions. |
+| POST | `/auth/demo-login` | body `{"user_id":"u_admin"}` → `{"user": UserMe}` + session cookie; unknown user, or a real (username) account → 404; demo login off → 404. Also deletes expired sessions. |
 | GET 🔒 | `/me` | `UserMe` |
 | GET 🔒 | `/me/context?lat=&lng=` | `Context` |
 | GET 🔒 | `/me/friends` | `{"friends": UserPublic[]}` |
@@ -200,7 +201,6 @@ Implementation details (chat):
 - `POST /chat/messages`: the body is trimmed, all whitespace → 422; merchants can post (`author_role="merchant"`); `room_id` longer than 40 chars → 422, an unknown one is ignored. Only the snapped position is stored (`chat.service.coarse_position`); `author_role` and the room are computed from the exact one, `area_label` from the snapped one (outside the known areas it is the snapped point's coordinates, never the exact ones; older rows that stored exact coordinates are relabelled on the way out). The author's own `distance_m` is therefore 0 to ~106 m, not exactly 0.
 - WS: malformed or unknown client frames are ignored; `position.radius_m` is optional (default 3000, clamped to 50..50000) and only matters for the deprecated `/chat/nearby` count; a `room_id` that is not a string is ignored.
 - The ConnectionManager lives in memory and supports a single process only (see ROADMAP for scaling).
-- `STRATUM_DEMO_AUTOREPLY=1` (default on, off in tests): about 2.5 s after a member asks a question (contains `?` or the full-width question mark U+FF1F), a seeded local member or merchant within 3 km posts a canned reply into the question's room (even if they live in the next ward). Replies are English; questions are matched by topic in English, Chinese or Japanese. Merchant replies end with an invitation to drop in at their shop. Prototype only (`demo_autoreply.py`).
 
 ### Pop-up chats (`features/chat`)
 
@@ -347,13 +347,13 @@ Implementation details (capsules):
 
 ## stamps (`features/stamps`): stamp collection
 
-Five **stamp areas** (circles defined in code, `STAMP_AREAS` in `backend/app/features/stamps/areas.py`): Ookayama & Jiyugaoka, Central Tokyo, Funabashi, Kyoto, Onomichi. Each area has up to **6 stamps**: the best reviewed places in it by a score that weighs locals' reviews twice as much as travelers', at most 2 per category (see below). They are ranked **once a day, at 00:00 Japan time**, and the same picks are the day's **hidden gems** (`hidden_gem: true` in Discover). Which place a stamp is stays hidden until you are close: Discover shows a gem as a locked "?" circle until you are within 500 m, and this API never names a stamp you have not collected. Walk within **150 m** (`COLLECT_RADIUS_M`) of a stamp's place and it is yours. Collect every stamp of an area and you have its **badge** (`complete`).
+Three **stamp areas** (circles defined in code, `STAMP_AREAS` in `backend/app/features/stamps/areas.py`): Ookayama & Jiyugaoka, Central Tokyo, Funabashi. Each area has up to **6 stamps**: the best reviewed places in it by a score that weighs locals' reviews twice as much as travelers', at most 2 per category (see below). They are ranked **once a day, at 00:00 Japan time**, and the same picks are the day's **hidden gems** (`hidden_gem: true` in Discover). Which place a stamp is stays hidden until you are close: Discover shows a gem as a locked "?" circle until you are within 500 m, and this API never names a stamp you have not collected. Walk within **150 m** (`COLLECT_RADIUS_M`) of a stamp's place and it is yours. Collect every stamp of an area and you have its **badge** (`complete`).
 
 ```jsonc
 // StampArea
-{ "id": "kyoto",                    // ookayama_jiyugaoka | central_tokyo | funabashi | kyoto | onomichi
-  "name": "Kyoto",                  // English; clients may show a translated name by id
-  "lat": 35.0035, "lng": 135.759, "radius_m": 5500,   // the area's circle
+{ "id": "funabashi",                // ookayama_jiyugaoka | central_tokyo | funabashi
+  "name": "Funabashi",              // English; clients may show a translated name by id
+  "lat": 35.6965, "lng": 139.9731, "radius_m": 4000,  // the area's circle
   "total": 6,                       // how many stamps the area has today (6; fewer with few places or categories)
   "collected_count": 2,             // = stamps.length
   "complete": false,                // total > 0 and every stamp collected (the badge)

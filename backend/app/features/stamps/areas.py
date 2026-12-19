@@ -1,7 +1,7 @@
 """The stamp areas (docs/ARCHITECTURE.md §1 "Hidden gems & stamps"): circles defined in code.
 
-Each circle holds the seeded places of its neighbourhoods (Ookayama & Jiyugaoka: 15,
-Central Tokyo: the 13 in Shimokitazawa, Funabashi: 9, Kyoto: 31, Onomichi: 6). The
+Each circle holds curated places of its neighbourhoods (backend/app/seed/places.py:
+Ookayama & Jiyugaoka 32, Central Tokyo 12, Funabashi 10; the rest lie outside). The
 circles stay more than 2 * COLLECT_RADIUS_M apart, so a position is within collecting
 range of at most one area (test_stamps.py checks both). Pure data, no SQL.
 """
@@ -20,10 +20,6 @@ STAMP_AREAS: List[Dict] = [
     {"id": "central_tokyo", "name": "Central Tokyo", "lat": 35.6780, "lng": 139.6880, "radius_m": 4500},
     # Funabashi, Nishi-Funabashi and the Sanbanze tidal flats.
     {"id": "funabashi", "name": "Funabashi", "lat": 35.6965, "lng": 139.9731, "radius_m": 4000},
-    # Demachiyanagi, Nishijin and Fushimi Inari.
-    {"id": "kyoto", "name": "Kyoto", "lat": 35.0035, "lng": 135.7590, "radius_m": 5500},
-    # Mt. Senkoji, the shopping arcade and the ferry pier.
-    {"id": "onomichi", "name": "Onomichi", "lat": 34.4095, "lng": 133.2030, "radius_m": 1500},
 ]
 
 

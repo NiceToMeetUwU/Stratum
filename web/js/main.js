@@ -24,8 +24,8 @@ import * as capsules from './features/capsules/index.js';
 import * as stamps from './features/stamps/index.js';
 import * as onboarding from './features/onboarding/index.js';
 
-// Default position = preset "home_shimokita" (ARCHITECTURE §6).
-const DEFAULT_POSITION = { lat: 35.6618, lng: 139.6675 };
+// Default position = preset "tokyo_ookayama" (ARCHITECTURE §6), where most curated places are.
+const DEFAULT_POSITION = { lat: 35.6074, lng: 139.6857 };
 const DEFAULT_ZOOM = 15;
 const DEFAULT_MODE = 'discover';
 

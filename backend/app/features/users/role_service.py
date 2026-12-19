@@ -13,11 +13,14 @@ from . import service
 
 
 def decide_role(
-    account_type: str, distance_from_home_m: Optional[float], frequent_days: int
+    account_type: str, distance_from_home_m: Optional[float], frequent_days: int, curator: bool = False
 ) -> Tuple[str, str]:
-    """Return (role, reason) following the rules in order."""
+    """Return (role, reason) following the rules in order. A curator (users.is_curator: the
+    team accounts that recommend places) is a local everywhere."""
     if account_type == "merchant":
         return "merchant", "merchant"
+    if curator:
+        return "local", "curator"
     if distance_from_home_m is not None and distance_from_home_m <= config.HOME_RADIUS_M:
         return "local", "home"
     if frequent_days >= config.FREQUENT_MIN_DAYS:
@@ -36,10 +39,11 @@ def _role(
 ) -> Tuple[str, str, Optional[float]]:
     """(role, reason, distance from home) for `user` (a users row) at (lat, lng)."""
     distance = None if user["account_type"] == "merchant" else _distance_from_home(user, lat, lng)
-    role, reason = decide_role(user["account_type"], distance, 0)
+    curator = bool(user.get("is_curator"))
+    role, reason = decide_role(user["account_type"], distance, 0, curator)
     if role == "traveler":  # only then can footprint days change it: skip the query otherwise
         days = service.count_footprint_days_near(conn, user["id"], lat, lng, config.FREQUENT_RADIUS_M)
-        role, reason = decide_role(user["account_type"], distance, days)
+        role, reason = decide_role(user["account_type"], distance, days, curator)
     return role, reason, distance
 
 

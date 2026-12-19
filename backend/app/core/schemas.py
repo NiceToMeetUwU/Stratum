@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 AccountType = Literal["member", "merchant"]
 Role = Literal["local", "traveler", "merchant"]
-RoleReason = Literal["home", "frequent", "away", "merchant"]
+RoleReason = Literal["home", "frequent", "away", "merchant", "curator"]
 
 # Coordinates, validated the same way everywhere: Lat / Lng for body fields, QLat / QLng
 # for query parameters, OptQLat / OptQLng for optional ones (give them `= None`).
@@ -42,6 +42,7 @@ class UserMe(UserPublic):
     is_shop_owner: bool = False
     # Developer account (ARCHITECTURE §4 "Developer accounts"): gets the development tools.
     is_developer: bool = False
+    is_curator: bool = False
 
 
 class Context(BaseModel):
@@ -67,4 +68,5 @@ def user_me(row: Mapping[str, Any]) -> Dict[str, Any]:
     # "I'm a shop owner" (users.is_shop_owner, 0/1); a merchant always is one.
     data["is_shop_owner"] = bool(row["is_shop_owner"]) or row["account_type"] == "merchant"
     data["is_developer"] = bool(row["is_developer"])
+    data["is_curator"] = bool(row.get("is_curator"))
     return data

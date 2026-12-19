@@ -3,9 +3,9 @@
 
 The scoring, day and area tests at the top are pure (no database). The daily-ranking
 tests seed their own database (empty_db), because a ranking changes hidden_gem for every
-place. The API tests build their own places and reviews inside a test-only stamp area far
-from every seeded place and rank it for today (`rank_today`), so other tests that add
-places in the real areas cannot change what they expect.
+place. The API tests build their own places and reviews (by test users) inside a test-only
+stamp area far from every curated place and rank it for today (`rank_today`), so other
+tests that add places in the real areas cannot change what they expect.
 """
 import itertools
 import json
@@ -20,13 +20,12 @@ from backend.app.core.areas import PRESETS
 from backend.app.core.db import connect, transaction
 from backend.app.core.geo import haversine_m, offset_point
 from backend.app.core.ids import new_id, now_iso
-from backend.app.features.discover.seed import PLACES as FIRST_CAST_PLACES
 from backend.app.features.discover.service import event_expiry
 from backend.app.features.stamps import areas, daily, service
 from backend.app.features.stamps.scoring import MAX_PER_CATEGORY, pick_stamps, place_score, rank_places
 from backend.app.seed import run_seed
-from backend.app.seed.kanto.places import PLACES as KANTO_PLACES
-from conftest import API, VISITOR_ID
+from backend.app.seed.places import PLACES as CURATED_PLACES
+from conftest import API, VISITOR_ID, curated
 
 
 def cand(place_id, category="food", local=(), traveler=()):
@@ -125,7 +124,7 @@ def test_a_category_never_gets_a_third_pick():
 def test_few_categories_give_fewer_than_six():
     one = [cand(f"plc_{i}", "food", local=[5]) for i in range(8)]
     assert ids(pick_stamps(one)) == ["plc_0", "plc_1"]
-    # Onomichi's seeded mix: three culture places and three single categories -> 5 picks
+    # three culture places and three single categories -> 5 picks
     mix = [cand("plc_a", "culture", local=[5]), cand("plc_b", "culture", local=[4]),
            cand("plc_c", "culture", local=[3]), cand("plc_d", "other", traveler=[2]),
            cand("plc_e", "food", traveler=[2]), cand("plc_f", "stay", traveler=[2])]
@@ -170,14 +169,26 @@ def test_areas_are_far_enough_apart_to_never_share_a_position():
     assert len({a["id"] for a in areas.STAMP_AREAS}) == len(areas.STAMP_AREAS)
 
 
-def test_every_seeded_place_lies_in_its_stamp_area():
-    expected = {"plc_ooka_": "ookayama_jiyugaoka", "plc_jiyu_": "ookayama_jiyugaoka",
-                "plc_shimo_": "central_tokyo", "plc_funa_": "funabashi", "plc_kamo_": "kyoto",
-                "plc_nishi_": "kyoto", "plc_fushimi_": "kyoto", "plc_ono_": "onomichi"}
-    for place in FIRST_CAST_PLACES + KANTO_PLACES:
-        area = areas.area_near(place["lat"], place["lng"], margin_m=0)
-        prefix = next(k for k in expected if place["id"].startswith(k))
-        assert area is not None and area["id"] == expected[prefix], place["id"]
+def curated_in(area_id):
+    """The curated places (seed/places.py rows) inside a stamp area's circle."""
+    return [row for row in CURATED_PLACES
+            if (areas.area_near(row[3], row[4], margin_m=0) or {}).get("id") == area_id]
+
+
+def test_every_stamp_area_holds_curated_places_for_six_picks():
+    """The circles cover the curated neighbourhoods: each area holds curated places of
+    enough categories for six picks (at most two per category)."""
+    assert [a["id"] for a in areas.STAMP_AREAS] == ["ookayama_jiyugaoka", "central_tokyo", "funabashi"]
+    for area_id, landmark in (("ookayama_jiyugaoka", "plc_senzokuike_park"),
+                              ("central_tokyo", "plc_woodberry_coffee_shibuya"),
+                              ("funabashi", "plc_hokekyoji")):
+        place = curated(landmark)
+        assert areas.area_near(place["lat"], place["lng"], margin_m=0)["id"] == area_id, landmark
+        inside = [cand(row[0], row[2], local=[row[5]]) for row in curated_in(area_id)]
+        assert len(pick_stamps(inside)) == 6, area_id
+    # A curated place far from every circle (Asakusa) is in no area.
+    gate = curated("plc_kaminarimon_gate")
+    assert areas.area_near(gate["lat"], gate["lng"]) is None
 
 
 def test_every_preset_lies_in_a_stamp_area():
@@ -186,16 +197,16 @@ def test_every_preset_lies_in_a_stamp_area():
 
 
 def test_area_near_reaches_just_past_the_edge():
-    area = areas.area_by_id("onomichi")
+    area = areas.area_by_id("funabashi")
     lat, lng = offset_point(area["lat"], area["lng"], area["radius_m"] + 100, 0.0)
     assert areas.area_near(lat, lng, margin_m=0) is None
-    assert areas.area_near(lat, lng)["id"] == "onomichi"
+    assert areas.area_near(lat, lng)["id"] == "funabashi"
     lat, lng = offset_point(area["lat"], area["lng"], area["radius_m"] + 200, 0.0)
     assert areas.area_near(lat, lng) is None
 
 
 # ---- API (database) -------------------------------------------------------------------
-# A test-only area in the mountains of Akita: no seeded place within 100 km.
+# A test-only area in the mountains of Akita: no curated place within 100 km.
 TEST_AREA = {"id": "test_area", "name": "Test Area", "lat": 40.0, "lng": 140.5, "radius_m": 3000}
 
 
@@ -211,41 +222,30 @@ def test_area(monkeypatch):
 
 
 @pytest.fixture
-def make_place(db):
+def make_place(make_place, make_user, make_merchant):
     """make_place(lat, lng, category='food', local=(), traveler=(), name=None, added_by=None)
-    -> place id. Inserted directly (m_kamo's place, or with added_by a member's local spot;
-    reviews by seed users with a fixed role); not a stamp until rank_today(). Deleted after
-    the test with its reviews, picks, collections and unlocks (cascade)."""
-    created = []
+    -> place id. Wraps conftest's make_place: a test shop's place, or with added_by a member's
+    local spot; one review per rating, each by its own test member, with a fixed role (an
+    event expires in a day); not a stamp until rank_today(). Deleted after the test with its
+    reviews, picks, collections and unlocks (cascade)."""
+    reviewers = []
+    shop = {}
+
+    def reviewer(i):
+        while len(reviewers) <= i:  # one review per person and place: a member per rating
+            reviewers.append(make_user(f"Reviewer {len(reviewers) + 1}")["id"])
+        return reviewers[i]
 
     def _make(lat, lng, category="food", local=(), traveler=(), name=None, added_by=None):
-        place_id = new_id("plc")
-        with transaction(db):
-            db.execute(
-                "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"
-                " area_label, hidden_gem, tags, photo_url, expires_at, created_at)"
-                " VALUES (?, ?, ?, ?, ?, 'A test place', ?, ?, 'Test', 0, '[]', NULL, ?, ?)",
-                (place_id, None if added_by else "m_kamo", added_by, name or f"Test place {len(created)}",
-                 category, lat, lng, event_expiry(1) if category == "event" else None, now_iso()),
-            )
-            # One review per person and place: enough distinct members for every rating.
-            reviewers = iter(["u_an", "u_jay", "u_mika", "u_leo", "u_sora", "u_noor", "u_elena", "u_tomas",
-                              "u_haru", "u_yui", "u_kenji", "u_daichi", "u_aoi", "u_megan", "u_sam"])
-            for role, ratings in (("local", local), ("traveler", traveler)):
-                for rating in ratings:
-                    db.execute(
-                        "INSERT INTO reviews (id, place_id, user_id, rating, body, author_role, created_at)"
-                        " VALUES (?, ?, ?, ?, 'Test review', ?, ?)",
-                        (new_id("rev"), place_id, next(reviewers), rating, role, now_iso()),
-                    )
-        created.append(place_id)
-        return place_id
+        if added_by is None and "id" not in shop:
+            shop["id"] = make_merchant("Test shop", TEST_AREA["lat"], TEST_AREA["lng"])["merchant_id"]
+        ratings = [("local", r) for r in local] + [("traveler", r) for r in traveler]
+        return make_place(
+            lat, lng, category, name=name, merchant_id=None if added_by else shop["id"], added_by=added_by,
+            reviews=[(reviewer(i), rating, role) for i, (role, rating) in enumerate(ratings)],
+            expires_at=event_expiry(1) if category == "event" else None)
 
-    yield _make
-    db.rollback()
-    with transaction(db):
-        for place_id in created:
-            db.execute("DELETE FROM places WHERE id = ?", (place_id,))
+    return _make
 
 
 @pytest.fixture
@@ -300,11 +300,10 @@ def test_list_shows_every_area_and_reveals_no_stamp(client, collector, db):
     res = client.get(f"{API}/stamps", headers=collector)
     assert res.status_code == 200, res.text
     listed = res.json()["areas"]
-    assert [a["id"] for a in listed] == ["ookayama_jiyugaoka", "central_tokyo", "funabashi", "kyoto", "onomichi"]
+    assert [a["id"] for a in listed] == ["ookayama_jiyugaoka", "central_tokyo", "funabashi"]
     for area in listed:
         assert set(area) == AREA_KEYS
-        # today's picks (other tests delete seeded local spots, and their picks with them)
-        assert 0 < area["total"] == len(service.stamp_set(db, area)) <= 6
+        assert area["total"] == len(service.stamp_set(db, area)) == 6  # today's picks (the seed's)
         assert (area["collected_count"], area["complete"], area["completed_at"], area["stamps"]) == (0, False, None, [])
     assert "plc_" not in res.text  # nothing collected: no place is named
 
@@ -396,14 +395,15 @@ def test_an_event_is_never_a_stamp(make_place, rank_today):
     assert rank_today() == [place]
 
 
-def test_an_unverified_local_spot_is_never_a_stamp(db, make_place, rank_today):
+def test_an_unverified_local_spot_is_never_a_stamp(db, make_user, make_place, rank_today):
     """A member's spot no local has reviewed yet (a traveler tip) is not a candidate, however
     well travelers rate it; one local review makes it one (ARCHITECTURE §1 "Local spots")."""
+    member = make_user("Traveler")["id"]
     shop = make_place(*spot(200), local=[3])
-    tip = make_place(*spot(400), "cafe", traveler=[5, 5, 5], added_by="u_jay")
+    tip = make_place(*spot(400), "cafe", traveler=[5, 5, 5], added_by=member)
     assert rank_today() == [shop]
     assert tip not in {c["id"] for c in service.candidates(db, TEST_AREA)}
-    verified = make_place(*spot(600), "nature", local=[4], traveler=[5], added_by="u_jay")
+    verified = make_place(*spot(600), "nature", local=[4], traveler=[5], added_by=member)
     assert set(rank_today()) == {shop, verified}
 
 
@@ -484,12 +484,12 @@ def test_collect_every_stamp_for_the_badge(client, collector, make_place, rank_t
     assert area_of(client, collector, "test_area")["complete"] is True
 
 
-def test_stamps_are_per_account(client, collector, auth, make_place, rank_today):
+def test_stamps_are_per_account(client, collector, make_user, make_place, rank_today):
     lat, lng = spot(0)
     make_place(lat, lng, local=[5])
     rank_today()
     check(client, collector, lat, lng)
-    assert area_of(client, auth("u_leo"), "test_area")["collected_count"] == 0
+    assert area_of(client, make_user("Other")["headers"], "test_area")["collected_count"] == 0
 
 
 def test_only_six_places_are_stamps_at_most_two_per_category(client, collector, db, make_place, rank_today):
@@ -649,10 +649,14 @@ def test_the_seed_ranks_today_and_the_gems_are_exactly_the_picks(empty_db):
     day = service.current_day()
     assert conn.execute("SELECT COUNT(*) FROM daily_pick_runs WHERE day = ?", (day,)).fetchone()[0] == 1
     picks = picks_of(conn, day)
-    # six per area, but Onomichi's six places have only four categories: five picks
-    assert {a: len(p) for a, p in picks.items()} == {
-        "ookayama_jiyugaoka": 6, "central_tokyo": 6, "funabashi": 6, "kyoto": 6, "onomichi": 5}
-    assert gems_of(conn) == {pid for p in picks.values() for pid in p}
+    assert {a: len(p) for a, p in picks.items()} == {"ookayama_jiyugaoka": 6, "central_tokyo": 6, "funabashi": 6}
+    gems = gems_of(conn)
+    assert len(gems) == 18 and gems == {pid for p in picks.values() for pid in p}
+    # The curated places, each with its one local review (the admin is a curator), give
+    # exactly these picks.
+    for area_id, picked in picks.items():
+        expected = [cand(row[0], row[2], local=[row[5]]) for row in curated_in(area_id)]
+        assert picked == ids(pick_stamps(expected)), area_id
     rows = conn.execute(
         "SELECT d.area_id, d.rank, d.score, d.local_count, d.traveler_count, d.computed_at, d.category,"
         " d.place_name, p.name, p.category AS place_category"
@@ -678,11 +682,15 @@ def test_a_day_is_ranked_once(empty_db):
     run_seed(conn)
     today = service.current_day()
     before = picks_of(conn, today)
-    onomichi = areas.area_by_id("onomichi")
-    left_out = next(c["id"] for c in service.candidates(conn, onomichi) if c["id"] not in before["onomichi"])
+    funabashi = areas.area_by_id("funabashi")
+    left_out = next(c["id"] for c in service.candidates(conn, funabashi) if c["id"] not in before["funabashi"])
     with transaction(conn):
         assert service.ensure_today(conn) is False
-        for user_id in ("u_an", "u_jay", "u_mika", "u_leo", "u_sora"):  # one local review each
+        reviewers = [new_id("u") for _ in range(5)]
+        for user_id in reviewers:  # one local review each
+            conn.execute(
+                "INSERT INTO users (id, account_type, display_name, avatar, color, created_at)"
+                " VALUES (?, 'member', 'Reviewer', '🙂', '#64748b', ?)", (user_id, now_iso()))
             conn.execute(
                 "INSERT INTO reviews (id, place_id, user_id, rating, body, author_role, created_at)"
                 " VALUES (?, ?, ?, 5, 'Test review', 'local', ?) ON CONFLICT DO NOTHING",
@@ -695,7 +703,7 @@ def test_a_day_is_ranked_once(empty_db):
         assert service.ensure_today(conn, now=tomorrow) is True
         assert service.ensure_today(conn, now=tomorrow) is False
     later = picks_of(conn, "2099-01-02")
-    assert left_out in later["onomichi"]
+    assert left_out in later["funabashi"]
     assert gems_of(conn) == {pid for p in later.values() for pid in p}
     assert picks_of(conn, today) == before  # old days are kept
     conn.rollback()

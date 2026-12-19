@@ -6,18 +6,31 @@ Supabase stack from `npx supabase start`). The session builds a template databas
 from supabase/migrations/*.sql, then clones it for the app under test and for each
 `empty_db`. Every database created here is dropped at the end.
 
-Fixtures:
-  client       - session-wide TestClient on a seeded database (lifespan: schema check and the
-                 daily picks, which the seed already ranked; no midnight timer)
-  auth         - auth("u_an") -> {"Authorization": "Bearer ..."}; auth.token("u_an") -> the token
-  db           - a connection to the app's test database (for direct inserts)
-  make_capsule - make_capsule(user_id, expect=201, **fields): POST /capsules, cleaned up after
-  add_trip     - add_trip(user_id, lat, lng, timestamps): footprint visits, cleaned up after
-  empty_db     - a connection to a fresh, migrated, unseeded database
-  empty_db_url - the URL of a fresh, migrated, unseeded database
+The app's database holds only the curated seed (backend/app/seed: the admin account
+`u_admin` and its 112 places, each with one review; today's stamps and hidden gems are
+ranked from them). There is no demo cast: a test makes the people, friendships, shops,
+extra places, trips and capsules it needs with the factories below, and they are deleted
+after the test (every foreign key to users cascades). Use curated places (`curated(...)`)
+when a test needs real places; `make_place` when it needs a place with particular reviews.
 
-Helpers (`from conftest import ...`): API, CJK, at, bearing, bearer, context,
-demo_login, moved_home, session_token.
+Fixtures:
+  client        - session-wide TestClient on the seeded database (lifespan: schema check and
+                  the daily picks, which the seed already ranked; no midnight timer)
+  auth          - auth(user_id) -> {"Authorization": "Bearer ..."}; auth.token(user_id) -> the
+                  token (one demo session per user; works for any account without a password)
+  db            - a connection to the app's test database (for direct inserts)
+  make_user     - make_user(name="Tester", home=None, ...) -> user dict (+ "headers"); see below
+  befriend      - befriend(a_id, b_id): a friendship in both directions
+  make_merchant - make_merchant(name, lat, lng, ...) -> {"user", "merchant_id", "headers"}
+  make_place    - make_place(lat, lng, ...) -> place id, with the reviews you list
+  make_capsule  - make_capsule(user_id, expect=201, **fields): POST /capsules, cleaned up after
+  add_trip      - add_trip(user_id, lat, lng, timestamps): footprint visits, cleaned up after
+  visitor       - Bearer headers of a plain signed-in member with no home (VISITOR_ID)
+  empty_db      - a connection to a fresh, migrated, unseeded database
+  empty_db_url  - the URL of a fresh, migrated, unseeded database
+
+Helpers (`from conftest import ...`): API, CJK, ADMIN_ID, OOKAYAMA, JIYUGAOKA, FUNABASHI,
+SHIBUYA, at, bearing, bearer, context, curated, demo_login, moved_home, session_token.
 
 After each test that used `client`, its cookie jar is cleared (see
 `_signed_out_after_each_test`), and STRATUM_LOCATION_SECRET is fixed for the session.
@@ -39,9 +52,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-os.environ["STRATUM_DEMO_AUTOREPLY"] = "0"
-# Production defaults demo login to off; the suite signs in as seed users (auth fixture),
-# so it opts in. Tests of production behaviour switch it off with monkeypatch.
+# Production defaults demo login to off; the suite signs in as test users through it (auth
+# fixture: any account without a password), so it opts in. Tests of production behaviour switch it off with monkeypatch.
 os.environ["STRATUM_DEMO_LOGIN"] = "1"
 # A fixed key for the approximate circles (core.config.location_secret). Without it every
 # run draws a random key and moves the circles, so a failure might not reproduce.
@@ -64,6 +76,8 @@ from backend.app.main import create_app  # noqa: E402
 from backend.app.core.security import hash_token  # noqa: E402
 from backend.app.features.stamps import service as stamps_service  # noqa: E402
 from backend.app.seed import run_seed  # noqa: E402
+from backend.app.seed.curated import ADMIN_ID  # noqa: E402,F401  (re-exported for tests)
+from backend.app.seed.places import PLACES as CURATED_PLACES  # noqa: E402
 
 # The documented prefix (docs/API.md). Tests pin it rather than read main.API_PREFIX,
 # so a changed prefix fails here as it would in the web client.
@@ -136,6 +150,22 @@ def client(_template_db):
     os.environ["DATABASE_URL"] = url
     with TestClient(create_app()) as c:  # context manager -> lifespan startup runs
         yield c
+
+
+# Simulator presets (core.areas.PRESETS): one inside each stamp area.
+OOKAYAMA = preset_by_id("tokyo_ookayama")
+JIYUGAOKA = preset_by_id("tokyo_jiyugaoka")
+SHIBUYA = preset_by_id("tokyo_shibuya")
+FUNABASHI = preset_by_id("funabashi")
+
+_CURATED = {row[0]: {"id": row[0], "name": row[1], "category": row[2], "lat": row[3], "lng": row[4],
+                     "rating": row[5], "review": row[6]} for row in CURATED_PLACES}
+
+
+def curated(place_id: str) -> dict:
+    """A curated place (backend/app/seed/places.py) as {"id", "name", "category", "lat",
+    "lng", "rating", "review"}; e.g. curated("plc_senzokuike_park")."""
+    return dict(_CURATED[place_id])
 
 
 def at(place) -> dict:
@@ -263,6 +293,135 @@ def db(client):
 
 
 @pytest.fixture
+def make_user(client, db, auth):
+    """make_user(name="Tester", home=None, account_type="member", developer=False,
+    curator=False, password=False, bio="", avatar="🙂", color="#64748b") -> the users row as
+    a dict plus "headers" (Bearer headers of a session for it).
+
+    home: (lat, lng) or a preset/curated dict with "lat"/"lng"; home_label follows
+    core.areas.area_label_for. A unique username is derived from the name. password=True
+    makes it a real account (password_hash set to an unusable value: demo login refuses it,
+    so its headers come from a session inserted directly). Deleted after the test with
+    everything it owns."""
+    from backend.app.core.areas import area_label_for
+
+    created = []
+
+    def _make(name="Tester", home=None, account_type="member", developer=False, curator=False,
+              password=False, bio="", avatar="🙂", color="#64748b"):
+        user_id = new_id("u")
+        if isinstance(home, dict):
+            home = (home["lat"], home["lng"])
+        lat, lng = home if home else (None, None)
+        label = area_label_for(lat, lng) if home else None
+        username = (re.sub(r"[^a-z0-9]", "", name.lower()) or "user")[:16] + "_" + user_id[-6:]
+        db.rollback()
+        db.execute(
+            "INSERT INTO users (id, account_type, display_name, avatar, color, home_label, home_lat,"
+            " home_lng, bio, created_at, username, password_hash, is_developer, is_curator)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, account_type, name, avatar, color, label, lat, lng, bio, now_iso(), username,
+             "unusable-test-hash" if password else None, developer, curator),
+        )
+        token = "test-" + uuid.uuid4().hex
+        db.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
+                   (hash_token(token), user_id, now_iso()))
+        db.commit()
+        created.append(user_id)
+        row = dict(db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+        row["headers"] = bearer(token)
+        row["token"] = token
+        return row
+
+    yield _make
+    db.rollback()
+    for user_id in created:
+        db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    db.commit()
+
+
+@pytest.fixture
+def befriend(db):
+    """befriend(a_id, b_id): a and b are friends (stored in both directions)."""
+    def _befriend(a_id, b_id):
+        db.rollback()
+        now = now_iso()
+        db.executemany("INSERT INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)"
+                       " ON CONFLICT DO NOTHING", [(a_id, b_id, now), (b_id, a_id, now)])
+        db.commit()
+    return _befriend
+
+
+@pytest.fixture
+def make_merchant(make_user, db):
+    """make_merchant(name="Test Shop", lat=OOKAYAMA lat, lng=OOKAYAMA lng, category="cafe",
+    description="", address="") -> {"user": the owner's users row (+ "headers"),
+    "merchant_id": ..., "headers": the owner's headers}. The owner is a merchant account homed
+    at the shop; deleted after the test with its merchant row and places."""
+    from backend.app.core.areas import area_label_for
+
+    def _make(name="Test Shop", lat=None, lng=None, category="cafe", description="", address=""):
+        lat = OOKAYAMA["lat"] if lat is None else lat
+        lng = OOKAYAMA["lng"] if lng is None else lng
+        owner = make_user(f"{name} (owner)", home=(lat, lng), account_type="merchant")
+        merchant_id = new_id("m")
+        db.rollback()
+        db.execute(
+            "INSERT INTO merchants (id, owner_user_id, name, category, description, lat, lng, address,"
+            " area_label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (merchant_id, owner["id"], name, category, description, lat, lng, address,
+             area_label_for(lat, lng), now_iso()),
+        )
+        db.commit()
+        return {"user": owner, "merchant_id": merchant_id, "headers": owner["headers"]}
+    return _make
+
+
+@pytest.fixture
+def make_place(db):
+    """make_place(lat, lng, category="food", name=None, merchant_id=None, added_by=None,
+    reviews=(), hidden_gem=False, description="A test place", expires_at=None) -> place id.
+
+    Exactly one of merchant_id / added_by must be given (a merchant's place or a member's
+    local spot). reviews: (user_id, rating, author_role[, body]) tuples, inserted as given
+    (role not recomputed). hidden_gem sets the flag directly (the daily ranking is not run).
+    Inserted directly; deleted after the test with its reviews, unlocks and collections."""
+    from backend.app.core.areas import area_label_for
+
+    created = []
+
+    def _make(lat, lng, category="food", name=None, merchant_id=None, added_by=None, reviews=(),
+              hidden_gem=False, description="A test place", expires_at=None):
+        assert (merchant_id is None) != (added_by is None), "give merchant_id or added_by"
+        place_id = new_id("plc")
+        db.rollback()
+        db.execute(
+            "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"
+            " area_label, hidden_gem, tags, photo_url, expires_at, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', NULL, ?, ?)",
+            (place_id, merchant_id, added_by, name or f"Test place {len(created) + 1}", category,
+             description, lat, lng, area_label_for(lat, lng), 1 if hidden_gem else 0, expires_at, now_iso()),
+        )
+        for review in reviews:
+            user_id, rating, role = review[:3]
+            body = review[3] if len(review) > 3 else "Test review"
+            db.execute(
+                "INSERT INTO reviews (id, place_id, user_id, rating, body, author_role, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (new_id("rev"), place_id, user_id, rating, body, role, now_iso()),
+            )
+        db.commit()
+        created.append(place_id)
+        return place_id
+
+    yield _make
+    db.rollback()
+    for place_id in created:
+        db.execute("DELETE FROM places WHERE id = ?", (place_id,))
+    db.commit()
+
+
+@pytest.fixture
 def add_trip(db):
     """add_trip(user_id, lat, lng, timestamps) -> import id: a private footprint import
     with one visit at (lat, lng) per timestamp (they feed the 'frequent' role rule).
@@ -295,14 +454,13 @@ def add_trip(db):
 
 @pytest.fixture
 def make_capsule(client, auth, db):
-    """make_capsule(user_id="u_an", expect=201, **fields) -> the new capsule, or the error
-    JSON when `expect` is an error status. Posted at Fushimi unless fields say otherwise;
+    """make_capsule(user_id, expect=201, **fields) -> the new capsule, or the error JSON when
+    `expect` is an error status. Posted at Ookayama (preset) unless fields say otherwise;
     every capsule it creates is deleted after the test."""
     created = []
-    fushimi = preset_by_id("kyoto_fushimi")
 
-    def _make(user_id="u_an", expect=201, **fields):
-        payload = {"title": "Test capsule", "body": "Test message", **at(fushimi), **fields}
+    def _make(user_id, expect=201, **fields):
+        payload = {"title": "Test capsule", "body": "Test message", **at(OOKAYAMA), **fields}
         res = client.post(f"{API}/capsules", json=payload, headers=auth(user_id))
         assert res.status_code == expect, res.text
         if expect != 201:

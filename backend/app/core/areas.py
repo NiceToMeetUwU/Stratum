@@ -27,7 +27,6 @@ KNOWN_AREAS: List[Dict] = [
     {"label": "Osaka · Umeda", "lat": 34.7025, "lng": 135.4959},
     {"label": "Onomichi", "lat": 34.4090, "lng": 133.2050},
     {"label": "Taipei", "lat": 25.0330, "lng": 121.5654},
-    # Second demo cast (seed/kanto): homes, and the places their trips go to.
     {"label": "Tokyo · Ookayama", "lat": 35.6074, "lng": 139.6857},
     {"label": "Tokyo · Senzoku-ike", "lat": 35.6016, "lng": 139.6902},
     {"label": "Tokyo · Jiyugaoka", "lat": 35.6077, "lng": 139.6684},
@@ -39,17 +38,21 @@ KNOWN_AREAS: List[Dict] = [
     {"label": "Hakone · Lake Ashi", "lat": 35.2047, "lng": 139.0254},
     {"label": "Kanazawa", "lat": 36.5613, "lng": 136.6562},
     {"label": "Sapporo", "lat": 43.0618, "lng": 141.3545},
+    {"label": "Tokyo · Futako-Tamagawa", "lat": 35.6115, "lng": 139.6268},
+    {"label": "Tokyo · Ueno", "lat": 35.7141, "lng": 139.7774},
+    {"label": "Tokyo · Asakusa", "lat": 35.7110, "lng": 139.7966},
+    {"label": "Tokyo · Odaiba", "lat": 35.6267, "lng": 139.7750},
+    {"label": "Tokyo · Jinbocho", "lat": 35.6959, "lng": 139.7577},
+    {"label": "Tokyo · Ebisu", "lat": 35.6467, "lng": 139.7101},
+    {"label": "Tokyo · Nakanobu", "lat": 35.6059, "lng": 139.7128},
 ]
 
 # Location-simulator presets (docs/ARCHITECTURE.md §6). IDs are shared with the frontend.
+# One per stamp area at least; the first is the app's default position (web/js/main.js).
 PRESETS: List[Dict] = [
-    {"id": "home_shimokita", "label": "🏠 Shimokitazawa (An's home)", "lat": 35.6618, "lng": 139.6675},
-    {"id": "kyoto_demachi", "label": "Kyoto · Demachiyanagi", "lat": 35.0300, "lng": 135.7720},
-    {"id": "kyoto_fushimi", "label": "Kyoto · Fushimi Inari", "lat": 34.9671, "lng": 135.7727},
-    {"id": "kyoto_nishijin", "label": "Kyoto · Nishijin", "lat": 35.0335, "lng": 135.7475},
-    {"id": "onomichi", "label": "Onomichi · Senkoji slope", "lat": 34.4090, "lng": 133.2050},
     {"id": "tokyo_ookayama", "label": "Tokyo · Ookayama", "lat": 35.6074, "lng": 139.6857},
     {"id": "tokyo_jiyugaoka", "label": "Tokyo · Jiyugaoka", "lat": 35.6077, "lng": 139.6684},
+    {"id": "tokyo_shibuya", "label": "Tokyo · Shibuya", "lat": 35.6595, "lng": 139.7005},
     {"id": "funabashi", "label": "Funabashi · station", "lat": 35.7013, "lng": 139.9854},
 ]
 

@@ -44,9 +44,12 @@ An *event* is a temporary local recommendation (category `event`): a member adds
 ### Role rules (`backend/app/features/users/role_service.py`)
 
 1. `account_type == 'merchant'` → `merchant`, reason=`merchant`
-2. Distance from home ≤ `HOME_RADIUS_M` (20 000 m, about the size of Tokyo) → `local`, reason=`home`
-3. The user's own `footprint_points` within `FREQUENT_RADIUS_M` (1500 m) of the location fall on ≥ `FREQUENT_MIN_DAYS` (4) distinct local dates → `local`, reason=`frequent`
-4. Otherwise → `traveler`, reason=`away`
+2. `users.is_curator` → `local`, reason=`curator` (see "Curators" below)
+3. Distance from home ≤ `HOME_RADIUS_M` (20 000 m, about the size of Tokyo) → `local`, reason=`home`
+4. The user's own `footprint_points` within `FREQUENT_RADIUS_M` (1500 m) of the location fall on ≥ `FREQUENT_MIN_DAYS` (4) distinct local dates → `local`, reason=`frequent`
+5. Otherwise → `traveler`, reason=`away`
+
+**Curators.** `users.is_curator` (boolean, default false; `GET /me` returns it) marks the team accounts that recommend places for everyone: the seed's admin account, which adds every curated place (§6), and team members flagged by hand. A curator is a local everywhere (rule 2), so its reviews are local reviews and the spots it adds are verified wherever they are, so they can be stamps and hidden gems in any area. Nobody becomes a curator through the app; it is set in the database. Curators are usually developers too (`is_developer`, §4), which is a separate flag.
 
 The constants live in `backend/app/core/config.py`. "Local date" means UTC + round(lng / 15) hours, with halves rounded up (`floor(lng / 15 + 0.5)`, the same as JavaScript's `Math.round`); footprints uses the same rule everywhere.
 
@@ -71,9 +74,9 @@ Rules:
 
 ### Hidden gems & stamps: daily ranking rule (`features/stamps`)
 
-A collecting game on top of Discover. Five **stamp areas**, each a circle defined in code (`STAMP_AREAS` in `backend/app/features/stamps/areas.py`): Ookayama & Jiyugaoka, Central Tokyo (Shibuya, Shinjuku and Shimokitazawa), Funabashi (with Nishi-Funabashi), Kyoto (Demachiyanagi, Nishijin, Fushimi) and Onomichi. The circles do not overlap and stay more than 300 m apart.
+A collecting game on top of Discover. Three **stamp areas**, each a circle defined in code (`STAMP_AREAS` in `backend/app/features/stamps/areas.py`): Ookayama & Jiyugaoka, Central Tokyo (Shibuya, Shinjuku and Shimokitazawa) and Funabashi (with Nishi-Funabashi), where the curated places are (§6). The circles do not overlap and stay more than 300 m apart.
 
-**One ranking a day decides both.** Once per day, at **00:00 Japan time** (JST, UTC+9; every area is in Japan and Japan has no daylight saving time), the server ranks every area's places and stores the result (the *daily picks*). That day's picks are the areas' **stamps** and the app's **hidden gems**: `places.hidden_gem` is 1 for exactly them and 0 for every other place, including every place outside the five areas. Nobody sets the flag by hand: merchants no longer can (docs/API.md "discover"), and the seed's own values are only a starting state. The rule is for the team (it is not shown to users), so this section is the place to audit it:
+**One ranking a day decides both.** Once per day, at **00:00 Japan time** (JST, UTC+9; every area is in Japan and Japan has no daylight saving time), the server ranks every area's places and stores the result (the *daily picks*). That day's picks are the areas' **stamps** and the app's **hidden gems**: `places.hidden_gem` is 1 for exactly them and 0 for every other place, including every place outside the three areas. Nobody sets the flag by hand: merchants no longer can (docs/API.md "discover"), and the seed's own values are only a starting state. The rule is for the team (it is not shown to users), so this section is the place to audit it:
 
 1. **Candidates** (`_CANDIDATES_SQL` in `stamps/service.py`): every place whose real spot lies inside the area's circle (bbox prefilter, then haversine) **and that has at least one review** (local or traveler: a gem is earned through reviews), except events (`expires_at` set: temporary) and unverified local spots (no review by a local yet, see "Local spots"). A verified local spot can be picked. An unreviewed place is never picked, not even as the only place of its category.
 2. **Score** (`stamps/scoring.py` `place_score`): a Bayesian average of the place's reviews in which a review written as a `local` counts 2 times and one written as a `traveler` 1 time, pulled towards a prior of 3.5 stars worth 2 votes:
@@ -129,12 +132,12 @@ stratum/
 │  │  ├─ main.py                   # create_app(): routers, body-size middleware, static files, schema check on startup
 │  │  ├─ core/                     # shared by all features: config (constants), db, ids, geo, areas, access, unlocks,
 │  │  │                            #   security (sessions), schemas, middleware, storage, seeding
-│  │  ├─ seed/                     # python -m backend.app.seed: run_seed() runs each feature's seed in order (§6);
-│  │  │                            #   users.py (people and merchants), kanto/ (the second cast)
+│  │  ├─ seed/                     # python -m backend.app.seed: run_seed() runs the seeds in order (§6);
+│  │  │                            #   curated.py (the admin account) and places.py (the curated places)
 │  │  └─ features/<feature>/       # users, discover, chat, footprints, capsules, stamps: router.py → service.py, plus
-│  │                               #   schemas.py, seed.py and feature modules, e.g. users/role_service.py (role
-│  │                               #   rules), users/passwords.py + usernames.py (accounts), chat/ws.py, chat/rooms.py (+ data/areas_jp.json), chat/popups.py + popups_router.py (pop-up chats) and demo_autoreply.py (prototype only), footprints/parsers.py
-│  │                               #   (import formats) and routes.py (seed routes), capsules/photos.py and gif.py (GIF sanitizer),
+│  │                               #   schemas.py and feature modules (stamps also has seed.py), e.g. users/role_service.py (role
+│  │                               #   rules), users/passwords.py + usernames.py (accounts), chat/ws.py, chat/rooms.py (+ data/areas_jp.json), chat/popups.py + popups_router.py (pop-up chats), footprints/parsers.py
+│  │                               #   (import formats), capsules/photos.py and gif.py (GIF sanitizer),
 │  │                               #   stamps/areas.py (the stamp areas), scoring.py (stamp picks) and daily.py (the daily ranking)
 │  └─ tests/                       # conftest.py (fixtures and helpers), test_<area>.py; test_access.py classifies every route
 └─ web/                            # served by FastAPI as static files (/)
@@ -146,7 +149,6 @@ stratum/
    │  ├─ i18n/core.js              # strings for core / the app shell ("core." keys, shared)
    │  └─ features/<feature>/       # session, discover, chat, footprints, capsules, stamps, onboarding: index.js (init(ctx)), i18n.js and
    │                               #   the feature's modules; each index.js starts with a list of its files
-   ├─ assets/places/               # one SVG illustration per seeded place (style guide in its README)
    └─ dev/                         # /dev/trips.html, the trip finder's developer page: not linked from the app; served only to developer accounts (§4)
 ```
 
@@ -161,7 +163,7 @@ stratum/
 - **Transactions: routers own them, services never commit.**
   - Service functions (`service.py`) never call `conn.commit()`. Every service docstring says so.
   - Routers wrap every write in `with core.db.transaction(conn): ...` (commit on success, rollback on error). One request = one transaction. Side effects that must see committed data (for example the chat WebSocket broadcast) run after the `with` block.
-  - Any other caller of a write function (scripts, tests, the demo auto-reply) must also use `transaction(conn)`, or the write is lost when the connection closes.
+  - Any other caller of a write function (scripts, tests) must also use `transaction(conn)`, or the write is lost when the connection closes.
   - Seed functions never commit either; `run_seed()` commits once after all seeds ran (rollback on failure).
 - Layers: `router.py` (HTTP, validation, permissions) → `service.py` (business logic + SQL). Pure functions (parsers, role rules) must be testable on their own.
 - DB: `core.db.get_conn()` returns a `core.db.Connection` borrowed from a psycopg pool (`DATABASE_URL`); `close()` rolls back anything uncommitted and returns it. The FastAPI dependency `core.db.conn_dep` does this once per request. Rows act as dicts (`row["col"]`) and also allow `row[0]`; `numeric` results (e.g. `ROUND(AVG(x), 2)`) come back as `float`.
@@ -179,23 +181,23 @@ stratum/
 
 - **Real accounts** are a **username and a password**, kept in our own `users` table: no email anywhere, no Supabase Auth. `/auth/signup` creates the profile (member, display name defaults to the username) and signs in at once; `/auth/login` checks the password. Usernames (`users/usernames.py`): 1-30 characters, letters and digits of any script, `_ . -`, stored normalized (NFKC, casefolded, trimmed) under a unique index, so they are unique case-insensitively. **Passwords have no rules** (product decision): any string up to 128 characters, the empty one included; the cap only bounds the hashing work.
 - Passwords are stored only as **scrypt hashes in `users.password_hash`** (`users/passwords.py`, standard library: random 16-byte salt, n=2^14, r=8, p=1, written as `scrypt$n$r$p$salt_b64$hash_b64`, checked with `hmac.compare_digest`). The plain password is never stored or logged. A login for an unknown username or a demo account runs one scrypt as well, so timing says little (signup's 409 reveals taken names anyway). There is no rate limit yet (ROADMAP).
-- **Real vs demo account**: `users.password_hash IS NOT NULL` is a real account, `IS NULL` a seeded demo account. Seed users have a username (their demo name, the id without `u_` / `u_m_`: `an`, `kamo`, so nobody can sign up under it) but no password, so `/auth/login` never signs them in. Every "demo account?" check uses this (`core/security.py`, `users/service.py`, `POST /merchant/join`, the chat demo auto-reply). `users.auth_user_id` (the old Supabase Auth link) is no longer used; the username migration gives any row that has one the unusable hash `!`, so an old email account stays real (locked) instead of becoming a demo account.
+- **Real vs demo account**: `users.password_hash IS NOT NULL` is a real account, `IS NULL` a seeded demo account. The seeded admin has a username (`admin`, so nobody can sign up under it) but no password, so `/auth/login` never signs it in. Every "demo account?" check uses this (`core/security.py`, `users/service.py`, `POST /merchant/join`). `users.auth_user_id` (the old Supabase Auth link) is no longer used; the username migration gives any row that has one the unusable hash `!`, so an old email account stays real (locked) instead of becoming a demo account.
 - Sign-up also takes the "I'm a shop owner" box (`is_shop_owner`, §1).
 - After the password check, the backend issues **its own** opaque session token, exactly like demo login. It travels **only in an HttpOnly cookie** (`stratum_session`, SameSite=Lax, Secure on https), so page scripts (and an XSS bug) cannot read it; the `sessions` table stores only `sha256(token)`. Scripts and tests may send `Authorization: Bearer <token>` instead. Cookie-authenticated writes must carry `X-Requested-With: stratum` (another site cannot add that header without a CORS preflight). The chat WebSocket reads the cookie and refuses handshakes from a foreign `Origin`. Logout deletes the session row and clears the cookie.
 - **Everyone signs in.** Apart from `/health` and the sign-in endpoints, every route needs a session, and the server decides what each account may see. The web client shows only a sign-in wall until someone is signed in (`session/wall.js`), and signing out reloads into it.
-- **Demo login** (`/auth/demo-login`, `/auth/demo-accounts`) only works for seed users (never for real accounts) and only while `STRATUM_DEMO_LOGIN=1` (**demo mode**). In demo mode the sign-in screen has a small **Admin sign-in** button in its bottom-right corner; it opens a picker of the demo accounts (`GET /auth/demo-accounts`, avatar + name) and signs in to the one picked (`session/signin.js`, `wall.js`). The sign-in form itself never lists or takes demo accounts: it only calls `/auth/login` / `/auth/signup`. Accounts never switch inside the app: switching means signing out and in again. The default is off (**production**): both endpoints answer 404, seed users' existing sessions no longer sign anyone in (`user_from_token`), and chat auto-replies stay off. Seed users remain as content (places, reviews, capsules) that nobody can sign in as. Local development, the tests and demos opt in with `STRATUM_DEMO_LOGIN=1`, and so does the public demo (`render.yaml`).
+- **Demo login** (`/auth/demo-login`, `/auth/demo-accounts`) only works for seed users (never for real accounts) and only while `STRATUM_DEMO_LOGIN=1` (**demo mode**). In demo mode the sign-in screen has a small **Admin sign-in** button in its bottom-right corner; it opens a picker of the demo accounts (`GET /auth/demo-accounts`, avatar + name) and signs in to the one picked (`session/signin.js`, `wall.js`). The sign-in form itself never lists or takes demo accounts: it only calls `/auth/login` / `/auth/signup`. Accounts never switch inside the app: switching means signing out and in again. The default is off (**production**): both endpoints answer 404, seed users' existing sessions no longer sign anyone in (`user_from_token`). The admin remains as the author of the curated places and reviews, and nobody can sign in as it. Local development, the tests and demos opt in with `STRATUM_DEMO_LOGIN=1`, and so does the public demo (`render.yaml`).
 - Sessions expire after `config.SESSION_TTL_DAYS` (30) days (`core.security.session_cutoff_iso()`). An expired token gets 401 on HTTP, and `user_from_token()` returns `None` for WebSockets (close code 4401). Expired rows are deleted whenever a session is created.
 - `core.security.get_current_user` returns the user dict (DB row), or 401 when not signed in; `get_optional_user` returns `None` instead (no route uses it on its own any more).
 - Planned: OAuth providers.
 
 ### Developer accounts
 
-- `users.is_developer` (boolean, default false; `GET /me` returns it) marks a **developer account**. Developers keep the development tools; every other account, including every new sign-up and the other seed users, is a **normal user** and sees none of them.
-- The developer accounts are the seed users `u_an`, `u_mika`, `u_sora`, `u_megan` and `u_sam` (`DEVELOPER_IDS` in `seed/users.py`, also backfilled by the migration that added the column). To make another account a developer, set the flag in the database (a migration for seed accounts); there is no API for it.
+- `users.is_developer` (boolean, default false; `GET /me` returns it) marks a **developer account**. Developers keep the development tools; every other account, including every new sign-up, is a **normal user** and sees none of them.
+- The seeded admin `u_admin` is a developer account (§6). To make another account a developer (for example a team member's real account), run `python -m backend.app.seed --admin NAME` (it also makes it a curator) or set the flag in the database; there is no API for it.
 - Development tools: the **location simulator** (`session/simulator.js`: presets, tap to move, nudge, live GPS) with `GET /presets`; the **`/dev/*` pages** (the trip finder `/dev/trips.html`); the browser-console handle `window.__stratum` (`main.js`).
 - **Server side**: `core.security.get_developer_user` (401 signed out, 403 `"Developer tools are only available to developer accounts"` for normal users) guards developer-only routes (`/presets`). `/dev/*` is served by `main.DeveloperStaticFiles`, which answers 404 unless the request carries a developer's live session (cookie or Bearer; `core.middleware.has_developer_session`).
 - **Web client**: `session` reads `me.is_developer` once, at boot. Developers get the simulator dock; normal users get no dock, and their position follows the device's real GPS from the start (`session/device.js`, see §5 "Feature behaviour notes"). A later sign-in to an account with the other flag reloads the page. Other features never check the flag; user-facing text outside the dock never mentions the simulator.
-- Demo login is unchanged: in demo mode anyone may pick a developer seed account in **Admin sign-in**, so on the public demo this is a separation of the UI, not a protection.
+- Demo login is unchanged: in demo mode anyone may pick the admin in **Admin sign-in**, so on the public demo this is a separation of the UI, not a protection.
 
 
 ### Access (`core/access.py`, checked by `backend/tests/test_access.py`)
@@ -259,120 +261,30 @@ Every fetch that can be superseded is guarded by a sequence number. Bump it **im
 
 ## 6. Seed data (fixed IDs, shared across features)
 
-Demo story: **An** lives in Shimokitazawa, Tokyo. Her friend **Jay** visited Kyoto three years ago (Nov 2023), imported his Google timeline and left a capsule near Fushimi Inari. Her friend **Mika** lives in Demachiyanagi, Kyoto. All seed content is English. "Today" in the demo is December 2026.
+The seed holds **only real recommendations**: the places our first user group named, recommended by one admin account. There is no synthetic demo cast (no invented people, trips, capsules or chat). Everything else in a database comes from real use. All seed content is English.
 
-Shared timeline (seed reviews, trails, capsules and comments must agree with it):
+| id | Display name | Type | Home | Notes |
+|---|---|---|---|---|
+| `u_admin` | Stratum (username `admin`) | member | Tokyo · Ookayama 35.6048, 139.6839 | Curator and developer (`is_curator`, `is_developer`); a demo account (no password), so only **Admin sign-in** in demo mode signs it in |
 
-| When | Who | What |
+Places (`backend/app/seed/places.py`): **112 places** (food 51, nature 19, culture 15, cafe 10, shop 6, other 5, nightlife 3, stay 3), each a tuple `(id, name, category, lat, lng, rating, review)`. The admin adds every one as a local spot (`added_by_user_id = u_admin`, `merchant_id` NULL, empty description, no tags, no photo) and reviews it once: rating 4 or 5 and a one-line review. Because the admin is a curator (§1 "Role rules"), every review is `local` and every place is verified, wherever it lies, so the daily ranking can pick any of them (Ookayama & Jiyugaoka 32 places, Central Tokyo 12, Funabashi 10; the rest lie outside the stamp areas). The list itself came from the group's shared map list; names are romanized and nothing in the seed names the people who suggested a place.
+
+| Type | ID | Notes |
 |---|---|---|
-| 2023-11-18..20 | Jay | Solo trip to Kyoto (`imp_jay_kyoto2023`); leaves `cap_jay_fushimi` and `cap_jay_demachi` |
-| 2024-12-14..15 | Jay | Tokyo layover near An: Shimokitazawa, Shinjuku, Yoyogi-Uehara (`imp_jay_tokyo2024`); leaves `cap_jay_uehara` |
-| 2025-04-05..06 | Mika | Visits An for cherry blossoms (`imp_mika_tokyo2025`); leaves `cap_mika_shimokita` |
-| 2025-10-25..27 | An | Visits Mika in Kyoto: Demachiyanagi and Nishijin only. **They ran out of time for Fushimi**, so the live demo is An's first visit there (`imp_an_kyoto2025`) |
-| 2025-10..11 | Elena | A month in Kyoto: public capsules in Nishijin and at Yotsutsuji (Mika finds both) |
-| 2026-01 | Noor | Kyoto: public capsules at Demachiyanagi and Fushimi (Leo comments on both) |
-| 2026-01-18 | An | Leaves the public `cap_an_station` by Shimokitazawa station |
-| 2026-02..03 | Noor | Three weeks in Ikenoue; comments on An's and Sora's public capsules |
-| 2026-03-14 | An | Writes `cap_an_future` to herself (opens 2027-03-14) |
-| 2026-08-22..23 | Jay | Short Tokyo layover, not imported (explains his later Tokyo comments) |
+| Places | `plc_<slug>` | e.g. `plc_senzokuike_park`, `plc_kaminarimon_gate`; never reuse or rename one |
+| Reviews | `rev_<slug>` | The admin's review of `plc_<slug>` (`seed.curated.review_id`) |
 
-Mika lives in Kyoto and An in Tokyo, so either can have content at home on any date. Leo is an Osaka local with day trips anywhere. Sora lives in Daita, next to An, but they have never met.
-
-| id | Display name | Type | Home | Color | Notes |
-|---|---|---|---|---|---|
-| `u_an` | An | member | Tokyo · Shimokitazawa 35.6618, 139.6675 | #2563eb | Main character; friends: jay, mika |
-| `u_jay` | Jay | member | Taipei 25.0330, 121.5654 | #ea580c | Kyoto footprints, 2023-11-18 to 20 |
-| `u_mika` | Mika | member | Kyoto · Demachiyanagi 35.0300, 135.7720 | #db2777 | Kyoto local |
-| `u_leo` | Leo | member | Osaka 34.6937, 135.5023 | #16a34a | Not a friend; the stranger in the chat |
-| `u_sora` | Sora | member | Tokyo · Shimokitazawa 35.6627, 139.6601 | #0891b2 | Not a friend; Shimokitazawa local (also answers in the nearby chat), public capsules near An's home |
-| `u_noor` | Noor | member | Kuala Lumpur 3.1390, 101.6869 | #9333ea | Not a friend; slow traveler, public capsules in Kyoto and Tokyo |
-| `u_elena` | Elena | member | Barcelona 41.3874, 2.1686 | #ca8a04 | Not a friend; photographer, public capsules in Kyoto |
-| `u_m_kamo` | Kamo Pour-Over Coffee (owner) | merchant | Kyoto · Demachiyanagi | #0f766e | merchant id `m_kamo` ("Kamo Pour-Over Coffee") |
-| `u_m_nishijin` | Nishijin Machiya Tea House (owner) | merchant | Kyoto · Nishijin | #7c3aed | merchant id `m_nishijin` ("Nishijin Machiya Tea House") |
-| `u_m_onomichi` | Onomichi Slope Books (owner) | merchant | Onomichi | #b45309 | merchant id `m_onomichi` ("Onomichi Slope Books") |
-| `u_m_shimokita` | Shimokita Vintage & Vinyl (owner) | merchant | Tokyo · Shimokitazawa | #be123c | merchant id `m_shimokita` ("Shimokita Vintage & Vinyl") |
-| `u_m_fushimi` | Inari Lane Sake Kitchen (owner) | merchant | Kyoto · Fushimi Inari | #9a3412 | merchant id `m_fushimi` ("Inari Lane Sake Kitchen") |
-
-Friendships (both directions): an–jay, an–mika, jay–mika. All merchants are fictional.
-
-Developer accounts (`users.is_developer`, §4 "Developer accounts"): `u_an`, `u_mika`, `u_sora`, `u_megan`, `u_sam`. Every other seed user is a normal user.
-
-Location-simulator presets (`PRESETS` in `core/areas.py`):
+Location-simulator presets (`PRESETS` in `core/areas.py`; the first is the app's default position, `DEFAULT_POSITION` in `web/js/main.js`):
 
 | id | label | lat, lng |
 |---|---|---|
-| `home_shimokita` | 🏠 Shimokitazawa (An's home) | 35.6618, 139.6675 |
-| `kyoto_demachi` | Kyoto · Demachiyanagi | 35.0300, 135.7720 |
-| `kyoto_fushimi` | Kyoto · Fushimi Inari | 34.9671, 135.7727 |
-| `kyoto_nishijin` | Kyoto · Nishijin | 35.0335, 135.7475 |
-| `onomichi` | Onomichi · Senkoji slope | 34.4090, 133.2050 |
 | `tokyo_ookayama` | Tokyo · Ookayama | 35.6074, 139.6857 |
 | `tokyo_jiyugaoka` | Tokyo · Jiyugaoka | 35.6077, 139.6684 |
+| `tokyo_shibuya` | Tokyo · Shibuya | 35.6595, 139.7005 |
 | `funabashi` | Funabashi · station | 35.7013, 139.9854 |
 
-Seed order (`SEEDS` in `backend/app/seed/__init__.py`): `users` → `footprints` → `discover` → `capsules` → `chat` → `kanto` (the second cast, below) → `stamps`. Footprints must run before discover, because seeded review roles use the "frequent place" rule, which reads `footprint_points`. `stamps` runs last: it ranks today's daily picks from the seeded places and reviews (§1 "Hidden gems & stamps"), so the seed's own `hidden_gem` values are only a starting state, and the hidden gems after a reset are the ones the rule picks. Every seed must be idempotent (skip if its table already has rows) and must not commit (`run_seed` commits once). Because seeds skip non-empty tables, a database seeded by an older version keeps its old demo content: `run_seed` records `SEED_CONTENT_VERSION` (a `seed:…` row in `schema_migrations`) when it seeds a fresh database and logs a warning when an existing database lacks it. Seeding is a separate command, `python -m backend.app.seed` (`--reset` wipes first; non-local databases also need `--allow-remote-reset`); the server never seeds, it only reads `seed_status()` on start-up and warns when the database is empty or outdated. Bump the constant when demo content changes, and run the seed with `--reset` to pick it up.
+Seed order (`SEEDS` in `backend/app/seed/__init__.py`): `curated` → `stamps`. `stamps` runs last: it ranks today's daily picks from the curated places and reviews (§1 "Hidden gems & stamps"), so the hidden gems after seeding are the ones the rule picks. Both seeds are idempotent **row by row** (fixed IDs, `ON CONFLICT DO NOTHING`) and never commit (`run_seed` commits once), so seeding twice changes nothing and a database that keeps some accounts is filled the same way. `run_seed` records `SEED_CONTENT_VERSION` (a `seed:…` row in `schema_migrations`) when the database holds only curated places, and `seed_status()` reports `empty`, `current` or `outdated` (the server warns on start-up). Bump the constant when the seed content changes.
 
-Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, anything created at runtime uses `new_id()`). One exception: seeded chat messages get random `new_id("msg")` IDs and timestamps relative to when the seed ran, so they change on every reset; tests must look them up by body or author, never by ID.
+Seeding is a separate command, `python -m backend.app.seed`; the server never seeds. `--reset` deletes every app row first (non-local databases also need `--allow-remote-reset`). `--reset --keep-user NAME` (repeatable) keeps those accounts by username, with what is theirs alone (sessions, footprints, capsules, chat messages, friendships among them), and deletes every other account with everything it owns, every place (with its reviews, unlocks and stamp collections), every daily pick and the seed markers (`core.db.reset_database`). `--admin NAME` (repeatable) gives an existing account the admin's rights, developer and curator (`seed.curated.make_admins`), for example a team member's real account; usernames of real people never go into the repo (no migration names them).
 
-| Type | ID | Notes |
-|---|---|---|
-| Footprint imports | `imp_jay_kyoto2023` | Jay, "Kyoto in autumn, 2023", Nov 18 to 20, 2023 (friends); parsed from `samples/google-timeline/jay_kyoto_2023_semantic.json` |
-| | `imp_an_tokyo2026` | An, "Everyday Tokyo", 2026, 24 days (7 of them in Kichijoji) |
-| | `imp_an_onomichi25` | An, "Onomichi's hillside lanes, summer 2025" (from `samples/google-timeline/sample_route.gpx`) |
-| | `imp_mika_kyoto` | Mika, "Everyday walks in Kyoto" |
-| | `imp_jay_tokyo2024` | Jay, "Tokyo layover, winter 2024", Dec 14 to 15, 2024 (friends) |
-| | `imp_mika_tokyo2025` | Mika, "Cherry blossoms in Tokyo with An, 2025", Apr 5 to 6, 2025 (friends) |
-| | `imp_an_kyoto2025` | An, "Kyoto with Mika, autumn 2025", Oct 25 to 27, 2025: Demachiyanagi and Nishijin, no Fushimi. 3 days near each, so An stays a **traveler** in Kyoto (the frequent rule needs 4); don't add An points there |
-| | `imp_leo_kobe_priv` | Leo, "A quiet Kobe stroll (just for me)", private (nobody else can see it; used to test visibility) |
-| Capsules | `cap_jay_fushimi` | Jay at Fushimi Inari, "For whoever comes to Fushimi next" (friends; the star of the demo) |
-| | `cap_jay_demachi`, `cap_mika_delta` | Demachiyanagi ("Turtle stones on the Kamo: don't fall in") / Kamo River delta ("Cherry blossom season on the delta") |
-| | `cap_an_future` | An near home, "To me, one year from now", `open_at` 2027-03-14T11:00Z (demonstrates `not_yet`) |
-| | `cap_an_onomichi` | An in Onomichi, "Cats on the slopes" |
-| | `cap_mika_shimokita` | Mika, "Thank you for the weekend, An", ~80 m from `home_shimokita`, radius 150 → unlocked at the start of the demo |
-| | `cap_jay_uehara` | Jay, "Ramen at midnight", Yoyogi-Uehara ~1.35 km from home → an approximate circle from home that opens when you walk into it |
-| | `cap_mika_nishijin` | Mika, "Listen for the looms", unlocked at `kyoto_nishijin` |
-| | `cap_leo_demachi` | Leo (not An's friend), "The green door with no sign" → An cannot see it |
-| Public capsules | `cap_an_station` | An's own, "New to Shimokita? Start here", ~90 m from home; comments from Noor and Sora |
-| | `cap_sora_daita`, `cap_noor_ikenoue` | Strangers near An's home (~680 m / ~530 m): under **All**, approximate circles that open when you walk into them |
-| | `cap_sora_hanegi` | Sora, "Plum blossoms come first", Hanegi Park ~1.1 km from home → approximate circle |
-| | `cap_noor_fushimi`, `cap_elena_yotsutsuji` | At `kyoto_fushimi`: Noor's "Count the keys" opens there; Elena's lookout capsule is ~1 km up the mountain (approximate until you climb) |
-| | `cap_noor_demachi`, `cap_elena_nishijin` | At `kyoto_demachi` (opens there) / ~440 m from `kyoto_nishijin` |
-| | `cap_sora_crew` | Sora's **friends-only** capsule near An's home → An never sees it, switch or not |
-| Places / reviews | `plc_…`, `rev_…` | Readable fixed IDs, e.g. `plc_kamo_turtles` ("Turtle stepping stones on the Kamo River delta"), `rev_kamo_turtles_1`. 50 places: Fushimi Inari 10, Demachiyanagi 11, Nishijin 10, Shimokitazawa 13, Onomichi 6. After a reset the daily ranking picks 29 hidden gems (Kyoto 6, Central Tokyo 6, Ookayama & Jiyugaoka 6, Funabashi 6, Onomichi 5); Fushimi's four sit 170 to 680 m from `kyoto_fushimi`, so a walk reveals them one by one |
-| Place illustrations | `/assets/places/<place_id>.svg` | Every place of this first cast has `photo_url` pointing to its SVG illustration in `web/assets/places/` (style guide in that folder's README). Locked hidden gems still get `photo_url: null` from the API |
-
-Note: An is a local everywhere within 20 km of Shimokitazawa (reason=`home`), which covers most of Tokyo. `imp_an_tokyo2026` gives her 7 days in Kichijoji, enough for the `frequent` rule on its own, but home wins there. Do not assume in tests that she is a traveler anywhere in Tokyo.
-
-### Second cast: Ookayama, Jiyugaoka, Funabashi (`backend/app/seed/kanto/`)
-
-A second, self-contained cast whose content comes from the area research in `docs/research/areas/` (real public spots, paraphrased local knowledge; the three shops are fictional and no real business gets a review). Nobody in it is An's friend: the casts meet only as strangers, through public capsules (`cap_tomas_benzaiten` and `cap_yui_nekojarashi` are ~6 km from `home_shimokita`, so An sees them with the switch on) and the nearby chat. Log in as one of them to demo their side.
-
-Unlike the first cast's seeds, `kanto` is **additive**: it inserts its own fixed-ID rows unless `u_tomas` already exists, so a database seeded with the first cast picks it up from `python -m backend.app.seed` without `--reset`. The later `places_funabashi` pack (ten more Funabashi public spots) runs every time and skips rows that already exist, so a database seeded before it existed picks it up the same way. Its rows are never rewritten either: when its text changes, a `SEED_CONTENT_VERSION` bump and `--reset` bring it up to date, like the first cast. Chat times are relative to when it runs.
-
-| id | Display name | Type | Home | Color | Notes |
-|---|---|---|---|---|---|
-| `u_tomas` | Tomás | member | Tokyo · Ookayama 35.6105, 139.6878 | #0d9488 | Exchange student at Science Tokyo; trips: Fushimi Inari (2025-11-22..23), clam digging in Funabashi with Megan (2026-05-03) |
-| `u_haru` | Haru | member | Tokyo · Senzoku-ike 35.6035, 139.6935 | #65a30d | Retiree, walks the pond every morning; trip: Kanazawa (2025-11-29..12-01) |
-| `u_yui` | Yui | member | Tokyo · Jiyugaoka (Okusawa) 35.6046, 139.6700 | #e11d48 | Parent of two; trip: Kamakura (2026-06-14) |
-| `u_kenji` | Kenji | member | Tokyo · Jiyugaoka 35.6098, 139.6702 | #a16207 | Family rice shop in the Hikari-gai arcade; trip: Kyoto's shopping streets (2026-02-24..25) |
-| `u_daichi` | Daichi | member | Funabashi · Nishi-Funabashi 35.7100, 139.9560 | #4f46e5 | Tozai Line commuter; trip: Hakone (2026-07-18..19) |
-| `u_aoi` | Aoi | member | Funabashi 35.6935, 139.9845 | #0284c7 | Nori-farming family at the port; trip: Sapporo Snow Festival (2026-02-05..07) |
-| `u_megan` | Megan | member | Funabashi 35.6995, 139.9880 | #c2410c | English teacher; trips: Onomichi and the Shimanami Kaido (2025-10-11..12), Ookayama (2026-05-09), Megami Matsuri in Jiyugaoka (2026-10-11) |
-| `u_sam` | Sam | member | Tokyo · Ochanomizu 35.6996, 139.7650 | #475569 | Weekend walker: a **traveler** in all three areas (one day in each) |
-| `u_m_ookayama` | Hillside Sourdough (owner) | merchant | Tokyo · Ookayama | #92400e | merchant id `m_ookayama` |
-| `u_m_jiyugaoka` | Sunset Lane Chestnut Atelier (owner) | merchant | Tokyo · Jiyugaoka | #78350f | merchant id `m_jiyugaoka` |
-| `u_m_funabashi` | Ebigawa Chowder Stand (owner) | merchant | Funabashi | #0e7490 | merchant id `m_funabashi` |
-
-Friendships (both directions): tomas–haru, yui–kenji, daichi–aoi, daichi–megan, aoi–megan, tomas–megan, tomas–kenji, sam–kenji, sam–daichi. Pending request: haru → yui.
-
-Role rules the data keeps: every trip lasts at most 3 days, and Sam visits each area on one day, so nobody becomes a `frequent` local away from home. With the 20 km home radius Sam (central Tokyo) is a local in Ookayama and Jiyugaoka and a traveler in Funabashi. Every capsule sits on its author's trail on the day it was written, and comments come from people who were there.
-
-| Type | ID | Notes |
-|---|---|---|
-| Footprint imports | `imp_tomas_ookayama`, `imp_haru_senzoku`, `imp_yui_okusawa`, `imp_kenji_jiyugaoka`, `imp_daichi_funabashi`, `imp_aoi_funabashi`, `imp_megan_funabashi` | Everyday walks at home (5 to 12 days each) |
-| | `imp_tomas_kyoto25`, `imp_tomas_clams26`, `imp_haru_kanazawa25`, `imp_yui_kamakura26`, `imp_kenji_sakura26`, `imp_kenji_kyoto26`, `imp_daichi_hakone26`, `imp_aoi_sapporo26`, `imp_megan_tokyo26`, `imp_megan_onomichi25`, `imp_sam_walks` | Trips and visits (all `friends`) |
-| Places | `plc_ooka_*`, `plc_jiyu_*`, `plc_funa_*` | 34 places: merchant-recommended (with tags) and local-added (`added_by_user_id`; no tags). Which are hidden gems is up to the daily ranking (a verified local spot can be one: Senzoku-ike and the Hikari-gai arcade are, after a reset). New places have **no illustration** (`photo_url` NULL). Ten of the Funabashi ones are in `places_funabashi.py`: `plc_funa_honcho`, `plc_funa_toshogu`, `plc_funa_fudoin`, `plc_funa_keiba`, `plc_funa_yatsurose` (recommended by `m_funabashi`) and `plc_funa_benten`, `plc_funa_tobinodai`, `plc_funa_yatsuhigata`, `plc_funa_higashiyama`, `plc_funa_nakayama` (added by locals) |
-| Reviews | `rev_<place>_<n>`, `rev_<place>_<user>` | The second form is a trip review on a first-cast place (Fushimi, Demachiyanagi, Nishijin, Onomichi); each of those places keeps 2 to 5 reviews |
-| Capsules | `cap_tomas_benzaiten`, `cap_yui_nekojarashi`, `cap_aoi_tomyodai`, `cap_megan_gyoda` | Public, at local favourites in the three home areas (Shimizukubo Benzaiten is a hidden gem after a reset) |
-| | `cap_haru_ducklings`, `cap_kenji_future` | Friends-only at Senzoku-ike; private with `open_at` 2027-10-12 (`not_yet`) |
-| | `cap_haru_kanazawa`, `cap_yui_kamakura`, `cap_megan_ferry`, `cap_daichi_hakone`, `cap_aoi_sapporo` | Left on trips (first three public, last two friends-only) |
+Tests do not rely on seeded people: they make the accounts, friendships, shops, places, trips and capsules they need with the factories in `backend/tests/conftest.py` and delete them afterwards. They may use the admin and the curated places (`curated("plc_…")`).

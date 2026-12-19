@@ -2,12 +2,20 @@
 import pytest
 
 from backend.app.core import config
-from backend.app.core.areas import PRESETS, preset_by_id
+from backend.app.core.areas import PRESETS
+from backend.app.core.geo import offset_point
 from backend.app.features.users.role_service import decide_role
-from conftest import API, context, session_token
+from conftest import ADMIN_ID, API, FUNABASHI, OOKAYAMA, context, demo_login, session_token
 
-HOME = preset_by_id("home_shimokita")
-DEMACHI = preset_by_id("kyoto_demachi")
+HOME = OOKAYAMA     # the home of the test members below
+AWAY = FUNABASHI    # about 30 km from HOME: outside HOME_RADIUS_M
+SAPPORO = (43.0618, 141.3545)
+
+
+@pytest.fixture
+def local(make_user):
+    """A member homed at HOME."""
+    return make_user("Local", home=HOME)
 
 
 # ---- public endpoints ------------------------------------------------------
@@ -17,28 +25,27 @@ def test_health(client):
     assert res.json() == {"status": "ok", "version": config.APP_VERSION}
 
 
-def test_demo_accounts_members_first(client):
+def test_demo_accounts_members_first(client, make_user, make_merchant):
+    shop = make_merchant("Demo Shop")["user"]
+    first, second = make_user("First Member"), make_user("Second Member")
     accounts = client.get(f"{API}/auth/demo-accounts").json()["accounts"]
     ids = [a["id"] for a in accounts]
-    assert ids[:7] == ["u_an", "u_jay", "u_mika", "u_leo", "u_sora", "u_noor", "u_elena"]
-    # The second cast (seed/kanto) follows the first; merchants come last.
-    assert ids[7:15] == ["u_tomas", "u_haru", "u_yui", "u_kenji", "u_daichi", "u_aoi", "u_megan", "u_sam"]
-    assert set(ids[15:]) == {"u_m_kamo", "u_m_nishijin", "u_m_onomichi", "u_m_shimokita", "u_m_fushimi",
-                             "u_m_ookayama", "u_m_jiyugaoka", "u_m_funabashi"}
-    assert all(a["account_type"] == "member" for a in accounts[:15])
-    assert all(a["account_type"] == "merchant" for a in accounts[15:])
+    # Members first (in creation order), merchants last; the seeded admin is the oldest member.
+    assert ids[0] == ADMIN_ID
+    assert ids.index(first["id"]) < ids.index(second["id"]) < ids.index(shop["id"])
+    kinds = [a["account_type"] for a in accounts]
+    assert kinds == sorted(kinds, key=lambda k: k == "merchant")
     assert set(accounts[0]) == {"id", "display_name", "avatar", "color", "account_type"}
-    assert accounts[0]["color"] == "#2563eb"
+    assert (accounts[0]["display_name"], accounts[0]["color"]) == ("Stratum", "#0f766e")
 
 
-def test_demo_login_sets_cookie_and_returns_user_me(client):
-    res = client.post(f"{API}/auth/demo-login", json={"user_id": "u_an"})
-    assert res.status_code == 200
+def test_demo_login_sets_cookie_and_returns_user_me(client, local):
+    res = demo_login(client, local["id"])
     body = res.json()
     assert session_token(client, res)  # cookie only; test_sessions checks the body has no token
-    assert body["user"]["id"] == "u_an"
-    assert body["user"]["home_label"] == "Tokyo · Shimokitazawa"
-    assert body["user"]["home_lat"] == pytest.approx(35.6618)
+    assert body["user"]["id"] == local["id"]
+    assert body["user"]["home_label"] == "Tokyo · Ookayama"
+    assert body["user"]["home_lat"] == pytest.approx(HOME["lat"])
 
 
 def test_demo_login_unknown_user_404(client):
@@ -51,18 +58,16 @@ def test_demo_login_validation_422(client):
     assert client.post(f"{API}/auth/demo-login", json={}).status_code == 422
 
 
-def test_presets(client, auth):
-    presets = client.get(f"{API}/presets", headers=auth("u_an")).json()["presets"]
-    assert [p["id"] for p in presets] == [
-        "home_shimokita", "kyoto_demachi", "kyoto_fushimi", "kyoto_nishijin", "onomichi",
-        "tokyo_ookayama", "tokyo_jiyugaoka", "funabashi",
-    ]
+def test_presets(client, make_user):
+    developer = make_user("Developer", developer=True)
+    presets = client.get(f"{API}/presets", headers=developer["headers"]).json()["presets"]
+    assert [p["id"] for p in presets] == ["tokyo_ookayama", "tokyo_jiyugaoka", "tokyo_shibuya", "funabashi"]
     assert presets == PRESETS
 
 
 def test_area_label_known_and_fallback(client, visitor):
-    res = client.get(f"{API}/areas/label", params={"lat": 35.0301, "lng": 135.7721}, headers=visitor)
-    assert res.json() == {"area_label": "Kyoto · Demachiyanagi"}
+    res = client.get(f"{API}/areas/label", params={"lat": 35.6075, "lng": 139.6856}, headers=visitor)
+    assert res.json() == {"area_label": "Tokyo · Ookayama"}
     res = client.get(f"{API}/areas/label", params={"lat": 10.5, "lng": -150.25}, headers=visitor)
     assert res.json() == {"area_label": "10.500, -150.250"}
 
@@ -72,90 +77,108 @@ def test_area_label_validation(client, visitor):
     assert client.get(f"{API}/areas/label", headers=visitor).status_code == 422
 
 
-def test_me(client, auth):
-    me = client.get(f"{API}/me", headers=auth("u_mika")).json()
-    assert me["id"] == "u_mika"
+def test_me(client, make_user):
+    user = make_user("Me", home=FUNABASHI, developer=True)
+    me = client.get(f"{API}/me", headers=user["headers"]).json()
+    assert me["id"] == user["id"]
     assert me["account_type"] == "member"
-    assert me["home_label"] == "Kyoto · Demachiyanagi"
+    assert me["home_label"] == "Funabashi"
     assert set(me) == {"id", "display_name", "avatar", "color", "account_type",
                        "home_label", "home_lat", "home_lng", "bio", "is_shop_owner",
-                       "is_developer"}
+                       "is_developer", "is_curator"}
     assert me["is_shop_owner"] is False
     assert me["is_developer"] is True
+    assert me["is_curator"] is False
 
 
-def test_friends(client, auth):
-    friends = client.get(f"{API}/me/friends", headers=auth("u_an")).json()["friends"]
-    assert sorted(f["id"] for f in friends) == ["u_jay", "u_mika"]
-    jay_friends = client.get(f"{API}/me/friends", headers=auth("u_jay")).json()["friends"]
-    assert sorted(f["id"] for f in jay_friends) == ["u_an", "u_mika"]
-    leo_friends = client.get(f"{API}/me/friends", headers=auth("u_leo")).json()["friends"]
-    assert leo_friends == []
+def test_curator_is_local_everywhere(client, make_user):
+    curator = make_user("Curator", home=HOME, curator=True)
+    assert client.get(f"{API}/me", headers=curator["headers"]).json()["is_curator"] is True
+    ctx = context(client, curator["headers"], *SAPPORO)
+    assert ctx["role"] == "local" and ctx["reason"] == "curator"
+    assert ctx["distance_from_home_m"] > config.HOME_RADIUS_M
+
+
+def test_friends(client, make_user, befriend):
+    a, b, c, stranger = (make_user(n) for n in ("Friend A", "Friend B", "Friend C", "Stranger"))
+    befriend(a["id"], b["id"])
+    befriend(a["id"], c["id"])
+    befriend(b["id"], c["id"])
+    friends = client.get(f"{API}/me/friends", headers=a["headers"]).json()["friends"]
+    assert sorted(f["id"] for f in friends) == sorted([b["id"], c["id"]])
+    b_friends = client.get(f"{API}/me/friends", headers=b["headers"]).json()["friends"]
+    assert sorted(f["id"] for f in b_friends) == sorted([a["id"], c["id"]])
+    assert client.get(f"{API}/me/friends", headers=stranger["headers"]).json()["friends"] == []
 
 
 # ---- role rules ---------------------------------------------------------------
-def test_an_at_home_is_local(client, auth):
-    ctx = context(client, auth("u_an"), HOME["lat"], HOME["lng"])
+def test_local_at_home_is_local(client, local):
+    ctx = context(client, local["headers"], HOME["lat"], HOME["lng"])
     assert ctx["role"] == "local" and ctx["reason"] == "home"
     assert ctx["distance_from_home_m"] == 0
-    assert ctx["area_label"] == "Tokyo · Shimokitazawa"
-    assert ctx["home_label"] == "Tokyo · Shimokitazawa"
+    assert ctx["area_label"] == "Tokyo · Ookayama"
+    assert ctx["home_label"] == "Tokyo · Ookayama"
 
 
-def test_an_in_kyoto_is_traveler(client, auth):
-    ctx = context(client, auth("u_an"), DEMACHI["lat"], DEMACHI["lng"])
+def test_local_far_from_home_is_traveler(client, local):
+    ctx = context(client, local["headers"], AWAY["lat"], AWAY["lng"])
     assert ctx["role"] == "traveler" and ctx["reason"] == "away"
-    assert ctx["area_label"] == "Kyoto · Demachiyanagi"
+    assert ctx["area_label"] == "Funabashi"
     assert isinstance(ctx["distance_from_home_m"], int)
-    assert 350_000 < ctx["distance_from_home_m"] < 400_000
+    assert 25_000 < ctx["distance_from_home_m"] < 35_000
 
 
-def test_mika_in_kyoto_is_local(client, auth):
-    ctx = context(client, auth("u_mika"), DEMACHI["lat"], DEMACHI["lng"])
+def test_member_homed_there_is_local(client, make_user):
+    resident = make_user("Resident", home=AWAY)
+    ctx = context(client, resident["headers"], AWAY["lat"], AWAY["lng"])
     assert ctx["role"] == "local" and ctx["reason"] == "home"
 
 
-def test_jay_in_kyoto_is_traveler(client, auth):
-    # Jay's seeded Kyoto trip spans only 3 days (< FREQUENT_MIN_DAYS).
-    ctx = context(client, auth("u_jay"), 34.9671, 135.7727)
+def test_short_trip_keeps_you_a_traveler(client, local, add_trip):
+    # A trip spanning only 3 days (< FREQUENT_MIN_DAYS).
+    days = ["2024-03-0%dT03:00:00Z" % d for d in (1, 2, 3)]
+    add_trip(local["id"], AWAY["lat"], AWAY["lng"], days)
+    ctx = context(client, local["headers"], AWAY["lat"], AWAY["lng"])
     assert ctx["role"] == "traveler"
 
 
-@pytest.mark.parametrize("lat,lng", [(DEMACHI["lat"], DEMACHI["lng"]), (HOME["lat"], HOME["lng"])])
-def test_merchant_is_always_merchant(client, auth, lat, lng):
-    ctx = context(client, auth("u_m_kamo"), lat, lng)
+@pytest.mark.parametrize("lat,lng", [(AWAY["lat"], AWAY["lng"]), (HOME["lat"], HOME["lng"])])
+def test_merchant_is_always_merchant(client, make_merchant, lat, lng):
+    shop = make_merchant("Role Shop", HOME["lat"], HOME["lng"])
+    ctx = context(client, shop["headers"], lat, lng)
     assert ctx["role"] == "merchant" and ctx["reason"] == "merchant"
     assert ctx["distance_from_home_m"] is None
 
 
-def test_home_radius_boundary(client, auth):
+def test_home_radius_boundary(client, local):
     # 400 m inside HOME_RADIUS_M north of home -> still local; 600 m beyond -> not home.
-    inside = context(client, auth("u_an"), HOME["lat"] + (config.HOME_RADIUS_M - 400) / 111320, HOME["lng"])
-    outside = context(client, auth("u_an"), HOME["lat"] + (config.HOME_RADIUS_M + 600) / 111320, HOME["lng"])
-    assert inside["reason"] == "home"
-    assert outside["role"] == "traveler"
+    inside = offset_point(HOME["lat"], HOME["lng"], config.HOME_RADIUS_M - 400, 0.0)
+    outside = offset_point(HOME["lat"], HOME["lng"], config.HOME_RADIUS_M + 600, 0.0)
+    assert context(client, local["headers"], *inside)["reason"] == "home"
+    assert context(client, local["headers"], *outside)["role"] == "traveler"
 
 
-def test_frequent_place_rule(client, auth, add_trip):
-    sapporo = (43.0618, 141.3545)   # far from Leo's home in Osaka
+def test_frequent_place_rule(client, make_user, add_trip):
+    traveler, other = make_user("Traveler", home=HOME), make_user("Other Traveler", home=HOME)
+    sapporo = SAPPORO               # far from the travelers' home
     hakodate = (41.7687, 140.7288)
     four_days = ["2024-05-0%dT03:00:00Z" % d for d in (1, 2, 3, 4)] + ["2024-05-01T09:00:00Z"]
     three_days = ["2024-06-0%dT03:00:00Z" % d for d in (1, 2, 3)] + ["2024-06-03T10:00:00Z"]
-    add_trip("u_leo", *sapporo, four_days)
-    add_trip("u_leo", *hakodate, three_days)
+    add_trip(traveler["id"], *sapporo, four_days)
+    add_trip(traveler["id"], *hakodate, three_days)
     # a 4th Hakodate day, but ~3 km away (outside FREQUENT_RADIUS_M) -> must not count
-    add_trip("u_leo", hakodate[0] + 0.027, hakodate[1], ["2024-06-09T03:00:00Z"])
+    add_trip(traveler["id"], hakodate[0] + 0.027, hakodate[1], ["2024-06-09T03:00:00Z"])
 
     # query ~500 m from the Sapporo points: still within FREQUENT_RADIUS_M
-    ctx = context(client, auth("u_leo"), sapporo[0] + 0.0045, sapporo[1])
+    ctx = context(client, traveler["headers"], sapporo[0] + 0.0045, sapporo[1])
     assert ctx["role"] == "local" and ctx["reason"] == "frequent"
     assert ctx["distance_from_home_m"] > config.HOME_RADIUS_M
 
-    ctx = context(client, auth("u_leo"), *hakodate)
+    ctx = context(client, traveler["headers"], *hakodate)
     assert ctx["role"] == "traveler" and ctx["reason"] == "away"
 
     # another user's footprints never make you local
-    ctx = context(client, auth("u_an"), *sapporo)
+    ctx = context(client, other["headers"], *sapporo)
     assert ctx["role"] == "traveler"
 
 
@@ -164,3 +187,8 @@ def test_decide_role_pure():
     assert decide_role("member", config.HOME_RADIUS_M - 1, 0) == ("local", "home")
     assert decide_role("member", None, 4) == ("local", "frequent")
     assert decide_role("member", config.HOME_RADIUS_M + 1, 3) == ("traveler", "away")
+    # A curator is a local everywhere; a merchant stays a merchant.
+    far = config.HOME_RADIUS_M * 100
+    assert decide_role("member", far, 0, True) == ("local", "curator")
+    assert decide_role("member", None, 0, True) == ("local", "curator")
+    assert decide_role("merchant", far, 0, True) == ("merchant", "merchant")

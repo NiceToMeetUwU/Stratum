@@ -37,6 +37,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 os.environ["STRATUM_DEMO_AUTOREPLY"] = "0"
+# Production defaults demo login to off; the suite signs in as seed users (auth fixture),
+# so it opts in. Tests of production behaviour switch it off with monkeypatch.
+os.environ["STRATUM_DEMO_LOGIN"] = "1"
 # A fixed key for the approximate circles (core.config.location_secret). Without it every
 # run draws a random key and moves the circles, so a failure might not reproduce.
 # test_core.py covers the env and the random fallback.
@@ -53,6 +56,7 @@ from backend.app.core.areas import preset_by_id  # noqa: E402
 from backend.app.core.db import close_pool, connect, get_conn  # noqa: E402
 from backend.app.core.ids import new_id, now_iso  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
+from backend.app.core.security import hash_token  # noqa: E402
 from backend.app.seed import run_seed  # noqa: E402
 
 # The documented prefix (docs/API.md). Tests pin it rather than read main.API_PREFIX,
@@ -202,6 +206,33 @@ def auth(client):
 
     _auth.token = token
     return _auth
+
+
+VISITOR_ID = "u_test_visitor"  # test-only account, never seeded
+
+
+@pytest.fixture
+def visitor(client):
+    """Bearer headers of a plain signed-in member, for requests that need a session but no
+    particular person (every content route does). A real account (auth_user_id set, so it
+    also works with demo login off), no home, no friends, nothing unlocked, a fresh session
+    per test: it stands where an anonymous request stood before sign-in was required."""
+    token = "visitor-" + uuid.uuid4().hex
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO users (id, account_type, display_name, avatar, color, created_at, auth_user_id)"
+            " VALUES (?, 'member', 'Visitor', '🙂', '#64748b', ?, ?) ON CONFLICT (id) DO NOTHING",
+            (VISITOR_ID, now_iso(), str(uuid.uuid4())),
+        )
+        for table in ("place_unlocks", "capsule_unlocks"):
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (VISITOR_ID,))
+        conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
+                     (hash_token(token), VISITOR_ID, now_iso()))
+        conn.commit()
+    finally:
+        conn.close()
+    return bearer(token)
 
 
 @pytest.fixture

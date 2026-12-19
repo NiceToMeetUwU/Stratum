@@ -47,7 +47,7 @@ class ChatConnection:
         return self.lat is not None and self.lng is not None
 
 
-# Presence is public (GET /chat/nearby needs no sign-in), so it never uses where people
+# Presence is visible to every signed-in user (GET /chat/nearby), so it never uses where people
 # really are: each connection is counted at its position snapped to this grid (at most
 # ~707 m off). Otherwise sweeping small circles would locate anyone with the chat open.
 PRESENCE_GRID_M = 1000.0

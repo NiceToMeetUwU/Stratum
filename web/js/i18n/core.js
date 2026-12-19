@@ -21,12 +21,12 @@ export const coreMessages = {
     'core.loading': 'Loading…',
     'core.confirm.title': 'Confirm',
 
-    'core.pick.default': 'Tap the map to choose a location',
+    'core.pick.default': 'Tap the map to pick a spot',
 
-    'core.error.network': 'Cannot reach the server. Please try again later.',
+    'core.error.network': "Can't connect right now. Try again in a moment.",
     'core.error.generic': 'Something went wrong: {msg}',
-    'core.boot.sessionFailed': 'Sign-in failed; some features are unavailable',
-    'core.boot.featureFailed': 'Failed to load "{name}"',
+    'core.boot.sessionFailed': "Couldn't sign you in, so some features won't work",
+    'core.boot.featureFailed': 'Couldn\'t load "{name}"',
 
     'core.time.justNow': 'just now',
     'core.time.soon': 'soon',
@@ -76,11 +76,11 @@ export const coreMessages = {
     'core.loading': '載入中…',
     'core.confirm.title': '確認',
 
-    'core.pick.default': '點地圖選擇位置',
+    'core.pick.default': '點一下地圖選位置',
 
-    'core.error.network': '無法連線到伺服器，請稍後再試',
+    'core.error.network': '目前連不上，請稍後再試',
     'core.error.generic': '發生錯誤：{msg}',
-    'core.boot.sessionFailed': '登入失敗，部分功能暫時無法使用',
+    'core.boot.sessionFailed': '沒能登入，有些功能暫時不能用',
     'core.boot.featureFailed': '「{name}」功能載入失敗',
 
     'core.time.justNow': '剛剛',
@@ -122,9 +122,9 @@ export const coreMessages = {
 
     'core.pick.default': '地図をタップして場所を選んでください',
 
-    'core.error.network': 'サーバーに接続できません。しばらくしてから、もう一度お試しください。',
+    'core.error.network': 'いまは接続できません。少ししてから、もう一度お試しください。',
     'core.error.generic': '問題が発生しました：{msg}',
-    'core.boot.sessionFailed': 'ログインに失敗しました。一部の機能が使えません',
+    'core.boot.sessionFailed': 'ログインできなかったため、一部の機能が使えません',
     'core.boot.featureFailed': '「{name}」を読み込めませんでした',
 
     'core.time.justNow': 'たった今',

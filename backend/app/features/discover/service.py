@@ -13,10 +13,11 @@ description, tags, photo or merchant, and its lat/lng is an approximate centre.
 Services never commit: the router wraps every write in `with transaction(conn):`.
 """
 import json
+import math
 from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional
 
 from ...core import config
-from ...core.areas import area_label_for
+from ...core.areas import KNOWN_AREAS, area_label_for
 from ...core.db import Connection, update_by_id
 from ...core.geo import bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso
@@ -25,6 +26,8 @@ from ...core.unlocks import approx_centre, in_approx_circle
 from ..users import role_service
 
 DEFAULT_RADIUS_M = 8000
+AREA_CELL_DEG = 0.1  # list_areas: places outside every known area are grouped in cells this size (~11 km)
+_KNOWN_AREA_LABELS = frozenset(a["label"] for a in KNOWN_AREAS)
 
 # Per-place review aggregates; averages rounded to 2 decimals (e.g. 4.67).
 _REVIEW_STATS_SQL = """
@@ -214,6 +217,49 @@ def list_places(
     places = [p for p in places if p["distance_m"] <= radius_m]
     places.sort(key=lambda p: p["distance_m"])
     return places
+
+
+def list_areas(
+    conn: Connection,
+    category: Optional[str] = None,
+    hidden_gem: Optional[bool] = None,
+) -> List[Dict[str, Any]]:
+    """How many places each area has (most first), for the map's area markers.
+
+    Viewer-independent: every point is the mean of public positions, and a hidden gem
+    counts at its approximate centre (where GET /places shows it to a viewer far away),
+    never at its real spot. Places outside every known area are grouped in
+    AREA_CELL_DEG cells with label None, because their stored label is a coordinate.
+    """
+    where: List[str] = []
+    params: List[Any] = []
+    if category:
+        where.append("category = ?")
+        params.append(category)
+    if hidden_gem is not None:
+        where.append("hidden_gem = ?")
+        params.append(1 if hidden_gem else 0)
+    sql = "SELECT id, lat, lng, hidden_gem, area_label FROM places"
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+
+    groups: Dict[Any, Dict[str, Any]] = {}
+    for row in conn.execute(sql, params):
+        lat, lng = approx_centre(row) if row["hidden_gem"] else (row["lat"], row["lng"])
+        label = row["area_label"] if row["area_label"] in _KNOWN_AREA_LABELS else None
+        key = label if label is not None else (math.floor(lat / AREA_CELL_DEG), math.floor(lng / AREA_CELL_DEG))
+        group = groups.setdefault(key, {"label": label, "lat": 0.0, "lng": 0.0, "count": 0})
+        group["lat"] += lat
+        group["lng"] += lng
+        group["count"] += 1
+
+    areas = [
+        {"label": g["label"], "lat": round(g["lat"] / g["count"], 5),
+         "lng": round(g["lng"] / g["count"], 5), "count": g["count"]}
+        for g in groups.values()
+    ]
+    areas.sort(key=lambda a: (-a["count"], a["label"] is None, a["label"] or "", a["lat"], a["lng"]))
+    return areas
 
 
 def get_place(

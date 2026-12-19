@@ -7,8 +7,21 @@ export const EMOJI = ['❤️', '🥹', '😂', '🙌', '🌸'];
 export const GLYPHS = { unlocked: '💌', locked: '🔒', notyet: '⏳', approx: '✉️' };
 
 export const PANEL_IDS = { detail: 'capsule-detail', list: 'capsule-list', create: 'capsule-create' };
-// Shared store key (ARCHITECTURE §5), set by the Footprints "Strangers" chip.
-export const STRANGERS_KEY = 'showStrangerCapsules';
+// Shared store key (ARCHITECTURE §5), set by the Footprints bar: 'all' | 'friends' | 'me'.
+export const SCOPE_KEY = 'peopleScope';
+
+/** The people scope in store state `s` ('all' for a missing or unknown value). */
+export function scopeOf(s) {
+  const v = s[SCOPE_KEY];
+  return v === 'friends' || v === 'me' ? v : 'all';
+}
+
+/** Does capsule `c` belong in `scope`? 'all' also holds strangers' public capsules (include_public). */
+export function inScope(c, scope) {
+  if (scope === 'friends') return c.relation === 'friend';
+  if (scope === 'me') return c.relation === 'mine';
+  return true;
+}
 
 /** 'unlocked' | 'locked' (too far) | 'notyet' (on site, but before open_at). */
 export function capsuleStatus(c) {

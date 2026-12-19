@@ -1,6 +1,7 @@
 // features/session/profile.js — the signed-in parts of the account panel:
-// edit your profile (name, emoji, colour, bio), set your home area (where you count
-// as a local, ARCHITECTURE §1), and manage friends (search, requests, remove).
+// edit your profile (name, emoji, colour), your bio and your home area (where you
+// count as a local, ARCHITECTURE §1), each with its own ✏️, and manage friends
+// (search, requests, remove).
 //
 // API: PATCH /me, GET /users/search, GET|POST /me/friend-requests,
 //      POST /me/friend-requests/{id}/accept, DELETE /me/friend-requests/{id},
@@ -27,6 +28,14 @@ export function createProfileUI(ctx) {
     });
   }
 
+  /** The small ✏️ button next to a profile value (home area, bio). */
+  function editButton(label, onClick, expandable) {
+    return h('button', {
+      type: 'button', class: 'icon-btn session-edit-btn', 'aria-label': label, title: label,
+      'aria-expanded': expandable ? 'false' : null, 'on:click': onClick,
+    }, '✏️');
+  }
+
   // ---- profile -------------------------------------------------------------------
   /** "Edit profile" button that opens the form in place; onDone re-renders the panel. */
   function profileSection(onDone) {
@@ -45,8 +54,6 @@ export function createProfileUI(ctx) {
     let avatar = me.avatar;
     let color = me.color;
     const name = h('input', { type: 'text', class: 'input', maxlength: 40, required: true, value: me.display_name });
-    const bio = h('textarea', { class: 'input', maxlength: 200, rows: 2, placeholder: t('session.profile.bioPlaceholder') });
-    bio.value = me.bio || '';
     const avatarRow = h('div', { class: 'session-picker', role: 'radiogroup', 'aria-label': t('session.profile.avatar') });
     const colorRow = h('div', { class: 'session-picker', role: 'radiogroup', 'aria-label': t('session.profile.color') });
 
@@ -75,7 +82,7 @@ export function createProfileUI(ctx) {
       e.preventDefault();
       if (!name.value.trim()) { name.focus(); return; }
       save.disabled = true;
-      saveProfile({ display_name: name.value.trim(), avatar: avatar, color: color, bio: bio.value.trim() })
+      saveProfile({ display_name: name.value.trim(), avatar: avatar, color: color })
         .then(function () {
           ctx.ui.toast(t('session.profile.saved'), { type: 'success' });
           onDone();
@@ -85,7 +92,6 @@ export function createProfileUI(ctx) {
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.name')), name),
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('session.profile.avatar')), avatarRow),
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('session.profile.color')), colorRow),
-      h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.profile.bio')), bio),
       h('div', { class: 'session-auth-actions' },
         save,
         h('button', { type: 'button', class: 'btn btn--ghost btn--sm', 'on:click': onDone }, t('core.cancel'))));
@@ -127,15 +133,54 @@ export function createProfileUI(ctx) {
     }
     // Home set: just its name and a small edit icon. Not set: one "Set home area" button.
     const line = me.home_label
-      ? h('div', { class: 'session-home-line' },
+      ? h('div', { class: 'session-edit-line' },
         h('span', { class: 'session-home-label' }, '🏠 ' + me.home_label),
-        h('button', {
-          type: 'button', class: 'icon-btn session-home-edit', 'aria-expanded': 'false',
-          'aria-label': t('session.home.edit'), title: t('session.home.edit'), 'on:click': showOptions,
-        }, '✏️'))
-      : h('div', { class: 'session-home-line' },
+        editButton(t('session.home.edit'), showOptions, true))
+      : h('div', { class: 'session-edit-line' },
         h('button', { type: 'button', class: 'btn btn--sm', 'aria-expanded': 'false', 'on:click': showOptions }, '🏠 ' + t('session.home.set')));
     return h('div', { class: 'session-home' }, line, buttons);
+  }
+
+  /** Your bio with a small edit icon (or "Add a bio"), edited in place; onDone re-renders. */
+  function bioControls(onDone) {
+    const me = ctx.store.get().me;
+    const host = h('div', { class: 'session-bio' });
+
+    function showView() {
+      ctx.dom.clear(host);
+      host.appendChild(me.bio
+        ? h('div', { class: 'session-edit-line session-bio-line' },
+          h('p', { class: 'session-me-bio' }, me.bio),
+          editButton(t('session.bio.edit'), showForm))
+        : h('button', { type: 'button', class: 'btn btn--ghost btn--sm session-bio-add', 'on:click': showForm },
+          '✏️ ' + t('session.bio.add')));
+    }
+
+    function showForm() {
+      const input = h('textarea', {
+        class: 'input', maxlength: 200, rows: 3,
+        placeholder: t('session.profile.bioPlaceholder'), 'aria-label': t('session.profile.bio'),
+      });
+      input.value = me.bio || '';
+      const save = h('button', { type: 'submit', class: 'btn btn--primary btn--sm' }, t('core.save'));
+      ctx.dom.clear(host);
+      host.appendChild(h('form', { class: 'session-bio-form', 'on:submit': function (e) {
+        e.preventDefault();
+        save.disabled = true;
+        saveProfile({ bio: input.value.trim() }).then(function () {
+          ctx.ui.toast(t('session.profile.saved'), { type: 'success' });
+          onDone();
+        }).catch(function (err) { save.disabled = false; ctx.ui.toastError(err); });
+      } },
+        input,
+        h('div', { class: 'session-auth-actions' },
+          save,
+          h('button', { type: 'button', class: 'btn btn--ghost btn--sm', 'on:click': showView }, t('core.cancel')))));
+      input.focus();
+    }
+
+    showView();
+    return host;
   }
 
   // ---- friends -------------------------------------------------------------------
@@ -295,5 +340,5 @@ export function createProfileUI(ctx) {
     return section;
   }
 
-  return { profileSection: profileSection, friendsSection: friendsSection };
+  return { profileSection: profileSection, bioControls: bioControls, friendsSection: friendsSection };
 }

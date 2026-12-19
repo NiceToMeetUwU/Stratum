@@ -1,9 +1,13 @@
 // features/session — owned by the session feature.
-// Sign-in (real accounts via /auth/login + /auth/signup, demo login in development),
-// account switching, the user position (marker + location simulator), and the
-// context-based role badge (local / traveler / merchant).
+// Sign-in (real accounts via /auth/login + /auth/signup; demo login only in demo
+// mode), the user position (marker + location simulator), and the context-based role
+// badge (local / traveler / merchant). Everyone signs in: without a session, init()
+// shows the sign-in wall and returns only once someone is signed in, so features
+// never run signed out. Signing out reloads the page into the wall.
 //
 // Files:  index.js   login + wiring
+//         wall.js    the sign-in wall (no session = nothing else)
+//         signin.js  email form + demo account list (wall and account panel)
 //         position.js user marker, setPosition(), follow mode + locate button
 //         simulator.js location simulator dock (dev tool)
 //         role.js     /me/context polling + role chip in the top bar
@@ -15,8 +19,8 @@ import { createUserMarker, createFollow } from './position.js';
 import { createSimulator } from './simulator.js';
 import { createRoleChip } from './role.js';
 import { createAccountUI } from './account.js';
-
-const DEFAULT_DEMO_USER = 'u_an';
+import { createSignIn } from './signin.js';
+import { signInWall } from './wall.js';
 
 // The session itself is an HttpOnly cookie (backend core/security.py): scripts never
 // see the token. After a login the store is filled from GET /me, i.e. from whoever
@@ -30,6 +34,10 @@ let loginSeq = 0;
 // user acted: otherwise a slower, earlier response could land last and win (e.g. a
 // sign-out deleting the cookie of the login that followed it).
 let sessionRequests = Promise.resolve();
+
+// False until init() finishes: a sign-in on the wall needs no toast or session:changed
+// (init emits the first session:changed itself, after the features exist).
+let booted = false;
 function sessionRequest(ctx, path, body) {
   const run = sessionRequests.then(function () { return ctx.api.post(path, body); });
   sessionRequests = run.catch(function () {}); // a failed request must not block the next
@@ -57,19 +65,20 @@ async function demoLogin(ctx, userId) {
 }
 
 function announce(ctx) {
+  if (!booted) return;
   const me = ctx.store.get().me;
   ctx.events.emit('session:changed', { me: me });
   if (me) ctx.ui.toast(ctx.t('session.account.switched', { name: me.display_name }), { type: 'success' });
 }
 
-/** /auth/config: {demo_login, accounts}. Cached; on failure assume demo only. */
+/** /auth/config: {demo_login, accounts}. Cached; on failure nothing is offered (fail closed). */
 let authConfig = null;
 async function loadAuthConfig(ctx) {
   if (authConfig) return authConfig;
   try {
     authConfig = await ctx.api.get('/auth/config');
   } catch (err) {
-    return { demo_login: true, accounts: false };
+    return { demo_login: false, accounts: false, failed: true };
   }
   return authConfig;
 }
@@ -106,9 +115,8 @@ async function consumeAuthRedirect(ctx) {
 }
 
 /**
- * Reuse the session cookie if it is still valid. Otherwise sign in as the default
- * demo user when the server allows demo login (demo mode); otherwise the user
- * stays signed out until they log in.
+ * Reuse the session cookie if it is still valid (or trade an email-confirmation link
+ * for a session). Otherwise the user stays signed out: init() shows the sign-in wall.
  */
 async function ensureLogin(ctx) {
   forgetLegacyToken();
@@ -121,8 +129,6 @@ async function ensureLogin(ctx) {
     if (err.status !== 401 && err.status !== 404) throw err;
     ctx.store.set({ me: null, friends: [] });
   }
-  const cfg = await loadAuthConfig(ctx);
-  if (cfg.demo_login) await demoLogin(ctx, DEFAULT_DEMO_USER);
 }
 
 /** Older versions kept the token in localStorage; remove it (it is no longer used). */
@@ -158,43 +164,44 @@ async function signup(ctx, email, password, displayName) {
   return 'signed_in';
 }
 
-/** End this session on the server, then clear it locally. */
+/** End this session on the server, then start over on the sign-in wall. */
 async function logout(ctx) {
   ++loginSeq; // a login still on its way must not apply after this
   try {
     await sessionRequest(ctx, '/auth/logout', {});
   } catch (err) {
-    // Still clear locally: the session expires anyway.
+    // Reload anyway: a session the server still knows expires on its own.
     console.error(err);
   }
-  // Always clear, also when a login was started meanwhile: the queue sends that login
-  // only after this logout, so it applies (or fails) on top of the signed-out state.
-  ctx.store.set({ me: null, friends: [], context: null });
-  ctx.events.emit('session:changed', { me: null });
-  ctx.ui.toast(ctx.t('session.auth.signedOut'), { type: 'success' });
+  // A fresh page is the only state that is surely signed out: no feature keeps
+  // the previous account's data in memory.
+  window.location.reload();
 }
 
 export async function init(ctx) {
   registerSessionMessages();
 
-  try {
-    await ensureLogin(ctx);
-  } catch (err) {
-    // Keep booting: the map and simulator still work without a session.
-    ctx.ui.toastError(err, ctx.t('session.loginFailed'));
-  }
-
-  createUserMarker(ctx);
-  createFollow(ctx);
-  createRoleChip(ctx);
-  createAccountUI(ctx, {
+  const actions = {
     switchAccount: function (userId) { return switchAccount(ctx, userId); },
     login: function (email, password) { return login(ctx, email, password); },
     signup: function (email, password, name) { return signup(ctx, email, password, name); },
     logout: function () { return logout(ctx); },
     authConfig: function () { return loadAuthConfig(ctx); },
-  });
+  };
+
+  try {
+    await ensureLogin(ctx);
+  } catch (err) {
+    ctx.ui.toastError(err, ctx.t('session.loginFailed')); // the wall offers sign-in again
+  }
+  if (!ctx.store.get().me) await signInWall(ctx, createSignIn(ctx, actions), actions.authConfig);
+
+  createUserMarker(ctx);
+  createFollow(ctx);
+  createRoleChip(ctx);
+  createAccountUI(ctx, actions);
   createSimulator(ctx);
 
+  booted = true;
   ctx.events.emit('session:changed', { me: ctx.store.get().me });
 }

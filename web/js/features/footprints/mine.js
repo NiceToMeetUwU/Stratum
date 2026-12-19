@@ -9,7 +9,7 @@ const PANEL_ID = 'footprints-mine';
 
 /**
  * deps: { showTrail(importId), openImport() }
- * → { toggle(), close() }
+ * → { open(), close() }
  */
 export function createMinePanel(ctx, deps) {
   const h = ctx.dom.h;
@@ -188,14 +188,9 @@ export function createMinePanel(ctx, deps) {
     ctx.ui.closePanel(PANEL_ID);
   }
 
-  function toggle() {
-    if (isOpen()) close();
-    else open();
-  }
-
   ctx.events.on('data:changed', function (payload) {
     if (payload && payload.kind === 'footprints' && isOpen()) load(true);
   });
 
-  return { toggle: toggle, close: close };
+  return { open: open, close: close };
 }

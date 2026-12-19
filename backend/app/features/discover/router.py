@@ -28,6 +28,7 @@ from .schemas import (
     MerchantJoinIn,
     MerchantOut,
     MerchantPlacesOut,
+    AreasOut,
     PlaceDetailOut,
     PlaceIn,
     PlaceOut,
@@ -151,6 +152,17 @@ def list_places(
     )
     viewer.remember(conn, places)
     return {"places": places}
+
+
+# Before /places/{place_id}, which would otherwise take "areas" as an id.
+@router.get("/places/areas", response_model=AreasOut)
+def list_areas(
+    category: Optional[str] = Query(None),
+    hidden_gem: Optional[bool] = Query(None),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    """Area markers: counts and public positions only, so no session and no unlock state."""
+    return {"areas": service.list_areas(conn, category=_parse_category(category), hidden_gem=hidden_gem)}
 
 
 @router.get("/places/{place_id}", response_model=PlaceDetailOut)

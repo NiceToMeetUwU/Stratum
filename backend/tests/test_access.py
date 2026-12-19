@@ -20,6 +20,8 @@ PUBLIC = {
     ("POST", "/auth/callback"), ("GET", "/auth/demo-accounts"), ("POST", "/auth/demo-login"),
     ("POST", "/auth/logout"),  # always succeeds and clears the cookie, also with an expired session
     ("GET", "/presets"), ("GET", "/areas/label"),
+    # Counts and public positions only (docs/API.md); nothing is unlocked or personal.
+    ("GET", "/places/areas"),
     # Public by product decision (docs/API.md): nearby chat is part of public Discover.
     ("GET", "/chat/nearby"),
 }

@@ -1014,3 +1014,89 @@ def test_public_merchant_page_is_gated(client, auth):
     assert any(p["locked"] for p in other)
     assert client.get(url, params={"lat": 34.4}).status_code == 400
     assert client.get(url, params={"lat": 34.4, "lng": 200}).status_code == 422
+
+
+# ---- GET /places/areas ---------------------------------------------------------------
+def _areas(client, **params):
+    res = client.get(f"{API}/places/areas", params=params)
+    assert res.status_code == 200, res.text
+    return res.json()["areas"]
+
+
+def _grouped(places):
+    """What /places/areas must say about these (anonymous) places: count and mean position per label."""
+    groups = {}
+    for p in places:
+        g = groups.setdefault(p["area_label"], [0, 0.0, 0.0])
+        g[0] += 1
+        g[1] += p["lat"]
+        g[2] += p["lng"]
+    return {label: (n, lat / n, lng / n) for label, (n, lat, lng) in groups.items()}
+
+
+@pytest.mark.parametrize("params", [{}, {"category": "food"}, {"hidden_gem": "true"}, {"hidden_gem": "false"}])
+def test_areas_match_what_places_shows_anonymously(client, params):
+    """Counts and points come only from positions anonymous GET /places shows (a locked
+    gem at its approximate centre), grouped by area label: nothing more is revealed."""
+    expected = _grouped(get_places(client, **params))
+    areas = _areas(client, **params)
+    assert {a["label"] for a in areas} == set(expected)  # seeded places all lie in known areas
+    for a in areas:
+        n, lat, lng = expected[a["label"]]
+        assert a["count"] == n
+        assert (a["lat"], a["lng"]) == pytest.approx((lat, lng), abs=1e-5)
+    counts = [a["count"] for a in areas]
+    assert counts == sorted(counts, reverse=True)
+
+
+def test_areas_never_use_a_locked_gems_real_spot(client, auth, make_place):
+    # Far from every known area (central Nagano): its own cell, no label, the locked position only.
+    gem = make_place(lat=36.2512, lng=137.9031, hidden_gem=True)
+    area = next(a for a in _areas(client) if a["label"] is None and a["count"] == 1
+                and abs(a["lat"] - 36.25) < 0.05 and abs(a["lng"] - 137.9) < 0.05)
+    shown = next(p for p in get_places(client) if p["id"] == gem["id"])
+    assert shown["locked"] is True
+    assert (area["lat"], area["lng"]) == pytest.approx((shown["lat"], shown["lng"]), abs=1e-5)
+    assert (area["lat"], area["lng"]) != pytest.approx((36.2512, 137.9031), abs=1e-4)
+    # Signing in (even as the owner) changes nothing: the endpoint is viewer-independent.
+    assert _areas(client) == client.get(f"{API}/places/areas", headers=auth("u_m_kamo")).json()["areas"]
+
+
+def test_areas_validation(client):
+    assert client.get(f"{API}/places/areas", params={"category": "nope"}).status_code == 422
+    assert client.get(f"{API}/places/areas", params={"hidden_gem": "maybe"}).status_code == 422
+    assert _areas(client, category="") == _areas(client)
+
+
+class _Rows:
+    """Stand-in connection for list_areas: execute() returns the given rows."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.sql = None
+
+    def execute(self, sql, params=()):
+        self.sql = (sql, list(params))
+        return self.rows
+
+
+def test_list_areas_groups_known_labels_and_cells_without_a_db():
+    from backend.app.core.unlocks import approx_centre
+    gem = {"id": "plc_unit_gem", "lat": 36.2512, "lng": 137.9531, "hidden_gem": 1, "area_label": "36.251, 137.953"}  # mid-cell: its centre stays in it
+    rows = [
+        {"id": "a", "lat": 35.0, "lng": 135.0, "hidden_gem": 0, "area_label": "Onomichi"},
+        {"id": "b", "lat": 35.2, "lng": 135.4, "hidden_gem": 0, "area_label": "Onomichi"},
+        {"id": "c", "lat": 36.2101, "lng": 137.9505, "hidden_gem": 0, "area_label": "36.210, 137.951"},
+        gem,
+        {"id": "d", "lat": 43.0, "lng": 141.0, "hidden_gem": 0, "area_label": "Not a known area"},
+    ]
+    conn = _Rows(rows)
+    areas = service.list_areas(conn, category="food", hidden_gem=False)
+    assert conn.sql[1] == ["food", 0]
+    assert areas[0] == {"label": "Onomichi", "lat": 35.1, "lng": 135.2, "count": 2}
+    # Unknown labels never leak: c and the gem share a 0.1° cell, the gem at its approximate centre.
+    g_lat, g_lng = approx_centre(gem)
+    cell = next(a for a in areas if a["count"] == 2 and a["label"] is None)
+    assert cell["lat"] == round((36.2101 + g_lat) / 2, 5) and cell["lng"] == round((137.9505 + g_lng) / 2, 5)
+    assert [a["label"] for a in areas] == ["Onomichi", None, None]
+    assert areas[2] == {"label": None, "lat": 43.0, "lng": 141.0, "count": 1}

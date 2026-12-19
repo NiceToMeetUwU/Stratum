@@ -68,7 +68,8 @@ def accounts(client, db):
     made = []
 
     def signup(username=None, password="", expect=201, **extra):
-        username = username or "t-" + uuid.uuid4().hex[:10]
+        if username is None:
+            username = "t-" + uuid.uuid4().hex[:10]
         res = client.post(f"{API}/auth/signup", json={"username": username, "password": password, **extra})
         assert res.status_code == expect, res.text
         if expect == 201:

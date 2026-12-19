@@ -13,7 +13,7 @@ municipality code (P429); the script queries https://query.wikidata.org once.
 
 Boundaries are simplified (Douglas-Peucker, SIMPLIFY_DEG) and rounded to 5 decimals,
 so neighbouring areas can overlap or leave gaps of a few tens of metres. The server
-resolves a point in such a gap to the nearest area (chat.areas.NEAR_AREA_M).
+resolves a point in such a gap to the nearest area (chat.rooms.NEAR_AREA_M).
 """
 import json
 import re

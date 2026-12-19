@@ -102,7 +102,7 @@ function fit(video, maxSide) {
   return { w: Math.max(1, Math.round(w0 * scale)), h: Math.max(1, Math.round(h0 * scale)) };
 }
 
-/** One still frame (the middle one, the key photo of a Live Photo) as a JPEG data: URL. */
+/** One still frame (the middle one) as a JPEG data: URL. */
 export async function videoStill(file, maxSide, quality) {
   const loaded = await loadVideo(file);
   try {

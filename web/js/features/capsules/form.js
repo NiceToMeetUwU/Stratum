@@ -289,12 +289,19 @@ export function createForm(feature) {
    * - an animated GIF is sent as it is, so it keeps moving (the server strips its metadata blocks);
    * - a video gives its middle frame as a JPEG, or with "Make it a GIF" a short GIF (video.js).
    *   Only canvas pixels are used, so the video's metadata (GPS in an iPhone .mov) stays on the device.
+   * On a touch device, "Record a GIF" opens the camera in video mode (capture) and turns the clip
+   * into a GIF straight away ("Make it a GIF" comes ticked; unticking it gives the still frame).
    */
   function photoControl() {
     const input = h('input', { type: 'file', accept: 'image/*,video/*', class: 'capsule-photo-input' });
     const img = h('img', { class: 'capsule-photo-preview-img', alt: t('capsules.form.photoPreviewAlt') });
     const status = h('span', { class: 'capsule-form-hint', 'aria-live': 'polite' });
     const pickBtn = h('button', { type: 'button', class: 'btn btn--sm', 'on:click': function () { input.click(); } }, t('capsules.form.photoPick'));
+    // Camera capture only makes sense on phones and tablets; desktops pick a video and tick the box.
+    const canRecord = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    const recordInput = h('input', { type: 'file', accept: 'video/*', capture: 'environment', class: 'capsule-photo-input' });
+    const recordBtn = h('button', { type: 'button', class: 'btn btn--sm capsule-record-btn', 'on:click': function () { recordInput.click(); } }, t('capsules.form.recordGif'));
+    recordBtn.hidden = !canRecord;
     const removeBtn = h('button', { type: 'button', class: 'btn btn--ghost btn--sm', 'on:click': clear }, t('capsules.form.photoRemove'));
     const preview = h('div', { class: 'capsule-photo-preview' }, img);
     const gifCheck = h('input', { type: 'checkbox', class: 'capsule-gif-check' });
@@ -323,6 +330,7 @@ export function createForm(feature) {
       if (draft) draft.photoBusy = false;
       setVideo(null);
       input.value = '';
+      recordInput.value = '';
       status.textContent = '';
       show(null);
     }
@@ -387,6 +395,12 @@ export function createForm(feature) {
       gifCheck.checked = false; // "Make it a GIF" starts unticked for every new video
       load(file);
     });
+    recordInput.addEventListener('change', function () {
+      const file = recordInput.files && recordInput.files[0];
+      if (!file) return;
+      gifCheck.checked = true; // a recorded clip is meant to be a GIF
+      load(file);
+    });
     gifCheck.addEventListener('change', function () {
       if (video) load(video);
     });
@@ -395,11 +409,10 @@ export function createForm(feature) {
     return h('div', { class: 'field capsule-form-photo' },
       h('span', { class: 'field-label' }, t('capsules.form.fieldPhoto')),
       preview,
-      h('div', { class: 'capsule-form-photo-actions' }, pickBtn, removeBtn, input),
+      h('div', { class: 'capsule-form-photo-actions' }, pickBtn, recordBtn, removeBtn, input, recordInput),
       gifToggle,
       status,
-      h('span', { class: 'capsule-form-hint' }, t('capsules.form.photoHint')),
-      h('span', { class: 'capsule-form-hint' }, t('capsules.form.livePhotoTip')));
+      h('span', { class: 'capsule-form-hint' }, t(canRecord ? 'capsules.form.photoHintRecord' : 'capsules.form.photoHint')));
   }
 
   function locationControl() {

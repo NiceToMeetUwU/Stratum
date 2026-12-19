@@ -99,9 +99,18 @@ export function init(ctx) {
     state.card = fromFab ? { areaId: area.id, panel: panel } : null;
   }
 
-  /** Re-render the open card when the area it follows got a new stamp. */
-  function refreshCard(area) {
-    if (!area || !state.card || state.card.areaId !== area.id) return;
+  /**
+   * Keep a card opened from the stamp button on the area the position is in: a new
+   * stamp re-renders it, and moving into another area switches it to that one (title
+   * and slots). Outside every area it keeps the last one. Cards opened from the
+   * overview (state.card null) never move.
+   */
+  function followCard(area) {
+    if (!area || !state.card) return;
+    if (state.card.areaId !== area.id) {
+      state.card.areaId = area.id;
+      state.card.panel.setTitle(t('stamps.card.title', { area: areaName(t, area) }));
+    }
     ctx.dom.clear(state.card.panel.body);
     state.card.panel.body.appendChild(areaCard(ctx, area, openOverview));
   }
@@ -162,6 +171,7 @@ export function init(ctx) {
       if (seq === state.posSeq) {
         state.area = res.area || null;
         renderFab();
+        followCard(state.area);
       } else {
         // The position moved meanwhile: check again there, even if it moved only a little.
         state.pending = true;
@@ -192,7 +202,7 @@ export function init(ctx) {
       ctx.ui.toast(t('stamps.toast.badge', { area: areaName(t, area) }), { type: 'success', icon: '🏅', duration: 5000 });
     }
     bump();
-    refreshCard(area);
+    if (area && state.card && state.card.areaId === area.id) followCard(area); // also from an older position
     ctx.events.emit('data:changed', { kind: 'stamps' });
   }
 

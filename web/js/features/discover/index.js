@@ -283,6 +283,7 @@ export function init(ctx) {
       markers.hide();
       const open = ctx.ui.currentPanel();
       if (open && open.indexOf(PANEL_PREFIX) === 0) ctx.ui.closePanel(open);
+      markers.select(null); // a pin left highlighted by "Show on map" on a phone (detail.js)
     },
   });
 

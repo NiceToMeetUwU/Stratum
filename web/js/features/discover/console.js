@@ -4,7 +4,7 @@
 // position, or by dragging the preview pin. After every change it emits
 // data:changed {kind:'places'} so the map (and other features) reload.
 
-import { categorySelect, errorState, field, loadingState, parseTags, placeCard, setPanelBody } from './shared.js';
+import { categorySelect, errorState, field, focusIfMouse, loadingState, parseTags, placeCard, setPanelBody } from './shared.js';
 import { profileCard } from './merchant.js';
 import { createLocationField, resetLocationPick } from './location.js';
 
@@ -143,6 +143,7 @@ export function createConsole(app) {
       onChange: function () {},
     });
     const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, t(editing ? 'discover.form.save' : 'discover.form.create'));
+    const back = h('button', { type: 'button', class: 'discover-back', 'on:click': function () { loadList(v); } }, t('discover.form.back'));
 
     async function onSubmit(e) {
       e.preventDefault();
@@ -177,7 +178,7 @@ export function createConsole(app) {
     setBody(v, h(
       'form',
       { class: 'discover-place-form', 'on:submit': onSubmit },
-      h('button', { type: 'button', class: 'discover-back', 'on:click': function () { loadList(v); } }, t('discover.form.back')),
+      back,
       field(ctx, 'discover-f-name', t('discover.form.name'), name),
       field(ctx, 'discover-f-category', t('discover.form.category'), category),
       field(ctx, 'discover-f-desc', t('discover.form.description'), description),
@@ -187,7 +188,7 @@ export function createConsole(app) {
       h('div', { class: 'discover-form-actions' }, submit)
     ));
     location.set(start);
-    name.focus();
+    focusIfMouse(name, back); // the button that opened this form is gone
   }
 
   return { open: open, toggle: toggle, onSessionChanged: onSessionChanged, isMerchant: isMerchant };

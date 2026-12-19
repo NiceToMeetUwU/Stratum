@@ -22,6 +22,7 @@ import {
   errorState,
   formatAvg,
   isLocked,
+  isWideScreen,
   loadingState,
   placeHero,
   placeName,
@@ -161,13 +162,26 @@ export function createPlaceDetail(app) {
       h(
         'div',
         { class: 'discover-actions' },
-        h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { app.focusPlace(place); } }, t('discover.locked.showArea'))
+        h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { showOnMap(place); } }, t('discover.locked.showArea'))
       ),
       renderSummary(place.review_summary)
     ));
   }
 
   // ---- place info -------------------------------------------------------------
+
+  /**
+   * On a phone the sheet covers the map, so close it first (as Footprints does).
+   * Not while a review is being written: closing the panel would lose the draft.
+   */
+  function showOnMap(place) {
+    if (!isWideScreen() && !(view && view.formOpen)) {
+      ui.closePanel(PLACE_PANEL);
+      app.selectMarker(place.id); // closing cleared the highlight: keep the pin easy to spot
+    }
+    app.focusPlace(place);
+  }
+
   function renderHeader(place) {
     const locked = isLocked(place);
     const d = distanceFromMe(ctx, place);
@@ -241,7 +255,7 @@ export function createPlaceDetail(app) {
       'div',
       { class: 'discover-actions' },
       h('a', { class: 'btn btn--primary', href: directionsUrl(place), target: '_blank', rel: 'noopener noreferrer' }, t('discover.place.directions')),
-      h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { app.focusPlace(place); } }, t('discover.place.showOnMap')),
+      h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { showOnMap(place); } }, t('discover.place.showOnMap')),
       isMySpot(place) ? h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { app.editSpot(place); } }, t('discover.spot.edit')) : null,
       isMySpot(place) ? h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function (e) { deleteSpot(place, e.currentTarget); } }, t('discover.spot.delete')) : null
     );

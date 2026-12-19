@@ -37,6 +37,7 @@ from .schemas import (
     PlacesOut,
     ReviewIn,
     ReviewOut,
+    ReviewPatch,
     ReviewRoleFilter,
     ReviewsOut,
 )
@@ -193,6 +194,7 @@ def get_place(
         else service.get_merchant(conn, place["merchant"]["id"]),
         # What a review by this viewer would be recorded as (null when anonymous).
         "viewer_role": service.review_role(conn, place_id, user) if user else None,
+        "my_review": None if user is None or place["locked"] else service.get_my_review(conn, place_id, user["id"]),
     }
 
 
@@ -222,12 +224,36 @@ def create_review(
         raise HTTPException(status_code=403, detail="Merchant accounts cannot write reviews")
     # body.lat / body.lng are accepted for backward compatibility but ignored:
     # the author's role is computed relative to the place's location.
-    with transaction(conn):
-        review = require_found(service.create_review(conn, place_id, user, body.rating, body.body),
-                               PLACE_NOT_FOUND)
+    try:
+        with transaction(conn):
+            review = require_found(service.create_review(conn, place_id, user, body.rating, body.body),
+                                   PLACE_NOT_FOUND)
+    except service.DuplicateReview as dup:
+        raise HTTPException(status_code=409, detail=DUPLICATE_REVIEW_DETAIL,
+                            headers={"X-Existing-Review": dup.review_id})
     return {"review": review}
 
 
+@router.patch("/places/{place_id}/reviews/{review_id}", response_model=ReviewOut)
+def update_review(
+    place_id: str,
+    review_id: str,
+    body: ReviewPatch,
+    user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> Dict[str, Any]:
+    existing = service.get_review(conn, review_id)
+    if existing is None or existing["place_id"] != place_id:
+        raise HTTPException(status_code=404, detail="Review not found")
+    require_owner(existing["user"]["id"], user, "You can only edit your own review")
+    updates = body.model_dump(exclude_unset=True)
+    _reject_nulls(updates)
+    with transaction(conn):
+        review = require_found(service.update_review(conn, review_id, place_id, user, updates), PLACE_NOT_FOUND)
+    return {"review": review}
+
+
+DUPLICATE_REVIEW_DETAIL = "You already reviewed this place: edit your review instead"
 EVENT_CATEGORY_DETAIL = "An event stays an event, and a place cannot become one: add a new place instead"
 NOT_LOCAL_DETAIL = ("You can only add spots where you are a local. Set your home area in your account,"
                     " or add places you visit often.")

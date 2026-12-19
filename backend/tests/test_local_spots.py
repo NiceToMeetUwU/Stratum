@@ -61,6 +61,15 @@ def test_spot_shows_in_list_and_detail(client, visitor, auth):
     assert res.status_code == 201
 
 
+def test_the_adders_recommendation_is_their_review(client, auth):
+    res = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()
+    detail = client.get(f"{API}/places/{res['place']['id']}", params=NEAR_AN_HOME, headers=auth("u_an")).json()
+    assert detail["my_review"] == res["review"]
+    # One review per person: the adder edits it instead of writing a second one.
+    again = client.post(f"{API}/places/{res['place']['id']}/reviews", json={"rating": 3}, headers=auth("u_an"))
+    assert again.status_code == 409 and again.headers["X-Existing-Review"] == res["review"]["id"]
+
+
 def test_traveler_cannot_add_a_spot(client, auth):
     res = client.post(f"{API}/places", json=spot(lat=FUSHIMI["lat"], lng=FUSHIMI["lng"]), headers=auth("u_an"))
     assert res.status_code == 403 and "local" in res.json()["detail"]

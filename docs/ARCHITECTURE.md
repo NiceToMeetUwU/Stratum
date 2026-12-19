@@ -25,6 +25,10 @@ Stratum opens straight onto a map. The map has two modes, and you can switch bet
   - **Chat messages**: the position the message was sent from.
   - **Reviews**: the **reviewed place's** location, not the reviewer's current position: `role_service.role_for(conn, user, place.lat, place.lng)`. A Kyoto local can review Kyoto spots from anywhere; a Tokyo resident reviewing a Kyoto spot is a traveler there, even if they post from home. `GET /places/{id}` returns this as `viewer_role`, and the Discover review form previews `viewer_role`, never `store.context.role`.
 
+### Reviews
+
+One review per person and place (unique index on `reviews(place_id, user_id)`). Once you have one (including the recommendation you wrote when adding a local spot), the place shows "Edit your review" instead of "Write a review"; editing changes its rating and text, marks it edited, and re-records your role for the place as it is now.
+
 ### Local spots
 
 Places come from partner merchants **or from locals**. A member can add a *local spot* (`POST /places`) only where they are a `local` for the spot's location (rule 2 or 3 below); it is stored with `merchant_id = NULL` and `added_by_user_id`, is never a hidden gem, and its first review (role `local`) is the adder's recommendation and the spot's only text (`description` stays empty; older and seeded spots keep theirs). Discover shows it as "Local pick by <name>". Other users review it like any place.

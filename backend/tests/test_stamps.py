@@ -166,7 +166,9 @@ def make_place(db):
                 (place_id, name or f"Test place {len(created)}", category, lat, lng,
                  1 if hidden_gem else 0, event_expiry(1) if category == "event" else None, now_iso()),
             )
-            reviewers = itertools.cycle(["u_an", "u_jay", "u_mika", "u_leo", "u_sora", "u_noor"])
+            # One review per person and place: enough distinct members for every rating.
+            reviewers = iter(["u_an", "u_jay", "u_mika", "u_leo", "u_sora", "u_noor", "u_elena", "u_tomas",
+                              "u_haru", "u_yui", "u_kenji", "u_daichi", "u_aoi", "u_megan", "u_sam"])
             for role, ratings in (("local", local), ("traveler", traveler)):
                 for rating in ratings:
                     db.execute(

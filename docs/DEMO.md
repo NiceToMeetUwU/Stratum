@@ -28,7 +28,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 3. Switch to **Footprints**. Without searching for anything, Jay's (orange) and Mika's (pink) trails show around the neighbourhood: Jay's winter layover (Dec 2024) and Mika's cherry-blossom weekend (Apr 2025). Tap a dot for the place and date.
 4. Tap the 💌 pin around the corner: **"Thank you for the weekend, An"** from Mika is already open, because it was left within reach. Read it, the comments (An's reply, Jay's), and add a reaction.
 
-5. **Strangers' capsules.** The Footprints bar starts on **All**: you, your friends and strangers' public capsules nearby. Tap **Friends** or **Me** to narrow it, and **All** again: a toast says how many public capsules from strangers are nearby; they appear as teal pins with a small globe, below your friends' ones. **👣 Trails** off leaves only the capsules.
+5. **Strangers' capsules.** The Footprints bar starts on **All**: you, your friends and strangers' public capsules nearby. Tap **Friends** or **Me** to narrow it, and **All** again: a toast says how many public capsules from strangers are nearby; they appear as ink-blue pins with a small globe, below your friends' ones. **👣 Trails** off leaves only the capsules.
    - **"New to Shimokita? Start here"** is An's own **public** capsule by the station. Open it: Noor (a traveler from Kuala Lumpur) and Sora (a local skater) replied, strangers talking to each other through a capsule.
    - Sora's "The skate lane to Daita" (~680 m), Noor's "Three weeks in a six-tatami room" (~530 m) and Sora's "Plum blossoms come first" (~1.1 km) show as approximate circles until you are on site: walk into a circle and that capsule opens.
    - Tap **Friends** to go back to friends only. The choice is remembered on the device; the bar starts on **All**.
@@ -52,9 +52,9 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 
 1. Preset **Kyoto · Fushimi Inari**. The role chip turns into **Traveler**.
 2. **Discover**: the gems near the station (Kissa Hakobune and the Kogane fox-mask atelier) are revealed; two more **?** circles wait to the south-west and the south. Walk south a few hundred metres at a time: each gem you get within 500 m of pops a **"You found a hidden gem"** toast.
-3. **Area chat** (💬, the room of the ward you are in): ask a question ending in "?" (e.g. "Where should I eat after the climb?"). After a couple of seconds the local merchant, **Inari Lane Sake Kitchen**, answers with a Traveler/Local/Merchant badge on every message.
+3. **Area chat** (the speech-bubble button, the room of the ward you are in): ask a question ending in "?" (e.g. "Where should I eat after the climb?"). After a couple of seconds the local merchant, **Inari Lane Sake Kitchen**, answers with a Traveler/Local/Merchant badge on every message.
    - Everyone talks in one thread: every message shows its author's Local / Traveler / Shop badge. Jump more than 10 km away and the chat starts fresh for the new area.
-   - The 💬 button glows while the room is lively: brightest when the newest message is at most 10 minutes old, softer up to 3 hours, faint up to a day.
+   - The speech-bubble button glows while the room is lively: brightest when the newest message is at most 10 minutes old, softer up to 3 hours, faint up to a day.
 4. **Footprints**: Jay's 2023 trail is drawn now (you are within 5 km).
 5. Capsules: **"For whoever comes to Fushimi next"** (Jay, Nov 2023) opens here. Nobody from An's side has answered it yet: leave a comment as An.
 6. Under **All**: Noor's **"Count the keys"** opens at the station, with a stranger-to-stranger thread (Leo found a fox holding a ball). Elena's **"Golden hour at Yotsutsuji"** is an approximate circle about 1 km up the mountain: climb east into the circle and it opens. Mika, An's friend, already left a comment there.

@@ -84,7 +84,8 @@ export function createAccountUI(ctx, actions) {
             class: 'session-account-row',
             'on:click': function () {
               ctx.ui.closePanel(PANEL_ID);
-              item.onClick();
+              // The page it opens gets "← Account" (an entry that opens no panel just ignores it).
+              ctx.ui.openFrom({ label: t('session.account.title'), fn: openPanel }, item.onClick);
             },
           },
             h('span', { class: 'session-entry-icon', 'aria-hidden': 'true' }, item.icon),

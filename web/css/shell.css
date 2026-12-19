@@ -513,6 +513,33 @@ body[data-mode="footprints"] .mode-toolbar > [data-mode-only]:not([data-mode-onl
   white-space: nowrap;
 }
 
+/* "← Account": shown under the header when a panel was opened from another one (ui.openFrom). */
+.panel-back-row {
+  flex: none;
+  padding: 0 var(--space-5);
+}
+
+.panel-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 2px var(--space-2) 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.panel-back:hover {
+  text-decoration: underline;
+}
+
 .panel-body {
   flex: 1;
   min-height: 0;

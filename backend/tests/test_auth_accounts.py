@@ -106,6 +106,16 @@ def test_signup_signs_in_and_creates_member_profile(client, accounts, db):
     assert row["password_hash"].startswith("scrypt$16384$8$1$")
 
 
+def test_signup_shop_owner_box(client, accounts, db):
+    plain = accounts(password="").json()["user"]
+    assert plain["is_shop_owner"] is False
+    owner = accounts(password="", is_shop_owner=True)
+    assert owner.json()["user"]["is_shop_owner"] is True
+    me = client.get(f"{API}/me", headers=bearer(session_token(client, owner))).json()
+    assert me["is_shop_owner"] is True
+    accounts(password="", is_shop_owner="maybe", expect=422)
+
+
 def test_signup_display_name(client, accounts):
     res = accounts(password="", display_name="  Aki Tanaka  ")
     assert res.json()["user"]["display_name"] == "Aki Tanaka"

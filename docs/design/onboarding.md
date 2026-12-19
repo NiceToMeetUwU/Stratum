@@ -13,7 +13,7 @@ What a new user meets today (read from the code on `origin/main` d9e5133):
 | Top bar | 🧭 Discover / 👣 Footprints switch, role chip (Local / Traveler / Merchant · area), avatar | Role chip opens the rules (`session.role.rule*`) |
 | Discover | Category chips, "Hidden gems" toggle; FABs ➕ Add local spot (members), 💬 Area chat (pop-up chats inside), ★ Stamps (only inside a stamp area), ◎ Back to my location | Locked gem card (`discover.locked.hint`, `.hidden`); `discover.spot.notLocal`; `discover.status.nearest` names the nearest area with places |
 | Footprints | All / Friends / Me, 👣 Trails, Trips ▾, ✍️ Leave a capsule | `footprints.hint.explain`, `capsules.locked.explain`, capsule visibility hints, `footprints.emptyHint` |
-| Account panel | Profile (avatar, colour, bio, **home area**), friends, My footprints, Import, My stamps, shop sign-up / merchant console, language, sign out | `session.friends.empty`, `footprints.mine.emptyCta`, `stamps.overview.intro`, import dialog privacy lines |
+| Account panel | Profile (avatar, colour, bio, **home area**), friends, My footprints, Import, My stamps, "I'm a shop owner" switch, shop sign-up (shop owners only) / merchant console, language, sign out | `session.friends.empty`, `footprints.mine.emptyCta`, `stamps.overview.intro`, import dialog privacy lines |
 | Bottom left | Location simulator "(dev)": presets, tap map to move, nudge, one-shot real GPS | `session.sim.keysHint` |
 
 Findings that shape the design:

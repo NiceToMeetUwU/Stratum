@@ -59,7 +59,8 @@ def signup(body: SignupIn, request: Request, response: Response, conn: Connectio
     display_name = (body.display_name or "").strip() or body.username.strip()
     password_hash = passwords.hash_password(body.password)  # slow: before the transaction
     with transaction(conn):
-        user = service.create_account_user(conn, username, password_hash, display_name[:40])
+        user = service.create_account_user(conn, username, password_hash, display_name[:40],
+                                           body.is_shop_owner)
         if user is None:
             raise HTTPException(status_code=409, detail=USERNAME_TAKEN)
         return _issue_session(request, response, conn, user)
@@ -171,6 +172,12 @@ def update_me(
         else:
             label = (body.home.label or "").strip() or area_label_for(body.home.lat, body.home.lng)
             changes.update(home_label=label, home_lat=body.home.lat, home_lng=body.home.lng)
+    if "is_shop_owner" in sent:
+        if body.is_shop_owner is None:
+            raise HTTPException(status_code=422, detail="is_shop_owner must be true or false")
+        if not body.is_shop_owner and user["account_type"] == "merchant":
+            raise HTTPException(status_code=409, detail="This account is a shop")
+        changes["is_shop_owner"] = int(body.is_shop_owner)
     with transaction(conn):
         row = service.update_profile(conn, user["id"], changes)
     return user_me(row)

@@ -7,7 +7,7 @@
 //
 // Files:  index.js   login + wiring
 //         wall.js    the sign-in wall (no session = nothing else)
-//         signin.js  username form + demo account list (wall and account panel)
+//         signin.js  username form (wall and account panel) + "Admin sign-in" demo picker (wall)
 //         position.js user marker, setPosition(), follow mode + locate button
 //         simulator.js location simulator dock (dev tool)
 //         role.js     /me/context polling + role chip in the top bar
@@ -124,9 +124,9 @@ async function login(ctx, username, password) {
 
 /** Create an account (signed in at once). displayName may be '': the server then uses
  * the username. Rejects with the API error (username taken, invalid, …). */
-async function signup(ctx, username, password, displayName) {
+async function signup(ctx, username, password, displayName, shopOwner) {
   const seq = ++loginSeq;
-  const body = { username: username, password: password };
+  const body = { username: username, password: password, is_shop_owner: !!shopOwner };
   if (displayName) body.display_name = displayName;
   await sessionRequest(ctx, '/auth/signup', body);
   if (await applySession(ctx, seq)) announce(ctx);
@@ -153,7 +153,7 @@ export async function init(ctx) {
   const actions = {
     switchAccount: function (userId) { return switchAccount(ctx, userId); },
     login: function (username, password) { return login(ctx, username, password); },
-    signup: function (username, password, name) { return signup(ctx, username, password, name); },
+    signup: function (username, password, name, shopOwner) { return signup(ctx, username, password, name, shopOwner); },
     logout: function () { return logout(ctx); },
     authConfig: function () { return loadAuthConfig(ctx); },
   };

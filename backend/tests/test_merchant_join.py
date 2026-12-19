@@ -77,7 +77,7 @@ def test_join_turns_a_member_into_a_shop(client, shop_codes, real_account):
     assert merchant["id"].startswith("m_")
 
     me = client.get(f"{API}/me", headers=headers).json()
-    assert me["account_type"] == "merchant"
+    assert me["account_type"] == "merchant" and me["is_shop_owner"] is True  # merchants always are
     # The new shop uses the existing merchant console right away.
     console = client.get(f"{API}/merchant/me", headers=headers)
     assert console.status_code == 200 and console.json()["places"] == []

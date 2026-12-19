@@ -15,7 +15,8 @@
 { "id": "u_jay", "display_name": "Jay", "avatar": "🧢", "color": "#ea580c", "account_type": "member" }
 
 // UserMe = UserPublic +
-{ "home_label": "Tokyo · Shimokitazawa", "home_lat": 35.6618, "home_lng": 139.6675, "bio": "..." }
+{ "home_label": "Tokyo · Shimokitazawa", "home_lat": 35.6618, "home_lng": 139.6675, "bio": "...",
+  "is_shop_owner": false }   // opted in to shop sign-up (signup checkbox or PATCH /me); always true for merchants
 
 // Context (result of the role rules, docs/ARCHITECTURE.md §1)
 { "role": "local" | "traveler" | "merchant",
@@ -61,7 +62,7 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 |---|---|---|
 | GET | `/health` | `{"status":"ok","version":"0.2.0"}` |
 | GET | `/auth/config` | `{"demo_login": true, "accounts": true}`: which sign-in options this server offers. `accounts` is always true (username accounts need no outside service); the field stays for older clients. |
-| POST | `/auth/signup` | body `{"username","password","display_name"?}` → 201 `{"user": UserMe}` + session cookie (signed in at once, no email, no confirmation). `username`: 1-30 characters after trimming and NFKC, letters and digits of any script, `_`, `.`, `-` (no spaces, no `@`); compared case-insensitively (stored casefolded), so `Aki` and `aki` are one name. `password`: any string of 0-128 characters, the empty one included (product decision), taken exactly as sent (never trimmed). `display_name`: 1-40 (optional, default the username as typed; editable with `PATCH /me`). Username taken (also by a demo account, whose username is its demo name: `an`, `kamo`) → 409 `"This username is taken"`; invalid username → 422 with a plain string `detail`; password over 128 / display name over 40 / missing field → 422. A new account is a member with no home. |
+| POST | `/auth/signup` | body `{"username","password","display_name"?,"is_shop_owner"?}` → 201 `{"user": UserMe}` + session cookie (signed in at once, no email, no confirmation). `username`: 1-30 characters after trimming and NFKC, letters and digits of any script, `_`, `.`, `-` (no spaces, no `@`); compared case-insensitively (stored casefolded), so `Aki` and `aki` are one name. `password`: any string of 0-128 characters, the empty one included (product decision), taken exactly as sent (never trimmed). `display_name`: 1-40 (optional, default the username as typed; editable with `PATCH /me`). `is_shop_owner`: boolean (optional, default false; the "I'm a shop owner" box): the client then offers shop sign-up (`POST /merchant/join`); changeable later with `PATCH /me`. Username taken (also by a demo account, whose username is its demo name: `an`, `kamo`) → 409 `"This username is taken"`; invalid username → 422 with a plain string `detail`; password over 128 / display name over 40 / missing field → 422. A new account is a member with no home. |
 | POST | `/auth/login` | body `{"username","password"}` → `{"user": UserMe}` + session cookie. Unknown username, wrong password, or a demo account (it has no password: demo accounts sign in only through `/auth/demo-login`) → 401 `"Wrong username or password"` (one message for all three). The username is matched like at signup (case-insensitive). |
 | POST | `/auth/logout` | Ends this session if there is one (the token stops working) and clears the cookie → `{"ok": true}`; also without a valid session, so signing out always works |
 | GET | `/auth/demo-accounts` | `{"accounts": UserPublic[]}`: the seeded demo users only (never real accounts), members first. **404 when demo login is off** (`STRATUM_DEMO_LOGIN=0`, see ARCHITECTURE §4 "Authentication"). |
@@ -69,7 +70,7 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 | GET 🔒 | `/me` | `UserMe` |
 | GET 🔒 | `/me/context?lat=&lng=` | `Context` |
 | GET 🔒 | `/me/friends` | `{"friends": UserPublic[]}` |
-| PATCH 🔒 | `/me` | Edit your profile; every field optional: `{"display_name":"1-40","avatar":"1-8 chars (an emoji)","color":"#rrggbb","bio":"0-200","home":{"lat","lng","label"?:"1-80"} \| null}`. `home` sets where you are a *local* (role rule, ARCHITECTURE §1); `label` defaults to the area label of the spot; `null` clears it. → `UserMe` |
+| PATCH 🔒 | `/me` | Edit your profile; every field optional: `{"display_name":"1-40","avatar":"1-8 chars (an emoji)","color":"#rrggbb","bio":"0-200","home":{"lat","lng","label"?:"1-80"} \| null,"is_shop_owner":true\|false}`. `home` sets where you are a *local* (role rule, ARCHITECTURE §1); `label` defaults to the area label of the spot; `null` clears it. `is_shop_owner` is the "I'm a shop owner" switch (a client preference: it only decides whether shop sign-up is offered; `POST /merchant/join` still checks its own rules); a merchant setting it to `false` → 409 `"This account is a shop"`; `null` → 422. → `UserMe` |
 | GET 🔒 | `/users/search?q=` | `q` 2-40 chars, case-insensitive match on display names; you are never in the results; at most 20 → `{"users": UserSearchResult[]}` |
 | GET 🔒 | `/me/friend-requests` | `{"incoming": FriendRequest[], "outgoing": FriendRequest[]}` (newest first) |
 | POST 🔒 | `/me/friend-requests` | body `{"user_id"}` sends a friend request → 201 `{"status":"requested"}`. If that person already asked you, you become friends at once → 200 `{"status":"friends"}`. Yourself → 422; unknown user → 404; already friends → 409; already requested → 200 `{"status":"requested"}` (idempotent). |

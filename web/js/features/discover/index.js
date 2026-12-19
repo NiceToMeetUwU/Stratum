@@ -10,7 +10,7 @@
 //         detail.js   place detail panel (summary, reviews, review form)
 //         merchant.js public merchant panel (+ profileCard)
 //         console.js  merchant dashboard (create / edit / delete places)
-//         join.js     shop sign-up for everyone who is not a merchant (POST /merchant/join)
+//         join.js     shop sign-up for shop owners who are not a merchant yet (POST /merchant/join)
 //         spot.js     "Add local spot" form for members (POST /places)
 //         location.js the forms' location field (map pick, own position, preview pin)
 //         i18n.js     en / zh-TW / ja messages
@@ -207,7 +207,8 @@ export function init(ctx) {
   app.openConsole = function () { merchantConsole.open(); };
 
   // Shop pages live in the account panel (ui.addAccountItem): merchants open their
-  // console, every other signed-in account finds shop sign-up. Both switch to Discover
+  // console; members who said "I'm a shop owner" (me.is_shop_owner, at sign-up or in the
+  // account panel) find shop sign-up, everyone else sees neither. Both switch to Discover
   // first, where the console and the sign-up form show their places on the map.
   const shopGroup = t('discover.account.group');
   ctx.ui.addAccountItem({
@@ -217,7 +218,7 @@ export function init(ctx) {
   });
   ctx.ui.addAccountItem({
     id: 'discover-join', group: shopGroup, icon: '🏪', label: t('discover.join.entry'), order: 20,
-    visible: function (s) { return !!s.me && !merchantConsole.isMerchant(); },
+    visible: function (s) { return !!s.me && !!s.me.is_shop_owner && !merchantConsole.isMerchant(); },
     onClick: function () { ctx.map.setMode(MODE_ID); shopJoin.open(); },
   });
 

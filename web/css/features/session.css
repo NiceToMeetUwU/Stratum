@@ -542,35 +542,24 @@ body {
 .session-wall-note { margin: 0 0 12px; }
 .session-wall-card > .session-section { margin-top: 20px; }
 
-.session-demo {
-  margin-top: var(--space-3);
+/* "Admin sign-in" (demo mode only): a quiet button in the wall's bottom-right corner that
+   opens a small picker of the demo accounts above it. */
+.session-admin {
+  position: absolute; right: 12px; bottom: 12px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2);
+  max-width: calc(100% - 24px);
 }
-
-.session-demo-names {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 6px;
-  margin-bottom: var(--space-2);
+.session-admin-btn { opacity: 0.7; font-size: var(--fs-xs); }
+.session-admin-btn:hover, .session-admin-btn[aria-expanded="true"] { opacity: 1; }
+.session-admin-picker {
+  width: 280px; max-width: 100%; max-height: min(420px, 70vh); overflow-y: auto;
+  padding: var(--space-3); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
 }
-
-.session-demo-names .session-group-title {
-  margin: 0 var(--space-1) 0 0;
-}
-
-.session-demo-name {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: var(--fs-xs);
-  font-family: inherit;
-  color: var(--text);
-}
-
-.session-demo-name:hover {
-  background: var(--surface-2);
-}
+.session-admin-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.session-admin-title { margin: 0; font-size: var(--fs-sm); }
+.session-wall--admin { padding-bottom: 56px; }
+.session-shop-owner { margin-top: var(--space-2); }
+.session-shop-owner .session-note { margin: var(--space-1) 0 0; }
 
 /* ---- live location (simulator "Use real location" while it follows the device) ---- */
 .sim-gps.is-live {

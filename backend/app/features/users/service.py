@@ -45,17 +45,17 @@ def get_user_by_username(conn: Connection, username: str) -> Optional[Dict[str, 
 
 
 def create_account_user(conn: Connection, username: str, password_hash: str,
-                        display_name: str) -> Optional[Dict[str, Any]]:
+                        display_name: str, is_shop_owner: bool = False) -> Optional[Dict[str, Any]]:
     """A new member account; None when the (normalized) username is taken. Safe under
     concurrent sign-ups: the unique index on username turns the second INSERT into a no-op.
     No commit."""
     user_id = new_id("u")
     pick = int(hashlib.sha256(user_id.encode("utf-8")).hexdigest(), 16)
     row = conn.execute(
-        "INSERT INTO users (id, account_type, display_name, avatar, color, created_at, username, password_hash)"
-        " VALUES (?, 'member', ?, ?, ?, ?, ?, ?) ON CONFLICT (username) DO NOTHING RETURNING *",
+        "INSERT INTO users (id, account_type, display_name, avatar, color, created_at, username, password_hash,"
+        " is_shop_owner) VALUES (?, 'member', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (username) DO NOTHING RETURNING *",
         (user_id, display_name, NEW_AVATARS[pick % len(NEW_AVATARS)],
-         NEW_COLORS[pick % len(NEW_COLORS)], now_iso(), username, password_hash),
+         NEW_COLORS[pick % len(NEW_COLORS)], now_iso(), username, password_hash, int(is_shop_owner)),
     ).fetchone()
     return row_to_dict(row)
 
@@ -65,7 +65,8 @@ def delete_session(conn: Connection, token: str) -> None:
 
 
 # ---- profile -------------------------------------------------------------------
-_PROFILE_COLUMNS = ("display_name", "avatar", "color", "bio", "home_label", "home_lat", "home_lng")
+_PROFILE_COLUMNS = ("display_name", "avatar", "color", "bio", "home_label", "home_lat", "home_lng",
+                    "is_shop_owner")
 
 
 def update_profile(conn: Connection, user_id: str, changes: Mapping[str, Any]) -> Dict[str, Any]:

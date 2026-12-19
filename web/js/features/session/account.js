@@ -106,7 +106,7 @@ export function createAccountUI(ctx, actions) {
         } }, t('session.auth.signOut'))));
     } else {
       section.appendChild(signin.authForm(function () { rerenderIfOpen(content); }, 'login',
-        { accounts: cfg.accounts, demo: cfg.demo_login }));
+        { accounts: cfg.accounts }));
     }
     return section;
   }

@@ -26,6 +26,7 @@ class LoginIn(BaseModel):
 
 class SignupIn(LoginIn):
     display_name: Optional[str] = Field(None, max_length=40)  # default: the username as typed
+    is_shop_owner: bool = False  # the "I'm a shop owner" box
 
 
 class AuthConfigOut(BaseModel):
@@ -54,6 +55,7 @@ class ProfileIn(BaseModel):
     color: Optional[str] = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
     bio: Optional[str] = Field(None, max_length=200)
     home: Optional[HomeIn] = None
+    is_shop_owner: Optional[bool] = None
 
 
 # ---- friends -----------------------------------------------------------------------

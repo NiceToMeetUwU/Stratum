@@ -19,16 +19,10 @@ PUBLIC = {
     ("GET", "/health"), ("GET", "/auth/config"), ("POST", "/auth/signup"), ("POST", "/auth/login"),
     ("POST", "/auth/callback"), ("GET", "/auth/demo-accounts"), ("POST", "/auth/demo-login"),
     ("POST", "/auth/logout"),  # always succeeds and clears the cookie, also with an expired session
-    ("GET", "/presets"), ("GET", "/areas/label"),
-    # Counts and public positions only (docs/API.md); nothing is unlocked or personal.
-    ("GET", "/places/areas"),
-    # Public by product decision (docs/API.md): nearby chat is part of public Discover.
-    ("GET", "/chat/nearby"),
 }
-OPTIONAL = {  # anonymous allowed; a session only changes what is revealed (hidden gems, viewer_role)
-    ("GET", "/places"), ("GET", "/places/{place_id}"), ("GET", "/places/{place_id}/reviews"),
-    ("GET", "/merchants/{merchant_id}"),
-}
+# Everyone signs in (ARCHITECTURE §4): no content route answers an anonymous request,
+# so there is no "optional sign-in" route left. Add one here only on purpose.
+OPTIONAL = set()
 
 
 def _calls(dependant):

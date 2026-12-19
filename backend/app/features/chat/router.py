@@ -65,7 +65,7 @@ class MessageCreatedOut(BaseModel):
 
 
 # ---- HTTP ---------------------------------------------------------------------
-@router.get("/nearby", response_model=NearbyOut)
+@router.get("/nearby", response_model=NearbyOut, dependencies=[Depends(get_current_user)])
 def nearby(
     lat: QLat,
     lng: QLng,

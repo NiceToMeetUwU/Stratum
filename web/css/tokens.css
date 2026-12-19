@@ -99,15 +99,17 @@
   /* Motion. --ease: colour and small state changes. --ease-out: things that arrive (panels,
      cards). --ease-in: things that leave (keep exits <= 240ms: core/ui.js removes closing
      elements after ANIM_MS). --ease-spring overshoots a little: playful pops on small
-     elements only, never on sheets (an overshooting bottom sheet shows a gap under it). */
+     elements only, never on sheets (an overshooting bottom sheet shows a gap under it).
+     Lengths stay in the 100 to 300 ms range for everyday moves (several run at once when a
+     place opens), with a gentle overshoot. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
   --dur-fast: 140ms;
   --dur: 240ms;
-  --dur-spring: 420ms;
-  --dur-slow: 600ms;
+  --dur-spring: 300ms;
+  --dur-slow: 300ms;
 }
 
 /* Japanese UI: Japanese fonts in place of Noto Sans TC, so kanji and kana get Japanese letter shapes

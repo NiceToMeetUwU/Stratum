@@ -100,7 +100,7 @@ const messages = {
     'footprints.import.done': 'Done',
     // trip picking (importer.js; docs/design/trip-import.md)
     'footprints.import.chosen': 'File: {name}',
-    'footprints.import.onDevice': '🔒 Your file stays on this device. We find your trips here and upload only the ones you pick. Home and everyday places never leave your device.',
+    'footprints.import.onDevice': '🔒 Your file is read on this device. We find your trips here and upload only the ones you pick; home and everyday places stay on your device.',
     'footprints.import.findTrips': 'Find trips',
     'footprints.import.rangeInstead': 'Import a date range instead',
     'footprints.import.back': 'Back',

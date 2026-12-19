@@ -243,7 +243,7 @@ const messages = {
     'discover.locked.name': 'Undiscovered hidden gem',
     'discover.locked.badge': '🔒 Locked',
     'discover.locked.away': 'about {dist} away',
-    'discover.locked.hint': 'A locals-only hidden gem is somewhere near here. Get within {dist} to reveal it.',
+    'discover.locked.hint': 'A hidden gem only locals know is somewhere near here. Get within {dist} to reveal it.',
     'discover.locked.hidden': "You'll see its name, exact spot and reviews when you get close.",
     'discover.locked.showArea': '📍 Show the area',
     'discover.locked.found': 'You found a hidden gem: {name}',

@@ -6,8 +6,11 @@ A 5 to 8 minute walkthrough of the seeded story (ARCHITECTURE §6). Every step u
 
 ```powershell
 .\.venv\Scripts\python -m backend.app.seed --reset   # wipe + reseed (local database only)
+$env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in .env)
 .\.venv\Scripts\python run.py
 ```
+
+- The story needs **demo mode**: the public site runs in production mode, where only real accounts sign in. On the sign-in screen pick **An**.
 
 - Open http://127.0.0.1:8000 on a phone, or in a browser's mobile view (about 375 × 812).
 - Reset right before the demo: chat messages are timed relative to when the seed ran.

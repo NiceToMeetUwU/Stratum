@@ -134,9 +134,10 @@ stratum/
 - **Real accounts** use Supabase Auth (email + password), always through our backend: `/auth/signup`, `/auth/login`, `/auth/callback` call Supabase Auth's REST API (`core/supabase_auth.py`, secret key from `SUPABASE_SERVICE_ROLE_KEY`). The browser never talks to Supabase directly and never holds a Supabase token beyond handing the confirmation-link token to `/auth/callback`. Passwords are only seen by Supabase.
 - A Supabase account is linked to its profile by `users.auth_user_id` (uuid of `auth.users`); the profile (member, display name from signup) is created at the first successful login. Seed users have `auth_user_id = null`.
 - After Supabase has checked the credentials, the backend issues **its own** opaque session token, exactly like demo login. It travels **only in an HttpOnly cookie** (`stratum_session`, SameSite=Lax, Secure on https), so page scripts (and an XSS bug) cannot read it; the `sessions` table stores only `sha256(token)`. Scripts and tests may send `Authorization: Bearer <token>` instead. Cookie-authenticated writes must carry `X-Requested-With: stratum` (another site cannot add that header without a CORS preflight). The chat WebSocket reads the cookie and refuses handshakes from a foreign `Origin`. Logout deletes the session row and clears the cookie.
-- **Demo login** (`/auth/demo-login`, `/auth/demo-accounts`) only works for seed users (never for real accounts) and only while `STRATUM_DEMO_LOGIN` is on (the default). **Policy**: the public demo keeps it on, because its seed users are synthetic and meant to be shared; any other deployment sets `STRATUM_DEMO_LOGIN=0`, and both endpoints then answer 404.
+- **Everyone signs in.** Apart from `/health` and the sign-in endpoints, every route needs a session, and the server decides what each account may see. The web client shows only a sign-in wall until someone is signed in (`session/wall.js`), and signing out reloads into it.
+- **Demo login** (`/auth/demo-login`, `/auth/demo-accounts`) only works for seed users (never for real accounts) and only while `STRATUM_DEMO_LOGIN=1` (**demo mode**). The default is off (**production**): both endpoints answer 404, seed users' existing sessions no longer sign anyone in (`user_from_token`), and chat auto-replies stay off. Seed users remain as content (places, reviews, capsules) that nobody can sign in as. Local development, the tests and demos opt in with `STRATUM_DEMO_LOGIN=1`; the public site runs in production mode.
 - Sessions expire after `config.SESSION_TTL_DAYS` (30) days (`core.security.session_cutoff_iso()`). An expired token gets 401 on HTTP, and `user_from_token()` returns `None` for WebSockets (close code 4401). Expired rows are deleted whenever a session is created.
-- `core.security.get_current_user` returns the user dict (DB row), or 401 when not signed in; `get_optional_user` returns `None` instead.
+- `core.security.get_current_user` returns the user dict (DB row), or 401 when not signed in; `get_optional_user` returns `None` instead (no route uses it on its own any more).
 - Supabase project settings this relies on: Auth → URL Configuration must list the app's URL (e.g. `http://127.0.0.1:8000`) as a redirect URL, for the confirmation link. The built-in mailer only sends a few mails per hour: use custom SMTP, or turn off "Confirm email" for a development project.
 - Planned: OAuth providers.
 
@@ -145,7 +146,7 @@ stratum/
 
 - **Who sees what** (the product rules, §1): your own things always; a friend's `friends` / `public` items; a stranger's `public` capsules only nearby, and only while the Footprints bar is set to **All** (the default); footprints never beyond friends. "Friend" means a row in `friendships` (both directions, created only by accepting a friend request); build SQL with `access.friend_ids_sql()` instead of writing the subquery again.
 - **Not visible → 404, visible but not yours → 403.** Private things never confirm that they exist. Use `access.require_found(obj, detail)` and `access.require_owner(owner_id, user, detail)`.
-- **Every route is classified** in `test_access.py`: public, optional sign-in, or signed-in only. Adding a route without classifying it fails the tests, and every signed-in-only route must answer 401 when signed out.
+- **Every route is classified** in `test_access.py`: public (only health and sign-in), optional sign-in (none today), or signed-in only. Adding a route without classifying it fails the tests, and every signed-in-only route must answer 401 when signed out.
 
 ## 5. Frontend conventions
 
@@ -153,7 +154,7 @@ stratum/
 
 ### Boot order
 
-`main.js` registers the core strings, restores persisted state, creates the map and UI shell, then `await session.init(ctx)` (sign in → the first `session:changed`), and only then calls each feature's `init(ctx)` in order. So inside `init()` a feature **reads `store.get().me` directly** to load user-specific data; `session:changed` is only for later account switches. After every feature has initialized, `main.js` sets the initial mode and emits one `position:changed {source:'init'}`.
+`main.js` registers the core strings, restores persisted state, creates the map and UI shell, then `await session.init(ctx)` (reuse the session cookie or wait on the sign-in wall → the first `session:changed`), and only then calls each feature's `init(ctx)` in order. So inside `init()` a feature **reads `store.get().me` directly** to load user-specific data; `session:changed` is only for later account switches. After every feature has initialized, `main.js` sets the initial mode and emits one `position:changed {source:'init'}`.
 
 ### Core interfaces (the only things features may depend on)
 

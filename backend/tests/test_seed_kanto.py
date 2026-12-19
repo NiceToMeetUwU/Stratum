@@ -10,7 +10,7 @@ from backend.app.core.areas import preset_by_id
 from backend.app.core.geo import haversine_m
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.users import role_service
-from backend.app.seed import SEEDS, run_seed
+from backend.app.seed import SEEDS, kanto, run_seed
 from backend.app.seed.kanto import capsules as kanto_capsules
 from backend.app.seed.kanto import people, places, places_funabashi, trails
 
@@ -27,7 +27,7 @@ def _counts(conn):
 
 def test_pack_is_additive_and_idempotent(empty_db):
     # A database that already holds the first cast (like the hosted one) gets the pack without --reset.
-    for module in SEEDS[:-1]:
+    for module in SEEDS[:SEEDS.index(kanto)]:  # the first cast only
         module.seed(empty_db)
     empty_db.commit()
     first = _counts(empty_db)
@@ -89,7 +89,8 @@ def test_local_spots_follow_the_local_spot_rules(empty_db):
     for p in spots:
         row = empty_db.execute("SELECT * FROM places WHERE id = ?", (p["id"],)).fetchone()
         assert row["added_by_user_id"] == p["added_by"] and row["merchant_id"] is None
-        assert row["hidden_gem"] == 0 and row["tags"] == "[]" and row["photo_url"] is None
+        # No tags or photo; hidden_gem is the daily ranking's (a verified spot can be picked).
+        assert row["tags"] == "[]" and row["photo_url"] is None
         adder = users[p["added_by"]]
         assert role_service.role_for(empty_db, adder, p["lat"], p["lng"]) == "local", p["id"]
         assert p["reviews"][0][0] == p["added_by"]

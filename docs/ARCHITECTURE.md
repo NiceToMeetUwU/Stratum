@@ -276,7 +276,7 @@ Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, 
 | Places / reviews | `plc_…`, `rev_…` | Readable fixed IDs, e.g. `plc_kamo_turtles` ("Turtle stepping stones on the Kamo River delta"), `rev_kamo_turtles_1`. 50 places: Fushimi Inari 10, Demachiyanagi 11, Nishijin 10, Shimokitazawa 13, Onomichi 6. Fushimi's hidden gems sit 170 m to 1 km from `kyoto_fushimi`, so a walk reveals them one by one |
 | Place illustrations | `/assets/places/<place_id>.svg` | Every place of this first cast has `photo_url` pointing to its SVG illustration in `web/assets/places/` (style guide in that folder's README). Locked hidden gems still get `photo_url: null` from the API |
 
-Note: because of `imp_an_tokyo2026`, **An counts as a local in Tokyo · Kichijoji (reason=`frequent`)**; in Shibuya and elsewhere it depends on how many days her footprints cover. Do not assume in tests that she is a traveler everywhere in Tokyo.
+Note: An is a local everywhere within 20 km of Shimokitazawa (reason=`home`), which covers most of Tokyo. `imp_an_tokyo2026` gives her 7 days in Kichijoji, enough for the `frequent` rule on its own, but home wins there. Do not assume in tests that she is a traveler anywhere in Tokyo.
 
 ### Second cast: Ookayama, Jiyugaoka, Funabashi (`backend/app/seed/kanto/`)
 
@@ -300,7 +300,7 @@ Unlike the first cast's seeds, `kanto` is **additive**: it inserts its own fixed
 
 Friendships (both directions): tomas–haru, yui–kenji, daichi–aoi, daichi–megan, aoi–megan, tomas–megan, tomas–kenji, sam–kenji, sam–daichi. Pending request: haru → yui.
 
-Role rules the data keeps: every trip lasts at most 3 days, and Sam visits each area on one day, so nobody becomes a `frequent` local away from home. Every capsule sits on its author's trail on the day it was written, and comments come from people who were there.
+Role rules the data keeps: every trip lasts at most 3 days, and Sam visits each area on one day, so nobody becomes a `frequent` local away from home. With the 20 km home radius Sam (central Tokyo) is a local in Ookayama and Jiyugaoka and a traveler in Funabashi. Every capsule sits on its author's trail on the day it was written, and comments come from people who were there.
 
 | Type | ID | Notes |
 |---|---|---|

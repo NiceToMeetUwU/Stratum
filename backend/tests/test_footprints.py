@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from backend.app.core import config
 from backend.app.core.areas import preset_by_id
 from backend.app.core.geo import haversine_m
 from backend.app.core.ids import parse_iso
@@ -547,9 +548,13 @@ def test_seeded_trips_keep_their_place_names(db):
     assert "Fushimi Inari Taisha" in names and "Onomichi Slope Books" in names
 
 
-def test_seed_makes_an_a_frequent_local_in_kichijoji(client, auth):
+def test_seed_gives_an_frequent_days_in_kichijoji(client, auth, db):
+    # Kichijoji is within HOME_RADIUS_M of An's home, so the context says reason=home;
+    # her 7 seeded days there would make her a 'frequent' local on their own.
     ctx = context(client, auth("u_an"), 35.7030, 139.5798)
-    assert ctx["role"] == "local" and ctx["reason"] == "frequent"
+    assert ctx["role"] == "local"
+    days = service.count_footprint_days_near(db, "u_an", 35.7030, 139.5798, config.FREQUENT_RADIUS_M)
+    assert days >= config.FREQUENT_MIN_DAYS
 
 
 def test_seed_friends_trips(client, db):

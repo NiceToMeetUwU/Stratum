@@ -32,3 +32,8 @@ update public.users u
  where u.id = r.id;
 
 create unique index if not exists users_username_key on public.users (username);
+
+-- An account made through the old Supabase Auth sign-in (auth_user_id set) is a real person:
+-- it must not turn into a "demo account" that anyone can sign in to. "!" is no valid hash,
+-- so it stays real but locked (no password sign-in, no demo login).
+update public.users set password_hash = '!' where auth_user_id is not null and password_hash is null;

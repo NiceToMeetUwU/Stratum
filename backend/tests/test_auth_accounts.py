@@ -261,6 +261,10 @@ def test_migration_backfill_matches_the_seed(empty_db, empty_db_url):
     # u_kamo would clash with u_m_kamo ("kamo"): the newer row gets "kamo2".
     empty_db.execute("INSERT INTO users (id, account_type, display_name, created_at)"
                      " VALUES ('u_kamo', 'member', 'Another Kamo', '2026-01-01T00:00:00Z')")
+    # An account from the old Supabase Auth sign-in must not become a demo account.
+    empty_db.execute("INSERT INTO users (id, account_type, display_name, created_at, auth_user_id)"
+                     " VALUES ('u_0123456789ab', 'member', 'Old Email Account', '2026-01-02T00:00:00Z',"
+                     " '00000000-0000-4000-8000-000000000001')")
     empty_db.commit()
     sql = Path(MIGRATION).read_text(encoding="utf-8")
     with psycopg.connect(empty_db_url, autocommit=True) as raw:
@@ -268,4 +272,7 @@ def test_migration_backfill_matches_the_seed(empty_db, empty_db_url):
             raw.execute(sql)
     got = {r["id"]: r["username"] for r in empty_db.execute("SELECT id, username FROM users")}
     assert got.pop("u_kamo") == "kamo2"
+    assert got.pop("u_0123456789ab") == "0123456789ab"
     assert got == seeded
+    hashes = {r["id"]: r["password_hash"] for r in empty_db.execute("SELECT id, password_hash FROM users")}
+    assert hashes.pop("u_0123456789ab") == "!" and set(hashes.values()) == {None}

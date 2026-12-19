@@ -303,6 +303,40 @@ def test_device_activity_and_timeline_path_in_one_segment_are_both_used():
     assert result["stats"] == {"detected_format": "google_device", "points": 3, "visits": 0, "paths": 3, "skipped": 0}
 
 
+@pytest.mark.parametrize("evil", [
+    "1" * 100_000,                              # quadratic backtracking in the pair pattern
+    "1" * 50_000 + "." + "1" * 50_000,
+    "35.0300°, 135.7720°" + " " * 100_000,      # strip() would hide this one: checked before
+])
+def test_device_long_coordinate_strings_are_skipped_quickly(evil):
+    """A huge latLng string must not run the coordinate regex: it backtracks quadratically,
+    and Python's re holds the GIL, so it froze the whole server (seconds at 12k digits)."""
+    import time
+    data = {"semanticSegments": [
+        {"startTime": "2024-10-12T10:00:00.000+09:00", "endTime": "2024-10-12T10:30:00.000+09:00",
+         "visit": {"topCandidate": {"placeLocation": {"latLng": evil}}}},
+        {"startTime": "2024-10-12T10:30:00.000+09:00",
+         "visit": {"topCandidate": {"placeLocation": {"latLng": "35.0313°, 135.7351°"}}}},
+    ]}
+    started = time.perf_counter()
+    result = parsers.parse(data)
+    assert time.perf_counter() - started < 0.5
+    assert result["stats"]["points"] == 1 and result["stats"]["skipped"] == 1
+
+
+@pytest.mark.parametrize("value", [
+    "2023-11-19" + " " * 100_000 + "x",         # quadratic in the ISO pattern's \s* runs
+    "2023-11-19T05:25:00Z" + " " * 100,          # valid, but longer than any real time value
+    " " * 100 + "1700371500000",
+])
+def test_parse_time_rejects_long_strings_quickly(value):
+    import time
+    started = time.perf_counter()
+    assert parsers.parse_time(value) is None
+    assert parsers.parse_client_time(value) is None
+    assert time.perf_counter() - started < 0.5
+
+
 def test_device_raw_signals_only_is_detected():
     data = {"rawSignals": [{"position": {"LatLng": "35.03°, 135.77°", "timestamp": "2024-10-12T02:00:00Z"}}]}
     assert parsers.detect_format(data) == "google_device"

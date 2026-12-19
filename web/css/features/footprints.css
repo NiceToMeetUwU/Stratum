@@ -101,6 +101,14 @@
   color: var(--text-muted);
 }
 
+/* "N more trips elsewhere · Show all" under the list */
+.fp-details-more {
+  justify-content: space-between;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+
 .fp-dd-people,
 .fp-dd-trips {
   margin: 0;

@@ -6,7 +6,7 @@
 //         trails.js    Leaflet drawing (dotted lines, visit dots, popups, highlight, fit)
 //         filterbar.js the bar in #mode-toolbar (scope, trails on/off, "Trips ▾") and
 //                      trailFilter(): which trails are drawn
-//         details.js   "Trips ▾" dropdown: pick people and single trips, fit them all
+//         details.js   "Trips ▾" dropdown: the trips in view; pick people and single trips, fit them all
 //         importer.js  "⬆ Import footprints" modal: pick the trips found in a whole
 //                      timeline, or import a date range as one trip
 //         trip-worker.js + timeline-parse.js + trip-finder.js
@@ -80,6 +80,8 @@ export function init(ctx) {
   });
   const details = createDetails(ctx, {
     loadTrips: loadWholeTrips,
+    extentPoints: function (trip) { return extentPoints(trip); },
+    viewBounds: function () { return ctx.map.leaflet ? ctx.map.leaflet.getBounds() : null; },
     showTrip: function (trip) { showTrail(trip.user.id, trip.id); },
     fitAll: fitAll,
     openImport: function () { openImport(); },
@@ -273,6 +275,7 @@ export function init(ctx) {
   function onMoveEnd() {
     if (!isActive()) return;
     selectPending();
+    details.onViewChange(); // the Trips list follows the view (no fetch: whole trips are on the client)
     if (state.loading && needsReload(state.loadedArea, ctx.map.leaflet)) {
       // The view already left the area being loaded: drop that answer now.
       state.seq++;

@@ -118,7 +118,8 @@ export function createFilterBar(ctx, deps) {
       },
     }, t('footprints.scope.' + scope));
   });
-  const scopeGroup = h('div', { class: 'fp-scope', role: 'group', 'aria-label': t('footprints.scope.label') }, scopeButtons);
+  // data-onboarding-target: the Footprints tip rings this group (features/onboarding)
+  const scopeGroup = h('div', { class: 'fp-scope', role: 'group', 'aria-label': t('footprints.scope.label'), 'data-onboarding-target': 'footprintsScope' }, scopeButtons);
 
   const trailsBtn = h('button', {
     type: 'button',

@@ -369,6 +369,7 @@ export function init(ctx) {
     updatePopupButton();
     panel = ctx.ui.openPanel({ id: PANEL_ID, title: headerTitle(), content: newView.el, onClose: onPanelClosed });
     view = newView; // set after openPanel: it may close another panel synchronously
+    ctx.events.emit('onboarding:moment', { id: 'chat' }); // first-time tip (features/onboarding)
 
     state.unread = 0;
     updateBadge();

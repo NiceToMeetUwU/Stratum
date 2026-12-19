@@ -22,19 +22,22 @@ import * as chat from './features/chat/index.js';
 import * as footprints from './features/footprints/index.js';
 import * as capsules from './features/capsules/index.js';
 import * as stamps from './features/stamps/index.js';
+import * as onboarding from './features/onboarding/index.js';
 
 // Default position = preset "home_shimokita" (ARCHITECTURE §6).
 const DEFAULT_POSITION = { lat: 35.6618, lng: 139.6675 };
 const DEFAULT_ZOOM = 15;
 const DEFAULT_MODE = 'discover';
 
-// Order matters only for FAB / mode switch ordering.
+// Order matters only for FAB / mode switch ordering. Onboarding comes last: its tip
+// slot goes at the end of the mode toolbar, after every feature's own bar.
 const FEATURES = [
   ['discover', discover],
   ['chat', chat],
   ['footprints', footprints],
   ['capsules', capsules],
   ['stamps', stamps],
+  ['onboarding', onboarding],
 ];
 
 // session.init() runs (and emits the first session:changed) BEFORE the features'

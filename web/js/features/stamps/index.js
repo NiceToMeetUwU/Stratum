@@ -68,6 +68,7 @@ export function init(ctx) {
       fab.setBadge(null);
       return;
     }
+    ctx.events.emit('onboarding:moment', { id: 'stamps' }); // first-time tip (features/onboarding)
     const name = areaName(t, area);
     const text = area.complete
       ? t('stamps.fab.complete', { area: name })

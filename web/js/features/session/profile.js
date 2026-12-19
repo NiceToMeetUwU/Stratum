@@ -98,7 +98,7 @@ export function createProfileUI(ctx) {
     return form;
   }
 
-  /** Home area: where you are a local. Use the current position, pick a spot, or clear. */
+  /** Home area: where you are a local. Use the real device location, pick a spot, or clear. */
   function homeControls(onDone) {
     const me = ctx.store.get().me;
     const busy = { on: false };
@@ -112,12 +112,36 @@ export function createProfileUI(ctx) {
         onDone();
       }).catch(function (err) { busy.on = false; ctx.ui.toastError(err); });
     }
+    function useRealLocation(btn) {
+      if (!navigator.geolocation) {
+        ctx.ui.toast(t('session.sim.gpsUnsupported'), { type: 'warning' });
+        return;
+      }
+      const forId = me.id; // a fix that arrives after an account switch must not set the new account's home
+      btn.disabled = true;
+      btn.textContent = t('session.home.locating');
+      function reset() {
+        btn.disabled = false;
+        btn.textContent = t('session.home.useGps');
+      }
+      navigator.geolocation.getCurrentPosition(
+        function (pos) {
+          reset();
+          const now = ctx.store.get().me;
+          if (!now || now.id !== forId) return;
+          setHome({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        function (err) {
+          reset();
+          ctx.ui.toast(t('session.sim.gpsFailed', { msg: err.message }), { type: 'error' });
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+      );
+    }
     const buttons = h('div', { class: 'session-auth-actions', hidden: true },
-      h('button', { type: 'button', class: 'btn btn--sm', 'on:click': function () {
-        const pos = ctx.store.get().position;
-        if (!pos) { ctx.ui.toast(t('session.home.noPosition')); return; }
-        setHome({ lat: pos.lat, lng: pos.lng });
-      } }, t('session.home.useHere')),
+      // The real device location, never store.position: that is the simulator's spot,
+      // which for a new account is the default (Shimokitazawa) until they move.
+      h('button', { type: 'button', class: 'btn btn--sm', 'on:click': function (e) { useRealLocation(e.currentTarget); } }, t('session.home.useGps')),
       h('button', { type: 'button', class: 'btn btn--ghost btn--sm', 'on:click': function () {
         ctx.map.startPick(t('session.home.pickPrompt')).then(function (picked) {
           if (picked) setHome({ lat: picked.lat, lng: picked.lng });

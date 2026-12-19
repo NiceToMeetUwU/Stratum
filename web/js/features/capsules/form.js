@@ -10,6 +10,7 @@ import {
   OPEN_PRESETS, PANEL_IDS, formatOpenAt, isDesktop, parseLocalInputValue, presetOpenAt, toLocalInputValue,
 } from './util.js';
 import { pinIcon } from './markers.js';
+import { mediaError, videoStill, videoToGif } from './video.js';
 
 const TITLE_MAX = 80;
 const BODY_MAX = 2000;
@@ -20,6 +21,27 @@ const PREVIEW_LAYER = 'capsules.preview';
 const PHOTO_MAX_SIDE = 1600; // px, longest side after shrinking
 const PHOTO_QUALITY = 0.85; // JPEG quality
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024; // server limit (CAPSULE_PHOTO_MAX_BYTES)
+// Video → GIF ("Make it a GIF"): the first 6 s; a second, smaller try if the first is over 5 MB.
+const GIF_OPTIONS = {
+  maxSeconds: 6,
+  attempts: [{ maxSide: 360, fps: 10 }, { maxSide: 240, fps: 6 }],
+  maxBytes: PHOTO_MAX_BYTES,
+};
+
+/** Resolve the data: URL of a Blob or File. */
+function readAsDataUrl(blob) {
+  return new Promise(function (resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function () { resolve(reader.result); };
+    reader.onerror = function () { reject(reader.error || new Error('unreadable file')); };
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Decoded size in bytes of a base64 data: URL. */
+function dataUrlBytes(dataUrl) {
+  return (dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75;
+}
 
 /** Draw `file` scaled to at most maxSide px on a canvas; resolve a JPEG data: URL. */
 function shrinkImage(file, maxSide, quality) {
@@ -262,17 +284,23 @@ export function createForm(feature) {
   }
 
   /**
-   * Optional photo: shrunk in the browser to PHOTO_MAX_SIDE px JPEG before upload,
-   * which also drops EXIF metadata (GPS). Stored in draft.photo as a data: URL.
+   * Optional photo, stored in draft.photo as a data: URL:
+   * - a still image is shrunk to PHOTO_MAX_SIDE px JPEG on a canvas, which also drops EXIF (GPS);
+   * - an animated GIF is sent as it is, so it keeps moving (the server strips its metadata blocks);
+   * - a video gives its middle frame as a JPEG, or with "Make it a GIF" a short GIF (video.js).
+   *   Only canvas pixels are used, so the video's metadata (GPS in an iPhone .mov) stays on the device.
    */
   function photoControl() {
-    const input = h('input', { type: 'file', accept: 'image/*', class: 'capsule-photo-input' });
+    const input = h('input', { type: 'file', accept: 'image/*,video/*', class: 'capsule-photo-input' });
     const img = h('img', { class: 'capsule-photo-preview-img', alt: t('capsules.form.photoPreviewAlt') });
     const status = h('span', { class: 'capsule-form-hint', 'aria-live': 'polite' });
     const pickBtn = h('button', { type: 'button', class: 'btn btn--sm', 'on:click': function () { input.click(); } }, t('capsules.form.photoPick'));
     const removeBtn = h('button', { type: 'button', class: 'btn btn--ghost btn--sm', 'on:click': clear }, t('capsules.form.photoRemove'));
     const preview = h('div', { class: 'capsule-photo-preview' }, img);
-    let seq = 0; // a newer pick or a removal wins over a slower decode
+    const gifCheck = h('input', { type: 'checkbox', class: 'capsule-gif-check' });
+    const gifToggle = h('label', { class: 'capsule-gif-toggle' }, gifCheck, h('span', null, t('capsules.form.makeGif')));
+    let seq = 0; // a newer pick, a toggle, a removal or closing the form wins over a slower decode
+    let video = null; // the picked video file, kept so that toggling "Make it a GIF" redoes it
 
     function show(dataUrl) {
       const has = !!dataUrl;
@@ -284,47 +312,94 @@ export function createForm(feature) {
       pickBtn.textContent = t(has ? 'capsules.form.photoChange' : 'capsules.form.photoPick');
     }
 
+    function setVideo(file) {
+      video = file;
+      gifToggle.hidden = !file;
+      if (!file) gifCheck.checked = false;
+    }
+
     function clear() {
       seq += 1;
+      if (draft) draft.photoBusy = false;
+      setVideo(null);
       input.value = '';
       status.textContent = '';
       show(null);
     }
 
+    function errorMessage(err, isVideo) {
+      if (err && err.code === 'tooLarge') return t(isVideo ? 'capsules.form.gifTooLarge' : 'capsules.form.photoTooLarge');
+      return t(isVideo ? 'capsules.form.videoUnreadable' : 'capsules.form.photoUnreadable');
+    }
+
     async function load(file) {
       const mySeq = ++seq;
       const myDraft = draft;
-      if (!/^image\//.test(file.type || '')) {
+      function stale() { return mySeq !== seq || draft !== myDraft; }
+      if (!myDraft) return;
+      myDraft.photoBusy = false; // an older pick still running is cancelled by the seq bump
+      const type = file.type || '';
+      const isVideo = /^video\//.test(type);
+      setVideo(isVideo ? file : null);
+      if (!isVideo && !/^image\//.test(type)) {
         status.textContent = t('capsules.form.photoUnreadable');
         return;
       }
-      status.textContent = t('capsules.form.photoProcessing');
+      const makeGif = isVideo && gifCheck.checked;
+      if (isVideo) show(null); // the old picture is not what will be sent any more
+      myDraft.photoBusy = true;
+      status.textContent = t(makeGif ? 'capsules.form.gifProgress' : 'capsules.form.photoProcessing', { pct: 0 });
       try {
-        const dataUrl = await shrinkImage(file, PHOTO_MAX_SIDE, PHOTO_QUALITY);
-        if (mySeq !== seq || draft !== myDraft) return;
-        if ((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75 > PHOTO_MAX_BYTES) {
-          status.textContent = t('capsules.form.photoTooLarge');
+        let dataUrl;
+        if (type === 'image/gif') {
+          if (file.size > PHOTO_MAX_BYTES) throw mediaError('tooLarge');
+          dataUrl = await readAsDataUrl(file); // as is, so an animation keeps moving
+        } else if (makeGif) {
+          const bytes = await videoToGif(file, GIF_OPTIONS, function (fraction, attempt) {
+            if (stale()) return;
+            const key = attempt ? 'capsules.form.gifRetry' : 'capsules.form.gifProgress';
+            status.textContent = t(key, { pct: Math.round(fraction * 100) });
+          }, stale);
+          dataUrl = await readAsDataUrl(new Blob([bytes], { type: 'image/gif' }));
+        } else if (isVideo) {
+          dataUrl = await videoStill(file, PHOTO_MAX_SIDE, PHOTO_QUALITY);
+        } else {
+          dataUrl = await shrinkImage(file, PHOTO_MAX_SIDE, PHOTO_QUALITY);
+        }
+        if (stale()) return;
+        myDraft.photoBusy = false;
+        if (dataUrlBytes(dataUrl) > PHOTO_MAX_BYTES) {
+          status.textContent = errorMessage(mediaError('tooLarge'), makeGif);
           return;
         }
         status.textContent = '';
         show(dataUrl);
       } catch (err) {
-        if (mySeq !== seq) return;
-        status.textContent = t('capsules.form.photoUnreadable');
+        if (stale()) return;
+        myDraft.photoBusy = false;
+        status.textContent = errorMessage(err, isVideo);
       }
     }
 
     input.addEventListener('change', function () {
       const file = input.files && input.files[0];
-      if (file) load(file);
+      if (!file) return;
+      gifCheck.checked = false; // "Make it a GIF" starts unticked for every new video
+      load(file);
     });
+    gifCheck.addEventListener('change', function () {
+      if (video) load(video);
+    });
+    setVideo(null);
     show(null);
     return h('div', { class: 'field capsule-form-photo' },
       h('span', { class: 'field-label' }, t('capsules.form.fieldPhoto')),
       preview,
       h('div', { class: 'capsule-form-photo-actions' }, pickBtn, removeBtn, input),
+      gifToggle,
       status,
-      h('span', { class: 'capsule-form-hint' }, t('capsules.form.photoHint')));
+      h('span', { class: 'capsule-form-hint' }, t('capsules.form.photoHint')),
+      h('span', { class: 'capsule-form-hint' }, t('capsules.form.livePhotoTip')));
   }
 
   function locationControl() {
@@ -358,7 +433,8 @@ export function createForm(feature) {
       radius: RADIUS.initial,
       visibility: 'friends',
       openPreset: 'none',
-      photo: null, // data: URL of the shrunk JPEG, or null
+      photo: null, // data: URL of the shrunk JPEG or of the GIF, or null
+      photoBusy: false, // a photo, GIF or video is still being prepared
     };
     const refs = buildForm(s);
     draft.refs = refs;
@@ -480,6 +556,10 @@ export function createForm(feature) {
     if (!title || !body) {
       ui.toast(t('capsules.form.required'), { type: 'warning' });
       (title ? refs.body : refs.title).focus();
+      return;
+    }
+    if (draft.photoBusy) {
+      ui.toast(t('capsules.form.photoBusy'), { type: 'warning' });
       return;
     }
     const preset = draft.openPreset;

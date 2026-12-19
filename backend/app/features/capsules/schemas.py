@@ -29,7 +29,7 @@ class _In(BaseModel):
 
 
 class PhotoIn(BaseModel):
-    # base64 of a JPEG / PNG / WebP (or a data: URL); checked in photos.decode.
+    # base64 of a JPEG / PNG / WebP / GIF (or a data: URL); checked in photos.decode.
     data: str = Field(..., min_length=1, max_length=8 * 1024 * 1024)
 
 

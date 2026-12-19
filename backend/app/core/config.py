@@ -40,7 +40,11 @@ PHOTO_URL_TTL_S = 3600                    # signed photo links expire after an h
 
 # ---- auth / limits ------------------------------------------------------------
 SESSION_TTL_DAYS = 30                  # sessions expire; expired rows are pruned at login
-MAX_REQUEST_BODY_BYTES = 100 * 1024 * 1024  # rejects larger uploads with 413 (footprint import)
+# Request bodies: FastAPI parses a JSON body before auth runs, so these bound what an
+# anonymous client can make the server hold in memory (core.middleware).
+MAX_REQUEST_BODY_BYTES = 64 * 1024             # every request not listed below; larger gets 413
+CAPSULE_REQUEST_BODY_BYTES = 9 * 1024 * 1024   # POST /capsules: an 8 MiB base64 photo + text fields
+IMPORT_REQUEST_BODY_BYTES = 100 * 1024 * 1024  # POST /footprints/import, only with a live session
 
 
 def _flag(name: str, default: str = "0") -> bool:

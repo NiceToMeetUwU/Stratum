@@ -69,13 +69,19 @@ def _e7(value: Any) -> Optional[float]:
     return n / 1e7
 
 
+# Coordinate and time strings are short ('35.0116°, 135.7681°', '2023-11-19T14:25:00.123+09:00').
+# Longer values are rejected before any regex runs: the patterns below backtrack
+# quadratically on long runs of digits or spaces, and Python's re holds the GIL while it
+# matches, so one crafted import value could freeze the whole server.
+MAX_VALUE_CHARS = 64
+
 _NUM = r"[-+]?\d+(?:\.\d+)?"
 _PAIR_RE = re.compile(r"(" + _NUM + r")\s*°?\s*[,;\s]\s*(" + _NUM + r")\s*°?")
 
 
 def _latlng_str(value: Any) -> Optional[Tuple[float, float]]:
     """'35.0116°, 135.7681°' / 'geo:35.0,135.7' / '35.0,135.7' -> (lat, lng)."""
-    if not isinstance(value, str):
+    if not isinstance(value, str) or len(value) > MAX_VALUE_CHARS:
         return None
     text = value.strip()
     if text.lower().startswith("geo:"):
@@ -103,6 +109,8 @@ _ISO_RE = re.compile(
 def parse_time(value: Any) -> Optional[datetime]:
     """ISO8601 (any offset / fraction length, naive = UTC) or epoch ms/s -> aware UTC."""
     if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str) and len(value) > MAX_VALUE_CHARS:
         return None
     if isinstance(value, (int, float)) or (isinstance(value, str) and re.fullmatch(r"\s*\d{9,14}\s*", value)):
         try:
@@ -464,7 +472,7 @@ _PARSERS: Dict[str, Callable[[Any, _Collector], None]] = {
 def parse_client_time(value: Any) -> Optional[datetime]:
     """An ISO 8601 time that states its offset ('Z' or +hh:mm) -> aware UTC, else None.
     Points mode accepts only these: a naive time or an epoch number is ambiguous."""
-    if not isinstance(value, str):
+    if not isinstance(value, str) or len(value) > MAX_VALUE_CHARS:
         return None
     m = _ISO_RE.match(value)
     if not m or not m.group(4) or not m.group(8):

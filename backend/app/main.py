@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .core import config
 from .core.db import close_pool, get_conn, open_checked
-from .core.middleware import BodySizeLimitMiddleware
+from .core.middleware import BodySizeLimitMiddleware, has_live_session
 from .features.capsules.router import router as capsules_router
 from .features.chat.router import router as chat_router
 from .features.discover.router import router as discover_router
@@ -17,6 +17,11 @@ from .features.users.router import router as users_router
 from .seed import RESET_HINT, seed_status
 
 API_PREFIX = "/api/v1"
+# Routes that take more than config.MAX_REQUEST_BODY_BYTES; granted only with a live session.
+BODY_LIMITS = {
+    ("POST", f"{API_PREFIX}/capsules"): config.CAPSULE_REQUEST_BODY_BYTES,
+    ("POST", f"{API_PREFIX}/footprints/import"): config.IMPORT_REQUEST_BODY_BYTES,
+}
 FEATURE_ROUTERS = (users_router, discover_router, chat_router, footprints_router, capsules_router,
                    stamps_router)
 
@@ -60,7 +65,12 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Stratum API", version=config.APP_VERSION, lifespan=lifespan)
-    app.add_middleware(BodySizeLimitMiddleware, max_bytes=config.MAX_REQUEST_BODY_BYTES)
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=config.MAX_REQUEST_BODY_BYTES,
+        route_limits=BODY_LIMITS,
+        allow_large=has_live_session,
+    )
     for router in FEATURE_ROUTERS:
         app.include_router(router, prefix=API_PREFIX)
     # Static frontend last, so /api/v1/* routes take precedence over "/".

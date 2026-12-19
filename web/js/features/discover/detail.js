@@ -12,9 +12,9 @@
 // and how to reveal it. Its reviews are never requested (the server would 403).
 //
 // An unverified local spot (place.verified === false: no local has reviewed it yet)
-// says "Traveler tip by …" and a short note on how it becomes a local pick.
+// gets a short note on how it becomes a local pick.
 
-import { addedByLabel, awayLabel, backLink, categoryIcon, categoryLabel, directionsUrl, distanceFromMe, errorState, eventTiming, formatAvg, formatEnd, GEM_REVEAL_M, isLocked, isUnverified, isWideScreen, loadingState, placeHero, placeName } from './shared.js';
+import { awayLabel, backLink, categoryIcon, categoryLabel, directionsUrl, distanceFromMe, errorState, eventTiming, formatAvg, formatEnd, GEM_REVEAL_M, isLocked, isUnverified, isWideScreen, loadingState, placeHero, placeName } from './shared.js';
 
 const PLACE_PANEL = 'discover-place';
 
@@ -245,21 +245,15 @@ export function createPlaceDetail(app) {
         },
       },
       h('span', { class: 'discover-merchant-link-icon', 'aria-hidden': 'true' }, '🏪'),
-      h('span', { class: 'discover-merchant-link-text' }, t('discover.place.recommendedBy', { name: merchant.name })),
+      h('span', { class: 'discover-merchant-link-text' }, merchant.name),
       h('span', { class: 'discover-merchant-link-arrow', 'aria-hidden': 'true' }, '›')
     );
   }
 
-  /** A local spot: added by a user, not a shop (no profile page to link to). */
+  /** A local spot (added by a user, not a shop): only an unverified one gets a note on why its pin is grey. */
   function renderLocalPick(place) {
-    const unverified = isUnverified(place);
-    const pick = place.added_by
-      ? h('div', { class: 'discover-merchant-link discover-local-pick' + (unverified ? ' is-unverified' : '') },
-        ui.avatar(place.added_by, 24),
-        h('span', { class: 'discover-merchant-link-text' }, addedByLabel(t, place)))
-      : null;
-    if (!unverified) return pick;
-    return h('div', null, pick, h('p', { class: 'discover-unverified-note' }, '🧳 ' + t('discover.unverified.note')));
+    if (!isUnverified(place)) return null;
+    return h('p', { class: 'discover-unverified-note' }, '🧳 ' + t('discover.unverified.note'));
   }
 
   function renderTip(place, merchant) {

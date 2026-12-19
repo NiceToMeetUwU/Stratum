@@ -928,10 +928,6 @@
   color: var(--text-muted);
 }
 
-.discover-local-pick {
-  cursor: default;
-}
-
 /* ---- shop sign-up ("For shop owners", join.js) ---- */
 .discover-join-intro p {
   margin: 0 0 var(--space-2);
@@ -1093,8 +1089,7 @@
   color: var(--text-muted);
 }
 
-.discover-card.is-unverified .discover-card-thumb,
-.discover-local-pick.is-unverified .avatar {
+.discover-card.is-unverified .discover-card-thumb {
   filter: grayscale(0.9);
   opacity: 0.8;
 }

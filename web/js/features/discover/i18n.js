@@ -47,7 +47,6 @@ const messages = {
 
     'discover.back': '← {label}',
 
-    'discover.place.recommendedBy': '由 {name} 在地推薦',
     'discover.place.tipTitle': '在地人的私房建議',
     'discover.place.directions': '🧭 帶我去',
     'discover.place.showOnMap': '📍 在地圖上看',
@@ -158,8 +157,6 @@ const messages = {
     'discover.spot.tooFar': '太遠了：只能在你所在位置 {dist} 以內新增景點。',
     'discover.spot.added': '{name} 已加到地圖上',
     'discover.spot.duplicate': '這個地方已經在地圖上了，打開它就能留評論',
-    'discover.place.localPickBy': '{name} 的在地推薦',
-    'discover.place.travelerTipBy': '旅人 {name} 的推薦',
     'discover.unverified.tooltip': '旅人推薦 · 等待在地人評論',
     'discover.unverified.note': '這是旅人推薦的地方。在地人留下評論後，就會成為在地推薦。',
     'discover.spot.edit': '編輯',
@@ -247,7 +244,6 @@ const messages = {
 
     'discover.back': '← {label}',
 
-    'discover.place.recommendedBy': 'Local pick by {name}',
     'discover.place.tipTitle': 'Insider tip',
     'discover.place.directions': '🧭 Directions',
     'discover.place.showOnMap': '📍 Show on map',
@@ -360,8 +356,6 @@ const messages = {
     'discover.spot.tooFar': 'Too far away: you can only add a spot within {dist} of where you are.',
     'discover.spot.added': '{name} is on the map',
     'discover.spot.duplicate': 'This place is already on the map. Open it to add your review.',
-    'discover.place.localPickBy': 'Local pick by {name}',
-    'discover.place.travelerTipBy': 'Traveler tip by {name}',
     'discover.unverified.tooltip': 'Traveler tip · waiting for a local',
     'discover.unverified.note': 'Recommended by a traveler. It becomes a local pick once a local reviews it.',
     'discover.spot.edit': 'Edit',
@@ -443,7 +437,6 @@ const messages = {
 
     'discover.back': '← {label}',
 
-    'discover.place.recommendedBy': '{name}のおすすめ',
     'discover.place.tipTitle': 'おすすめポイント',
     'discover.place.directions': '🧭 行き方',
     'discover.place.showOnMap': '📍 地図で見る',
@@ -554,8 +547,6 @@ const messages = {
     'discover.spot.tooFar': '遠すぎます：スポットを追加できるのは現在地から {dist} 以内です。',
     'discover.spot.added': '「{name}」を地図に追加しました',
     'discover.spot.duplicate': 'この場所はもう地図にあります。開いて口コミを書いてください',
-    'discover.place.localPickBy': '地元の{name}さんのおすすめ',
-    'discover.place.travelerTipBy': '旅行者の{name}さんのおすすめ',
     'discover.unverified.tooltip': '旅行者のおすすめ · 地元の人の口コミ待ち',
     'discover.unverified.note': '旅行者のおすすめです。地元の人が口コミを書くと、地元のおすすめになります。',
     'discover.spot.edit': '編集',

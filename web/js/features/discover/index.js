@@ -22,9 +22,13 @@
 //
 // What reloads /places: moving more than RELOAD_DISTANCE_M (or more than
 // LOCKED_RELOAD_M while a locked hidden gem is within LOCKED_WATCH_M, so walking
-// up to it reveals it), a session switch, a filter change and
-// data:changed {kind:'places'}. context:changed does NOT: the list does not
-// depend on the role or the area label. Every trigger calls invalidate() first,
+// up to it reveals it), a session switch, the hidden-gem toggle and
+// data:changed {kind:'places'}. The category filter does NOT: /places loads every
+// category (state.allPlaces) and the client picks the chosen one (state.places),
+// so the chips can show how many places each category has locally (within
+// RADIUS_M of the position) and sort by that count (toolbar.js).
+// context:changed does NOT reload either: the list does not depend on the role
+// or the area label. Every trigger calls invalidate() first,
 // which bumps state.loadSeq immediately (even when the mode is inactive) so a
 // response for the old inputs is always dropped.
 //
@@ -70,7 +74,8 @@ export function init(ctx) {
   store.restore([KEY_CATEGORY, KEY_GEM]);
 
   const state = {
-    places: [],
+    allPlaces: [], // every category from the last /places load (hidden-gem filter applied)
+    places: [], // allPlaces in the chosen category: what the pins and the list show
     status: 'idle', // idle | loading | ready | error
     active: false, // discover mode is on
     dirty: true, // something changed while inactive → reload on enter
@@ -117,6 +122,9 @@ export function init(ctx) {
   };
   /** Fresh copy of a place (e.g. from the detail panel after a review): update the cached list. */
   app.updatePlace = function (place) {
+    for (let j = 0; j < state.allPlaces.length; j++) {
+      if (state.allPlaces[j].id === place.id) state.allPlaces[j] = place;
+    }
     for (let i = 0; i < state.places.length; i++) {
       if (state.places[i].id === place.id) {
         const old = state.places[i];
@@ -143,6 +151,7 @@ export function init(ctx) {
     if (f.hiddenOnly && !place.hidden_gem) next[KEY_GEM] = false;
     if (Object.keys(next).length) {
       store.set(next);
+      applyCategory();
       toolbar.render();
     }
   };
@@ -244,17 +253,18 @@ export function init(ctx) {
       const res = await ctx.api.get('/places', {
         lat: pos.lat,
         lng: pos.lng,
-        radius_m: RADIUS_M,
-        category: filter.category === 'all' ? null : filter.category,
+        radius_m: RADIUS_M, // every category: the chips count them (applyCategory filters)
         hidden_gem: filter.hiddenOnly ? true : null,
       });
       if (seq !== state.loadSeq) return; // a newer load superseded this one
-      const before = state.places;
-      state.places = withKept(res.places || []);
+      const before = state.allPlaces;
+      state.allPlaces = withKept(res.places || []);
+      state.places = inCategory(state.allPlaces);
       state.status = 'ready';
       state.loadedAt = at;
       markers.render(state.places);
       areas.render(); // the bubbles step aside where these pins now are
+      toolbar.setCounts(countByCategory(state.allPlaces)); // re-sorts the chips: only here, on new data
       showStatus();
       scheduleEventTick();
       if (state.lockBaseline) {
@@ -283,19 +293,45 @@ export function init(ctx) {
   function scheduleEventTick() {
     if (eventTimer) clearTimeout(eventTimer);
     eventTimer = null;
-    const next = nextEventChange(state.places, Date.now());
+    const next = nextEventChange(state.allPlaces, Date.now());
     if (next === null) return;
     const delay = Math.min(Math.max(next - Date.now() + 500, 1000), 2147483647);
     eventTimer = setTimeout(function () {
       eventTimer = null;
       const now = Date.now();
-      state.places = state.places.filter(function (p) { return !hasEnded(p, now); });
+      state.allPlaces = state.allPlaces.filter(function (p) { return !hasEnded(p, now); });
+      state.places = inCategory(state.allPlaces);
+      toolbar.setCounts(countByCategory(state.allPlaces));
       markers.render(state.places);
       areas.render();
       showStatus();
       nearby.refresh();
       scheduleEventTick();
     }, delay);
+  }
+
+  /** The places of the chosen category ('all': every place). */
+  function inCategory(places) {
+    const category = app.getFilter().category;
+    if (category === 'all') return places;
+    return places.filter(function (p) { return p.category === category; });
+  }
+
+  /** {category id: number of places} over every loaded place; 'all' = the total. */
+  function countByCategory(places) {
+    const counts = { all: places.length };
+    places.forEach(function (p) { counts[p.category] = (counts[p.category] || 0) + 1; });
+    return counts;
+  }
+
+  /** The category filter changed: pick from the loaded places, no request. */
+  function applyCategory() {
+    state.places = inCategory(state.allPlaces);
+    if (state.status !== 'ready') return; // loading / error: the load in flight (or a retry) applies it
+    markers.render(state.places);
+    areas.render();
+    showStatus();
+    nearby.refresh();
   }
 
   /** Add the place from app.keepPlace if the server's list lacks it (beyond the radius); once. */
@@ -350,7 +386,9 @@ export function init(ctx) {
     if (partial.hiddenOnly !== undefined) next[KEY_GEM] = !!partial.hiddenOnly;
     store.set(next);
     toolbar.render();
-    requestLoad();
+    // Only the hidden-gem toggle changes what /places returns; a category is picked client-side.
+    if (partial.hiddenOnly !== undefined) requestLoad();
+    else applyCategory();
     reloadAreas();
   }
 

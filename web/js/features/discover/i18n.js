@@ -22,6 +22,7 @@ const messages = {
     'discover.event.lastDay': '最後一天！',
 
     'discover.toolbar.label': '依類別篩選在地推薦',
+    'discover.chip.count': '附近 {n} 個',
     'discover.gem.toggle': '私房',
     'discover.gem.badge': '私房景點',
 
@@ -215,6 +216,8 @@ const messages = {
     'discover.event.lastDay': 'Last day!',
 
     'discover.toolbar.label': 'Filter local picks by category',
+    'discover.chip.count': '{n} places nearby',
+    'discover.chip.count_one': '1 place nearby',
     'discover.gem.toggle': 'Hidden gems',
     'discover.gem.badge': 'Hidden gem',
 
@@ -413,6 +416,7 @@ const messages = {
     'discover.event.lastDay': '最終日！',
 
     'discover.toolbar.label': '地元のおすすめをカテゴリで絞り込む',
+    'discover.chip.count': '近くに{n}件',
     'discover.gem.toggle': '穴場',
     'discover.gem.badge': '穴場',
 

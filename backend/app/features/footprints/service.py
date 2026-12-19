@@ -22,7 +22,6 @@ from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
 from .parsers import local_date, mean_longitude, utc_offset_hours, wrap_mean
 
-MAX_MEMORIES = 20
 Bbox = Tuple[float, float, float, float]  # (min_lat, min_lng, max_lat, max_lng)
 Position = Tuple[float, float]  # (lat, lng) of the viewer
 
@@ -342,49 +341,6 @@ def list_trails(
         trail["hidden_point_count"] = hidden.count if hidden else 0
         trail["hint"] = hints.get(trail["id"])
     return trails
-
-
-# ---- nearby memories -----------------------------------------------------------
-def nearby_memories(conn: Connection, viewer_id: str, lat: float, lng: float,
-                    radius_m: float) -> List[Dict[str, Any]]:
-    """Friends' (never own) visit points within radius_m, from 'friends' imports.
-
-    One memory per (friend, place_name) — the latest — sorted by distance, max 20.
-    Unnamed visits are grouped by ~10 m rounded coordinates instead of name.
-    """
-    box_sql, box_params = bbox_sql(lat, lng, radius_m, "p.lat", "p.lng")
-    rows = conn.execute(
-        "SELECT p.import_id, p.lat, p.lng, p.recorded_at, p.place_name, p.user_id,"
-        " i.title AS import_title, " + user_columns("u", "u_") +
-        " FROM footprint_points p"
-        " JOIN footprint_imports i ON i.id = p.import_id"
-        " JOIN users u ON u.id = p.user_id"
-        " WHERE p.kind = 'visit' AND i.visibility = 'friends' AND p.user_id != ?"
-        " AND p.user_id IN " + access.friend_ids_sql("?") +
-        " AND " + box_sql,
-        [viewer_id, viewer_id] + box_params,  # both placeholders are the viewer
-    )
-    latest: Dict[Tuple[str, str], Dict[str, Any]] = {}
-    for r in rows:
-        distance = haversine_m(lat, lng, r["lat"], r["lng"])
-        if distance > radius_m:
-            continue
-        place_key = r["place_name"] or f"@{r['lat']:.4f},{r['lng']:.4f}"
-        key = (r["user_id"], place_key)
-        if key in latest and latest[key]["recorded_at"] >= r["recorded_at"]:
-            continue
-        latest[key] = {
-            "user": user_public(r, prefix="u_"),
-            "import_id": r["import_id"],
-            "import_title": r["import_title"],
-            "place_name": r["place_name"],
-            "lat": r["lat"],
-            "lng": r["lng"],
-            "recorded_at": r["recorded_at"],
-            "distance_m": round(distance),
-        }
-    memories = sorted(latest.values(), key=lambda m: (m["distance_m"], m["recorded_at"]))
-    return memories[:MAX_MEMORIES]
 
 
 def count_imports(conn: Connection) -> int:

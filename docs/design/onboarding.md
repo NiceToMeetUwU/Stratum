@@ -11,8 +11,8 @@ What a new user meets today (read from the code on `origin/main` d9e5133):
 | Where | What | Teaching text already there |
 |---|---|---|
 | Top bar | 🧭 Discover / 👣 Footprints switch, role chip (Local / Traveler / Merchant · area), avatar | Role chip opens the rules (`session.role.rule*`) |
-| Discover | Category chips, "Hidden gems" toggle; FABs 📋 Nearby picks, ➕ Add local spot (members), 💬 Area chat (pop-up chats inside), ★ Stamps (only inside a stamp area), ◎ Back to my location | Locked gem card (`discover.locked.hint`, `.hidden`); `discover.spot.notLocal`; `discover.nearby.emptyHint` already points at the simulator |
-| Footprints | All / Friends / Me, 👣 Trails, Trips ▾, memory card, 💌 capsule list, ✍️ Leave a capsule | `footprints.hint.explain`, `capsules.locked.explain`, capsule visibility hints, `footprints.emptyHint`, `capsules.list.empty` |
+| Discover | Category chips, "Hidden gems" toggle; FABs ➕ Add local spot (members), 💬 Area chat (pop-up chats inside), ★ Stamps (only inside a stamp area), ◎ Back to my location | Locked gem card (`discover.locked.hint`, `.hidden`); `discover.spot.notLocal`; `discover.status.nearest` names the nearest area with places |
+| Footprints | All / Friends / Me, 👣 Trails, Trips ▾, ✍️ Leave a capsule | `footprints.hint.explain`, `capsules.locked.explain`, capsule visibility hints, `footprints.emptyHint` |
 | Account panel | Profile (avatar, colour, bio, **home area**), friends, My footprints, Import, My stamps, shop sign-up / merchant console, language, sign out | `session.friends.empty`, `footprints.mine.emptyCta`, `stamps.overview.intro`, import dialog privacy lines |
 | Bottom left | Location simulator "(dev)": presets, tap map to move, nudge, one-shot real GPS | `session.sim.keysHint` |
 
@@ -91,7 +91,7 @@ Terms follow the existing dictionaries: Discover 探索 / 探す, Footprints 足
 ### Empty states that teach (small copy changes in their own features)
 
 - **Footprints with no trips** (every new account): the line becomes a **⬆ Import a trip** button (footprints owns the import dialog) plus "Add friends in the account menu to see their trips here." Features cannot open each other's panels, so friends get a pointer, not a button.
-- **Discover with nothing nearby:** keep `discover.nearby.emptyHint`, which already points at the simulator presets.
+- **Discover with nothing nearby:** the status pill already names the nearest area that has places (`discover.status.nearest`) and zooms out to it.
 
 ### Never taught
 

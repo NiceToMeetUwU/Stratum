@@ -49,7 +49,7 @@ function splitSegments(points, distanceM) {
 }
 
 /** Popup body for one visit. `user` = UserPublic, `title` = trip title, `point` = {place_name, t, lng}. */
-export function visitPopupContent(ctx, user, title, point) {
+function visitPopupContent(ctx, user, title, point) {
   const h = ctx.dom.h;
   const t = ctx.t;
   const u = user || {};
@@ -316,16 +316,6 @@ export function createTrailLayer(ctx) {
     return true;
   }
 
-  /** Open the popup of a drawn visit marker; false if that visit is not on the map. */
-  function openVisit(importId, t, lat, lng) {
-    const marker = markers.get(visitKey(importId, t, lat, lng));
-    if (!marker) return false;
-    const entry = entries.find(function (e) { return e.trail.id === importId; });
-    if (!entry || !isShown(entry)) return false;
-    marker.openPopup();
-    return true;
-  }
-
   function attach() {
     if (ctx.map.leaflet && !ctx.map.leaflet.hasLayer(layer)) layer.addTo(ctx.map.leaflet);
   }
@@ -340,7 +330,6 @@ export function createTrailLayer(ctx) {
     applyVisibility: applyVisibility,
     fitPoints: fitPoints,
     selectTrail: selectTrail,
-    openVisit: openVisit,
     clearSelection: function () { if (selectedId) select(null); },
     attach: attach,
     detach: detach,

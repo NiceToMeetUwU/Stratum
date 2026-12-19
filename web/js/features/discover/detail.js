@@ -1,5 +1,5 @@
 // features/discover/detail.js — place detail panel: header, merchant credit,
-// insider tip, tags, directions, the local-vs-traveler review summary (our key
+// insider tip, directions, the local-vs-traveler review summary (our key
 // differentiator), the review form and the review list with role tabs. A hero
 // image (photo_url) sits on top when the place has one.
 //
@@ -153,7 +153,6 @@ export function createPlaceDetail(app) {
       renderHeader(v.place),
       v.merchant ? renderMerchantLink(v) : renderLocalPick(v.place),
       v.place.description ? renderTip(v.place, v.merchant) : null, // new local spots: the text is their first review
-      renderTags(v.place),
       renderActions(v.place),
       renderSummary(v.place.review_summary),
       renderCompose(v),
@@ -272,13 +271,6 @@ export function createPlaceDetail(app) {
       h('blockquote', { class: 'discover-tip-quote' }, place.description),
       by ? h('p', { class: 'discover-tip-by' }, '— ' + by) : null
     );
-  }
-
-  function renderTags(place) {
-    if (!place.tags || !place.tags.length) return null;
-    return h('ul', { class: 'discover-tags' }, place.tags.map(function (tag) {
-      return h('li', { class: 'chip discover-tag' }, '#' + tag);
-    }));
   }
 
   function renderActions(place) {

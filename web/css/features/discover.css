@@ -263,16 +263,11 @@
   color: var(--role-merchant);
 }
 
-.discover-empty-icon {
-  font-size: 32px;
-  margin-bottom: var(--space-2);
-}
-
 .discover-danger {
   color: var(--danger);
 }
 
-/* ---- place cards (nearby list, merchant panel, console) ------------------------ */
+/* ---- place cards (merchant panel, console) ------------------------ */
 .discover-list {
   display: flex;
   flex-direction: column;
@@ -523,13 +518,6 @@
   text-align: right;
   color: var(--text-muted);
   font-size: var(--fs-xs);
-}
-
-.discover-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-3);
 }
 
 .discover-actions {
@@ -808,18 +796,6 @@
   margin-top: var(--space-2);
   color: var(--text-muted);
   font-size: var(--fs-xs);
-}
-
-/* ---- nearby panel -------------------------------------------------------------------------- */
-.discover-nearby-sub {
-  margin-bottom: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-}
-
-.discover-nearby-filter {
-  display: inline-flex;
-  margin-bottom: var(--space-3);
 }
 
 /* ---- merchant console -------------------------------------------------------------------- */

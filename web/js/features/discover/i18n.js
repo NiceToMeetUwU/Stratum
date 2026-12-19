@@ -41,12 +41,6 @@ const messages = {
     'discover.status.error': '推薦載入失敗，點這裡重試',
     'discover.loadFailed': '無法載入在地推薦',
 
-    'discover.nearby.fab': '附近推薦',
-    'discover.nearby.title': '📋 附近推薦',
-    'discover.nearby.subtitle': '{area} · {radius}內 · {n} 個地點',
-    'discover.nearby.filtered': '目前篩選：{filter}',
-    'discover.nearby.emptyHint': '試試位置模擬器，跳到「Kyoto · Demachiyanagi」、「Onomichi」或「Tokyo · Shimokitazawa」看看。',
-
     'discover.card.localAvg': '在地人 ★{avg}',
     'discover.card.noLocal': '尚無在地人評分',
     'discover.card.reviews': '{n} 則評論',
@@ -246,12 +240,6 @@ const messages = {
     'discover.status.error': "Couldn't load picks. Tap to retry",
     'discover.loadFailed': "Couldn't load local picks",
 
-    'discover.nearby.fab': 'Nearby picks',
-    'discover.nearby.title': '📋 Nearby picks',
-    'discover.nearby.subtitle': '{area} · within {radius} · {n} places',
-    'discover.nearby.filtered': 'Filter: {filter}',
-    'discover.nearby.emptyHint': 'Try the location simulator: jump to Kyoto · Demachiyanagi, Onomichi or Tokyo · Shimokitazawa.',
-
     'discover.card.localAvg': 'Locals ★{avg}',
     'discover.card.noLocal': 'No local ratings yet',
     'discover.card.reviews': '{n} reviews',
@@ -448,12 +436,6 @@ const messages = {
     'discover.areas.flown': '{name}に地元のおすすめが{n}件。{km} km以内に近づくとピンが出ます',
     'discover.status.error': 'おすすめを読み込めませんでした。タップして再試行',
     'discover.loadFailed': '地元のおすすめを読み込めませんでした',
-
-    'discover.nearby.fab': '近くのおすすめ',
-    'discover.nearby.title': '📋 近くのおすすめ',
-    'discover.nearby.subtitle': '{area}・{radius}以内・{n}か所',
-    'discover.nearby.filtered': '絞り込み：{filter}',
-    'discover.nearby.emptyHint': '位置シミュレーターで「Kyoto · Demachiyanagi」「Onomichi」「Tokyo · Shimokitazawa」のどれかに移動してみてください。',
 
     'discover.card.localAvg': '地元 ★{avg}',
     'discover.card.noLocal': '地元の評価はまだありません',

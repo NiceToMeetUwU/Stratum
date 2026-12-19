@@ -77,7 +77,6 @@ export function createDetail(feature) {
     } else {
       render();
     }
-    feature.patchSummary(id, { comment_count: res.capsule.comment_count, reaction_counts: res.capsule.reaction_counts });
   }
 
   async function load(id) {
@@ -289,7 +288,6 @@ export function createDetail(feature) {
       current.capsule.reaction_counts = res.reaction_counts;
       current.capsule.my_reactions = res.my_reactions;
       renderReactions();
-      feature.patchSummary(id, { reaction_counts: res.reaction_counts });
     } catch (err) {
       ui.toastError(err, err.status === 403 ? lockedMessage() : t('capsules.reactionFailed'));
       if (!isCurrent(id)) return;
@@ -356,7 +354,6 @@ export function createDetail(feature) {
       current.capsule.comments.push(res.comment);
       current.capsule.comment_count = current.capsule.comments.length;
       renderComments();
-      feature.patchSummary(id, { comment_count: current.capsule.comment_count });
       ui.toast(t('capsules.comments.sent'), { type: 'success' });
     } catch (err) {
       ui.toastError(err, err.status === 403 ? lockedMessage() : t('capsules.comments.failed'));

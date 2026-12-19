@@ -51,8 +51,8 @@ def test_demo_login_validation_422(client):
     assert client.post(f"{API}/auth/demo-login", json={}).status_code == 422
 
 
-def test_presets(client):
-    presets = client.get(f"{API}/presets").json()["presets"]
+def test_presets(client, visitor):
+    presets = client.get(f"{API}/presets", headers=visitor).json()["presets"]
     assert [p["id"] for p in presets] == [
         "home_shimokita", "kyoto_demachi", "kyoto_fushimi", "kyoto_nishijin", "onomichi",
         "tokyo_ookayama", "tokyo_jiyugaoka", "funabashi",
@@ -60,16 +60,16 @@ def test_presets(client):
     assert presets == PRESETS
 
 
-def test_area_label_known_and_fallback(client):
-    res = client.get(f"{API}/areas/label", params={"lat": 35.0301, "lng": 135.7721})
+def test_area_label_known_and_fallback(client, visitor):
+    res = client.get(f"{API}/areas/label", params={"lat": 35.0301, "lng": 135.7721}, headers=visitor)
     assert res.json() == {"area_label": "Kyoto · Demachiyanagi"}
-    res = client.get(f"{API}/areas/label", params={"lat": 10.5, "lng": -150.25})
+    res = client.get(f"{API}/areas/label", params={"lat": 10.5, "lng": -150.25}, headers=visitor)
     assert res.json() == {"area_label": "10.500, -150.250"}
 
 
-def test_area_label_validation(client):
-    assert client.get(f"{API}/areas/label", params={"lat": 95, "lng": 0}).status_code == 422
-    assert client.get(f"{API}/areas/label").status_code == 422
+def test_area_label_validation(client, visitor):
+    assert client.get(f"{API}/areas/label", params={"lat": 95, "lng": 0}, headers=visitor).status_code == 422
+    assert client.get(f"{API}/areas/label", headers=visitor).status_code == 422
 
 
 def test_me(client, auth):

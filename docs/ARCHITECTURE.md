@@ -29,6 +29,10 @@ Stratum opens straight onto a map. The map has two modes, and you can switch bet
 
 Places come from partner merchants **or from locals**. A member can add a *local spot* (`POST /places`) only where they are a `local` for the spot's location (rule 2 or 3 below); it is stored with `merchant_id = NULL` and `added_by_user_id`, is never a hidden gem, and its first review (role `local`) is the adder's recommendation and the spot's only text (`description` stays empty; older and seeded spots keep theirs). Discover shows it as "Local pick by <name>". Other users review it like any place.
 
+### Events
+
+An *event* is a temporary local recommendation (category `event`): a local adds it like a local spot, or a shop like its other places, and picks how long it stays on the map (a slider, 1 day by default, at most a week). It is stored as a place with `expires_at`; once that has passed, every query leaves it out (`discover/service.py` `LIVE_SQL`) and its page is 404, so it disappears without a clean-up job (the row stays). On the map its pin is dotted and muted, and on its last day (the final 24 hours) it is highlighted; the client also drops it when it ends while the map stays open. Events have no joining or RSVP. An event stays an event, and other places never become one; a shop's own category is never `event`.
+
 ### Role rules (`backend/app/features/users/role_service.py`)
 
 1. `account_type == 'merchant'` → `merchant`, reason=`merchant`

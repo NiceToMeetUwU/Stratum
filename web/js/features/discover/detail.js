@@ -11,22 +11,7 @@
 // small locked card instead: category, area, rating summary, approximate distance
 // and how to reveal it. Its reviews are never requested (the server would 403).
 
-import {
-  GEM_REVEAL_M,
-  awayLabel,
-  backLink,
-  categoryIcon,
-  categoryLabel,
-  directionsUrl,
-  distanceFromMe,
-  errorState,
-  formatAvg,
-  isLocked,
-  isWideScreen,
-  loadingState,
-  placeHero,
-  placeName,
-} from './shared.js';
+import { awayLabel, backLink, categoryIcon, categoryLabel, directionsUrl, distanceFromMe, errorState, eventTiming, formatAvg, formatEnd, GEM_REVEAL_M, isLocked, isWideScreen, loadingState, placeHero, placeName } from './shared.js';
 
 const PLACE_PANEL = 'discover-place';
 
@@ -201,9 +186,18 @@ export function createPlaceDetail(app) {
           place.hidden_gem ? h('span', { class: 'chip discover-gem-chip' }, '✨ ' + t('discover.gem.badge')) : null,
           locked ? h('span', { class: 'chip discover-locked-chip' }, t('discover.locked.badge')) : null
         ),
-        h('p', { class: 'discover-detail-sub' }, sub.filter(Boolean).join(' · '))
+        h('p', { class: 'discover-detail-sub' }, sub.filter(Boolean).join(' · ')),
+        renderEventLine(place)
       )
     );
+  }
+
+  /** Events: "🎉 On the map until Sat, Dec 21, 7:00 PM", or "Last day!" in its last 24 h. */
+  function renderEventLine(place) {
+    const e = eventTiming(place);
+    if (!e) return null;
+    return h('p', { class: 'discover-event-line' + (e.lastDay ? ' is-last-day' : '') },
+      '🎉 ' + (e.lastDay ? t('discover.event.lastDay') + ' · ' : '') + t('discover.event.until', { date: formatEnd(ctx, place.expires_at) }));
   }
 
   function renderMerchantLink(v) {

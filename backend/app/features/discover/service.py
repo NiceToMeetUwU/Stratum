@@ -419,7 +419,8 @@ def get_review(conn: Connection, review_id: str) -> Optional[Dict[str, Any]]:
 
 
 def review_role(conn: Connection, place_id: str, user: Mapping[str, Any]) -> Optional[str]:
-    """The role `user` reviews this place with, or None if the place does not exist.
+    """The role `user` reviews this place with, or None if the place does not exist
+    (or is an event that has ended).
 
     The role is relative to the PLACE's location, not to where the reviewer stands:
     'local' if the place is within HOME_RADIUS_M of their home or in an area they
@@ -427,7 +428,9 @@ def review_role(conn: Connection, place_id: str, user: Mapping[str, Any]) -> Opt
     So a Kyoto local can review Kyoto spots from anywhere, and a Tokyo resident
     reviewing a Kyoto spot from home is a traveler there.
     """
-    place = place_source(conn, place_id)
+    place = conn.execute(
+        "SELECT p.lat, p.lng FROM places p WHERE p.id = ? AND " + LIVE_SQL, (place_id, now_iso())
+    ).fetchone()
     if place is None:
         return None
     return role_service.role_for(conn, user, place["lat"], place["lng"])

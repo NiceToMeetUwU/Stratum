@@ -18,7 +18,7 @@ ONOMICHI = preset_by_id("onomichi")
 
 PLACE_KEYS = {"id", "name", "category", "description", "lat", "lng", "area_label", "hidden_gem",
               "tags", "photo_url", "merchant", "added_by", "distance_m", "locked", "approx_radius_m",
-              "review_summary", "created_at"}
+              "review_summary", "expires_at", "created_at"}
 SUMMARY_KEYS = {"count", "avg_rating", "local_count", "local_avg", "traveler_count", "traveler_avg"}
 MERCHANT_KEYS = {"id", "owner_user_id", "name", "category", "description", "lat", "lng",
                  "address", "area_label", "place_count"}
@@ -1114,7 +1114,8 @@ def test_list_areas_groups_known_labels_and_cells_without_a_db():
     ]
     conn = _Rows(rows)
     areas = service.list_areas(conn, category="food", hidden_gem=False)
-    assert conn.sql[1] == ["food", 0]
+    assert conn.sql[1][1:] == ["food", 0]  # first: now, for the "ended events" filter
+    assert "expires_at" in conn.sql[0]
     assert areas[0] == {"label": "Onomichi", "lat": 35.1, "lng": 135.2, "count": 2}
     # Unknown labels never leak: c and the gem share a 0.1° cell, the gem at its approximate centre.
     g_lat, g_lng = approx_centre(gem)

@@ -11,7 +11,7 @@
 // shows up for older spots that have one. No rating / review fields there.
 // Emits data:changed {kind:'places'} after saving, then opens the place.
 
-import { categoryEmoji, categorySelect, field, focusIfMouse, setPanelBody } from './shared.js';
+import { categoryEmoji, categorySelect, EVENT, eventDurationField, field, focusIfMouse, setPanelBody } from './shared.js';
 import { createLocationField, resetLocationPick } from './location.js';
 
 const SPOT_PANEL = 'discover-spot';
@@ -53,7 +53,10 @@ export function createSpotForm(app) {
   function render(v) {
     const editing = v.editing;
     const name = h('input', { class: 'input', id: 'discover-s-name', maxlength: 80, required: true, placeholder: t('discover.spot.namePlaceholder'), value: editing ? editing.name : '' });
-    const category = categorySelect(ctx, 'discover-s-category', editing ? editing.category : 'food');
+    // An event stays an event and a place never becomes one (the server checks the same).
+    const category = categorySelect(ctx, 'discover-s-category', editing ? editing.category : 'food',
+      editing ? (editing.category === EVENT ? 'only' : 'no') : 'yes');
+    const duration = eventDurationField(ctx, category, editing);
     // Older spots (and the seeded ones) have a description; new ones keep all text in the review.
     const description = editing && editing.description
       ? h('textarea', { class: 'textarea', id: 'discover-s-desc', rows: 3, maxlength: 2000, required: true, placeholder: t('discover.spot.descriptionPlaceholder'), value: editing.description })
@@ -103,6 +106,7 @@ export function createSpotForm(app) {
         category: category.value,
         lat: v.loc.lat,
         lng: v.loc.lng,
+        duration_days: duration.days() || undefined,
         rating: stars.get(),
         review: review.value.trim(),
       };
@@ -125,7 +129,9 @@ export function createSpotForm(app) {
     }
 
     async function saveEdit() {
-      const payload = { name: name.value.trim(), category: category.value };
+      const payload = { name: name.value.trim() };
+      if (!category.disabled) payload.category = category.value;
+      if (duration.days()) payload.duration_days = duration.days();
       if (description) payload.description = description.value.trim();
       if (!payload.name || payload.description === '') return ui.toast(t('discover.form.required'), { type: 'warning' });
       if (v.loc.lat !== editing.lat || v.loc.lng !== editing.lng) {
@@ -154,6 +160,7 @@ export function createSpotForm(app) {
       location.el,
       field(ctx, 'discover-s-name', t('discover.form.name'), name),
       field(ctx, 'discover-s-category', t('discover.form.category'), category),
+      duration.el,
       description ? field(ctx, 'discover-s-desc', t('discover.spot.description'), description) : null,
       editing ? null : h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('discover.spot.rating')), stars.el),
       editing ? null : field(ctx, 'discover-s-review', t('discover.spot.review'), review),

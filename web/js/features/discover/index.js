@@ -37,7 +37,7 @@
 // session, a "You found a hidden gem" toast is shown.
 
 import { registerDiscoverMessages } from './i18n.js';
-import { CATEGORIES, LOCKED_RELOAD_M, LOCKED_WATCH_M, RADIUS_M, RELOAD_DISTANCE_M, isLocked } from './shared.js';
+import { CATEGORIES, hasEnded, isLocked, LOCKED_RELOAD_M, LOCKED_WATCH_M, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
 import { createToolbar } from './toolbar.js';
 import { createMarkers } from './markers.js';
 import { createAreas } from './areas.js';
@@ -256,6 +256,7 @@ export function init(ctx) {
       markers.render(state.places);
       areas.render(); // the bubbles step aside where these pins now are
       showStatus();
+      scheduleEventTick();
       if (state.lockBaseline) {
         const found = announceFound(before, state.places);
         const openId = detail.currentId();
@@ -272,6 +273,29 @@ export function init(ctx) {
       ctx.ui.toastError(err, t('discover.loadFailed'));
     }
     nearby.refresh();
+  }
+
+  /**
+   * Events change look when their last day starts and disappear when they end, also
+   * while nothing reloads: one timer for the next such moment among the loaded places.
+   */
+  let eventTimer = null;
+  function scheduleEventTick() {
+    if (eventTimer) clearTimeout(eventTimer);
+    eventTimer = null;
+    const next = nextEventChange(state.places, Date.now());
+    if (next === null) return;
+    const delay = Math.min(Math.max(next - Date.now() + 500, 1000), 2147483647);
+    eventTimer = setTimeout(function () {
+      eventTimer = null;
+      const now = Date.now();
+      state.places = state.places.filter(function (p) { return !hasEnded(p, now); });
+      markers.render(state.places);
+      areas.render();
+      showStatus();
+      nearby.refresh();
+      scheduleEventTick();
+    }, delay);
   }
 
   /** Add the place from app.keepPlace if the server's list lacks it (beyond the radius); once. */

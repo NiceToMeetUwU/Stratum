@@ -25,7 +25,7 @@ Current state: a zero-build web prototype (FastAPI + Supabase Postgres + native 
 - Encrypt footprints and capsule contents (at rest at least; evaluate end-to-end).
 - Retention limits and one-click delete / export (privacy law, GDPR).
 - Finer-grained sharing: specific friends, time ranges, blurring points near "home", delayed publishing.
-- Nearby-chat location privacy: `GET /chat/nearby` does not require sign-in. Message positions are snapped to a ~150 m grid, but every message still carries the author id, which could be used to follow someone around. Production should require sign-in (and perhaps return only `distance_m` / `area_label`). This changes the API contract (ChatMessage).
+- Chat location privacy: reading a chat room (and the deprecated `GET /chat/nearby`) does not require sign-in. Message positions are snapped to a ~150 m grid, but every message still carries the author id, which could be used to follow someone around. Production should require sign-in (and perhaps return only `distance_m` / `area_label`). This changes the API contract (ChatMessage).
 
 ## 5. Automatic footprints and push notifications
 
@@ -53,6 +53,13 @@ Current state: a zero-build web prototype (FastAPI + Supabase Postgres + native 
 
 - **Database**: now Supabase Postgres with Supabase CLI migrations. Next: **PostGIS** (spatial indexes, radius queries, trail segments), native `timestamptz` / `boolean` / `jsonb` columns. Consider storing each import's `utc_offset_hours` instead of computing it per request.
 - **Chat scaling**: the WebSocket ConnectionManager lives in a single process's memory; multiple workers or machines need **Redis pub/sub** (or equivalent) for message fan-out and presence.
+- **Chat rooms** (one per ward or municipality, `chat/rooms.py`), left for later:
+  - Remove the deprecated `GET /chat/nearby` (and the circle presence in `chat/ws.py`) once no client calls it.
+  - Area data covers only the demo prefectures (Tokyo, Kanagawa, Chiba, Kyoto, Osaka, Hiroshima, Ishikawa); elsewhere, Hokkaido included, rooms are ~5 km geohash cells. To add prefectures, download their N03 zips and rerun `scripts/build_chat_areas.py` (all of Japan is roughly 7 MB of JSON: consider loading it lazily per prefecture).
+  - Split busy rooms into smaller cells, and a UI to browse other rooms (the API already allows reading any room).
+  - Licence: N03 is CC BY 4.0 and the panel shows the credit. Still unverified: whether derived data must also show a Survey Act approval number.
+  - The N03 data is as of 2026-01-01: rebuild after municipal mergers or new designated cities.
+- **Pop-up chats** (`chat/popups.py`), left for later: keeping history after a chat ends (today everything is deleted), notifications when one opens nearby, reporting and blocking before launch (bubbles show who is near a spot now), and timers that survive a restart (today a lazy delete covers it).
 - Remove prototype-only code: `chat/demo_autoreply.py`, the location simulator.
 - Observability: structured logs, error tracking, metrics. CI already runs pytest and the JS / i18n checks; add a linter.
 - **Map tiles**: the prototype uses Esri's Light Gray Canvas tiles without an API key, which is only acceptable for prototype use. Before launch, get an ArcGIS key or switch to a keyed provider with an SLA (MapTiler, Mapbox, Stadia, ...) or self-hosted vector tiles with a matching quiet style.

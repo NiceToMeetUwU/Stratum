@@ -1,43 +1,46 @@
-// features/chat — owned by the chat feature: nearby group chat (discover mode).
+// features/chat — owned by the chat feature: area chat rooms (discover mode).
 //
 // Files:  index.js     wiring: FAB + unread badge, panel lifecycle, events, API calls
 //         view.js      panel DOM (status, role filter, message list, composer)
-//         socket.js    /chat/ws client (backoff reconnect, ping, position updates)
+//         socket.js    /chat/ws client (backoff reconnect, ping, position + room updates)
 //         messages.js  deduped chronological message list
+//         popups.js    pop-up chat bubbles on the map (+ their cards)
+//         popup-chat.js  the pop-up chat panel and its start form
 //         i18n.js      en (default), zh-TW and ja strings ("chat." keys)
 //
-// Data flow: GET /chat/nearby fills the list when the panel opens (and when the
-// position changes while it is open); the WebSocket streams new messages and the
-// online count; POST /chat/messages sends. The POST response and the WS echo are
-// the same message, deduped by id. After the socket reconnects, the list is
-// fetched again (messages posted while it was down are never pushed); with the
-// panel closed, the missed ones count as unread.
+// Rooms: the chat is the room of the ward or municipality the user is in (docs/API.md
+// "chat"). GET /chat/rooms/current names it after every move (debounced, passing the
+// current room so the server keeps it near borders); signed-in users also get "room"
+// frames from the WebSocket. Changing room clears the cached messages and the unread
+// badge, panel open or closed.
 //
-// Area anchor: the cached messages (and the unread badge) belong to the position
-// they were loaded around (state.anchor). Small moves keep them; once the user is
-// more than CHAT_RESET_DISTANCE_M from the anchor, the cache and the badge are
-// cleared (panel open or closed) and the list reloads (now if open, else on open).
+// Data flow: GET /chat/rooms/{id}/messages fills the list when the panel opens and
+// when the room changes while it is open; the WebSocket streams the room's new
+// messages and online count; POST /chat/messages sends (with the current room). The
+// POST response and the WS echo are the same message, deduped by id. After the socket
+// reconnects, the list is fetched again (messages posted while it was down are never
+// pushed); with the panel closed, the missed ones count as unread.
 //
-// Stale responses: every /chat/nearby request carries state.fetchSeq. The seq is
-// bumped as soon as an input changes (account, position, panel close, area reset),
-// so a late response for the old account / area is dropped.
+// Pop-up chats (docs/API.md "Pop-up chats"): signed-in users see bubbles within 5 km in
+// discover mode and can join one (one at a time, over the same socket). The area chat panel
+// has the "Start a pop-up chat" button (or "Open my pop-up chat" while yours is running).
+//
+// Stale responses: room lookups carry state.roomSeq and message fetches state.fetchSeq;
+// both are bumped as soon as an input changes (account, position, room, panel close),
+// so a late response for an old account / position / room is dropped.
 
 import { registerChatMessages } from './i18n.js';
 import { createMessageList } from './messages.js';
+import { createPopupChat } from './popup-chat.js';
+import { createPopupBubbles, hasEnded } from './popups.js';
 import { createChatSocket } from './socket.js';
 import { createChatView } from './view.js';
 
 const PANEL_ID = 'chat';
-const RADIUS_M = 3000;
 const FETCH_LIMIT = 50;
 const MAX_CHARS = 500;
-const REFETCH_DEBOUNCE_MS = 400;
+const ROOM_DEBOUNCE_MS = 400;
 const TICK_MS = 60000; // refresh "5 min ago" labels while open
-// Moving farther than this from where the cached messages were loaded clears them.
-const CHAT_RESET_DISTANCE_M = 10000;
-// A live message farther than this from the current position belongs to a previous
-// area (the server had not seen our new position yet): ignore it.
-const LIVE_MAX_DISTANCE_M = RADIUS_M * 2;
 const QUICK_PROMPT_KEYS = ['chat.quick.breakfast', 'chat.quick.crowd', 'chat.quick.cafe', 'chat.quick.secret'];
 
 export function init(ctx) {
@@ -49,19 +52,21 @@ export function init(ctx) {
     filter: 'all',
     unread: 0,
     online: null,
-    areaLabel: null,
+    room: null, // ChatRoom the user is in; null until the first lookup
+    roomSeq: 0,
     loadState: 'idle', // idle | loading | ready | error
     status: 'idle',
     statusInfo: {},
     fetchSeq: 0,
     liveDuringFetch: null, // WS messages that arrived while a fetch was in flight
-    anchor: null, // {lat, lng} the cached messages were loaded around; null = empty cache
-    cacheEpoch: 0, // bumps whenever the cache is thrown away (account switch, area reset)
+    cacheRoomId: null, // room the cached messages belong to; null = empty cache
+    cacheEpoch: 0, // bumps whenever the cache is thrown away (account switch, room change)
+    myPopup: null, // my active pop-up chat (ChatPopup), if I have one
   };
   let view = null; // non-null while the panel is open
   let panel = null;
   let tickTimer = null;
-  let refetchTimer = null;
+  let roomTimer = null;
 
   const fab = ctx.ui.addFab({
     id: 'chat',
@@ -77,9 +82,11 @@ export function init(ctx) {
       return s.me ? ctx.api.wsUrl('/chat/ws') : null;
     },
     getPosition: function () { return ctx.store.get().position; },
-    radiusM: RADIUS_M,
+    getRoomId: function () { return state.room ? state.room.id : null; },
+    onRoom: setRoom,
     onMessage: onLiveMessage,
     onReconnect: catchUp,
+    onPopupFrame: onPopupFrame,
     onPresence: function (n) {
       state.online = n;
       if (view) view.setOnline(n);
@@ -91,20 +98,77 @@ export function init(ctx) {
     },
   });
 
+  // ---- pop-up chats -----------------------------------------------------------------
+  const popupChat = createPopupChat(ctx, {
+    socket: socket,
+    onEnded: function (id) {
+      bubbles.remove(id);
+      if (state.myPopup && state.myPopup.id === id) setMyPopup(null);
+    },
+    onCreated: function (popup) {
+      setMyPopup(popup);
+      bubbles.refresh();
+    },
+    onMembers: function (id, n) { bubbles.setMembers(id, n); },
+  });
+  const bubbles = createPopupBubbles(ctx, {
+    onJoin: function (popup) { popupChat.open(popup); },
+    onList: function (list) {
+      const me = myId();
+      const mine = list.filter(function (p) { return p.creator && p.creator.id === me; })[0];
+      if (mine) setMyPopup(mine);
+      else if (state.myPopup && hasEnded(state.myPopup)) setMyPopup(null);
+    },
+  });
+  const popupButton = ctx.dom.h('button', {
+    type: 'button',
+    class: 'btn btn--sm chat-popup-start',
+    'on:click': function () {
+      if (state.myPopup && !hasEnded(state.myPopup)) popupChat.open(state.myPopup);
+      else popupChat.openForm();
+    },
+  });
+
+  function setMyPopup(popup) {
+    state.myPopup = popup;
+    updatePopupButton();
+  }
+
+  function updatePopupButton() {
+    const mine = state.myPopup && !hasEnded(state.myPopup);
+    popupButton.hidden = !ctx.store.get().me;
+    popupButton.textContent = mine ? t('chat.popup.openMine') : t('chat.popup.startButton');
+  }
+
+  function onPopupFrame(data) {
+    if (data.type === 'popups_changed') {
+      bubbles.scheduleRefresh();
+      return;
+    }
+    popupChat.onFrame(data);
+  }
+
+  /** Bubbles show in discover mode for signed-in users. */
+  function updateBubbles() {
+    const s = ctx.store.get();
+    if (s.me && s.mode === 'discover') bubbles.show();
+    else bubbles.hide();
+  }
+
   // ---- helpers ------------------------------------------------------------------
   function myId() {
     const me = ctx.store.get().me;
     return me ? me.id : null;
   }
 
-  function radiusLabel() {
-    return ctx.geo.formatDistance(RADIUS_M);
+  function roomName() {
+    if (!state.room) return '';
+    const names = state.room.names || {};
+    return names[ctx.i18n.getLang()] || names.en || '';
   }
 
   function headerTitle() {
-    return state.areaLabel
-      ? t('chat.header', { radius: radiusLabel(), area: state.areaLabel })
-      : t('chat.headerNoArea', { radius: radiusLabel() });
+    return state.room ? t('chat.roomHeader', { room: roomName() }) : t('chat.title');
   }
 
   function updateBadge() {
@@ -120,14 +184,58 @@ export function init(ctx) {
       myId: myId(),
       filter: state.filter,
       loadState: state.loadState,
-      radiusLabel: radiusLabel(),
+      roomLabel: roomName(),
       forceScroll: !!forceScroll,
     });
   }
 
-  // ---- data ---------------------------------------------------------------------
+  // ---- room ---------------------------------------------------------------------
+  /** Look up the room for the current position (keeping the current one near borders). */
+  function resolveRoom() {
+    const pos = ctx.store.get().position;
+    if (!pos) return;
+    window.clearTimeout(roomTimer);
+    const seq = ++state.roomSeq;
+    const params = { lat: pos.lat, lng: pos.lng };
+    if (state.room) params.current_room_id = state.room.id;
+    ctx.api.get('/chat/rooms/current', params)
+      .then(function (res) {
+        if (seq === state.roomSeq) setRoom(res.room);
+      })
+      .catch(function (err) {
+        if (seq !== state.roomSeq) return;
+        if (view && !state.room) {
+          state.loadState = 'error';
+          render();
+        }
+        console.error(err);
+      });
+  }
+
+  function scheduleRoomLookup() {
+    state.roomSeq += 1; // a lookup for the previous position must not land
+    window.clearTimeout(roomTimer);
+    roomTimer = window.setTimeout(resolveRoom, ROOM_DEBOUNCE_MS);
+  }
+
+  /** Enter a room (from a lookup or a WebSocket "room" frame). */
+  function setRoom(room) {
+    if (!room || !room.id) return;
+    const changed = !state.room || state.room.id !== room.id;
+    state.room = room;
+    if (!changed) return;
+    state.roomSeq += 1; // an older lookup must not move us back
+    clearCache();
+    socket.sendPosition(); // tell the socket which room we are in
+    if (!view) return;
+    panel.setTitle(headerTitle());
+    view.setOnline(null);
+    fetchMessages(true); // empty cache -> renders the loading state first
+  }
+
+  // ---- messages -----------------------------------------------------------------
   /**
-   * Drop any in-flight /chat/nearby response (its inputs are no longer current).
+   * Drop any in-flight messages response (its inputs are no longer current).
    * loadState is left alone: callers start a new fetch, reset it, or (panel close)
    * rely on openPanel() fetching again.
    */
@@ -147,25 +255,29 @@ export function init(ctx) {
   }
 
   /** opts.countUnread: the panel is closed and the response may hold missed messages. */
-  function fetchNearby(forceScroll, opts) {
+  function fetchMessages(forceScroll, opts) {
     const pos = ctx.store.get().position;
+    const room = state.room;
     if (!pos) return;
-    window.clearTimeout(refetchTimer);
+    if (!room) {
+      state.loadState = 'loading';
+      render();
+      resolveRoom(); // setRoom() fetches once the room is known
+      return;
+    }
     const seq = ++state.fetchSeq;
-    const at = { lat: pos.lat, lng: pos.lng };
     state.liveDuringFetch = [];
     if (!messages.size()) {
       state.loadState = 'loading';
       render();
     }
-    ctx.api.get('/chat/nearby', { lat: at.lat, lng: at.lng, radius_m: RADIUS_M, limit: FETCH_LIMIT })
+    ctx.api.get('/chat/rooms/' + encodeURIComponent(room.id) + '/messages', { lat: pos.lat, lng: pos.lng, limit: FETCH_LIMIT })
       .then(function (res) {
-        if (seq !== state.fetchSeq) return; // superseded: newer fetch, move, account switch or close
+        if (seq !== state.fetchSeq) return; // superseded: newer fetch, room change, account switch or close
         const missed = opts && opts.countUnread && !view ? countMissed(res.messages) : 0;
         messages.reset(res.messages, state.liveDuringFetch);
         state.liveDuringFetch = null;
-        state.anchor = at;
-        state.areaLabel = res.area_label;
+        state.cacheRoomId = room.id;
         state.online = res.online_count;
         state.loadState = 'ready';
         if (missed) {
@@ -173,7 +285,6 @@ export function init(ctx) {
           updateBadge();
         }
         if (!view) return;
-        panel.setTitle(headerTitle());
         view.setOnline(state.online);
         render(forceScroll);
       })
@@ -186,51 +297,23 @@ export function init(ctx) {
       });
   }
 
-  function scheduleRefetch() {
-    window.clearTimeout(refetchTimer);
-    refetchTimer = window.setTimeout(function () { if (view) fetchNearby(true); }, REFETCH_DEBOUNCE_MS);
-  }
-
   /** Forget the cached messages and the unread badge (panel open or closed), and drop any in-flight fetch. */
   function clearCache() {
     invalidateFetch();
-    window.clearTimeout(refetchTimer);
     messages.clear();
     state.cacheEpoch += 1;
-    state.anchor = null;
+    state.cacheRoomId = null;
     state.unread = 0;
     state.online = null; // the socket pushes a fresh presence count
     state.loadState = 'idle';
     updateBadge();
   }
 
-  /**
-   * The user left the area the cache was loaded for: clear the cache and reload right
-   * away if the panel is open (showing the loading state, never old messages).
-   */
-  function resetArea() {
-    clearCache();
-    state.areaLabel = null; // the next fetch / context:changed names the new area
-    if (!view) return;
-    panel.setTitle(headerTitle());
-    view.setOnline(null);
-    fetchNearby(true); // empty cache -> renders the loading state first
-  }
-
-  function isFromAnotherArea(message) {
-    const pos = ctx.store.get().position;
-    if (!pos || typeof message.lat !== 'number' || typeof message.lng !== 'number') return false;
-    return ctx.geo.distanceM(pos, message) > LIVE_MAX_DISTANCE_M;
-  }
-
   function onLiveMessage(message) {
-    if (isFromAnotherArea(message)) return;
+    if (!state.room || message.room_id !== state.room.id) return; // another room (we just moved)
     if (state.liveDuringFetch) state.liveDuringFetch.push(message);
     if (!messages.add(message)) return; // duplicate (e.g. our own POST already added it)
-    if (!state.anchor) { // first message of an empty cache: it belongs to where we are now
-      const pos = ctx.store.get().position;
-      if (pos) state.anchor = { lat: pos.lat, lng: pos.lng };
-    }
+    state.cacheRoomId = state.room.id;
     if (view) {
       render(message.user && message.user.id === myId());
     } else if (!message.user || message.user.id !== myId()) {
@@ -245,18 +328,24 @@ export function init(ctx) {
    * anyway), and the new messages count as unread.
    */
   function catchUp() {
-    if (view) fetchNearby(false);
-    else if (state.anchor) fetchNearby(false, { countUnread: true });
+    if (view) fetchMessages(false);
+    else if (state.room && state.cacheRoomId === state.room.id) fetchMessages(false, { countUnread: true });
   }
 
   function sendMessage(body) {
     const s = ctx.store.get();
     if (!s.me || !s.position) return Promise.reject(new Error('not ready'));
     const epoch = state.cacheEpoch;
-    return ctx.api.post('/chat/messages', { body: body, lat: s.position.lat, lng: s.position.lng })
+    const payload = { body: body, lat: s.position.lat, lng: s.position.lng };
+    if (state.room) payload.room_id = state.room.id;
+    return ctx.api.post('/chat/messages', payload)
       .then(function (res) {
-        if (epoch !== state.cacheEpoch) return; // account switched / area reset meanwhile
-        if (messages.add(res.message) && !state.anchor) state.anchor = { lat: s.position.lat, lng: s.position.lng };
+        if (epoch !== state.cacheEpoch) return; // account switched / room changed meanwhile
+        if (!state.room || res.message.room_id !== state.room.id) {
+          resolveRoom(); // the server put it in another room: we have moved on
+          return;
+        }
+        if (messages.add(res.message)) state.cacheRoomId = state.room.id;
         render(true);
       })
       .catch(function (err) {
@@ -265,7 +354,7 @@ export function init(ctx) {
       });
   }
 
-  // ---- panel --------------------------------------------------------------------
+// ---- panel --------------------------------------------------------------------
   function togglePanel() {
     if (view) ctx.ui.closePanel(PANEL_ID);
     else openPanel();
@@ -273,7 +362,6 @@ export function init(ctx) {
 
   function openPanel() {
     const s = ctx.store.get();
-    if (s.context && s.context.area_label) state.areaLabel = s.context.area_label;
     const newView = createChatView(ctx, {
       initialFilter: state.filter, // index.js owns the filter; the view only mirrors it
       maxChars: MAX_CHARS,
@@ -283,8 +371,10 @@ export function init(ctx) {
         state.filter = f;
         render(true);
       },
-      onRetry: function () { fetchNearby(true); },
+      onRetry: function () { fetchMessages(true); },
+      headExtra: popupButton,
     });
+    updatePopupButton();
     panel = ctx.ui.openPanel({ id: PANEL_ID, title: headerTitle(), content: newView.el, onClose: onPanelClosed });
     view = newView; // set after openPanel: it may close another panel synchronously
 
@@ -294,7 +384,7 @@ export function init(ctx) {
     view.setOnline(state.online);
     view.setStatus(state.status, state.statusInfo);
     view.setRole(s.me, s.context);
-    fetchNearby(true); // shows the loading state first when nothing is cached
+    fetchMessages(true); // shows the loading state first when nothing is cached
     render(true);
     tickTimer = window.setInterval(function () { render(false); }, TICK_MS);
   }
@@ -304,48 +394,46 @@ export function init(ctx) {
     panel = null;
     fab.setActive(false);
     window.clearInterval(tickTimer);
-    window.clearTimeout(refetchTimer);
     invalidateFetch(); // a response arriving after close must not touch the cache
   }
 
   // ---- events -------------------------------------------------------------------
   ctx.events.on('session:changed', function () {
-    clearCache(); // the previous account's messages, badge and in-flight /chat/nearby
+    clearCache(); // the previous account's messages, badge and in-flight fetch (the room stays)
     socket.connect(); // new session -> new socket
+    popupChat.close();
+    setMyPopup(null);
+    bubbles.clear();
+    updateBubbles();
+    bubbles.refresh();
     if (!view) return;
     const s = ctx.store.get();
     view.setOnline(null);
     view.setRole(s.me, s.context);
-    fetchNearby(true);
+    fetchMessages(true);
   });
 
   ctx.events.on('position:changed', function () {
-    socket.sendPosition();
-    const pos = ctx.store.get().position;
-    if (state.anchor && pos && ctx.geo.distanceM(state.anchor, pos) > CHAT_RESET_DISTANCE_M) {
-      resetArea();
-      return;
-    }
-    // Small move: keep the cache and the badge; refresh the open list (debounced),
-    // dropping the response of any fetch made for the previous position.
-    if (view) {
-      invalidateFetch();
-      scheduleRefetch();
-    }
+    socket.sendPosition(); // signed in: the server may answer with a "room" frame
+    scheduleRoomLookup(); // also for signed-out readers, who have no socket
+    bubbles.scheduleRefresh();
+    popupChat.onPositionChanged();
   });
 
   ctx.events.on('context:changed', function (payload) {
-    const context = payload && payload.context;
-    if (context && context.area_label) state.areaLabel = context.area_label;
     if (!view) return;
-    panel.setTitle(headerTitle());
-    view.setRole(ctx.store.get().me, context);
+    view.setRole(ctx.store.get().me, payload && payload.context);
   });
 
   ctx.events.on('mode:changed', function (payload) {
-    if (payload && payload.mode !== 'discover') ctx.ui.closePanel(PANEL_ID);
+    if (payload && payload.mode !== 'discover') {
+      ctx.ui.closePanel(PANEL_ID);
+      popupChat.close();
+    }
+    updateBubbles();
   });
 
   // session:changed already fired before features were initialised (main.js order).
   if (ctx.store.get().me) socket.connect();
+  updateBubbles();
 }

@@ -28,7 +28,7 @@ from . import config
 APP_TABLES = (
     "capsule_unlocks", "capsule_reactions", "capsule_comments", "capsules",
     "footprint_points", "footprint_imports",
-    "chat_messages", "reviews", "stamp_collections", "place_unlocks", "places", "merchants",
+    "chat_popup_messages", "chat_popups", "chat_messages", "reviews", "stamp_collections", "place_unlocks", "places", "merchants",
     "friend_requests", "friendships", "sessions", "users", "schema_migrations",
 )
 

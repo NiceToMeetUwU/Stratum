@@ -1,10 +1,16 @@
 // features/session/simulator.js — location simulator dock (development tool).
-// Presets from /presets, real GPS, "tap map to move", and a 4-direction nudge
+// Presets from /presets, live real GPS, "tap map to move", and a 4-direction nudge
 // pad (arrow keys work too while the dock is open and nothing else has focus).
+//
+// Live location: "Use real location" starts navigator.geolocation.watchPosition and
+// the dot follows the device until the user stops it or moves another way (preset,
+// nudge, tap). Fixes closer than LIVE_MIN_MOVE_M to the last applied one are skipped,
+// so GPS jitter does not refetch the map every second.
 
 import { setPosition } from './position.js';
 
 const NUDGE_M = 60;
+const LIVE_MIN_MOVE_M = 10;
 const KEY_OPEN = 'session.simOpen';
 const KEY_TAP = 'session.tapToMove';
 
@@ -39,7 +45,7 @@ export function createSimulator(ctx) {
     { class: 'select select--sm', id: 'sim-preset', 'on:change': onPresetChange },
     h('option', { value: '' }, t('session.sim.presetPlaceholder'))
   );
-  const gpsBtn = h('button', { type: 'button', class: 'btn btn--sm btn--ghost sim-gps', 'on:click': useRealLocation }, t('session.sim.gps'));
+  const gpsBtn = h('button', { type: 'button', class: 'btn btn--sm btn--ghost sim-gps', 'aria-pressed': 'false', 'on:click': toggleLive }, t('session.sim.gps'));
   const tapToggle = h('input', {
     type: 'checkbox',
     class: 'switch-input',
@@ -145,45 +151,68 @@ export function createSimulator(ctx) {
     presetSelect.value = ''; // the select is an action, not a state
   }
 
-  // Bumped when a GPS lookup starts and whenever the user moves another way, so a
-  // slow GPS fix that arrives after a manual move is ignored instead of teleporting.
-  let gpsSeq = 0;
+  // ---- live location ------------------------------------------------------------
+  // watchId is set while live; lastFix is the last position applied from GPS.
+  let watchId = null;
+  let lastFix = null;
 
-  function useRealLocation() {
+  function toggleLive() {
+    if (watchId !== null) stopLive();
+    else startLive();
+  }
+
+  function startLive() {
     if (!navigator.geolocation) {
       ctx.ui.toast(t('session.sim.gpsUnsupported'), { type: 'warning' });
       return;
     }
-    const seq = ++gpsSeq;
-    gpsBtn.disabled = true;
-    gpsBtn.textContent = t('session.sim.gpsLocating');
-    navigator.geolocation.getCurrentPosition(
-      function (pos) {
-        if (seq !== gpsSeq) return;
-        resetGpsBtn();
-        setPosition(ctx, pos.coords.latitude, pos.coords.longitude, 'gps', { fly: true, zoom: 16 });
-      },
-      function (err) {
-        if (seq !== gpsSeq) return;
-        resetGpsBtn();
-        ctx.ui.toast(t('session.sim.gpsFailed', { msg: err.message }), { type: 'error' });
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-    );
+    lastFix = null;
+    renderGpsBtn('locating');
+    watchId = navigator.geolocation.watchPosition(onFix, onGpsError,
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
   }
 
+  function stopLive() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    lastFix = null;
+    renderGpsBtn('off');
+  }
+
+  function onFix(pos) {
+    if (watchId === null) return; // a fix that raced stopLive()
+    const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    const first = !lastFix;
+    if (!first && ctx.geo.distanceM(lastFix, here) < LIVE_MIN_MOVE_M) return;
+    lastFix = here;
+    renderGpsBtn('live');
+    // The first fix flies there; later ones just move the dot (the camera follows
+    // when follow mode is on, see position.js).
+    setPosition(ctx, here.lat, here.lng, 'gps', first ? { fly: true, zoom: 16 } : null);
+  }
+
+  function onGpsError(err) {
+    if (watchId === null) return;
+    // Denied or unavailable: stop. A timeout just means no new fix yet: keep watching.
+    if (err.code === err.TIMEOUT && lastFix) return;
+    stopLive();
+    ctx.ui.toast(t('session.sim.gpsFailed', { msg: err.message }), { type: 'error' });
+  }
+
+  /** state: 'off' | 'locating' | 'live' */
+  function renderGpsBtn(state) {
+    gpsBtn.textContent = state === 'off' ? t('session.sim.gps')
+      : state === 'locating' ? t('session.sim.gpsLocating') : t('session.sim.gpsLive');
+    gpsBtn.classList.toggle('is-live', state !== 'off');
+    gpsBtn.setAttribute('aria-pressed', state === 'off' ? 'false' : 'true');
+    gpsBtn.title = state === 'off' ? '' : t('session.sim.gpsStop');
+  }
+
+  // Moving another way (preset, nudge, tap) ends live mode: the user took over.
   ctx.events.on('position:changed', function (payload) {
     if (payload && payload.source === 'gps') return;
-    if (gpsBtn.disabled) {
-      gpsSeq++; // a manual move supersedes the pending GPS lookup
-      resetGpsBtn();
-    }
+    if (watchId !== null) stopLive();
   });
-
-  function resetGpsBtn() {
-    gpsBtn.disabled = false;
-    gpsBtn.textContent = t('session.sim.gps');
-  }
 
   // Map tap → move (only when toggled on, and never while picking a location).
   leaflet.on('click', function (e) {

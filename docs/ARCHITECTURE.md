@@ -183,7 +183,7 @@ stratum/
   - A feature's own state keys use its prefix, for example `discover.category`, `footprints.hiddenUserIds`.
 - `events`: `events.on(name, fn)` returns an off function; `events.emit(name, payload)`. Standard events:
   - `session:changed` `{me}`: after sign-in / an account switch, and after shop sign-up turns the signed-in account into a merchant (Discover reloads `/me`, sets `me` and `context: null` in one `store.set`, then emits). The first one fires before any feature initializes (see "Boot order"). A switch is atomic: once the server has set the new cookie, the account's `me` (from `GET /me`, so it always matches the cookie), `friends` and `context: null` are set in a single `store.set` before the event is emitted, and a switch overtaken by a newer one emits nothing.
-  - `position:changed` `{lat, lng, source}`: the position changed (simulator, real GPS, tap on the map).
+  - `position:changed` `{lat, lng, source}`: the position changed (simulator, real GPS, tap on the map). With live location on, `source` is `gps` for every fix that moved at least 10 m; any other source ends live mode.
   - `context:changed` `{context}`: after the role / area was recomputed. `session/role.js` drops `/me/context` responses for a previous account or position, so `store.context` always matches the current account and position.
   - `mode:changed` `{mode, prev}`
   - `map:pick` `{lat, lng}`: a map tap while in `pickingLocation` mode (used to create capsules and merchant places).

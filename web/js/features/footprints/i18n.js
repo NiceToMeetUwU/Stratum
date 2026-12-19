@@ -35,6 +35,11 @@ const messages = {
     'footprints.details.empty.friends': 'No trips from friends yet.',
     'footprints.details.empty.me': 'No trips yet.',
     'footprints.details.friendsHint': 'Add friends in the account menu (top right) to see their trips here.',
+    'footprints.details.noneInView': 'No trips in this part of the map.',
+    'footprints.details.elsewhere': '{n} more trips elsewhere',
+    'footprints.details.elsewhere_one': '1 more trip elsewhere',
+    'footprints.details.showAll': 'Show all',
+    'footprints.details.onlyInView': 'Only trips in view',
 
     // trails & popups
     'footprints.trail.tip': '{name} · {title}',
@@ -197,6 +202,10 @@ const messages = {
     'footprints.details.empty.friends': '朋友還沒有分享旅程。',
     'footprints.details.empty.me': '還沒有旅程。',
     'footprints.details.friendsHint': '在右上角帳號選單加朋友，就能在這裡看到他們的旅程。',
+    'footprints.details.noneInView': '地圖這一帶沒有旅程。',
+    'footprints.details.elsewhere': '其他地方還有 {n} 趟旅程',
+    'footprints.details.showAll': '全部列出',
+    'footprints.details.onlyInView': '只列畫面中的旅程',
 
     // trails & popups
     'footprints.trail.tip': '{name}・{title}',
@@ -348,6 +357,10 @@ const messages = {
     'footprints.details.empty.friends': '友だちの旅はまだありません。',
     'footprints.details.empty.me': 'まだ旅がありません。',
     'footprints.details.friendsHint': '右上のアカウントメニューで友だちを追加すると、ここに友だちの旅が表示されます。',
+    'footprints.details.noneInView': '地図のこのあたりに旅はありません。',
+    'footprints.details.elsewhere': 'ほかの場所にあと{n}件の旅',
+    'footprints.details.showAll': 'すべて表示',
+    'footprints.details.onlyInView': '表示中の旅だけ',
 
     'footprints.trail.tip': '{name}・{title}',
     'footprints.visit.unnamed': '立ち寄り先',

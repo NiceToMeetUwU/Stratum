@@ -8,6 +8,7 @@
 //         markers.js  place pins on map.layer('discover.places')
 //         areas.js    area bubbles (place counts) on map.layer('discover.areas') beyond the pins
 //         detail.js   place detail panel (summary, reviews, review form)
+//         countdown.js an event's big countdown at the top of its detail panel
 //         merchant.js public merchant panel (+ profileCard)
 //         console.js  merchant dashboard (create / edit / delete places)
 //         join.js     shop sign-up for shop owners who are not a merchant yet (POST /merchant/join)
@@ -20,8 +21,8 @@
 //
 // What reloads /places: moving more than RELOAD_DISTANCE_M (or more than
 // LOCKED_RELOAD_M while a locked hidden gem is within LOCKED_WATCH_M, so walking
-// up to it reveals it), a session switch, the hidden-gem toggle and
-// data:changed {kind:'places'}. The category filter does NOT: /places loads every
+// up to it reveals it), a session switch, the hidden-gem toggle,
+// data:changed {kind:'places'} and 00:00 Japan time (the day's new hidden gems). The category filter does NOT: /places loads every
 // category (state.allPlaces) and the client picks the chosen one (state.places),
 // so the chips can show how many places each category has locally (within
 // RADIUS_M of the position) and sort by that count (toolbar.js).
@@ -39,7 +40,7 @@
 // session, a "You found a hidden gem" toast is shown.
 
 import { registerDiscoverMessages } from './i18n.js';
-import { CATEGORIES, hasEnded, isLocked, isUnverified, LOCKED_RELOAD_M, LOCKED_WATCH_M, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
+import { CATEGORIES, hasEnded, isLocked, isUnverified, LOCKED_RELOAD_M, LOCKED_WATCH_M, MIDNIGHT_GRACE_MS, msUntilJstMidnight, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
 import { createToolbar } from './toolbar.js';
 import { createMarkers } from './markers.js';
 import { createAreas } from './areas.js';
@@ -458,6 +459,23 @@ export function init(ctx) {
       reloadAreas();
     }, LIVE_DEBOUNCE_MS);
   });
+
+  // ---- the daily ranking (ARCHITECTURE §1 "Hidden gems & stamps") ---------------------
+  // The hidden gems are re-picked once a day at 00:00 Japan time. A map left open over
+  // midnight reloads then, MIDNIGHT_GRACE_MS late so the server's timer has ranked the
+  // new day (if it has not, this request ranks it: every Discover request checks first).
+  let midnightTimer = null;
+  function scheduleMidnightReload() {
+    clearTimeout(midnightTimer);
+    midnightTimer = setTimeout(function () {
+      state.lastLoadPos = null;
+      requestLoad(); // only fetches while Discover is shown; otherwise on the next onEnter
+      reloadAreas();
+      detail.refresh(); // an open place may have become, or stopped being, a hidden gem
+      scheduleMidnightReload();
+    }, msUntilJstMidnight(Date.now()) + MIDNIGHT_GRACE_MS);
+  }
+  scheduleMidnightReload();
 
   // session:changed already fired before features were initialised.
   syncSpotFab();

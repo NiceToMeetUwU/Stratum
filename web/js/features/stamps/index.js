@@ -28,6 +28,11 @@ const OVERVIEW_PANEL = 'stamps-all';
 const MIN_MOVE_M = 20;      // well below the 150 m collecting radius
 const CHECK_DELAY_MS = 400; // let simulator nudges and map taps settle
 const BUMP_MS = 700;
+// The day's stamps are re-picked at 00:00 Japan time (UTC+9, no daylight saving):
+// re-check a few seconds after it, so the badge and an open card show the new set.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const MIDNIGHT_GRACE_MS = 5000;
 
 export function init(ctx) {
   registerStampMessages();
@@ -228,6 +233,18 @@ export function init(ctx) {
     const kind = payload && payload.kind;
     if (kind === 'places' || kind === 'reviews') schedule(true);
   });
+
+  // A new day's stamps (see DAY_MS above): one timer, re-armed after each midnight.
+  let midnightTimer = null;
+  function scheduleMidnightCheck() {
+    clearTimeout(midnightTimer);
+    const now = Date.now();
+    midnightTimer = window.setTimeout(function () {
+      schedule(true);
+      scheduleMidnightCheck();
+    }, DAY_MS - ((now + JST_OFFSET_MS) % DAY_MS) + MIDNIGHT_GRACE_MS);
+  }
+  scheduleMidnightCheck();
 
   // The first check comes with main.js's position:changed {source:'init'}.
   renderFab();

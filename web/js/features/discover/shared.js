@@ -32,6 +32,13 @@ export const CATEGORIES = [
 export const EVENT = 'event';
 export const MAX_EVENT_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000; // Japan time is UTC+9 all year (no daylight saving)
+export const MIDNIGHT_GRACE_MS = 5000;   // reload this long after 00:00 JST (the daily ranking)
+
+/** Milliseconds from `now` (epoch ms) until the next 00:00 Japan time; never 0. */
+export function msUntilJstMidnight(now) {
+  return DAY_MS - ((now + JST_OFFSET_MS) % DAY_MS);
+}
 
 /** null for a normal place; for an event {endsAt (ms), ended, lastDay (its last 24 h)}. */
 export function eventTiming(place, now) {

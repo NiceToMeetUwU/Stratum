@@ -1,13 +1,16 @@
 // features/footprints/trails.js — draws trails into map.layer('footprints.trails').
 //
 // Each trail (= one import) becomes an L.featureGroup of
-//   - polylines in the owner's color, split where the walk "jumps"
-//     (time gap > 6 h or distance gap > 5 km, e.g. flights / separate days)
+//   - quiet dotted lines in the owner's color ("steps"), split where the walk "jumps"
+//     (time gap > 6 h or distance gap > 5 km, e.g. flights / separate days); under each,
+//     an invisible wide line takes hover and taps, so the thin dots stay easy to hit
 //   - small circle markers for visits, with a popup
 //   - for friends' points withheld by the server (farther than 5 km from you,
 //     ARCHITECTURE §1 "Unlock on site"): a soft circle + a bubble at trail.hint
 //     ("Jay was around here · Kyoto in autumn, 2023"); no route is drawn for them
-// Hovering a line highlights its trail; clicking selects it (others dim).
+// Hovering a line highlights its trail (drawn solid); clicking selects it (others dim).
+// Which trails are drawn is decided by the caller: setTrails / applyVisibility take a
+// predicate (filterbar.js trailFilter).
 
 import { formatPlaceDay } from './format.js';
 
@@ -18,9 +21,13 @@ const REVEAL_RADIUS_M = 5000; // FRIEND_TRAIL_REVEAL_RADIUS_M (server), shown in
 const HINT_AREA_M = 6000; // soft circle around a hint (the hint is rounded to ~11 km cells)
 const HINT_ZOOM = 12;
 
-const LINE_BASE = { weight: 4, opacity: 0.72 };
-const LINE_HOT = { weight: 6, opacity: 1 };
-const LINE_DIM = { weight: 3, opacity: 0.22 };
+// Round caps turn each very short dash into a dot: a trail reads as a line of steps.
+const LINE_BASE = { weight: 2.5, opacity: 0.5, dashArray: '0.1 6' };
+const LINE_HOT = { weight: 3.5, opacity: 0.95, dashArray: null }; // solid: the whole route at a glance
+const LINE_DIM = { weight: 2, opacity: 0.15, dashArray: '0.1 6' };
+const HIT_LINE = { weight: 16, opacity: 0 }; // transparent, but still takes pointer events
+const VISIT_RADIUS = 3.5;
+const VISIT_RADIUS_HOT = 5;
 
 /** Split time-ordered points into drawable runs (pure). */
 function splitSegments(points, distanceM) {
@@ -100,7 +107,7 @@ function hintKey(importId) {
 export function createTrailLayer(ctx) {
   const h = ctx.dom.h;
   const layer = ctx.map.layer('footprints.trails');
-  let entries = []; // [{trail, group, lines, casings, visits, hints, hintAreas}]
+  let entries = []; // [{trail, group, lines, visits, hints, hintAreas}]
   const markers = new Map(); // visitKey / hintKey -> marker (popup kept open across reloads)
   let hoverId = null;
   let selectedId = null;
@@ -114,22 +121,22 @@ export function createTrailLayer(ctx) {
     splitSegments(trail.points, ctx.geo.distanceM).forEach(function (seg) {
       if (seg.length < 2) return;
       const latlngs = seg.map(function (p) { return [p.lat, p.lng]; });
-      const casing = L.polyline(latlngs, { color: '#fffaf0', weight: 8, opacity: 0.5, interactive: false });
-      const line = L.polyline(latlngs, Object.assign({ color: color, lineCap: 'round', lineJoin: 'round', className: 'fp-trail-line' }, LINE_BASE));
-      line.bindTooltip(function () { return tooltipContent(trail); }, { sticky: true, direction: 'top', className: 'fp-trail-tip' });
-      line.on('mouseover', function () { setHover(trail.id); });
-      line.on('mouseout', function () { setHover(null); });
-      line.on('click', function (e) {
+      const line = L.polyline(latlngs, Object.assign({ color: color, lineCap: 'round', lineJoin: 'round', interactive: false, className: 'fp-trail-steps' }, LINE_BASE));
+      // fp-trail-line: footprints.css lets taps fall through it during a location pick.
+      const hit = L.polyline(latlngs, Object.assign({ color: color, lineCap: 'round', lineJoin: 'round', className: 'fp-trail-line' }, HIT_LINE));
+      hit.bindTooltip(function () { return tooltipContent(trail); }, { sticky: true, direction: 'top', className: 'fp-trail-tip' });
+      hit.on('mouseover', function () { setHover(trail.id); });
+      hit.on('mouseout', function () { setHover(null); });
+      hit.on('click', function (e) {
         // During a location pick, let the click reach the map (core/map.js resolves it).
         // CSS (footprints.css) normally makes trails click-through then; this is a fallback.
         if (ctx.store.get().pickingLocation) return;
         L.DomEvent.stopPropagation(e);
         select(selectedId === trail.id ? null : trail.id);
       });
-      entry.casings.push(casing);
       entry.lines.push(line);
-      entry.group.addLayer(casing);
       entry.group.addLayer(line);
+      entry.group.addLayer(hit);
     });
   }
 
@@ -138,7 +145,7 @@ export function createTrailLayer(ctx) {
     trail.points.forEach(function (p) {
       if (p.kind !== 'visit') return;
       const marker = L.circleMarker([p.lat, p.lng], {
-        radius: 6, color: '#ffffff', weight: 2, fillColor: color, fillOpacity: 1, className: 'fp-visit',
+        radius: VISIT_RADIUS, color: '#ffffff', weight: 1.5, fillColor: color, fillOpacity: 0.9, className: 'fp-visit',
       });
       marker.bindPopup(function () { return visitPopupContent(ctx, trail.user, trail.title, p); }, {
         className: 'fp-popup-wrap', maxWidth: 280, autoPanPaddingTopLeft: [24, 180],
@@ -191,7 +198,7 @@ export function createTrailLayer(ctx) {
 
   function buildEntry(trail) {
     const color = (trail.user && trail.user.color) || FALLBACK_COLOR;
-    const entry = { trail: trail, group: L.featureGroup(), lines: [], casings: [], visits: [], hints: [], hintAreas: [] };
+    const entry = { trail: trail, group: L.featureGroup(), lines: [], visits: [], hints: [], hintAreas: [] };
     addHint(entry, color); // first: returned points and their dots sit on top of the soft circle
     addSegments(entry, color);
     addVisits(entry, color); // after lines so dots sit on top
@@ -209,8 +216,10 @@ export function createTrailLayer(ctx) {
       const dim = !!selectedId && !hot;
       const lineStyle = hot ? LINE_HOT : dim ? LINE_DIM : LINE_BASE;
       entry.lines.forEach(function (l) { l.setStyle(lineStyle); });
-      entry.casings.forEach(function (c) { c.setStyle({ opacity: dim ? 0.12 : 0.5 }); });
-      entry.visits.forEach(function (v) { v.setStyle({ fillOpacity: dim ? 0.35 : 1, opacity: dim ? 0.4 : 1 }); });
+      entry.visits.forEach(function (v) {
+        v.setStyle({ fillOpacity: dim ? 0.3 : 0.9, opacity: dim ? 0.35 : 1 });
+        v.setRadius(hot ? VISIT_RADIUS_HOT : VISIT_RADIUS);
+      });
       entry.hintAreas.forEach(function (a) { a.setStyle({ opacity: dim ? 0.15 : 0.45, fillOpacity: dim ? 0.03 : 0.07 }); });
       entry.hints.forEach(function (m) {
         const el = m.getElement();
@@ -242,15 +251,15 @@ export function createTrailLayer(ctx) {
     raiseSelected();
   }
 
-  /** Replace every trail. hiddenUserIds: owners to keep off the map. */
-  function setTrails(trails, hiddenUserIds) {
+  /** Replace every trail. isShownTrail(trail) → bool decides which are drawn. */
+  function setTrails(trails, isShownTrail) {
     const openKey = openPopupKey(); // a reload after panning must not close the visit popup
     layer.clearLayers();
     markers.clear();
     hoverId = null;
     if (selectedId && !trails.some(function (tr) { return tr.id === selectedId; })) selectedId = null;
     entries = trails.map(buildEntry);
-    applyVisibility(hiddenUserIds);
+    applyVisibility(isShownTrail);
     const reopen = openKey ? markers.get(openKey) : null;
     if (reopen && ctx.map.leaflet && ctx.map.leaflet.hasLayer(reopen)) reopen.openPopup();
   }
@@ -261,11 +270,10 @@ export function createTrailLayer(ctx) {
     return key;
   }
 
-  function applyVisibility(hiddenUserIds) {
-    const hidden = hiddenUserIds || [];
+  /** Draw exactly the trails for which isShownTrail(trail) is true. */
+  function applyVisibility(isShownTrail) {
     entries.forEach(function (entry) {
-      const off = hidden.indexOf(entry.trail.user.id) >= 0;
-      if (off) {
+      if (!isShownTrail(entry.trail)) {
         layer.removeLayer(entry.group);
         if (selectedId === entry.trail.id) selectedId = null;
       } else if (!isShown(entry)) {

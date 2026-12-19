@@ -8,8 +8,9 @@ const messages = {
   en: {
     'capsules.fab': 'Leave a capsule',
     'capsules.chip': '💌 {n}',
-    'capsules.chipLabel': 'Time capsules from you and your friends: {n}. Open the list',
-    'capsules.chipLabelPublic': 'Time capsules from you, your friends and strangers nearby: {n}. Open the list',
+    'capsules.chipLabel.all': 'Capsules from you, your friends and people nearby: {n}. Open the list',
+    'capsules.chipLabel.friends': 'Capsules from your friends: {n}. Open the list',
+    'capsules.chipLabel.me': 'Your capsules: {n}. Open the list',
     'capsules.loadFailed': "Couldn't load time capsules",
 
     'capsules.unlocked': 'You unlocked "{title}", a capsule {name} left here',
@@ -20,10 +21,11 @@ const messages = {
 
     // list panel
     'capsules.list.title': '💌 Time capsules',
-    'capsules.list.intro': 'Capsules you and your friends left around the world. Each one only opens on the spot where it was left.',
-    'capsules.list.introPublic': 'Capsules you and your friends left around the world, plus strangers\' public ones (🌐) within 10 km. Each one only opens on the spot where it was left.',
+    'capsules.list.intro.all': 'Yours, your friends\', and public ones (🌐) from people within 10 km. Each opens only where it was left.',
+    'capsules.list.intro.friends': 'Your friends\' capsules. Each opens only where it was left.',
+    'capsules.list.intro.me': 'Your capsules. Each opens only where you left it.',
     'capsules.list.empty': 'No capsules yet. Go somewhere you love and leave one for a friend, or for your future self!',
-    'capsules.list.create': '✉️ Leave a capsule here',
+    'capsules.list.create': '✍️ Leave a capsule here',
     'capsules.list.away': '{distance} away',
     'capsules.list.here': "You're here",
     'capsules.list.hasPhoto': 'Has a photo',
@@ -78,7 +80,7 @@ const messages = {
     'capsules.deleteFailed': "Couldn't delete the capsule",
 
     // create form
-    'capsules.form.title': '✉️ Leave a time capsule',
+    'capsules.form.title': '✍️ Leave a time capsule',
     'capsules.form.intro': 'Write to the next friend who comes here, or to your future self. Only someone standing on this spot can open it.',
     'capsules.form.fieldTitle': 'Title',
     'capsules.form.titlePlaceholder': 'e.g. For whoever comes here next',
@@ -133,8 +135,9 @@ const messages = {
   'zh-TW': {
     'capsules.fab': '留下膠囊',
     'capsules.chip': '💌 {n}',
-    'capsules.chipLabel': '附近與朋友的時空膠囊：{n} 個，點擊查看列表',
-    'capsules.chipLabelPublic': '你、朋友和附近陌生人的時空膠囊：{n} 個，點擊查看列表',
+    'capsules.chipLabel.all': '你、朋友和附近的人留下的膠囊：{n} 個，打開列表',
+    'capsules.chipLabel.friends': '朋友留下的膠囊：{n} 個，打開列表',
+    'capsules.chipLabel.me': '你的膠囊：{n} 個，打開列表',
     'capsules.loadFailed': '無法載入時空膠囊',
 
     'capsules.unlocked': '你解鎖了{name}留下的膠囊「{title}」',
@@ -145,10 +148,11 @@ const messages = {
 
     // list panel
     'capsules.list.title': '💌 時空膠囊',
-    'capsules.list.intro': '你和朋友留在各地的膠囊，要走到現場才打得開。',
-    'capsules.list.introPublic': '你和朋友留在各地的膠囊，加上 10 公里內陌生人的公開膠囊（🌐），都要走到現場才打得開。',
+    'capsules.list.intro.all': '你的、朋友的，還有 10 公里內其他人的公開膠囊（🌐），都要走到現場才打得開。',
+    'capsules.list.intro.friends': '朋友留下的膠囊，要走到現場才打得開。',
+    'capsules.list.intro.me': '你留下的膠囊，要回到現場才打得開。',
     'capsules.list.empty': '還沒有膠囊。走到喜歡的地方，留一個給朋友或未來的自己吧！',
-    'capsules.list.create': '✉️ 在這裡留下膠囊',
+    'capsules.list.create': '✍️ 在這裡留下膠囊',
     'capsules.list.away': '距離 {distance}',
     'capsules.list.here': '就在這裡',
     'capsules.list.hasPhoto': '附有照片',
@@ -203,7 +207,7 @@ const messages = {
     'capsules.deleteFailed': '刪除失敗',
 
     // create form
-    'capsules.form.title': '✉️ 留下時空膠囊',
+    'capsules.form.title': '✍️ 留下時空膠囊',
     'capsules.form.intro': '寫給下次來到這裡的朋友，或未來的自己。只有走到現場的人才打得開。',
     'capsules.form.fieldTitle': '標題',
     'capsules.form.titlePlaceholder': '例如：給下次來這裡的你',
@@ -258,8 +262,9 @@ const messages = {
   ja: {
     'capsules.fab': 'カプセルを残す',
     'capsules.chip': '💌 {n}',
-    'capsules.chipLabel': 'あなたと友だちのタイムカプセル：{n}個。一覧を開く',
-    'capsules.chipLabelPublic': 'あなたと友だち、近くのほかの人のタイムカプセル：{n}個。一覧を開く',
+    'capsules.chipLabel.all': 'あなたと友だち、近くの人のカプセル：{n}個。一覧を開く',
+    'capsules.chipLabel.friends': '友だちのカプセル：{n}個。一覧を開く',
+    'capsules.chipLabel.me': 'あなたのカプセル：{n}個。一覧を開く',
     'capsules.loadFailed': 'タイムカプセルを読み込めませんでした',
 
     'capsules.unlocked': '{name}がここに残したカプセル「{title}」が開きました',
@@ -269,10 +274,11 @@ const messages = {
     'capsules.signInFirst': 'タイムカプセルを使うには、ログインしてください',
 
     'capsules.list.title': '💌 タイムカプセル',
-    'capsules.list.intro': 'あなたと友だちが世界中に残したカプセルです。どれも、残された場所でしか開けません。',
-    'capsules.list.introPublic': 'あなたと友だちが世界中に残したカプセルと、10 km以内にある、ほかの人の公開カプセル（🌐）です。どれも、残された場所でしか開けません。',
+    'capsules.list.intro.all': 'あなたと友だちのカプセル、10 km以内のほかの人の公開カプセル（🌐）です。どれも残された場所でしか開けません。',
+    'capsules.list.intro.friends': '友だちのカプセルです。どれも残された場所でしか開けません。',
+    'capsules.list.intro.me': 'あなたのカプセルです。残した場所でしか開けません。',
     'capsules.list.empty': 'まだカプセルがありません。好きな場所へ行って、友だちや未来の自分にカプセルを残しましょう！',
-    'capsules.list.create': '✉️ ここにカプセルを残す',
+    'capsules.list.create': '✍️ ここにカプセルを残す',
     'capsules.list.away': '{distance}先',
     'capsules.list.here': 'ここにあります',
     'capsules.list.hasPhoto': '写真あり',
@@ -323,7 +329,7 @@ const messages = {
     'capsules.deleted': 'カプセルを削除しました',
     'capsules.deleteFailed': 'カプセルを削除できませんでした',
 
-    'capsules.form.title': '✉️ タイムカプセルを残す',
+    'capsules.form.title': '✍️ タイムカプセルを残す',
     'capsules.form.intro': '次にここへ来る友だちや、未来の自分に向けて書きましょう。この場所に立った人だけが開けます。',
     'capsules.form.fieldTitle': 'タイトル',
     'capsules.form.titlePlaceholder': '例：次にここへ来る人へ',

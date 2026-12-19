@@ -25,11 +25,11 @@ A 5 to 8 minute walkthrough of the seeded story (ARCHITECTURE §6). Every step u
    - Jay's (orange) and Mika's (pink) trails around the neighbourhood.
 4. Open the capsule list (💌). **"Thank you for the weekend, An"** from Mika is already open, because it was left around the corner. Read it, the comments (An's reply, Jay's), and add a reaction.
 
-5. **Strangers' capsules (opt-in).** Tap the **🌐 Strangers** chip in the Footprints bar. A toast says how many public capsules from strangers are nearby; they appear as teal pins with a small globe, below your friends' ones.
+5. **Strangers' capsules.** The Footprints bar starts on **All**: you, your friends and strangers' public capsules nearby. Tap **Friends** or **Me** to narrow it, and **All** again: a toast says how many public capsules from strangers are nearby; they appear as teal pins with a small globe, below your friends' ones. **👣 Trails** off leaves only the capsules.
    - **"New to Shimokita? Start here"** is An's own **public** capsule by the station. Open it: Noor (a traveler from Kuala Lumpur) and Sora (a local skater) replied, strangers talking to each other through a capsule.
    - Sora's "The skate lane to Daita" (~680 m), Noor's "Three weeks in a six-tatami room" (~530 m) and Sora's "Plum blossoms come first" (~1.1 km) show as approximate circles until you are on site: walk into a circle and that capsule opens.
    - Tap the chip again to go back to friends only. The choice is remembered on the device; it starts off.
-   - Leave a capsule (✉️): the **Who can see it** control now has **🌐 Public**, with a note that strangers see your name and avatar.
+   - Leave a capsule (✍️): the **Who can see it** control now has **🌐 Public**, with a note that strangers see your name and avatar.
 
 ## 2. Walk to a friend's secret (Yoyogi-Uehara)
 
@@ -40,7 +40,7 @@ A 5 to 8 minute walkthrough of the seeded story (ARCHITECTURE §6). Every step u
 
 ## 3. Far-away memories stay a mystery
 
-1. In Footprints, tap **All trips**. Jay's 2023 Kyoto trip shows only as a bubble: **"Jay was around here · Kyoto"**. Tap it: his trail appears when you are within 5 km.
+1. In Footprints, open **Trips ▾** and tap **Zoom to all** (the list also turns single people or trips on and off; 📍 flies to one). Jay's 2023 Kyoto trip shows only as a bubble: **"Jay was around here · Kyoto"**. Tap it: his trail appears when you are within 5 km.
 2. That is the hook for the trip.
 
 ## 4. Kyoto: Fushimi Inari, An's first time
@@ -53,7 +53,7 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
    - The **Locals & shops** filter hides travelers (your own messages always show). Jump more than 10 km away and the chat starts fresh for the new area.
 4. **Footprints**: Jay's 2023 trail is drawn now (you are within 5 km), with the memory card "Jay was near here 3 years ago".
 5. Capsules: **"For whoever comes to Fushimi next"** (Jay, Nov 2023) opens here. Nobody from An's side has answered it yet: leave a comment as An.
-6. With **🌐 Strangers** on: Noor's **"Count the keys"** opens at the station, with a stranger-to-stranger thread (Leo found a fox holding a ball). Elena's **"Golden hour at Yotsutsuji"** is an approximate circle about 1 km up the mountain: climb east into the circle and it opens. Mika, An's friend, already left a comment there.
+6. Under **All**: Noor's **"Count the keys"** opens at the station, with a stranger-to-stranger thread (Leo found a fox holding a ball). Elena's **"Golden hour at Yotsutsuji"** is an approximate circle about 1 km up the mountain: climb east into the circle and it opens. Mika, An's friend, already left a comment there.
 
 ## 5. Optional extras
 
@@ -69,10 +69,10 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 A second set of demo accounts lives east and south of An (ARCHITECTURE §6 "Second cast"). Switch to them from the avatar menu.
 
 - As **Tomás** at preset **Tokyo · Ookayama**: you're a local (home). The chat is busy with Sam asking about Senzoku-ike and Haru answering. The hidden gem **Shimizukubo Benzaiten**, about 460 m north, is already revealed.
-- Switch to **Sam** (a stranger to Tomás) at the same preset, turn **🌐 Strangers** on and walk north to the shrine: Tomás's public capsule "If you found the waterfall" opens on the spot, with comments from Kenji and Megan.
+- Switch to **Sam** (a stranger to Tomás) at the same preset, keep the bar on **All** and walk north to the shrine: Tomás's public capsule "If you found the waterfall" opens on the spot, with comments from Kenji and Megan.
 - Preset **Funabashi · station** as Tomás: now he's a traveler. His friend Megan answers the clam-digging question in the chat. In Footprints, his "Clam digging in Funabashi with Megan" trail and Megan's own walks (as friends) show up.
 - As **Yui** at **Tokyo · Jiyugaoka**: the greenway, Kumano Shrine and Okusawa Shrine's straw serpent. Her friend Kenji's private capsule "To me, a year from now" stays invisible to her.
-- As **An**, with **🌐 Strangers** on at home: Tomás's and Yui's public capsules are listed about 6 km away. That's where the two casts meet.
+- As **An**, under **All** at home: Tomás's and Yui's public capsules are listed about 6 km away. That's where the two casts meet.
 
 ## Reset
 

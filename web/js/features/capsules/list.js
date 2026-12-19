@@ -2,7 +2,7 @@
 // capsule list panel (all visible capsules, nearest first).
 // The toolbar is shared with the footprints feature: we only add/remove OUR element.
 
-import { GLYPHS, PANEL_IDS, STRANGERS_KEY, capsuleStatus, formatAway, isApprox } from './util.js';
+import { GLYPHS, PANEL_IDS, capsuleStatus, formatAway, isApprox, scopeOf } from './util.js';
 
 const CHIP_CLASS = 'capsule-toolbar-chip';
 
@@ -38,7 +38,7 @@ export function createList(feature) {
 
   function renderChip() {
     countEl.textContent = t('capsules.chip', { n: latest.length });
-    chip.setAttribute('aria-label', t(withStrangers() ? 'capsules.chipLabelPublic' : 'capsules.chipLabel', { n: latest.length }));
+    chip.setAttribute('aria-label', t('capsules.chipLabel.' + scopeOf(ctx.store.get()), { n: latest.length }));
     const unlocked = latest.some(function (c) { return c.is_unlocked; });
     chip.classList.toggle('has-unlocked', unlocked);
   }
@@ -64,11 +64,10 @@ export function createList(feature) {
   function renderPanel() {
     if (!panelBody) return;
     ctx.dom.clear(panelBody);
-    panelBody.appendChild(h('p', { class: 'capsule-list-intro' },
-      t(withStrangers() ? 'capsules.list.introPublic' : 'capsules.list.intro')));
+    panelBody.appendChild(h('p', { class: 'capsule-list-intro' }, t('capsules.list.intro.' + scopeOf(ctx.store.get()))));
     if (!latest.length) {
       panelBody.appendChild(h('div', { class: 'empty-state capsule-list-empty' },
-        h('div', { class: 'capsule-list-empty-icon', 'aria-hidden': 'true' }, '✉️'),
+        h('div', { class: 'capsule-list-empty-icon', 'aria-hidden': 'true' }, '💌'),
         h('p', null, t('capsules.list.empty'))));
     } else {
       panelBody.appendChild(h('ul', { class: 'capsule-list-items' }, latest.map(itemView)));
@@ -78,11 +77,6 @@ export function createList(feature) {
       class: 'btn btn--primary btn--block capsule-list-create',
       'on:click': function () { feature.openCreate(); },
     }, t('capsules.list.create')));
-  }
-
-  /** The list holds strangers' public capsules too (shared key, set by Footprints). */
-  function withStrangers() {
-    return !!ctx.store.get()[STRANGERS_KEY];
   }
 
   function itemView(c) {

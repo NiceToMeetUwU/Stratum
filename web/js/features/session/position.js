@@ -70,7 +70,7 @@ export function createFollow(ctx) {
   locateFab.el.classList.add('session-locate');
   // dragstart only fires for user gestures, never for flyTo / panTo.
   leaflet.on('dragstart', function () { setFollowing(ctx, false); });
-  // Other features move the camera too ("All trips", "Show on map"): once a move
+  // Other features move the camera too ("Zoom to all", "Show on map"): once a move
   // ends with the user off-centre, offer the locate button.
   leaflet.on('moveend', function () {
     const pos = ctx.store.get().position;
@@ -88,7 +88,7 @@ export function setPosition(ctx, lat, lng, source, opts) {
   const options = opts || {};
   const previous = ctx.store.get().position;
   // Another feature may have moved the camera (flyTo for "Show on map", fitBounds
-  // for "All trips"). If the user's previous spot is no longer near the middle of
+  // for "Zoom to all"). If the user's previous spot is no longer near the middle of
   // the screen, they are looking at something else: stop following, don't yank.
   if (following && previous && !options.fly && !nearCentre(ctx.map.leaflet, previous)) {
     setFollowing(ctx, false);

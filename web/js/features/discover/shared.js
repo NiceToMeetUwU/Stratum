@@ -40,6 +40,11 @@ export function msUntilJstMidnight(now) {
   return DAY_MS - ((now + JST_OFFSET_MS) % DAY_MS);
 }
 
+/** The Japan-time day of `now` (epoch ms) as a day number: it changes at 00:00 JST. */
+export function jstDay(now) {
+  return Math.floor((now + JST_OFFSET_MS) / DAY_MS);
+}
+
 /** null for a normal place; for an event {endsAt (ms), ended, lastDay (its last 24 h)}. */
 export function eventTiming(place, now) {
   if (!place || !place.expires_at) return null;

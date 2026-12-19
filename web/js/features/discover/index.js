@@ -40,7 +40,7 @@
 // session, a "You found a hidden gem" toast is shown.
 
 import { registerDiscoverMessages } from './i18n.js';
-import { CATEGORIES, hasEnded, isLocked, isUnverified, LOCKED_RELOAD_M, LOCKED_WATCH_M, MIDNIGHT_GRACE_MS, msUntilJstMidnight, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
+import { CATEGORIES, hasEnded, isLocked, isUnverified, LOCKED_RELOAD_M, LOCKED_WATCH_M, jstDay, MIDNIGHT_GRACE_MS, msUntilJstMidnight, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
 import { createToolbar } from './toolbar.js';
 import { createMarkers } from './markers.js';
 import { createAreas } from './areas.js';
@@ -464,18 +464,32 @@ export function init(ctx) {
   // The hidden gems are re-picked once a day at 00:00 Japan time. A map left open over
   // midnight reloads then, MIDNIGHT_GRACE_MS late so the server's timer has ranked the
   // new day (if it has not, this request ranks it: every Discover request checks first).
+  // A sleeping device runs no timers, so coming back into view checks the day as well.
+  let shownDay = jstDay(Date.now());
+  function onNewDay() {
+    const today = jstDay(Date.now());
+    if (today === shownDay) return;
+    shownDay = today;
+    if (!store.get().me) return; // signed out: the next sign-in loads afresh anyway
+    // Yesterday's locked gems may simply not be gems today: no "you found it" toasts.
+    state.lockBaseline = false;
+    state.lastLoadPos = null;
+    requestLoad(); // only fetches while Discover is shown; otherwise on the next onEnter
+    reloadAreas();
+    detail.refresh(); // an open place may have become, or stopped being, a hidden gem
+  }
   let midnightTimer = null;
   function scheduleMidnightReload() {
     clearTimeout(midnightTimer);
     midnightTimer = setTimeout(function () {
-      state.lastLoadPos = null;
-      requestLoad(); // only fetches while Discover is shown; otherwise on the next onEnter
-      reloadAreas();
-      detail.refresh(); // an open place may have become, or stopped being, a hidden gem
+      onNewDay();
       scheduleMidnightReload();
     }, msUntilJstMidnight(Date.now()) + MIDNIGHT_GRACE_MS);
   }
   scheduleMidnightReload();
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') onNewDay();
+  });
 
   // session:changed already fired before features were initialised.
   syncSpotFab();

@@ -234,17 +234,29 @@ export function init(ctx) {
     if (kind === 'places' || kind === 'reviews') schedule(true);
   });
 
-  // A new day's stamps (see DAY_MS above): one timer, re-armed after each midnight.
+  // A new day's stamps (see DAY_MS above): one timer, re-armed after each midnight, and a
+  // check when the page comes back into view (a sleeping device runs no timers).
+  function jstDay(now) { return Math.floor((now + JST_OFFSET_MS) / DAY_MS); }
+  let shownDay = jstDay(Date.now());
+  function onNewDay() {
+    const today = jstDay(Date.now());
+    if (today === shownDay) return;
+    shownDay = today;
+    schedule(true); // runCheck does nothing while signed out
+  }
   let midnightTimer = null;
   function scheduleMidnightCheck() {
     clearTimeout(midnightTimer);
     const now = Date.now();
     midnightTimer = window.setTimeout(function () {
-      schedule(true);
+      onNewDay();
       scheduleMidnightCheck();
     }, DAY_MS - ((now + JST_OFFSET_MS) % DAY_MS) + MIDNIGHT_GRACE_MS);
   }
   scheduleMidnightCheck();
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') onNewDay();
+  });
 
   // The first check comes with main.js's position:changed {source:'init'}.
   renderFab();

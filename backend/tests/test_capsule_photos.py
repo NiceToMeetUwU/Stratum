@@ -16,6 +16,7 @@ from backend.app.core.areas import preset_by_id
 from backend.app.core.config import CAPSULE_PHOTO_BUCKET, CAPSULE_PHOTO_MAX_BYTES
 from backend.app.features.capsules import photos, service
 from conftest import API, at
+from test_capsule_gif import ANIMATED_CLEAN, ANIMATED_DIRTY, MINIMAL as GIF
 
 FUSHIMI = preset_by_id("kyoto_fushimi")
 HOME = preset_by_id("home_shimokita")
@@ -38,10 +39,16 @@ def b64(data: bytes) -> str:
 # ---- photos.decode (pure) -----------------------------------------------------
 @pytest.mark.parametrize("data, content_type, ext", [
     (JPEG, "image/jpeg", "jpg"), (_png(), "image/png", "png"), (WEBP, "image/webp", "webp"),
+    (GIF, "image/gif", "gif"),
 ])
 def test_decode_detects_type_from_bytes(data, content_type, ext):
     photo = photos.decode(b64(data))
     assert photo == photos.Photo(data, content_type, ext)
+
+
+def test_decode_strips_gif_metadata_but_keeps_the_animation():
+    photo = photos.decode("data:image/gif;base64," + b64(ANIMATED_DIRTY))
+    assert photo == photos.Photo(ANIMATED_CLEAN, "image/gif", "gif")
 
 
 def test_decode_accepts_data_url_whatever_type_it_claims():
@@ -51,6 +58,7 @@ def test_decode_accepts_data_url_whatever_type_it_claims():
 
 @pytest.mark.parametrize("value, message", [
     (b64(b"GIF89a" + b"\x00" * 20), photos.NOT_AN_IMAGE),
+    (b64(GIF[:-3]), photos.NOT_AN_IMAGE),
     (b64(b"<svg xmlns='http://www.w3.org/2000/svg'/>"), photos.NOT_AN_IMAGE),
     ("not base64 !!", photos.BAD_ENCODING),
     ("data:image/jpeg;base64", photos.BAD_ENCODING),
@@ -141,6 +149,13 @@ def test_create_with_photo_uploads_and_returns_signed_url(fake_storage, make_cap
     assert c["photo_url"] == f"https://storage.test/{bucket}/{path}?expires={config.PHOTO_URL_TTL_S}"
     row = db.execute("SELECT photo_path FROM capsules WHERE id = ?", (c["id"],)).fetchone()
     assert row["photo_path"] == path
+
+
+def test_create_with_gif_stores_it_without_metadata(fake_storage, make_capsule):
+    c = make_capsule(photo={"data": "data:image/gif;base64," + b64(ANIMATED_DIRTY)})
+    [(bucket, path)] = fake_storage.objects
+    assert path.startswith(c["id"] + "/") and path.endswith(".gif")
+    assert fake_storage.objects[(bucket, path)] == (ANIMATED_CLEAN, "image/gif")
 
 
 def test_create_without_photo(fake_storage, make_capsule):

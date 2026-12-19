@@ -2,7 +2,8 @@
 
 A capsule may carry one photo (docs/API.md "capsules"). The client sends it as
 base64 (optionally a data: URL); the type is detected from the bytes, never
-trusted from the client. Photos live in the private CAPSULE_PHOTO_BUCKET of
+trusted from the client. A GIF is kept as uploaded (so it stays animated) but
+rebuilt without its metadata extensions (gif.sanitize). Photos live in the private CAPSULE_PHOTO_BUCKET of
 Supabase Storage at "<capsule_id>/<photo_id>.<ext>".
 """
 import base64
@@ -11,9 +12,10 @@ from typing import NamedTuple
 
 from ...core.config import CAPSULE_PHOTO_MAX_BYTES
 from ...core.ids import new_id
+from . import gif
 
 TOO_LARGE = f"The photo is too large: at most {CAPSULE_PHOTO_MAX_BYTES // (1024 * 1024)} MB"
-NOT_AN_IMAGE = "The photo must be a JPEG, PNG or WebP image"
+NOT_AN_IMAGE = "The photo must be a JPEG, PNG, WebP or GIF image"
 BAD_ENCODING = "The photo data is not valid base64"
 
 
@@ -30,6 +32,8 @@ def _sniff(data: bytes):
         return "image/png", "png"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp", "webp"
+    if data[:6] in gif.HEADERS:
+        return "image/gif", "gif"
     return None
 
 
@@ -52,6 +56,11 @@ def decode(value: str) -> Photo:
     kind = _sniff(data)
     if kind is None:
         raise ValueError(NOT_AN_IMAGE)
+    if kind[1] == "gif":
+        try:
+            data = gif.sanitize(data)  # drops comments, XMP and other extensions
+        except gif.GifError:
+            raise ValueError(NOT_AN_IMAGE) from None
     return Photo(data, kind[0], kind[1])
 
 

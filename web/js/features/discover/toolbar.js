@@ -6,8 +6,9 @@ import { CATEGORIES, RADIUS_M } from './shared.js';
 const READY_VISIBLE_MS = 3500;
 
 /**
- * opts: { getFilter() → {category, hiddenOnly}, onChange({category?, hiddenOnly?}), onRetry() }
- * → { render(), setStatus(kind, n) }
+ * opts: { getFilter() → {category, hiddenOnly}, onChange({category?, hiddenOnly?}), onRetry(),
+ *         onNearest(nearest) }
+ * → { render(), setStatus(kind, n, nearest) }
  */
 export function createToolbar(ctx, opts) {
   const h = ctx.dom.h;
@@ -64,8 +65,11 @@ export function createToolbar(ctx, opts) {
     gemChip.setAttribute('aria-pressed', filter.hiddenOnly ? 'true' : 'false');
   }
 
-  /** kind: 'loading' | 'ready' | 'empty' | 'error'. `n` = number of places when ready. */
-  function setStatus(kind, n) {
+  /**
+   * kind: 'loading' | 'ready' | 'empty' | 'error'. `n` = number of places when ready.
+   * `nearest` ({name, distance_m, area} | null): with 'empty', a button to show that area.
+   */
+  function setStatus(kind, n, nearest) {
     window.clearTimeout(hideTimer);
     // The count is informative but not essential: let it fade out to free the map.
     if (kind === 'ready') hideTimer = window.setTimeout(function () { status.hidden = true; }, READY_VISIBLE_MS);
@@ -81,6 +85,13 @@ export function createToolbar(ctx, opts) {
       status.appendChild(h('span', null, t('discover.status.count', { n: n })));
     } else if (kind === 'empty') {
       status.appendChild(h('span', null, filtered ? t('discover.status.emptyFiltered') : t('discover.status.empty', { km: RADIUS_M / 1000 })));
+      if (nearest) {
+        status.appendChild(h('button', {
+          type: 'button',
+          class: 'discover-status-nearest',
+          'on:click': function () { opts.onNearest(nearest); },
+        }, t('discover.status.nearest', { name: nearest.name, dist: ctx.geo.formatDistance(nearest.distance_m) })));
+      }
     } else if (kind === 'error') {
       status.appendChild(h('button', { type: 'button', class: 'discover-status-retry', 'on:click': opts.onRetry }, '⚠️ ' + t('discover.status.error')));
     } else {

@@ -83,6 +83,19 @@ class PlacesOut(BaseModel):
     places: List[Place]
 
 
+class Area(BaseModel):
+    """Places per area for the map's area markers; lat/lng = mean of their public positions."""
+
+    label: Optional[str] = None  # a known area (core/areas.py); null for a cell outside them
+    lat: float
+    lng: float
+    count: int
+
+
+class AreasOut(BaseModel):
+    areas: List[Area]
+
+
 class PlaceDetailOut(BaseModel):
     place: Place
     merchant: Optional[Merchant] = None  # null when the place is a locked hidden gem

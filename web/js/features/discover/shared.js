@@ -115,23 +115,6 @@ export function distanceFromMe(ctx, place) {
   return place.distance_m;
 }
 
-/**
- * Parse "early morning, free, family" → ['early morning', 'free', 'family'].
- * Also splits on the full-width comma (U+FF0C) and the ideographic comma (U+3001)
- * that zh-TW keyboards produce.
- */
-export function parseTags(text) {
-  const seen = {};
-  return String(text || '')
-    .split(/[,\uFF0C\u3001]/)
-    .map(function (s) { return s.trim(); })
-    .filter(function (s) {
-      if (!s || seen[s]) return false;
-      seen[s] = true;
-      return true;
-    });
-}
-
 /** Emoji in a category-coloured circle (cards and headers); "?" for a locked hidden gem. */
 export function categoryIcon(ctx, category, size, locked) {
   return ctx.dom.h(

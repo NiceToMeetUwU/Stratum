@@ -105,13 +105,15 @@ def _viewer_merchant_id(conn: Connection, user: Optional[Dict[str, Any]]) -> Opt
 
 
 class _Viewer:
-    """Who is looking: the merchant they own (always sees its places) and the gems
-    they unlocked before (permanent unlocks, ARCHITECTURE §1). Anonymous: neither."""
+    """Who is looking: the merchant they own (always sees its places), and the gems they
+    unlocked before (permanent unlocks, ARCHITECTURE §1) plus the local spots they added
+    (always revealed to them, like a shop's places). Anonymous: none of these."""
 
     def __init__(self, conn: Connection, user: Optional[Dict[str, Any]]) -> None:
         self.user = user
         self.merchant_id = _viewer_merchant_id(conn, user)
-        self.unlocked = unlocks.unlocked_ids(conn, "place", user["id"]) if user else frozenset()
+        self.unlocked = (unlocks.unlocked_ids(conn, "place", user["id"]) | service.own_spot_ids(conn, user["id"])
+                         if user else frozenset())
 
     def remember(self, conn: Connection, places: List[Dict[str, Any]]) -> None:
         """Store the gems these places show revealed for the first time (signed-in only)."""

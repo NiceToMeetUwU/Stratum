@@ -255,3 +255,36 @@ Implementation details (capsules):
 - **`open_at`**: optional; omit it, or send `null` or `""`, for no time lock (the capsule opens as soon as someone is on site). When given it must be **strictly in the future at creation time**, otherwise 422 with `"open_at must be in the future. Leave it empty if the capsule should open as soon as someone is on site"`. Any ISO 8601 date or datetime is accepted and stored as UTC ISO (milliseconds + `Z`); a date-only value (`2099-01-01`) means UTC midnight, so today's date is rejected. The web client sends a full ISO UTC datetime (`Date.toISOString()`, e.g. `2027-03-14T11:00:00.000Z`) chosen from presets or a `datetime-local` input, and refreshes the list by itself when the earliest loaded `not_yet` capsule reaches its `open_at`. Seed rows bypass the future-only rule.
 - `place_label` is optional (≤ 80); it defaults to `area_label_for(lat, lng)`. Merchant accounts can create capsules too.
 - Capsules and comments have no `author_role` (roles only appear on reviews and chat).
+
+## stamps (`features/stamps`): stamp collection
+
+Five **stamp areas** (circles defined in code, `STAMP_AREAS` in `backend/app/features/stamps/areas.py`): Ookayama & Jiyugaoka, Central Tokyo, Funabashi, Kyoto, Onomichi. Each area has up to **6 stamps**: the best places in it by a score that weighs locals' reviews twice as much as travelers' (see below), picked so they cover as many categories as possible. Which places are stamps is **secret** until you collect them: walk within **150 m** (`COLLECT_RADIUS_M`) of a stamp's place and it is yours. Collect every stamp of an area and you have its **badge** (`complete`).
+
+```jsonc
+// StampArea
+{ "id": "kyoto",                    // ookayama_jiyugaoka | central_tokyo | funabashi | kyoto | onomichi
+  "name": "Kyoto",                  // English; clients may show a translated name by id
+  "lat": 35.0035, "lng": 135.759, "radius_m": 5500,   // the area's circle
+  "total": 6,                       // how many stamps the area has now (6, fewer if it has fewer places)
+  "collected_count": 2,             // = stamps.length
+  "complete": false,                // total > 0 and every stamp collected (the badge)
+  "completed_at": null,             // when complete: collected_at of the last stamp; otherwise null
+  "stamps": [CollectedStamp] }      // only the stamps you collected, oldest first
+
+// CollectedStamp
+{ "place_id": "plc_kamo_turtles", "name": "Turtle stepping stones on the Kamo River delta",
+  "category": "nature", "collected_at": "…Z" }
+```
+
+| Method | Path | Description |
+|---|---|---|
+| GET 🔒 | `/stamps` | `{"areas": StampArea[]}`: every area in a fixed order, with your progress |
+| POST 🔒 | `/stamps/check` | body `{"lat","lng"}` (your current position): collects every stamp whose place is within 150 m → `{"collected": CollectedStamp[], "area": StampArea \| null}`. `collected` holds only the stamps this request collected (usually `[]`); `area` is the area whose circle, widened by 150 m, contains the position (with your progress after this request), or `null` outside every area. lat/lng out of range → 422. |
+
+Implementation details (stamps):
+- **Secret until collected**: no response ever names, locates or counts by category an uncollected stamp. An area only says how many stamps it has (`total`) and lists the ones you collected.
+- **Score** (`stamps.scoring.place_score`): a Bayesian average of the place's reviews where a `local` review counts twice and a `traveler` review once, plus a prior of 2 votes at 3.5 stars: `(2 × 3.5 + 2 × Σ local + Σ traveler) / (2 + 2 × n_local + n_traveler)`. So one 5-star review does not beat a place many people love. Places without reviews rank after every reviewed place. Ties go to the smaller place id.
+- **Pick** (`stamps.scoring.pick_stamps`): walk the places by score; first take the best place of each category not taken yet until there are 6, then fill the free slots with the best remaining places. Every place whose spot lies inside the area's circle is a candidate.
+- **Computed, not stored**: an area's stamps are computed from the current places and reviews on every request; only your collections are stored (`stamp_collections`, one row per account and place). New reviews or places can change the set; a collected place that drops out of it stops counting for `total` / `collected_count` (the row is kept, and counts again if the place comes back).
+- **Hidden gems**: 150 m is inside the 500 m reveal radius, so collecting a hidden gem also reveals it for good (a `place_unlocks` row, as when Discover reveals it). A collected stamp therefore always has its name.
+- Positions are reported by the client and trusted (prototype), as everywhere else.

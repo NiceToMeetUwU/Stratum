@@ -6,7 +6,7 @@ export const EMOJI = ['❤️', '🥹', '😂', '🙌', '🌸'];
 // Map glyph per display status (+ 'approx': someone else's capsule whose exact spot is still hidden).
 export const GLYPHS = { unlocked: '💌', locked: '🔒', notyet: '⏳', approx: '✉️' };
 
-export const PANEL_IDS = { detail: 'capsule-detail', list: 'capsule-list', create: 'capsule-create' };
+export const PANEL_IDS = { detail: 'capsule-detail', create: 'capsule-create' };
 // Shared store key (ARCHITECTURE §5), set by the Footprints bar: 'all' | 'friends' | 'me'.
 export const SCOPE_KEY = 'peopleScope';
 
@@ -37,7 +37,7 @@ export function isApprox(c) {
 /** "about 2.3 km away" for approximate capsules, "2.3 km away" otherwise. */
 export function formatAway(ctx, c) {
   const distance = ctx.geo.formatDistance(c.distance_m);
-  return ctx.t(isApprox(c) ? 'capsules.approx.away' : 'capsules.list.away', { distance: distance });
+  return ctx.t(isApprox(c) ? 'capsules.approx.away' : 'capsules.away', { distance: distance });
 }
 
 /** Visibility chip: "👥 Friends" / "🔒 Only me". */

@@ -443,3 +443,32 @@
 .chat-popup-form-note {
   font-size: var(--fs-xs);
 }
+
+/* ---- recency glow on the 💬 button (index.js sets data-chat-glow, glow.js tiers) ---------
+   The newest message in the user's room: <= 10 min intense, <= 3 h medium, <= 24 h faint,
+   older or none: no glow. Core's .fab rules set box-shadow, so each tier repeats
+   --shadow-lg. The resting style is the glow; only the intense tier breathes, and not
+   with reduced motion. */
+.fab[data-fab="chat"][data-chat-glow="faint"] {
+  box-shadow: var(--shadow-lg), 0 0 0 2px rgba(13, 148, 136, 0.16), 0 0 12px 2px rgba(13, 148, 136, 0.16);
+}
+
+.fab[data-fab="chat"][data-chat-glow="medium"] {
+  box-shadow: var(--shadow-lg), 0 0 0 3px rgba(13, 148, 136, 0.28), 0 0 20px 5px rgba(13, 148, 136, 0.3);
+}
+
+.fab[data-fab="chat"][data-chat-glow="intense"] {
+  box-shadow: var(--shadow-lg), 0 0 0 3px rgba(13, 148, 136, 0.55), 0 0 28px 10px rgba(13, 148, 136, 0.48);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fab[data-fab="chat"][data-chat-glow="intense"] {
+    animation: chat-fab-glow 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes chat-fab-glow {
+  50% {
+    box-shadow: var(--shadow-lg), 0 0 0 5px rgba(13, 148, 136, 0.32), 0 0 36px 14px rgba(13, 148, 136, 0.36);
+  }
+}

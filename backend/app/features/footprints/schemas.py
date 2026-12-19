@@ -72,17 +72,6 @@ class ImportStats(BaseModel):
     skipped: int
 
 
-class Memory(BaseModel):
-    user: UserPublic
-    import_id: str
-    import_title: str
-    place_name: Optional[str] = None
-    lat: float
-    lng: float
-    recorded_at: str
-    distance_m: int
-
-
 # ---- requests --------------------------------------------------------------------
 class PointIn(BaseModel):
     """One point of a trip the client picked on the device (points mode)."""
@@ -174,7 +163,3 @@ class ImportOut(BaseModel):
 
 class ImportCreatedOut(ImportOut):
     stats: ImportStats
-
-
-class MemoriesOut(BaseModel):
-    memories: List[Memory]

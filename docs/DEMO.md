@@ -24,10 +24,8 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
    - Pins are local picks from partner merchants.
    - Dashed circles with a **?** are hidden gems you haven't found yet. Tap one: no name, just "somewhere around here, get within 500 m to reveal it".
 2. Tap a pin, e.g. **B-Side, a late-night record bar** (a hidden gem, but only about 100 m away, so it is revealed): illustration, the merchant's insider tip, and reviews split into locals vs travelers.
-3. Switch to **Footprints**. Without searching for anything:
-   - The card at the top: **"Jay was near here 2 years ago"**. Tap "more memories" for the full list: Jay's winter layover (Dec 2024) and Mika's cherry-blossom weekend (Apr 2025).
-   - Jay's (orange) and Mika's (pink) trails around the neighbourhood.
-4. Open the capsule list (💌). **"Thank you for the weekend, An"** from Mika is already open, because it was left around the corner. Read it, the comments (An's reply, Jay's), and add a reaction.
+3. Switch to **Footprints**. Without searching for anything, Jay's (orange) and Mika's (pink) trails show around the neighbourhood: Jay's winter layover (Dec 2024) and Mika's cherry-blossom weekend (Apr 2025). Tap a dot for the place and date.
+4. Tap the 💌 pin around the corner: **"Thank you for the weekend, An"** from Mika is already open, because it was left within reach. Read it, the comments (An's reply, Jay's), and add a reaction.
 
 5. **Strangers' capsules.** The Footprints bar starts on **All**: you, your friends and strangers' public capsules nearby. Tap **Friends** or **Me** to narrow it, and **All** again: a toast says how many public capsules from strangers are nearby; they appear as teal pins with a small globe, below your friends' ones. **👣 Trails** off leaves only the capsules.
    - **"New to Shimokita? Start here"** is An's own **public** capsule by the station. Open it: Noor (a traveler from Kuala Lumpur) and Sora (a local skater) replied, strangers talking to each other through a capsule.
@@ -37,7 +35,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 
 ## 2. Walk to a friend's secret (Yoyogi-Uehara)
 
-1. In the capsule list, **"Ramen at midnight"** (Jay) is more than 1 km away. On the map it is only an approximate circle.
+1. Jay's **"Ramen at midnight"** is more than 1 km away, towards Yoyogi-Uehara. On the map it is only an approximate circle; tap it to see how far it is.
 2. Turn on **Tap map to move** and walk north-east towards Yoyogi-Uehara, a few taps at a time.
    - As soon as you step into the circle, the capsule **opens** (a toast tells you) and shows its exact spot: Jay's late-night ramen counter, and Mika teasing that An walked right past it.
 3. Tap **◎** (bottom right) whenever you dragged the map away and want to get back to yourself.
@@ -55,7 +53,8 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 2. **Discover**: the gems near the station (Kissa Hakobune and the Kogane fox-mask atelier) are revealed; two more **?** circles wait to the south-west and the south. Walk south a few hundred metres at a time: each gem you get within 500 m of pops a **"You found a hidden gem"** toast.
 3. **Area chat** (💬, the room of the ward you are in): ask a question ending in "?" (e.g. "Where should I eat after the climb?"). After a couple of seconds the local merchant, **Inari Lane Sake Kitchen**, answers with a Traveler/Local/Merchant badge on every message.
    - Everyone talks in one thread: every message shows its author's Local / Traveler / Shop badge. Jump more than 10 km away and the chat starts fresh for the new area.
-4. **Footprints**: Jay's 2023 trail is drawn now (you are within 5 km), with the memory card "Jay was near here 3 years ago".
+   - The 💬 button glows while the room is lively: brightest when the newest message is at most 10 minutes old, softer up to 3 hours, faint up to a day.
+4. **Footprints**: Jay's 2023 trail is drawn now (you are within 5 km).
 5. Capsules: **"For whoever comes to Fushimi next"** (Jay, Nov 2023) opens here. Nobody from An's side has answered it yet: leave a comment as An.
 6. Under **All**: Noor's **"Count the keys"** opens at the station, with a stranger-to-stranger thread (Leo found a fox holding a ball). Elena's **"Golden hour at Yotsutsuji"** is an approximate circle about 1 km up the mountain: climb east into the circle and it opens. Mika, An's friend, already left a comment there.
 

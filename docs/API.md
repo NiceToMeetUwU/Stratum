@@ -267,7 +267,6 @@ FootprintImport + { "points": [ { "lat": 34.96, "lng": 135.77, "t": "…Z",
 | POST 🔒 | `/footprints/import` | Two modes, exactly one of `data` / `points` (both or neither → 422). **File**: `{"data": "<raw file text>", "filename": "x.json", "title"?: "…", "visibility": "friends", "date_from"?: "2023-11-18", "date_to"?: "2023-11-20"}`. **Points** (one trip picked on the device): `{"points": [{"lat","lng","t","kind","place_name"?}], "source": "google_device", "title"?: "…", "visibility": "friends"}`. Both → 201 `{"import": FootprintImport, "stats": {"detected_format","points","visits","paths","skipped"}}`; unrecognized format or no usable points 400; body over 100 MB 413 |
 | PATCH 🔒 | `/footprints/imports/{id}` | `{"title"?,"visibility"?}` → `{"import": FootprintImport}`; a friend's import 403; someone else's import you cannot see (private, or a stranger's) 404, like a missing one |
 | DELETE 🔒 | `/footprints/imports/{id}` | `{"ok": true}`; same 403 / 404 rules as PATCH |
-| GET 🔒 | `/footprints/nearby-memories?lat=&lng=&radius_m=1500` | Visits that friends (not you) made nearby: `{"memories":[{"user":UserPublic,"import_id","import_title","place_name","lat","lng","recorded_at","distance_m"}]}` (latest one per friend per place_name, nearest first, at most 20) |
 
 Supported import formats (`parsers.py`, detected automatically from the content):
 1. `google_semantic`: Takeout "Semantic Location History" monthly files `{"timelineObjects":[{placeVisit|activitySegment}]}` (E7 coordinates)
@@ -291,7 +290,6 @@ Implementation details (footprints):
 - `PATCH /footprints/imports/{id}`: empty body → 200, unchanged; blank title → 422.
 - `GET /footprints`: `10 ≤ max_points ≤ 20000`, otherwise 422; a malformed or out-of-range bbox → 400; only one of lat/lng → 400, out of range → 422.
 - **Unlock on site** (ARCHITECTURE §1): a friend's point is returned only if it is within `FRIEND_TRAIL_REVEAL_RADIUS_M` (5000 m) of lat/lng. Your own trails are never gated (`hidden_point_count = 0`, `hint = null`). A friend's trip far away therefore comes back as `points: []` with a `hint`, which the client shows as "Jay was around here" without drawing the route. `max_points` downsampling applies to returned points only. The web client sends the current position with every `GET /footprints` and refetches when the position moves more than 1 km.
-- `GET /footprints/nearby-memories`: `0 < radius_m ≤ 50000`, otherwise 422; visits without a place_name are grouped by coordinates rounded to about 10 m.
 - Times include milliseconds, for example `2023-11-19T05:25:00.000Z`.
 - Importing or deleting footprints can change the "frequent place" role rule, so `GET /me/context` may answer differently afterwards.
 

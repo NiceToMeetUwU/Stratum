@@ -97,12 +97,6 @@ export function isUnverified(place) {
   return !!place && place.verified === false;
 }
 
-/** "Local pick by An", or "Traveler tip by An" while no local has reviewed the spot. */
-export function addedByLabel(t, place) {
-  return t(isUnverified(place) ? 'discover.place.travelerTipBy' : 'discover.place.localPickBy',
-    { name: place.added_by.display_name });
-}
-
 /** The place's name, or the "undiscovered hidden gem" label while it is locked. */
 export function placeName(t, place) {
   return isLocked(place) ? t('discover.locked.name') : place.name;
@@ -317,7 +311,6 @@ export function placeCard(ctx, place, opts) {
   const meta = [];
   if (locked) meta.push(place.area_label);
   else if (options.showMerchant !== false && place.merchant) meta.push(place.merchant.name);
-  else if (place.added_by) meta.push(addedByLabel(t, place));
   if (options.showDistance !== false) {
     const d = distanceFromMe(ctx, place);
     if (d !== null && d !== undefined) meta.push(locked ? awayLabel(ctx, place, d) : ctx.geo.formatDistance(d));

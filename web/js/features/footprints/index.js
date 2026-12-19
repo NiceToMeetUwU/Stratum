@@ -1,13 +1,12 @@
 // features/footprints — owned by the footprints feature.
 // The private map mode: my + friends' trails (imported Google timelines), the
-// All / Friends / Me bar, nearby memories, import and "my footprints" management.
+// All / Friends / Me bar, import and "my footprints" management.
 //
 // Files:  index.js     mode registration + data loading + event wiring
 //         trails.js    Leaflet drawing (dotted lines, visit dots, popups, highlight, fit)
 //         filterbar.js the bar in #mode-toolbar (scope, trails on/off, "Trips ▾") and
 //                      trailFilter(): which trails are drawn
 //         details.js   "Trips ▾" dropdown: pick people and single trips, fit them all
-//         memories.js  "Jay was near here 3 years ago" card + list panel
 //         importer.js  "⬆ Import footprints" modal: pick the trips found in a whole
 //                      timeline, or import a date range as one trip
 //         trip-worker.js + timeline-parse.js + trip-finder.js
@@ -34,13 +33,12 @@
 // (features/capsules), and switching them on loads the view again.
 
 import { registerFootprintsMessages } from './i18n.js';
-import { createTrailLayer, visitPopupContent } from './trails.js';
+import { createTrailLayer } from './trails.js';
 import {
-  createFilterBar, revealTrip, scopeOf, trailFilter, trailsOn,
+  createFilterBar, revealTrip, trailFilter, trailsOn,
   HIDDEN_TRIPS_KEY, HIDDEN_USERS_KEY, PERSISTED_KEYS, SCOPE_KEY, TRAILS_KEY,
 } from './filterbar.js';
 import { createDetails, DETAILS_ID } from './details.js';
-import { createMemories } from './memories.js';
 import { openImportModal } from './importer.js';
 import { createMinePanel } from './mine.js';
 import { loadArea, needsReload } from './viewport.js';
@@ -49,7 +47,6 @@ const MODE = 'footprints';
 const MAX_POINTS = 1500; // per-trail sampling budget inside the loaded area (server keeps every visit)
 const OVERVIEW_POINTS = 10; // whole-trail fetches only need extents (API minimum)
 const RELOAD_DEBOUNCE_MS = 300;
-const POPUP_DELAY_MS = 1300; // fallback if the map never fires moveend after flyTo
 const POSITION_RELOAD_M = 1000; // friends' points near you depend on the position (unlock on site)
 const HINT_HALF_CELL_DEG = 0.05; // hints are rounded to 0.1° cells: fit the whole cell, not one dot
 
@@ -89,23 +86,16 @@ export function init(ctx) {
     anchor: function () { return bar.detailsBtn; },
     onOpenChange: renderBar,
   });
-  // The friends' memory card belongs to the trails: hidden under "Me" and with the trails off.
-  const memories = createMemories(ctx, { isActive: memoriesActive, openMemory: openMemory });
   const mine = createMinePanel(ctx, { showTrail: function (importId) { showMine(importId); }, openImport: openImport });
 
   const toolbar = ctx.dom.qs('#mode-toolbar');
   if (toolbar) {
     toolbar.appendChild(bar.el);
     toolbar.appendChild(details.el);
-    toolbar.appendChild(memories.el);
   }
 
   function isActive() {
     return state.active;
-  }
-
-  function memoriesActive() {
-    return state.active && trailsOn(ctx.store) && scopeOf(ctx.store) !== 'me';
   }
 
   function renderBar() {
@@ -300,25 +290,6 @@ export function init(ctx) {
     }, RELOAD_DEBOUNCE_MS);
   }
 
-  /** Fly to a memory and open its visit popup (or a stand-alone one if its trail is not drawn). */
-  function openMemory(m) {
-    const leaflet = ctx.map.leaflet;
-    if (!leaflet || !m) return;
-    let opened = false;
-    function open() {
-      if (opened) return;
-      opened = true;
-      if (trails.openVisit(m.import_id, m.recorded_at, m.lat, m.lng)) return;
-      L.popup({ className: 'fp-popup-wrap', maxWidth: 280 })
-        .setLatLng([m.lat, m.lng])
-        .setContent(visitPopupContent(ctx, m.user, m.import_title, { place_name: m.place_name, t: m.recorded_at, lng: m.lng }))
-        .openOn(leaflet);
-    }
-    leaflet.once('moveend', open);
-    window.setTimeout(open, POPUP_DELAY_MS);
-    ctx.map.flyTo(m.lat, m.lng, Math.max(leaflet.getZoom(), 16));
-  }
-
   function openImport() {
     openImportModal(ctx, {
       onImported: function (imp) {
@@ -335,7 +306,6 @@ export function init(ctx) {
     renderBar();
     // The map (or the user) may have moved while another mode was shown.
     if (state.stale || !state.loaded || positionMoved() || needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
-    memories.refresh();
   }
 
   function onExit() {
@@ -348,12 +318,10 @@ export function init(ctx) {
       state.loading = false;
       state.stale = true;
     }
-    memories.cancel();
     details.close();
     trails.detach();
     if (ctx.map.leaflet) ctx.map.leaflet.closePopup();
     mine.close();
-    ctx.ui.closePanel(memories.panelId);
   }
 
   ctx.map.registerMode({
@@ -392,14 +360,11 @@ export function init(ctx) {
     details.invalidate();
     details.close();
     mine.close();
-    memories.reset();
     renderBar();
     invalidate();
-    if (isActive()) memories.refresh();
   });
 
   ctx.events.on('position:changed', function () {
-    if (isActive()) memories.schedule();
     if (!state.loaded && !state.loading) return; // nothing loaded yet: the next load uses the new position
     if (!positionMoved()) return;
     // Friends' points near you changed: drop any in-flight answer now, reload after the debounce.
@@ -429,14 +394,6 @@ export function init(ctx) {
       details.render();
     }
     if (has(TRAILS_KEY) && trailsOn(ctx.store)) invalidate(); // nothing was fetched while they were off
-    if (has(SCOPE_KEY) || has(TRAILS_KEY)) {
-      if (memoriesActive()) memories.refresh();
-      else {
-        memories.cancel();
-        memories.hide();
-        ctx.ui.closePanel(memories.panelId);
-      }
-    }
   });
 
   if (ctx.map.leaflet) {

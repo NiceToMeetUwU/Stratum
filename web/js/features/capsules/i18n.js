@@ -7,10 +7,6 @@ import { registerMessages } from '../../core/i18n.js';
 const messages = {
   en: {
     'capsules.fab': 'Leave a capsule',
-    'capsules.chip': '💌 {n}',
-    'capsules.chipLabel.all': 'Capsules from you, your friends and people nearby: {n}. Open the list',
-    'capsules.chipLabel.friends': 'Capsules from your friends: {n}. Open the list',
-    'capsules.chipLabel.me': 'Your capsules: {n}. Open the list',
     'capsules.loadFailed': "Couldn't load time capsules",
 
     'capsules.unlocked': 'You unlocked "{title}" from {name}',
@@ -19,16 +15,7 @@ const messages = {
     'capsules.openedMine': '⏰ Time\'s up! Your capsule "{title}" just opened',
     'capsules.signInFirst': 'Sign in to use time capsules',
 
-    // list panel
-    'capsules.list.title': '💌 Time capsules',
-    'capsules.list.intro.all': "Yours, your friends' and public ones (🌐) within 10 km. You can only open them on the spot.",
-    'capsules.list.intro.friends': "Your friends' capsules. You can only open them on the spot.",
-    'capsules.list.intro.me': 'Your capsules. Go back to the spot to open them.',
-    'capsules.list.empty': 'No capsules yet. Leave one at a favorite spot, for a friend or your future self!',
-    'capsules.list.create': '✍️ Leave a capsule here',
-    'capsules.list.away': '{distance} away',
-    'capsules.list.here': "You're here",
-    'capsules.list.hasPhoto': 'Has a photo',
+    'capsules.away': '{distance} away',
 
     // unlock on site: someone else's capsule before the user reaches it (approximate circle)
     'capsules.approx.around': 'Somewhere around here',
@@ -142,10 +129,6 @@ const messages = {
   },
   'zh-TW': {
     'capsules.fab': '留下膠囊',
-    'capsules.chip': '💌 {n}',
-    'capsules.chipLabel.all': '你、朋友和附近的人留下的膠囊：{n} 個，打開列表',
-    'capsules.chipLabel.friends': '朋友留下的膠囊：{n} 個，打開列表',
-    'capsules.chipLabel.me': '你的膠囊：{n} 個，打開列表',
     'capsules.loadFailed': '無法載入時空膠囊',
 
     'capsules.unlocked': '你解鎖了{name}留下的膠囊「{title}」',
@@ -154,16 +137,7 @@ const messages = {
     'capsules.openedMine': '⏰ 時間到了！你留下的膠囊「{title}」剛剛開啟',
     'capsules.signInFirst': '請先登入才能使用時空膠囊',
 
-    // list panel
-    'capsules.list.title': '💌 時空膠囊',
-    'capsules.list.intro.all': '你的、朋友的，加上 10 公里內的公開膠囊（🌐）。都要到現場才打得開。',
-    'capsules.list.intro.friends': '朋友的膠囊，要到現場才打得開。',
-    'capsules.list.intro.me': '你的膠囊，回到現場才打得開。',
-    'capsules.list.empty': '還沒有膠囊。到喜歡的地方留一個給朋友，或給未來的自己吧！',
-    'capsules.list.create': '✍️ 在這裡留下膠囊',
-    'capsules.list.away': '距離 {distance}',
-    'capsules.list.here': '就在這裡',
-    'capsules.list.hasPhoto': '附有照片',
+    'capsules.away': '距離 {distance}',
 
     // unlock on site: someone else's capsule before the user reaches it (approximate circle)
     'capsules.approx.around': '大概在這一帶',
@@ -277,10 +251,6 @@ const messages = {
   },
   ja: {
     'capsules.fab': 'カプセルを残す',
-    'capsules.chip': '💌 {n}',
-    'capsules.chipLabel.all': 'あなたと友だち、近くの人のカプセル：{n}個。一覧を開く',
-    'capsules.chipLabel.friends': '友だちのカプセル：{n}個。一覧を開く',
-    'capsules.chipLabel.me': 'あなたのカプセル：{n}個。一覧を開く',
     'capsules.loadFailed': 'タイムカプセルを読み込めませんでした',
 
     'capsules.unlocked': '{name}がここに残したカプセル「{title}」が開きました',
@@ -289,15 +259,7 @@ const messages = {
     'capsules.openedMine': '⏰ 時間になりました！あなたのカプセル「{title}」が開きました',
     'capsules.signInFirst': 'タイムカプセルを使うには、ログインしてください',
 
-    'capsules.list.title': '💌 タイムカプセル',
-    'capsules.list.intro.all': 'あなたと友だちのカプセル、10 km以内の公開カプセル（🌐）です。どれもその場所でしか開けません。',
-    'capsules.list.intro.friends': '友だちのカプセルです。その場所でしか開けません。',
-    'capsules.list.intro.me': 'あなたのカプセルです。残した場所に戻ると開けます。',
-    'capsules.list.empty': 'まだカプセルはありません。お気に入りの場所で、友だちや未来の自分に残してみましょう！',
-    'capsules.list.create': '✍️ ここにカプセルを残す',
-    'capsules.list.away': '{distance}先',
-    'capsules.list.here': 'ここにあります',
-    'capsules.list.hasPhoto': '写真あり',
+    'capsules.away': '{distance}先',
 
     'capsules.approx.around': 'このあたりのどこか',
     'capsules.approx.away': '約{distance}先',

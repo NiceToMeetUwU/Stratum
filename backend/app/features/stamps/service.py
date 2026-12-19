@@ -11,11 +11,17 @@ from a timer at each midnight (daily.py), and before the stamps and discover end
 request. Inserting the run row first (ON CONFLICT DO NOTHING) makes it safe to call
 twice at once: the second caller waits for the first one's commit and then does nothing.
 
-The candidates are every place in the area: the places whose spot lies inside the
-area's circle (_CANDIDATES_SQL with a bbox prefilter, then a haversine check), except
-events: they are temporary (expires_at set), so they never become stamps; and except
-unverified local spots (ARCHITECTURE §1 "Local spots": added by a member, merchant_id
-NULL, and no review by a local yet). That WHERE clause is the one place to narrow the rule.
+The candidates are the reviewed places in the area: the places whose spot lies inside
+the area's circle (_CANDIDATES_SQL with a bbox prefilter, then a haversine check) and
+that have at least one review (local or traveler): a gem is earned through reviews.
+Except events: they are temporary (expires_at set), so they never become stamps; and
+except unverified local spots (ARCHITECTURE §1 "Local spots": added by a member,
+merchant_id NULL, and no review by a local yet). That query is the one place to narrow
+the rule.
+
+daily_picks is an audit record: it copies each pick's name and category and has no
+foreign key to places, so past days stay readable after a place is deleted. A deleted
+place simply drops out of stamp_set (the join).
 
 Collections are stored too (stamp_collections, one row per account and place).
 Progress counts the collected places that are in the area's stamp set of the day, so a
@@ -61,11 +67,11 @@ def seconds_until_next_day(now: datetime) -> float:
 
 
 # Stamp candidates with what the score needs (per-role review counts and rating sums).
-# Stored reviews are only 'local' or 'traveler' (merchants cannot review). A local spot
-# counts only once verified: the same rule as Discover's `verified` (written out here,
-# features never import each other).
+# Stored reviews are only 'local' or 'traveler' (merchants cannot review), and a place
+# needs at least one (HAVING). A local spot counts only once verified: the same rule as
+# Discover's `verified` (written out here, features never import each other).
 _CANDIDATES_SQL = """
-    SELECT p.id, p.category, p.lat, p.lng,
+    SELECT p.id, p.name, p.category, p.lat, p.lng,
            COUNT(r.id) FILTER (WHERE r.author_role = 'local')                AS local_count,
            COALESCE(SUM(r.rating) FILTER (WHERE r.author_role = 'local'), 0) AS local_sum,
            COUNT(r.id) FILTER (WHERE r.author_role = 'traveler')                AS traveler_count,
@@ -76,6 +82,7 @@ _CANDIDATES_SQL = """
        AND (p.merchant_id IS NOT NULL OR EXISTS
             (SELECT 1 FROM reviews vr WHERE vr.place_id = p.id AND vr.author_role = 'local'))
      GROUP BY p.id
+    HAVING COUNT(r.id) > 0
 """
 
 _COLLECTED_SQL = """
@@ -87,7 +94,8 @@ _COLLECTED_SQL = """
 
 
 def candidates(conn: Connection, area: Mapping[str, Any]) -> List[Dict[str, Any]]:
-    """Every place inside the area's circle, with its review counts and rating sums."""
+    """Every candidate inside the area's circle (reviewed, no event, no unverified local
+    spot), with its review counts and rating sums."""
     in_box, params = bbox_sql(area["lat"], area["lng"], area["radius_m"], "p.lat", "p.lng")
     rows = conn.execute(_CANDIDATES_SQL.format(in_box=in_box), params)
     return [
@@ -110,10 +118,10 @@ def store_area_picks(conn: Connection, day: str, area: Mapping[str, Any]) -> Lis
     conn.execute("DELETE FROM daily_picks WHERE day = ? AND area_id = ?", (day, area["id"]))
     for rank, place in enumerate(picks, start=1):
         conn.execute(
-            "INSERT INTO daily_picks (day, area_id, place_id, rank, score, local_count, traveler_count,"
-            " computed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (day, area["id"], place["id"], rank, score_of(place), place["local_count"],
-             place["traveler_count"], when),
+            "INSERT INTO daily_picks (day, area_id, place_id, place_name, category, rank, score,"
+            " local_count, traveler_count, computed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (day, area["id"], place["id"], place["name"], place["category"], rank, score_of(place),
+             place["local_count"], place["traveler_count"], when),
         )
     return picks
 

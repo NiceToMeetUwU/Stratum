@@ -96,7 +96,7 @@ def test_pick_stops_at_six_even_with_more_categories():
 
 
 def test_pick_takes_every_place_when_there_are_fewer_than_six():
-    places = [cand("plc_b", "food"), cand("plc_a", "food", local=[3])]
+    places = [cand("plc_b", "food", traveler=[2]), cand("plc_a", "food", local=[3])]
     assert ids(pick_stamps(places)) == ["plc_a", "plc_b"]
     assert pick_stamps([]) == []
 
@@ -127,16 +127,20 @@ def test_few_categories_give_fewer_than_six():
     assert ids(pick_stamps(one)) == ["plc_0", "plc_1"]
     # Onomichi's seeded mix: three culture places and three single categories -> 5 picks
     mix = [cand("plc_a", "culture", local=[5]), cand("plc_b", "culture", local=[4]),
-           cand("plc_c", "culture", local=[3]), cand("plc_d", "other"), cand("plc_e", "food"),
-           cand("plc_f", "stay")]
+           cand("plc_c", "culture", local=[3]), cand("plc_d", "other", traveler=[2]),
+           cand("plc_e", "food", traveler=[2]), cand("plc_f", "stay", traveler=[2])]
     assert ids(pick_stamps(mix)) == ["plc_a", "plc_d", "plc_e", "plc_f", "plc_b"]
 
 
-def test_an_unreviewed_place_can_still_open_a_new_category():
-    """Unreviewed places rank last, but the first pass still takes the best place of every
-    category, reviewed or not (as before the category cap)."""
+def test_unreviewed_places_are_never_picked():
+    """A stamp (a hidden gem) is earned through reviews: a place without any is never
+    picked, not even as the only place of its category, so the area gets fewer picks."""
     places = [cand("plc_a", "food", local=[5]), cand("plc_b", "food", local=[4]),
-              cand("plc_c", "food", local=[4]), cand("plc_z", "shop")]
+              cand("plc_c", "food", local=[4]), cand("plc_z", "shop"), cand("plc_y", "cafe")]
+    assert ids(pick_stamps(places)) == ["plc_a", "plc_b"]
+    assert pick_stamps([cand("plc_z", "shop")]) == []
+    # one traveler's review is enough to count
+    places[3] = cand("plc_z", "shop", traveler=[1])
     assert ids(pick_stamps(places)) == ["plc_a", "plc_z", "plc_b"]
 
 
@@ -403,6 +407,32 @@ def test_an_unverified_local_spot_is_never_a_stamp(db, make_place, rank_today):
     assert set(rank_today()) == {shop, verified}
 
 
+def test_an_unreviewed_place_is_never_a_stamp(db, make_place, rank_today):
+    """Even alone in its category: gems and stamps are earned through reviews."""
+    reviewed = make_place(*spot(200), "food", traveler=[2])
+    unreviewed = make_place(*spot(400), "culture")
+    assert rank_today() == [reviewed]
+    assert unreviewed not in {c["id"] for c in service.candidates(db, TEST_AREA)}
+
+
+def test_a_deleted_place_stays_in_the_audit_record(db, make_place, rank_today):
+    """daily_picks keeps a pick's name and category (no foreign key to places): a deleted
+    place leaves the day's stamps, but the day's record still says what was picked."""
+    keep = make_place(*spot(200), "food", local=[5], name="Stays")
+    gone = make_place(*spot(600), "nature", local=[4], name="Closes down")
+    assert rank_today() == [keep, gone]
+    with transaction(db):
+        db.execute("DELETE FROM places WHERE id = ?", (gone,))
+    assert ids(service.stamp_set(db, TEST_AREA)) == [keep]
+    rows = db.execute(
+        "SELECT place_id, place_name, category, rank, score FROM daily_picks"
+        " WHERE day = ? AND area_id = ? ORDER BY rank", (service.current_day(), TEST_AREA["id"])).fetchall()
+    db.rollback()
+    assert [(r["place_id"], r["place_name"], r["category"], r["rank"]) for r in rows] == [
+        (keep, "Stays", "food", 1), (gone, "Closes down", "nature", 2)]
+    assert rows[1]["score"] == place_score(1, 4, 0, 0)
+
+
 def test_stamps_are_the_hidden_gems(client, collector, db, make_place, rank_today):
     """Today's picks are hidden gems (locked until you are near); a place that is not picked
     is not one, and stops being one when the next ranking drops it."""
@@ -516,8 +546,10 @@ def test_the_seed_ranks_today_and_the_gems_are_exactly_the_picks(empty_db):
         "ookayama_jiyugaoka": 6, "central_tokyo": 6, "funabashi": 6, "kyoto": 6, "onomichi": 5}
     assert gems_of(conn) == {pid for p in picks.values() for pid in p}
     rows = conn.execute(
-        "SELECT d.area_id, d.rank, d.score, d.local_count, d.traveler_count, d.computed_at, p.category"
+        "SELECT d.area_id, d.rank, d.score, d.local_count, d.traveler_count, d.computed_at, d.category,"
+        " d.place_name, p.name, p.category AS place_category"
         " FROM daily_picks d JOIN places p ON p.id = d.place_id WHERE d.day = ?", (day,)).fetchall()
+    assert all((r["place_name"], r["category"]) == (r["name"], r["place_category"]) for r in rows)
     for area_id in picks:
         mine = [r for r in rows if r["area_id"] == area_id]
         assert sorted(r["rank"] for r in mine) == list(range(1, len(mine) + 1))

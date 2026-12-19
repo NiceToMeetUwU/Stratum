@@ -3,7 +3,8 @@
 Score: a Bayesian average of a place's reviews in which a local's review counts
 LOCAL_WEIGHT times and a traveler's TRAVELER_WEIGHT times, pulled towards PRIOR_MEAN
 by PRIOR_WEIGHT votes, so a single 5-star review does not beat a place many people
-love. Places without reviews have no score and rank after every reviewed place.
+love. Places without reviews have no score and are never picked: a stamp (and hidden
+gem) is earned through reviews, so an area with few reviewed places gets fewer picks.
 
 Pick: walk the places by score (ties: smaller id first); take the best place of each
 category not taken yet until there are STAMPS_PER_AREA, then fill the free slots with
@@ -57,11 +58,12 @@ def rank_places(places: Iterable[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
 def pick_stamps(places: Iterable[Mapping[str, Any]], count: int = STAMPS_PER_AREA) -> List[Mapping[str, Any]]:
     """The stamps among `places` (each also needs a category), in pick order.
 
-    First the best place of every category (best categories first) until `count`, then
-    the best of the rest whose category has fewer than MAX_PER_CATEGORY picks. Fewer
+    Only reviewed places count (the candidate query already leaves the others out). First
+    the best place of every category (best categories first) until `count`, then the best
+    of the rest whose category has fewer than MAX_PER_CATEGORY picks. Fewer reviewed
     places or categories: fewer than `count` picks.
     """
-    ranked = rank_places(places)
+    ranked = [place for place in rank_places(places) if score_of(place) is not None]
     picked: List[Mapping[str, Any]] = []
     picked_ids = set()
     per_category: Dict[str, int] = {}

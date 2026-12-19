@@ -74,22 +74,22 @@ A collecting game on top of Discover. Five **stamp areas**, each a circle define
 
 **One ranking a day decides both.** Once per day, at **00:00 Japan time** (JST, UTC+9; every area is in Japan and Japan has no daylight saving time), the server ranks every area's places and stores the result (the *daily picks*). That day's picks are the areas' **stamps** and the app's **hidden gems**: `places.hidden_gem` is 1 for exactly them and 0 for every other place, including every place outside the five areas. Nobody sets the flag by hand: merchants no longer can (docs/API.md "discover"), and the seed's own values are only a starting state. The rule is for the team (it is not shown to users), so this section is the place to audit it:
 
-1. **Candidates** (`_CANDIDATES_SQL` in `stamps/service.py`): every place whose real spot lies inside the area's circle (bbox prefilter, then haversine), except events (`expires_at` set: temporary) and unverified local spots (no review by a local yet, see "Local spots"). A verified local spot can be picked.
+1. **Candidates** (`_CANDIDATES_SQL` in `stamps/service.py`): every place whose real spot lies inside the area's circle (bbox prefilter, then haversine) **and that has at least one review** (local or traveler: a gem is earned through reviews), except events (`expires_at` set: temporary) and unverified local spots (no review by a local yet, see "Local spots"). A verified local spot can be picked. An unreviewed place is never picked, not even as the only place of its category.
 2. **Score** (`stamps/scoring.py` `place_score`): a Bayesian average of the place's reviews in which a review written as a `local` counts 2 times and one written as a `traveler` 1 time, pulled towards a prior of 3.5 stars worth 2 votes:
    `score = (2 × 3.5 + 2 × Σ local ratings + 1 × Σ traveler ratings) / (2 + 2 × n_local + 1 × n_traveler)`.
-   One 5-star review gives 4.25 (local) or 4.0 (traveler), so it does not beat a place many people love. A place without reviews has no score. Scores are rounded to 9 decimals, so equal scores compare equal.
-3. **Order**: reviewed places first, higher score first; ties go to the smaller place id (byte order). Unreviewed places come after every reviewed one, also by id.
-4. **Pick** (`pick_stamps`), **6 per area** (`STAMPS_PER_AREA`), **at most 2 per category** (`MAX_PER_CATEGORY`): first walk the order and take the best place of each category not taken yet (so the best categories come first) until there are 6; then walk the order again and fill the free slots with the best remaining places whose category has only one pick so far. A category never gets a third pick, so an area with few places or categories gets fewer than 6 (Onomichi's six seeded places in four categories give 5).
+   One 5-star review gives 4.25 (local) or 4.0 (traveler), so it does not beat a place many people love. Scores are rounded to 9 decimals, so equal scores compare equal.
+3. **Order**: higher score first; ties go to the smaller place id (byte order).
+4. **Pick** (`pick_stamps`), **6 per area** (`STAMPS_PER_AREA`), **at most 2 per category** (`MAX_PER_CATEGORY`): first walk the order and take the best place of each category not taken yet (so the best categories come first) until there are 6; then walk the order again and fill the free slots with the best remaining places whose category has only one pick so far. A category never gets a third pick, so an area with few reviewed places or few categories gets fewer than 6 (Onomichi's six seeded places in four categories give 5).
 5. **When**: `stamps.service.ensure_today()` ranks the current JST day unless it was ranked already. It runs at server start-up and from an in-process timer just after each 00:00 JST (`stamps/daily.py`, started by `main.py`'s lifespan; `STRATUM_DAILY_PICKS_TIMER=0` turns the timer off), before every stamps and Discover request (`stamps.router.ensure_daily_picks`: a server that slept over midnight, like the free Render instance, is right on its first request), and as the last seed step (`stamps/seed.py`), so `python -m backend.app.seed --reset` leaves a consistent database. A day is ranked **once**: the picks do not change during the day, whatever reviews arrive; they count from the next midnight. A database with no places yet records nothing, so seeding it later still gets its picks.
 6. **Concurrency**: the run row (`daily_pick_runs`) is inserted first with `ON CONFLICT DO NOTHING`, in the same transaction as the picks and the `hidden_gem` update. A second server or request waits for the first one's commit and then does nothing.
-7. **Where it is stored** (migration `20261219200000_daily_picks.sql`): `daily_pick_runs (day, computed_at)`, one row per ranked day, and `daily_picks (day, area_id, place_id, rank, score, local_count, traveler_count, computed_at)`, where `day` is the JST date `'YYYY-MM-DD'`, `rank` the pick order (1 = picked first) and `score` null for an unreviewed place. Old days are kept for auditing; a deleted place takes its rows with it. To see a day's picks with their scores:
+7. **Where it is stored** (migration `20261219200000_daily_picks.sql`): `daily_pick_runs (day, computed_at)`, one row per ranked day, and `daily_picks (day, area_id, place_id, place_name, category, rank, score, local_count, traveler_count, computed_at)`, where `day` is the JST date `'YYYY-MM-DD'` and `rank` the pick order (1 = picked first). It is an audit record: `place_name` and `category` are copied when the day is ranked and `place_id` has no foreign key, so old days stay readable after a place is renamed or deleted (a deleted place just leaves the day's stamps). Old days are kept. To see a day's picks with their scores (no join needed):
 
    ```sql
-   select d.area_id, d.rank, p.id, p.name, p.category, round(d.score::numeric, 3) as score,
-          d.local_count, d.traveler_count, d.computed_at
-     from daily_picks d join places p on p.id = d.place_id
-    where d.day = '2026-12-20'          -- the date in Japan
-    order by d.area_id, d.rank;
+   select area_id, rank, place_id, place_name, category, round(score::numeric, 3) as score,
+          local_count, traveler_count, computed_at
+     from daily_picks
+    where day = '2026-12-20'            -- the date in Japan
+    order by area_id, rank;
    ```
 
 What it means in the app:

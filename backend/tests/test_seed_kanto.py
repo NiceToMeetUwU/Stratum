@@ -70,10 +70,12 @@ def test_trips_never_make_anyone_a_frequent_local(empty_db):
     for user_id, preset in trips.items():
         p = preset_by_id(preset)
         assert role_service.role_for(empty_db, users[user_id], p["lat"], p["lng"]) == "traveler", user_id
-    # Sam's day visits never make him a 'frequent' local: in Funabashi (beyond his home
-    # radius) he stays a traveler.
-    funabashi = preset_by_id("funabashi")
-    assert role_service.role_for(empty_db, users["u_sam"], funabashi["lat"], funabashi["lng"]) == "traveler"
+    # Sam's day visits never make him a 'frequent' local (he may still be a local by
+    # home: Funabashi station is just inside 20 km of Ochanomizu).
+    for preset in ("tokyo_ookayama", "tokyo_jiyugaoka", "funabashi"):
+        p = preset_by_id(preset)
+        ctx = role_service.compute_context(empty_db, users["u_sam"], p["lat"], p["lng"])
+        assert ctx["reason"] != "frequent", preset
     ookayama = preset_by_id("tokyo_ookayama")
     assert role_service.role_for(empty_db, users["u_tomas"], ookayama["lat"], ookayama["lng"]) == "local"
 

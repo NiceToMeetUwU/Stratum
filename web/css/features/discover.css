@@ -233,6 +233,12 @@
   white-space: nowrap;
 }
 
+/* A Discover view with its own back link shows only that one, not also the panel's "← Account"
+   (ui.openFrom): the nearer step wins. */
+.panel:has(.discover-back) > .panel-back-row {
+  display: none;
+}
+
 .discover-back:hover {
   text-decoration: underline;
 }

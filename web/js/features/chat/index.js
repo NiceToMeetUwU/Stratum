@@ -135,8 +135,11 @@ export function init(ctx) {
     type: 'button',
     class: 'btn btn--sm chat-popup-start',
     'on:click': function () {
-      if (state.myPopup && !hasEnded(state.myPopup)) popupChat.open(state.myPopup);
-      else popupChat.openForm();
+      // The pop-up chat (or its start form) gets "← <area> chat" back to this one.
+      ctx.ui.openFrom({ label: headerTitle(), fn: openPanel }, function () {
+        if (state.myPopup && !hasEnded(state.myPopup)) popupChat.open(state.myPopup);
+        else popupChat.openForm();
+      });
     },
   });
 

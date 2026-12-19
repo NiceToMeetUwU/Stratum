@@ -98,7 +98,7 @@ export function init(ctx) {
     const panel = ctx.ui.openPanel({
       id: CARD_PANEL,
       title: t('stamps.card.title', { area: areaName(t, area) }),
-      content: areaCard(ctx, area, openOverview),
+      content: areaCard(ctx, area, overviewFromCard(area, fromFab)),
       onClose: function () { state.card = null; },
     });
     // After openPanel: it closes the previous card first, whose onClose clears state.card.
@@ -118,7 +118,19 @@ export function init(ctx) {
       state.card.panel.setTitle(t('stamps.card.title', { area: areaName(t, area) }));
     }
     ctx.dom.clear(state.card.panel.body);
-    state.card.panel.body.appendChild(areaCard(ctx, area, openOverview));
+    state.card.panel.body.appendChild(areaCard(ctx, area, overviewFromCard(area, true)));
+  }
+
+  /** "All my stamps" from a card: the overview gets "← <card title>" back to that card. */
+  function overviewFromCard(area, fromFab) {
+    return function () {
+      const back = {
+        label: t('stamps.card.title', { area: areaName(t, area) }),
+        // state.area is refreshed by every check: use it when it is still this area (new stamps).
+        fn: function () { openCard(state.area && state.area.id === area.id ? state.area : area, fromFab); },
+      };
+      ctx.ui.openFrom(back, openOverview);
+    };
   }
 
   function openOverview() {
@@ -132,7 +144,10 @@ export function init(ctx) {
     ctx.api.get('/stamps').then(function (res) {
       if (seq !== state.listSeq) return;
       ctx.dom.clear(panel.body);
-      panel.body.appendChild(overviewList(ctx, res.areas || [], function (area) { openCard(area, false); }));
+      panel.body.appendChild(overviewList(ctx, res.areas || [], function (area) {
+        // The card gets "← <overview title>" back to this list.
+        ctx.ui.openFrom({ label: t('stamps.overview.title'), fn: openOverview }, function () { openCard(area, false); });
+      }));
     }).catch(function (err) {
       if (seq !== state.listSeq) return;
       console.error('[stamps] overview failed', err);

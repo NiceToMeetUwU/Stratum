@@ -1,5 +1,5 @@
 // core/ui.js — shared UI building blocks (ARCHITECTURE §5).
-//   toast, openPanel/closePanel, openModal/closeModal, confirm, addFab,
+//   toast, openPanel/openFrom/closePanel, openModal/closeModal, confirm, addFab,
 //   addAccountItem/accountItems, roleBadge, avatar, timeAgo, stars, starInput, formatDate.
 // Hosts (#panel-host, #modal-host, #toast-host, #fab-stack) live in index.html.
 
@@ -109,10 +109,38 @@ function toastError(err, fallback) {
 
 // ---- panel (bottom sheet on mobile, right side panel on desktop) -----------
 
-/** ui.openPanel({id, title, content, onClose, wide}) → {el, body, close, setTitle} */
+// A panel opened from another panel gets a "← <label>" link back to it (one panel shows at
+// a time, so without it closing a sub-page lands on the map). The caller wraps the call that
+// opens the next panel: ui.openFrom({label, fn: reopenThisPanel}, function () { other.open(); }).
+// Only an openPanel() made while that function runs picks the link up; nothing leaks past it.
+let pendingBack = null;
+
+// Leading emoji and symbols of a panel title ("💌 Time capsules"): astral emoji, arrows and
+// symbols (U+2190 to U+2BFF), variation selector 16, zero-width joiner and spaces. No /u flag:
+// scripts/check_js.py parses ES2017 regex syntax.
+const LEADING_SYMBOLS = /^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2190-\u2BFF\uFE0F\u200D\s])+/;
+
+/** The back link's label: the title it returns to, without its leading emoji. */
+function backLabel(label) {
+  return String(label || '').replace(LEADING_SYMBOLS, '');
+}
+
+/** Run `open` so that the panel it opens gets a back link: back = {label, fn}. */
+function openFrom(back, open) {
+  pendingBack = back || null;
+  try {
+    open();
+  } finally {
+    pendingBack = null;
+  }
+}
+
+/** ui.openPanel({id, title, content, onClose, wide, back?: {label, fn}}) → {el, body, close, setTitle} */
 function openPanel(opts) {
   const options = opts || {};
   const id = options.id || 'panel';
+  const back = options.back || pendingBack;
+  pendingBack = null; // one panel per openFrom()
   const returnFocus = panelState ? panelState.returnFocus : document.activeElement;
   closePanel(); // one panel at a time
 
@@ -125,6 +153,12 @@ function openPanel(opts) {
   );
   const handle = h('div', { class: 'panel-handle', 'aria-hidden': 'true' }, h('span'));
   const header = h('header', { class: 'panel-header' }, titleEl, closeBtn);
+  // Outside .panel-body: features replace the body's content, the link must survive that.
+  const backRow = back && typeof back.fn === 'function'
+    ? h('div', { class: 'panel-back-row' },
+      h('button', { type: 'button', class: 'panel-back', 'on:click': function () { back.fn(); } },
+        t('core.back', { label: backLabel(back.label) })))
+    : null;
   const body = h('div', { class: 'panel-body' }, options.content);
   const el = h(
     'section',
@@ -136,6 +170,7 @@ function openPanel(opts) {
     },
     handle,
     header,
+    backRow,
     body
   );
 
@@ -531,6 +566,7 @@ export const ui = {
   toast,
   toastError,
   openPanel,
+  openFrom,
   closePanel,
   currentPanel,
   openModal,

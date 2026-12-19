@@ -13,6 +13,7 @@ export const coreMessages = {
     'core.role.merchant': 'Merchant',
 
     'core.close': 'Close',
+    'core.back': '← {label}',
     'core.cancel': 'Cancel',
     'core.ok': 'OK',
     'core.save': 'Save',
@@ -68,6 +69,7 @@ export const coreMessages = {
     'core.role.merchant': '商家',
 
     'core.close': '關閉',
+    'core.back': '← {label}',
     'core.cancel': '取消',
     'core.ok': '確定',
     'core.save': '儲存',
@@ -112,6 +114,7 @@ export const coreMessages = {
     'core.role.merchant': 'お店',
 
     'core.close': '閉じる',
+    'core.back': '← {label}',
     'core.cancel': 'キャンセル',
     'core.ok': 'OK',
     'core.save': '保存',

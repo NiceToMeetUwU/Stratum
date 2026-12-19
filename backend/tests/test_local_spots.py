@@ -240,6 +240,26 @@ def test_edit_own_spot(client, auth):
     assert place["description"] == created["description"] and place["added_by"]["id"] == "u_an"
 
 
+def test_the_adder_always_sees_their_spot_even_as_a_hidden_gem(client, visitor, auth, db):
+    """A verified spot can be one of the day's picks, so a hidden gem (ARCHITECTURE §1 "Hidden
+    gems & stamps"). Like a shop with its places, the adder still sees it from anywhere."""
+    created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
+    with transaction(db):  # as the daily ranking would
+        db.execute("UPDATE places SET hidden_gem = 1 WHERE id = ?", (created["id"],))
+    path = f"{API}/places/{created['id']}"
+    for headers in (auth("u_an"), visitor):
+        body = client.get(path, params=AT_FUSHIMI, headers=headers).json()
+        assert body["place"]["hidden_gem"] is True
+        assert body["place"]["locked"] is (headers is visitor)
+    listed = {p["id"]: p for p in client.get(f"{API}/places", headers=auth("u_an")).json()["places"]}
+    assert listed[created["id"]]["locked"] is False and listed[created["id"]]["name"] == "Tiny gyoza bar"
+    res = client.patch(path, json={"name": "Gyoza bar"}, headers=auth("u_an"))
+    assert res.status_code == 200 and res.json()["place"]["locked"] is False
+    # The adder's view is not stored as an unlock.
+    assert db.execute("SELECT 1 FROM place_unlocks WHERE place_id = ?", (created["id"],)).fetchone() is None
+    db.rollback()
+
+
 def test_move_spot_only_within_fifty_metres_of_you(client, auth):
     created = client.post(f"{API}/places", json=spot(), headers=auth("u_an")).json()["place"]
     path = f"{API}/places/{created['id']}"

@@ -1,4 +1,4 @@
-"""The stamp areas (docs/ARCHITECTURE.md §1 "Stamps"): circles defined in code.
+"""The stamp areas (docs/ARCHITECTURE.md §1 "Hidden gems & stamps"): circles defined in code.
 
 Each circle holds the seeded places of its neighbourhoods (Ookayama & Jiyugaoka: 15,
 Central Tokyo: the 13 in Shimokitazawa, Funabashi: 9, Kyoto: 31, Onomichi: 6). The

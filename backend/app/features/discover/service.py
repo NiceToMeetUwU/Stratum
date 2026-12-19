@@ -5,8 +5,11 @@ summary (overall / local / traveler counts and averages) is aggregated in SQL.
 
 Unlock on site (docs/ARCHITECTURE.md §1): a hidden gem is only revealed to a
 viewer within HIDDEN_GEM_REVEAL_RADIUS_M of it or inside its approximate circle
-(or to the merchant that owns it). A signed-in account keeps every gem it has
-revealed that way (place_unlocks), so it stays revealed from anywhere.
+(or to the merchant that owns it, or the member who added it). A signed-in account
+keeps every gem it has revealed that way (place_unlocks), so it stays revealed from
+anywhere. Which places are hidden gems (places.hidden_gem) is decided only by the
+stamps feature's daily ranking (ARCHITECTURE §1 "Hidden gems & stamps"); nothing here
+writes the flag except as 0 for a new place.
 Every place-returning function applies that gate; a locked gem has no name,
 description, tags, photo or merchant, and its lat/lng is an approximate centre.
 
@@ -19,7 +22,7 @@ Services never commit: the router wraps every write in `with transaction(conn):`
 import json
 import math
 from datetime import datetime, timedelta, timezone
-from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional
+from typing import AbstractSet, Any, Dict, FrozenSet, Iterable, List, Mapping, Optional
 
 from ...core import config
 from ...core.areas import KNOWN_AREAS, area_label_for
@@ -335,7 +338,7 @@ def create_place(conn: Connection, merchant_id: str, data: Mapping[str, Any]) ->
         (
             place_id, merchant_id, data["name"], data["category"], data["description"],
             data["lat"], data["lng"], area_label_for(data["lat"], data["lng"]),
-            1 if data.get("hidden_gem") else 0,
+            0,  # not a hidden gem until the daily ranking picks it
             json.dumps(list(data.get("tags") or []), ensure_ascii=False),
             _expiry_for(data), now_iso(),
         ),
@@ -350,19 +353,18 @@ def _expiry_for(data: Mapping[str, Any]) -> Optional[str]:
 
 # Columns a merchant may PATCH (whitelist keeps the dynamic UPDATE safe). duration_days
 # becomes expires_at (the router allows it on events only).
-_PATCHABLE = ("name", "category", "description", "lat", "lng", "hidden_gem", "tags", "expires_at")
+_PATCHABLE = ("name", "category", "description", "lat", "lng", "tags", "expires_at")
 
 
 def update_place(conn: Connection, place_id: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
     """Apply a partial update; area_label is recomputed when the location moves.
 
-    Returns the owner's view of the place: never locked (a local spot never is).
+    Returns the owner's view of the place: never locked (the merchant's own place, or the
+    adder's own local spot).
     """
     values = {k: v for k, v in updates.items() if k in _PATCHABLE}
     if updates.get("duration_days") is not None:
         values["expires_at"] = event_expiry(updates["duration_days"])
-    if "hidden_gem" in values:
-        values["hidden_gem"] = 1 if values["hidden_gem"] else 0
     if "tags" in values:
         values["tags"] = json.dumps(list(values["tags"]), ensure_ascii=False)
     if "lat" in values or "lng" in values:
@@ -372,7 +374,7 @@ def update_place(conn: Connection, place_id: str, updates: Mapping[str, Any]) ->
         values["area_label"] = area_label_for(lat, lng)
     update_by_id(conn, "places", place_id, values)
     row = conn.execute(_PLACE_SELECT + " WHERE p.id = ?", (place_id,)).fetchone()
-    return place_from_row(row, viewer_merchant_id=row["merchant_id"])
+    return place_from_row(row, viewer_merchant_id=row["merchant_id"], unlocked=frozenset([place_id]))
 
 
 def delete_place(conn: Connection, place_id: str) -> None:
@@ -535,8 +537,8 @@ def find_duplicate_place(conn: Connection, name: str, lat: float, lng: float) ->
 
 
 def create_local_spot(conn: Connection, user: Mapping[str, Any], data: Mapping[str, Any]) -> str:
-    """Insert a place added by a member (no merchant, never a hidden gem); returns its id.
-    The caller checks the 50 m rule and adds the first review."""
+    """Insert a place added by a member (no merchant, not a hidden gem until the daily ranking
+    picks it); returns its id. The caller checks the 50 m rule and adds the first review."""
     place_id = new_id("plc")
     conn.execute(
         "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"
@@ -546,6 +548,13 @@ def create_local_spot(conn: Connection, user: Mapping[str, Any], data: Mapping[s
          data["lat"], data["lng"], area_label_for(data["lat"], data["lng"]), _expiry_for(data), now_iso()),
     )
     return place_id
+
+
+def own_spot_ids(conn: Connection, user_id: str) -> FrozenSet[str]:
+    """Ids of the local spots this member added: always revealed to them, like a shop's own
+    places to the shop, even on a day the ranking makes one a hidden gem."""
+    rows = conn.execute("SELECT id FROM places WHERE added_by_user_id = ?", (user_id,))
+    return frozenset(r["id"] for r in rows)
 
 
 def place_source(conn: Connection, place_id: str) -> Optional[Dict[str, Any]]:

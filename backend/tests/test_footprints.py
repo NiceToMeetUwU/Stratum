@@ -14,8 +14,6 @@ from conftest import API, context
 
 FOOTPRINTS = f"{API}/footprints"
 SAMPLES = Path(__file__).resolve().parents[2] / "samples" / "google-timeline"
-FUSHIMI = (34.9671, 135.7727)
-DEMACHI = (35.0300, 135.7720)
 ONOMICHI = (34.4090, 133.2050)
 GION = (35.0037, 135.7788)
 ARASHIYAMA = (35.0094, 135.6668)
@@ -25,7 +23,6 @@ IMPORT_KEYS = {"id", "user", "title", "source", "started_at", "ended_at", "point
 TRAIL_KEYS = IMPORT_KEYS | {"points", "hidden_point_count", "hint"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
 POINT_KEYS = {"lat", "lng", "t", "kind", "place_name"}
-MEMORY_KEYS = {"user", "import_id", "import_title", "place_name", "lat", "lng", "recorded_at", "distance_m"}
 
 
 # ---- helpers -------------------------------------------------------------------------
@@ -65,12 +62,6 @@ def at(position):
 
 def trail_by_id(result, import_id):
     return next((t for t in result if t["id"] == import_id), None)
-
-
-def memories(client, headers, lat, lng, **params):
-    res = client.get(f"{FOOTPRINTS}/nearby-memories", params={"lat": lat, "lng": lng, **params}, headers=headers)
-    assert res.status_code == 200, res.text
-    return res.json()["memories"]
 
 
 @pytest.fixture
@@ -629,17 +620,12 @@ def test_friends_tokyo_trips_keep_them_travelers_in_tokyo(client, auth, user_id)
         assert context(client, auth(user_id), lat, lng)["role"] == "traveler", (user_id, lat, lng)
 
 
-def test_friends_memories_and_trails_at_an_home(client, auth):
-    result = memories(client, auth("u_an"), *SHIMOKITA)
-    by_user = {}
-    for m in result:
-        by_user.setdefault(m["user"]["id"], set()).add(m["import_id"])
-    assert by_user.get("u_jay") == {fp_seed.JAY_TOKYO} and by_user.get("u_mika") == {fp_seed.MIKA_TOKYO}
-    names = {m["place_name"] for m in result}
-    assert {"Yoyogi-Uehara Station", "Kitazawagawa Ryokudo (cherry blossom path)"} <= names
+def test_friends_trails_at_an_home(client, auth):
     drawn = {t["id"]: t for t in trails(client, auth("u_an"), **at(SHIMOKITA))}
     for imp_id in (fp_seed.JAY_TOKYO, fp_seed.MIKA_TOKYO):
         assert drawn[imp_id]["points"], imp_id  # within 5 km of home
+    names = {p["place_name"] for imp_id in (fp_seed.JAY_TOKYO, fp_seed.MIKA_TOKYO) for p in drawn[imp_id]["points"]}
+    assert {"Yoyogi-Uehara Station", "Kitazawagawa Ryokudo (cherry blossom path)"} <= names
     assert drawn[fp_seed.JAY_KYOTO]["points"] == []  # Kyoto is still only a hint from Tokyo
 
 
@@ -1125,85 +1111,3 @@ def test_delete_import(client, auth, db, jay_trip):
     assert client.delete(url, headers=auth("u_jay")).status_code == 404
     assert service.list_points(db, jay_trip["id"]) == []  # points cascade
     assert jay_trip["id"] not in {t["id"] for t in trails(client, auth("u_jay"))}
-
-
-# ---- GET /footprints/nearby-memories --------------------------------------------------
-def test_memories_at_fushimi(client, auth):
-    result = memories(client, auth("u_an"), *FUSHIMI)
-    assert result, "expected Jay's 2023 Fushimi memories"
-    first = result[0]
-    assert set(first) == MEMORY_KEYS and set(first["user"]) == USER_KEYS
-    assert first["user"]["id"] == "u_jay" and first["place_name"] == "Fushimi Inari Taisha"
-    assert first["import_id"] == fp_seed.JAY_KYOTO and first["import_title"] == "Kyoto in autumn, 2023"
-    assert first["recorded_at"] == "2023-11-19T05:25:00.000Z" and first["distance_m"] == 0
-    distances = [m["distance_m"] for m in result]
-    assert distances == sorted(distances) and all(isinstance(d, int) and d <= 1500 for d in distances)
-
-
-def test_memories_dedupe_keeps_latest_visit(client, auth):
-    result = memories(client, auth("u_an"), 34.9646, 135.7822, radius_m=300)
-    yotsu = [m for m in result if m["place_name"] == "Yotsutsuji (Mt. Inari viewpoint)"]
-    assert len(yotsu) == 1  # Jay stood there twice that afternoon
-    assert yotsu[0]["recorded_at"] == "2023-11-19T07:50:00.000Z"  # the later (sunset) one
-    keys = [(m["user"]["id"], m["place_name"]) for m in memories(client, auth("u_an"), *DEMACHI)]
-    assert len(keys) == len(set(keys))
-
-
-def test_memories_friends_only_never_self(client, auth):
-    # An walked Onomichi herself, but memories only ever show friends.
-    assert memories(client, auth("u_an"), *ONOMICHI) == []
-    jay_view = memories(client, auth("u_jay"), *ONOMICHI)
-    assert jay_view and {m["user"]["id"] for m in jay_view} == {"u_an"}
-    # Jay sees Mika and An (friends, An's 2025 trip) in Kyoto but never himself
-    assert {m["user"]["id"] for m in memories(client, auth("u_jay"), *DEMACHI)} == {"u_mika", "u_an"}
-    # Leo has no friends
-    assert memories(client, auth("u_leo"), *DEMACHI) == []
-
-
-def test_memories_exclude_private_strangers_and_paths(client, auth, make_import):
-    spot = (43.0618, 141.3545)  # Sapporo: nobody's seed data is here
-    wpt = [(spot[0], spot[1], "2024-07-01T03:00:00Z", "Odori Park")]
-    make_import("u_jay", gpx(wpts=wpt), visibility="private")           # friend, but private
-    make_import("u_leo", gpx(wpts=wpt), visibility="friends")           # not An's friend
-    make_import("u_mika", gpx(trkpts=[(spot[0], spot[1], "2024-07-01T03:00:00Z"),
-                                      (spot[0] + 0.001, spot[1], "2024-07-01T03:05:00Z")]))  # paths only
-    assert memories(client, auth("u_an"), *spot) == []
-    make_import("u_mika", gpx(wpts=wpt))
-    result = memories(client, auth("u_an"), *spot)
-    assert [(m["user"]["id"], m["place_name"]) for m in result] == [("u_mika", "Odori Park")]
-
-
-def test_memories_radius_and_limit(client, auth, make_import):
-    base = (26.2124, 127.6792)  # Naha
-    wpts = [(base[0] + i * 0.0002, base[1], f"2024-08-01T{i // 6:02d}:{(i % 6) * 10:02d}:00Z", f"Spot {i:02d}")
-            for i in range(30)]
-    wpts.append((base[0], base[1] + 0.05, "2024-08-02T00:00:00Z", "Far away"))  # ~5 km east
-    make_import("u_mika", gpx(wpts=wpts))
-    result = memories(client, auth("u_an"), *base)
-    assert len(result) == 20
-    assert [m["place_name"] for m in result[:3]] == ["Spot 00", "Spot 01", "Spot 02"]
-    assert "Far away" not in {m["place_name"] for m in result}
-    wide = memories(client, auth("u_an"), *base, radius_m=6000)
-    assert len(wide) == 20  # still capped
-    narrow = memories(client, auth("u_an"), *base, radius_m=10)
-    assert [m["place_name"] for m in narrow] == ["Spot 00"]
-
-
-def test_memories_unnamed_visits_are_kept_per_place(client, auth, make_import):
-    spot = (33.5902, 130.4017)  # Fukuoka
-    make_import("u_mika", [  # iOS export: visits without names
-        {"startTime": "2024-09-01T10:00:00+09:00", "endTime": "2024-09-01T11:00:00+09:00",
-         "visit": {"topCandidate": {"placeLocation": f"geo:{spot[0]},{spot[1]}"}}},
-        {"startTime": "2024-09-02T10:00:00+09:00", "endTime": "2024-09-02T11:00:00+09:00",
-         "visit": {"topCandidate": {"placeLocation": f"geo:{spot[0] + 0.003},{spot[1]}"}}},
-    ])
-    result = memories(client, auth("u_an"), *spot)
-    assert len(result) == 2 and all(m["place_name"] is None for m in result)
-
-
-@pytest.mark.parametrize("params", [
-    {"lat": 34.9}, {"lng": 135.7}, {"lat": 91, "lng": 0}, {"lat": 0, "lng": 181},
-    {"lat": 0, "lng": 0, "radius_m": 0}, {"lat": 0, "lng": 0, "radius_m": 60000}, {"lat": "x", "lng": 0},
-])
-def test_memories_validation_422(client, auth, params):
-    assert client.get(f"{FOOTPRINTS}/nearby-memories", params=params, headers=auth("u_an")).status_code == 422

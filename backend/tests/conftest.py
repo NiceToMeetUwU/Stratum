@@ -7,7 +7,8 @@ from supabase/migrations/*.sql, then clones it for the app under test and for ea
 `empty_db`. Every database created here is dropped at the end.
 
 Fixtures:
-  client       - session-wide TestClient on a seeded database (lifespan: schema check only)
+  client       - session-wide TestClient on a seeded database (lifespan: schema check and the
+                 daily picks, which the seed already ranked; no midnight timer)
   auth         - auth("u_an") -> {"Authorization": "Bearer ..."}; auth.token("u_an") -> the token
   db           - a connection to the app's test database (for direct inserts)
   make_capsule - make_capsule(user_id, expect=201, **fields): POST /capsules, cleaned up after
@@ -20,6 +21,8 @@ demo_login, moved_home, session_token.
 
 After each test that used `client`, its cookie jar is cleared (see
 `_signed_out_after_each_test`), and STRATUM_LOCATION_SECRET is fixed for the session.
+"Today" for the daily picks (stamps and hidden gems) is pinned for the whole run (see
+`_one_day_for_the_whole_run`).
 """
 import math
 import os
@@ -44,6 +47,8 @@ os.environ["STRATUM_DEMO_LOGIN"] = "1"
 # run draws a random key and moves the circles, so a failure might not reproduce.
 # test_core.py covers the env and the random fallback.
 os.environ["STRATUM_LOCATION_SECRET"] = "stratum-tests"
+# No midnight timer: the daily picks are ranked once, by the seed, for the pinned day.
+os.environ["STRATUM_DAILY_PICKS_TIMER"] = "0"
 # Never let a test session reach a real database by accident: the app's
 # DATABASE_URL is replaced by a scratch database before anything connects.
 os.environ.pop("DATABASE_URL", None)
@@ -57,6 +62,7 @@ from backend.app.core.db import close_pool, connect, get_conn  # noqa: E402
 from backend.app.core.ids import new_id, now_iso  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
 from backend.app.core.security import hash_token  # noqa: E402
+from backend.app.features.stamps import service as stamps_service  # noqa: E402
 from backend.app.seed import run_seed  # noqa: E402
 
 # The documented prefix (docs/API.md). Tests pin it rather than read main.API_PREFIX,
@@ -84,6 +90,17 @@ def _create_from(template: str) -> str:
     _admin(f'CREATE DATABASE "{name}" TEMPLATE "{template}"')
     _created.append(name)
     return name
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _one_day_for_the_whole_run():
+    """The stamps and hidden gems are ranked once per day in Japan. Pin "today" (the day
+    the run starts), so a run that crosses 00:00 JST never re-ranks halfway through and
+    every test sees the picks the seed made. Tests that need another day pass `now`."""
+    day = stamps_service.current_day()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(stamps_service, "current_day", lambda: day)
+        yield day
 
 
 @pytest.fixture(scope="session")

@@ -286,8 +286,10 @@ class LocalSpotPatch(_PlacePatch):
 
 
 class PlaceIn(_NewPlace):
+    """POST /merchant/places. No hidden_gem: the daily ranking alone decides which places are
+    hidden gems (ARCHITECTURE §1 "Hidden gems & stamps"); one sent by an older client is ignored."""
+
     description: str = Field(..., min_length=1, max_length=2000)  # the shop's insider tip
-    hidden_gem: bool = False
     tags: List[str] = Field(default_factory=list)
 
     @field_validator("description")
@@ -304,10 +306,10 @@ class PlaceIn(_NewPlace):
 class PlacePatch(_PlacePatch):
     """Partial update: only fields present in the JSON body are changed.
 
-    Explicit nulls are rejected in the router (every column is NOT NULL).
+    Explicit nulls are rejected in the router (every column is NOT NULL). hidden_gem is
+    not a field (see PlaceIn): one sent by an older client is ignored.
     """
 
-    hidden_gem: Optional[bool] = None
     tags: Optional[List[str]] = None
 
     @field_validator("tags")

@@ -110,6 +110,13 @@ def demo_autoreply() -> bool:
     return demo_login_enabled() and _flag("STRATUM_DEMO_AUTOREPLY", "1")
 
 
+def daily_picks_timer() -> bool:
+    """STRATUM_DAILY_PICKS_TIMER (default on): an in-process timer ranks the day's stamps and
+    hidden gems at each 00:00 Japan time (features/stamps/daily.py). Start-up and the first
+    request of a day check them anyway; the tests turn the timer off."""
+    return _flag("STRATUM_DAILY_PICKS_TIMER", "1")
+
+
 def normalize_shop_code(value: str) -> str:
     """Shop codes match however they are typed: full-width characters from a Japanese or Chinese
     keyboard (NFKC), stray spaces and lower case."""

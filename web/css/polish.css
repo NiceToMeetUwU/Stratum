@@ -4,7 +4,7 @@
       chips, round buttons), map pins, the place header, list thumbnails and Local/Traveler/shop badges.
       Each rule names its exact element, and only applies where CSS masks work, so an element without a
       rule (or a browser without masks) keeps its emoji. The emoji stay in the page; they were aria-hidden.
-   2. Colours ("ink and vermilion"): white panels instead of cream, an untinted map, muted category
+   2. Colours (teal and vermilion): white panels instead of cream, an untinted map, muted category
       colours, quieter hidden-gem circles, and button text that meets the 4.5:1 contrast minimum
       (white on the old teal was 3.7:1, on the old amber 3.2:1).
    After the pitch, these values belong in tokens.css and the feature files; this layer is the quick,
@@ -693,17 +693,16 @@ body[data-mode="footprints"] .stratum-tiles { filter: sepia(0.18) saturate(0.8) 
 .discover-cat--stay { --cat: #3c6e91; --cat-soft: #e8eff5; }
 .discover-cat--event { --cat: #2b7477; --cat-soft: #e5f1f1; }
 .discover-cat--other { --cat: #5e6d82; --cat-soft: #eef0f3; }
-/* C: Ink and vermilion. A new brand pair inspired by Japanese indigo (ai) and vermilion (shu). Muted categories. */
+/* Teal for Discover, one shade deeper than tokens.css so white button text reads at 5.5:1 (#0d9488 was 3.7:1);
+   vermilion for Footprints. */
 :root {
-  --accent-discover: #1f3a5f; --accent-discover-strong: #162a46; --accent-discover-soft: #e6ecf4; --accent-discover-ink: #12233b;
+  --accent-discover: #0f766e; --accent-discover-strong: #115e59; --accent-discover-soft: #dff3ef; --accent-discover-ink: #134e4a;
   --accent-footprints: #b8432d; --accent-footprints-strong: #8f3322; --accent-footprints-soft: #fbe9e5; --accent-footprints-ink: #6e2618;
 }
 
-/* City bubbles (zoomed out): ink-blue steps instead of the hard-coded teal (discover.css). */
-.discover-area--1 { background: #c9d6e8; color: var(--text); }
-.discover-area--2 { background: #8fa8c8; color: var(--text); }
-.discover-area--3 { background: #3d5a80; color: #fff; }
-.discover-area--4 { background: #1f3a5f; color: #fff; }
+/* The count on the selected category chip ("All 28"): a light patch on teal left its white number at 3.4:1;
+   a darker patch gives 7.6:1 (discover.css draws it with white at 25%). */
+.discover-chip.is-active .discover-chip-count { background: rgba(0, 0, 0, 0.2); }
 
 /* Unverified traveler spots: the grey line icon needs more weight than the old colour emoji to stay readable. */
 @supports ((-webkit-mask-image: none) or (mask-image: none)) {
@@ -723,29 +722,4 @@ body[data-mode="footprints"] .stratum-tiles { filter: sepia(0.18) saturate(0.8) 
     repeating-linear-gradient(transparent 0, transparent 27px, rgba(184, 67, 45, 0.08) 27px, rgba(184, 67, 45, 0.08) 28px),
     var(--accent-footprints-soft);
   border-color: rgba(184, 67, 45, 0.25);
-}
-
-/* Glows added in teal (chat.css: how lively the area chat is; discover.css: an event's last day): ink blue. */
-.fab[data-fab="chat"][data-chat-glow="faint"] {
-  box-shadow: var(--shadow-lg), 0 0 0 2px rgba(31, 58, 95, 0.16), 0 0 12px 2px rgba(31, 58, 95, 0.16);
-}
-.fab[data-fab="chat"][data-chat-glow="medium"] {
-  box-shadow: var(--shadow-lg), 0 0 0 3px rgba(31, 58, 95, 0.28), 0 0 20px 5px rgba(31, 58, 95, 0.28);
-}
-.fab[data-fab="chat"][data-chat-glow="intense"] {
-  box-shadow: var(--shadow-lg), 0 0 0 3px rgba(31, 58, 95, 0.55), 0 0 28px 10px rgba(31, 58, 95, 0.42);
-}
-@keyframes chat-fab-glow {
-  50% {
-    box-shadow: var(--shadow-lg), 0 0 0 5px rgba(31, 58, 95, 0.32), 0 0 36px 14px rgba(31, 58, 95, 0.32);
-  }
-}
-.discover-pin.is-event.is-last-day {
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 0 14px 5px rgba(31, 58, 95, 0.34), 0 3px 8px rgba(20, 20, 20, 0.22);
-}
-.discover-pin.is-event.is-last-day.is-selected {
-  box-shadow: 0 0 0 4px var(--accent), 0 0 18px 7px rgba(31, 58, 95, 0.3), 0 6px 14px rgba(20, 20, 20, 0.28);
-}
-.discover-countdown.is-last-day {
-  box-shadow: 0 0 0 3px var(--accent-discover-soft), 0 0 22px 4px rgba(31, 58, 95, 0.2);
 }

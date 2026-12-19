@@ -12,7 +12,7 @@ from backend.app.features.discover import seed as discover_seed
 from backend.app.features.users import role_service
 from backend.app.seed import SEEDS, run_seed
 from backend.app.seed.kanto import capsules as kanto_capsules
-from backend.app.seed.kanto import people, places, trails
+from backend.app.seed.kanto import people, places, places_funabashi, trails
 
 API = "/api/v1"
 CAST = [u[0] for u in people.USERS]
@@ -35,7 +35,7 @@ def test_pack_is_additive_and_idempotent(empty_db):
     added = _counts(empty_db)
     assert added["users"] == first["users"] + len(people.USERS)
     assert added["footprint_imports"] == first["footprint_imports"] + len(trails.IMPORTS)
-    assert added["places"] == first["places"] + len(places.PLACES)
+    assert added["places"] == first["places"] + len(places.PLACES) + len(places_funabashi.PLACES)
     assert added["capsules"] == first["capsules"] + len(kanto_capsules.CAPSULES)
     run_seed(empty_db)
     assert _counts(empty_db) == added
@@ -47,7 +47,8 @@ def test_review_roles_follow_home_and_trips(empty_db):
     rows = empty_db.execute(
         "SELECT r.user_id, r.place_id, r.author_role, p.lat, p.lng FROM reviews r JOIN places p ON p.id = r.place_id"
         " WHERE r.user_id = ANY(?)", (CAST,)).fetchall()
-    assert len(rows) == sum(len(p["reviews"]) for p in places.PLACES) + len(places.EXTRA_REVIEWS)
+    assert len(rows) == (sum(len(p["reviews"]) for p in places.PLACES + places_funabashi.PLACES)
+                         + len(places.EXTRA_REVIEWS))
     for r in rows:
         u = users[r["user_id"]]
         home = haversine_m(u["home_lat"], u["home_lng"], r["lat"], r["lng"]) <= config.HOME_RADIUS_M
@@ -83,7 +84,7 @@ def test_trips_never_make_anyone_a_frequent_local(empty_db):
 def test_local_spots_follow_the_local_spot_rules(empty_db):
     run_seed(empty_db)
     users = {r["id"]: dict(r) for r in empty_db.execute("SELECT * FROM users")}
-    spots = [p for p in places.PLACES if "added_by" in p]
+    spots = [p for p in places.PLACES + places_funabashi.PLACES if "added_by" in p]
     assert spots
     for p in spots:
         row = empty_db.execute("SELECT * FROM places WHERE id = ?", (p["id"],)).fetchone()
@@ -92,6 +93,26 @@ def test_local_spots_follow_the_local_spot_rules(empty_db):
         adder = users[p["added_by"]]
         assert role_service.role_for(empty_db, adder, p["lat"], p["lng"]) == "local", p["id"]
         assert p["reviews"][0][0] == p["added_by"]
+
+
+def test_funabashi_pack_reaches_a_database_seeded_before_it(empty_db):
+    # Like the hosted database: the second cast is there, but places_funabashi did not exist yet.
+    run_seed(empty_db)
+    ids = [p["id"] for p in places_funabashi.PLACES]
+    full = _counts(empty_db)
+    empty_db.execute("DELETE FROM reviews WHERE place_id = ANY(?)", (ids,))
+    empty_db.execute("DELETE FROM places WHERE id = ANY(?)", (ids,))
+    empty_db.commit()
+    assert _counts(empty_db)["places"] == full["places"] - len(ids)
+    run_seed(empty_db)  # what `python -m backend.app.seed` does on the hosted database
+    assert _counts(empty_db) == full
+    run_seed(empty_db)
+    assert _counts(empty_db) == full
+    funabashi = preset_by_id("funabashi")
+    for p in places_funabashi.PLACES:  # real public spots within 5 km of the Funabashi preset
+        assert haversine_m(funabashi["lat"], funabashi["lng"], p["lat"], p["lng"]) <= 5000, p["id"]
+        n = empty_db.execute("SELECT COUNT(*) FROM reviews WHERE place_id = ?", (p["id"],)).fetchone()[0]
+        assert n == len(p["reviews"]), p["id"]
 
 
 def test_first_cast_is_untouched(empty_db):

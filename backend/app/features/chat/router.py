@@ -3,7 +3,8 @@
   GET  /chat/rooms/current              public; the room for a position
   GET  /chat/rooms/{room_id}/messages   public; a room's recent messages + online count
   POST /chat/messages                   🔒 post into your room (author_role snapshot), broadcast over WS
-  WS   /chat/ws                         your room, its live messages + presence (session cookie)
+  WS   /chat/ws                         your room, its live messages + presence (session cookie);
+                                        also pop-up chat membership (popups_router.py: /chat/popups)
   GET  /chat/nearby                     deprecated: messages around a point (before rooms)
 """
 import json
@@ -18,10 +19,11 @@ from ...core.schemas import Lat, Lng, QLat, QLng, Role, UserPublic, user_public
 from ...core.areas import area_label_for
 from ...core.config import MAX_QUERY_RADIUS_M
 from ...core.security import get_current_user, user_from_websocket
-from . import demo_autoreply, rooms, service
+from . import demo_autoreply, popups_router, rooms, service
 from .ws import MIN_RADIUS_M, manager, parse_position
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+router.include_router(popups_router.router)  # /chat/popups: pop-up chats
 
 MAX_BODY_CHARS = 500
 MAX_ROOM_ID_CHARS = 40
@@ -199,3 +201,13 @@ async def _handle_frame(conn, text: str) -> None:
         pos = parse_position(data)
         if pos is not None:
             await manager.update_position(conn, pos["lat"], pos["lng"], pos["radius_m"], pos.get("room_id"))
+    elif kind == "popup_join":
+        popup_id = data.get("popup_id")
+        if not isinstance(popup_id, str) or not popup_id or len(popup_id) > popups_router.MAX_POPUP_ID_CHARS:
+            return
+        if await run_in_threadpool(popups_router.popup_is_active, popup_id):
+            await manager.join_popup(conn, popup_id)
+        else:
+            await manager.send_popup_gone(conn, popup_id)
+    elif kind == "popup_leave":
+        await manager.leave_popup(conn)

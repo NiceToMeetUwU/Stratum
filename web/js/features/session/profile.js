@@ -1,7 +1,8 @@
 // features/session/profile.js — the signed-in parts of the account panel:
 // edit your profile (name, emoji, colour), your bio and your home area (where you
-// count as a local, ARCHITECTURE §1), each with its own ✏️, and manage friends
-// (search, requests, remove).
+// count as a local, ARCHITECTURE §1), each with its own ✏️, the "I'm a shop owner"
+// switch (members only: it decides whether the account panel offers shop sign-up),
+// and manage friends (search, requests, remove).
 //
 // API: PATCH /me, GET /users/search, GET|POST /me/friend-requests,
 //      POST /me/friend-requests/{id}/accept, DELETE /me/friend-requests/{id},
@@ -46,7 +47,32 @@ export function createProfileUI(ctx) {
     } }, t('session.profile.edit'));
     host.appendChild(h('div', { class: 'session-auth-actions' }, openBtn));
     host.appendChild(homeControls(onDone));
+    const shop = shopOwnerSwitch(onDone);
+    if (shop) host.appendChild(shop);
     return host;
+  }
+
+  /** "I'm a shop owner" (PATCH /me is_shop_owner). Members only: a merchant already is a
+   * shop. Switching it re-renders the panel, which then shows or hides shop sign-up. */
+  function shopOwnerSwitch(onDone) {
+    const me = ctx.store.get().me;
+    if (!me || me.account_type === 'merchant') return null;
+    const input = h('input', { type: 'checkbox', class: 'switch-input', checked: !!me.is_shop_owner });
+    input.addEventListener('change', function () {
+      const wanted = input.checked;
+      input.disabled = true;
+      saveProfile({ is_shop_owner: wanted }).then(function () {
+        onDone();
+      }).catch(function (err) {
+        input.disabled = false;
+        input.checked = !wanted;
+        ctx.ui.toastError(err);
+      });
+    });
+    return h('div', { class: 'session-shop-owner' },
+      h('label', { class: 'switch' }, input, h('span', { class: 'switch-track' }),
+        h('span', { class: 'switch-label' }, t('session.shopOwner.label'))),
+      h('p', { class: 'session-note' }, t('session.shopOwner.help')));
   }
 
   function profileForm(onDone) {

@@ -5,7 +5,7 @@ from backend.app.core.areas import preset_by_id
 from conftest import API, context
 
 FUSHIMI = preset_by_id("kyoto_fushimi")
-PROFILE_COLUMNS = "display_name, avatar, color, bio, home_label, home_lat, home_lng"
+PROFILE_COLUMNS = "display_name, avatar, color, bio, home_label, home_lat, home_lng, is_shop_owner"
 
 
 @pytest.fixture(autouse=True)
@@ -27,9 +27,9 @@ def _restore(request):
                      [(f["user_id"], f["friend_id"], f["created_at"]) for f in friends])
     conn.executemany(
         "UPDATE users SET display_name = ?, avatar = ?, color = ?, bio = ?, home_label = ?,"
-        " home_lat = ?, home_lng = ? WHERE id = ?",
+        " home_lat = ?, home_lng = ?, is_shop_owner = ? WHERE id = ?",
         [(u["display_name"], u["avatar"], u["color"], u["bio"], u["home_label"],
-          u["home_lat"], u["home_lng"], u["id"]) for u in users])
+          u["home_lat"], u["home_lng"], u["is_shop_owner"], u["id"]) for u in users])
     conn.commit()
 
 
@@ -67,7 +67,26 @@ def test_set_home_makes_you_local_there_and_clear_removes_it(client, auth):
     assert me["home_lat"] is None and me["home_lng"] is None and me["home_label"] is None
 
 
+def test_shop_owner_switch(client, auth):
+    h = auth("u_an")
+    assert client.get(f"{API}/me", headers=h).json()["is_shop_owner"] is False
+    me = client.patch(f"{API}/me", json={"is_shop_owner": True}, headers=h)
+    assert me.status_code == 200 and me.json()["is_shop_owner"] is True
+    assert client.get(f"{API}/me", headers=h).json()["is_shop_owner"] is True
+    assert client.patch(f"{API}/me", json={"bio": "x"}, headers=h).json()["is_shop_owner"] is True  # kept
+    assert client.patch(f"{API}/me", json={"is_shop_owner": False}, headers=h).json()["is_shop_owner"] is False
+
+
+def test_merchants_always_are_shop_owners(client, auth):
+    h = auth("u_m_kamo")
+    assert client.get(f"{API}/me", headers=h).json()["is_shop_owner"] is True
+    res = client.patch(f"{API}/me", json={"is_shop_owner": False}, headers=h)
+    assert res.status_code == 409 and res.json()["detail"] == "This account is a shop"
+    assert client.patch(f"{API}/me", json={"is_shop_owner": True}, headers=h).json()["is_shop_owner"] is True
+
+
 @pytest.mark.parametrize("payload", [
+    {"is_shop_owner": None}, {"is_shop_owner": "maybe"},
     {"display_name": "   "}, {"display_name": "x" * 41}, {"avatar": ""}, {"color": "red"},
     {"bio": "x" * 201}, {"home": {"lat": 91, "lng": 0}}, {"role": "merchant"}, {"account_type": "merchant"},
 ])

@@ -10,7 +10,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 .\.venv\Scripts\python run.py
 ```
 
-- The story needs **demo mode** (the public site runs in it). On the sign-in screen type **an** and leave the password empty.
+- The story needs **demo mode** (the public site runs in it). On the sign-in screen, tap **Admin sign-in** (small, bottom right; only in demo mode) and pick **An**.
 
 - Open http://127.0.0.1:8000 on a phone, or in a browser's mobile view (about 375 × 812).
 - Reset right before the demo: chat messages are timed relative to when the seed ran.
@@ -61,9 +61,9 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 ## 5. Optional extras
 
 - Preset **Kyoto · Nishijin**: Mika's **"Listen for the looms"** opens; Mika is the local, An the traveler.
-- **Reviews and roles**: preset **Kyoto · Demachiyanagi**, tap a place → **✍️ Write a review**. The form says An reviews it as a **traveler** (her home is in Tokyo). Sign out and sign in as **mika**, who lives here, and the same form says **local**, wherever she stands. The review tabs split the ratings into locals and travelers.
+- **Reviews and roles**: preset **Kyoto · Demachiyanagi**, tap a place → **✍️ Write a review**. The form says An reviews it as a **traveler** (her home is in Tokyo). Sign out and pick **Mika** (Admin sign-in), who lives here, and the same form says **local**, wherever she stands. The review tabs split the ratings into locals and travelers.
 - Back home: **"To me, one year from now"** is An's capsule to herself. It stays locked until 14 March 2027 even though she is standing on it (time lock).
-- Merchant side: avatar menu → switch to **Inari Lane Sake Kitchen (owner)** → **🏪 Merchant console** in the same menu. The owner sees all of their places, hidden gems included, from anywhere; **+ Add a recommendation** puts a new one on the map.
+- Merchant side: sign out, pick **Inari Lane Sake Kitchen (owner)** under Admin sign-in, then **🏪 Merchant console** in the avatar menu. The owner sees all of their places, hidden gems included, from anywhere; **+ Add a recommendation** puts a new one on the map.
 - **Import footprints** (as An): avatar menu → ⬆ Import footprints, then pick a file from `samples/google-timeline/` (the format is detected automatically). The file is read on the device: **Find trips** lists the trips in it (`sample_year_device_timeline.json` holds a whole year), and only the trips you pick are uploaded. **Import a date range instead** uploads the file, or a date range of it, as one trip. 🗂 My footprints (avatar menu as well) renames imports, changes who can see them, or deletes them.
 - Language: avatar menu → 繁體中文 or 日本語.
 
@@ -72,7 +72,7 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 A second set of demo accounts lives east and south of An (ARCHITECTURE §6 "Second cast"). To switch, sign out (avatar menu) and sign in with another name, e.g. **tomas** or **yui**.
 
 - As **Tomás** at preset **Tokyo · Ookayama**: you're a local (home). The chat is busy with Sam asking about Senzoku-ike and Haru answering. The hidden gem **Shimizukubo Benzaiten**, about 460 m north, is already revealed.
-- Switch to **Sam** (a stranger to Tomás) at the same preset, keep the bar on **All** and walk north to the shrine: Tomás's public capsule "If you found the waterfall" opens on the spot, with comments from Kenji and Megan.
+- Sign out and pick **Sam** (a stranger to Tomás) at the same preset, keep the bar on **All** and walk north to the shrine: Tomás's public capsule "If you found the waterfall" opens on the spot, with comments from Kenji and Megan.
 - Preset **Funabashi · station** as Tomás: now he's a traveler. His friend Megan answers the clam-digging question in the chat. In Footprints, his "Clam digging in Funabashi with Megan" trail and Megan's own walks (as friends) show up.
 - As **Yui** at **Tokyo · Jiyugaoka**: the greenway, Kumano Shrine and Okusawa Shrine's straw serpent. Her friend Kenji's private capsule "To me, a year from now" stays invisible to her.
 - As **An**, under **All** at home: Tomás's and Yui's public capsules are listed about 6 km away. That's where the two casts meet.

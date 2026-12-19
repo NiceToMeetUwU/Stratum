@@ -39,6 +39,7 @@ class UserMe(UserPublic):
     home_lat: Optional[float] = None
     home_lng: Optional[float] = None
     bio: str = ""
+    is_shop_owner: bool = False
 
 
 class Context(BaseModel):
@@ -61,4 +62,6 @@ def user_public(row: Mapping[str, Any], prefix: str = "") -> Dict[str, Any]:
 def user_me(row: Mapping[str, Any]) -> Dict[str, Any]:
     data = user_public(row)
     data.update({f: row[f] for f in _ME_EXTRA_FIELDS})
+    # "I'm a shop owner" (users.is_shop_owner, 0/1); a merchant always is one.
+    data["is_shop_owner"] = bool(row["is_shop_owner"]) or row["account_type"] == "merchant"
     return data

@@ -23,7 +23,7 @@ export function resetLocationPick(ctx) {
  *   pin          emoji of a draggable preview pin. With a pin, the value line also shows
  *                the area label (GET /areas/label) as a hint; without one, neither.
  *   note         optional node under the value line
- * Returns { el, set(loc), get() }.
+ * Returns { el, set(loc), get(), setPin(emoji) } (setPin swaps the preview pin's emoji).
  */
 export function createLocationField(ctx, opts) {
   const h = ctx.dom.h;
@@ -47,7 +47,12 @@ export function createLocationField(ctx, opts) {
     opts.onChange(here, value);
   }
 
-  function showPin(at) {
+  function setPin(emoji) {
+    opts.pin = emoji;
+    if (loc) showPin(loc, true);
+  }
+
+  function showPin(at, stay) {
     layer.clearLayers();
     const el = h('div', { class: 'discover-pin discover-pin--preview' }, h('span', { class: 'discover-pin-emoji' }, opts.pin));
     const marker = L.marker([at.lat, at.lng], {
@@ -62,7 +67,7 @@ export function createLocationField(ctx, opts) {
     marker.addTo(layer);
     const map = ctx.map.leaflet;
     if (map && !map.hasLayer(layer)) layer.addTo(map);
-    if (map && !map.getBounds().contains([at.lat, at.lng])) ctx.map.flyTo(at.lat, at.lng);
+    if (!stay && map && !map.getBounds().contains([at.lat, at.lng])) ctx.map.flyTo(at.lat, at.lng);
   }
 
   async function pickOnMap() {
@@ -91,5 +96,5 @@ export function createLocationField(ctx, opts) {
     )
   );
 
-  return { el: el, set: set, get: function () { return loc; } };
+  return { el: el, set: set, get: function () { return loc; }, setPin: setPin };
 }

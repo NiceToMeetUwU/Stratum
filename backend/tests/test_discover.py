@@ -18,7 +18,7 @@ ONOMICHI = preset_by_id("onomichi")
 
 PLACE_KEYS = {"id", "name", "category", "description", "lat", "lng", "area_label", "hidden_gem",
               "tags", "photo_url", "merchant", "added_by", "distance_m", "locked", "approx_radius_m",
-              "review_summary", "created_at"}
+              "review_summary", "expires_at", "created_at"}
 SUMMARY_KEYS = {"count", "avg_rating", "local_count", "local_avg", "traveler_count", "traveler_avg"}
 MERCHANT_KEYS = {"id", "owner_user_id", "name", "category", "description", "lat", "lng",
                  "address", "area_label", "place_count"}
@@ -365,8 +365,6 @@ def test_post_review_unknown_place(client, auth):
     {"rating": 0, "body": "ok", "lat": 35, "lng": 135},
     {"rating": 6, "body": "ok", "lat": 35, "lng": 135},
     {"rating": 4.5, "body": "ok", "lat": 35, "lng": 135},
-    {"rating": 5, "body": "", "lat": 35, "lng": 135},
-    {"rating": 5, "body": "   \n ", "lat": 35, "lng": 135},
     {"rating": 5, "body": "x" * 1001, "lat": 35, "lng": 135},
     {"rating": 5, "body": "ok", "lat": 91, "lng": 135},
     {"rating": 5, "body": "ok", "lng": 181},
@@ -375,6 +373,16 @@ def test_post_review_unknown_place(client, auth):
 def test_post_review_validation(client, auth, payload):
     res = client.post(f"{API}/places/plc_kamo_turtles/reviews", json=payload, headers=auth("u_an"))
     assert res.status_code == 422
+
+
+@pytest.mark.parametrize("payload", [{"rating": 4}, {"rating": 4, "body": ""}, {"rating": 4, "body": "  \n "}])
+def test_post_review_without_text(client, auth, cleanup_reviews, payload):
+    # A rating alone is a review; whitespace counts as no text.
+    res = client.post(f"{API}/places/plc_kamo_turtles/reviews", json=payload, headers=auth("u_an"))
+    assert res.status_code == 201, res.text
+    review = res.json()["review"]
+    cleanup_reviews.append(review["id"])
+    assert review["rating"] == 4 and review["body"] == ""
 
 
 def test_post_review_local_snapshot(client, visitor, auth, cleanup_reviews):
@@ -437,13 +445,13 @@ def test_tokyo_local_reviewing_kyoto_place_from_home_is_traveler(client, auth, c
     assert res.json()["review"]["author_role"] == "traveler"
 
 
-def test_place_8km_from_home_same_role_wherever_reviewer_stands(client, auth, make_place, cleanup_reviews):
-    # A place 8 km north of Mika's home: outside HOME_RADIUS_M, so she is a traveler
-    # there, whether she writes the review at the place or from her sofa at home.
-    lat = DEMACHI["lat"] + 8000 / 111320
+def test_place_beyond_home_radius_same_role_wherever_reviewer_stands(client, auth, make_place, cleanup_reviews):
+    # A place 3 km beyond HOME_RADIUS_M north of Mika's home: she is a traveler there,
+    # whether she writes the review at the place or from her sofa at home.
+    lat = DEMACHI["lat"] + (config.HOME_RADIUS_M + 3000) / 111320
     place = make_place(lat=lat, lng=DEMACHI["lng"])
     distance = haversine_m(DEMACHI["lat"], DEMACHI["lng"], place["lat"], place["lng"])
-    assert config.HOME_RADIUS_M < distance < 8100
+    assert config.HOME_RADIUS_M < distance < config.HOME_RADIUS_M + 3100
     roles = set()
     for pos in ({"lat": place["lat"], "lng": place["lng"]}, {"lat": DEMACHI["lat"], "lng": DEMACHI["lng"]}):
         res = post_review(client, auth("u_mika"), place["id"], lat=pos["lat"], lng=pos["lng"])
@@ -1106,7 +1114,8 @@ def test_list_areas_groups_known_labels_and_cells_without_a_db():
     ]
     conn = _Rows(rows)
     areas = service.list_areas(conn, category="food", hidden_gem=False)
-    assert conn.sql[1] == ["food", 0]
+    assert conn.sql[1][1:] == ["food", 0]  # first: now, for the "ended events" filter
+    assert "expires_at" in conn.sql[0]
     assert areas[0] == {"label": "Onomichi", "lat": 35.1, "lng": 135.2, "count": 2}
     # Unknown labels never leak: c and the gem share a 0.1° cell, the gem at its approximate centre.
     g_lat, g_lng = approx_centre(gem)

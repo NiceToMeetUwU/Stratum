@@ -64,7 +64,8 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 ```jsonc
 // Place
 { "id": "plc_…", "name": "Turtle stepping stones on the Kamo River delta", "category": "nature",
-  // category ∈ food | cafe | nature | culture | shop | nightlife | stay | other
+  // category ∈ food | cafe | nature | culture | shop | nightlife | stay | other | event
+  // (event: a temporary place, see expires_at; a shop's own category is never event)
   "description": "A local's insider notes…", "lat": 35.03, "lng": 135.772,
   "area_label": "Kyoto · Demachiyanagi", "hidden_gem": true, "tags": ["early morning", "free"],
   "photo_url": null,
@@ -77,12 +78,13 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
   "review_summary": { "count": 5, "avg_rating": 4.6,
                       "local_count": 2, "local_avg": 4.5,
                       "traveler_count": 3, "traveler_avg": 4.67 },
+  "expires_at": null,                       // events only ("…Z"): after it the place is gone everywhere (404); null = never ends
   "created_at": "…Z" }
 
 // A locked Place (hidden gem, viewer farther than HIDDEN_GEM_REVEAL_RADIUS_M = 500 m, or no lat/lng sent):
 // same keys, but name = null, description = null, tags = [], photo_url = null, merchant = null, added_by = null,
 // lat/lng = approximate centre, approx_radius_m = 400, distance_m measured to that centre.
-// id, category, area_label, hidden_gem, review_summary and created_at are kept.
+// id, category, area_label, hidden_gem, review_summary, expires_at and created_at are kept.
 
 // Merchant
 { "id": "m_kamo", "owner_user_id": "u_m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe",
@@ -97,18 +99,18 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 
 | Method | Path | Description |
 |---|---|---|
-| GET 🔒 | `/places?lat=&lng=&radius_m=8000&category=&hidden_gem=` | `{"places": Place[]}`. With lat/lng, only places within the radius, nearest first; without them, all places. `category` is optional. Hidden gems farther than 500 m from lat/lng (or with no lat/lng) come back locked. |
+| GET 🔒 | `/places?lat=&lng=&radius_m=20000&category=&hidden_gem=` | `{"places": Place[]}`. With lat/lng, only places within the radius, nearest first; without them, all places. `category` is optional. Hidden gems farther than 500 m from lat/lng (or with no lat/lng) come back locked. |
 | GET 🔒 | `/places/areas?category=&hidden_gem=` | `{"areas": [{"label": "Kyoto · Gion" \| null, "lat": 35.0041, "lng": 135.7779, "count": 12}]}`: how many places each area has, most first, for the map's area markers far from the user. One entry per known area label (`core/areas.py`); places outside every known area are grouped in 0.1° cells with `label: null`. `lat`/`lng` is the mean of the places' **public** positions: a hidden gem counts at the centre of its approximate circle, never its real spot. `category` / `hidden_gem` filter like `/places`. The same for every viewer; nothing is unlocked. |
 | GET 🔒 | `/places/{id}?lat=&lng=` | `{"place": Place, "merchant": Merchant \| null, "viewer_role": "local" \| "traveler" \| "merchant"}`. `viewer_role` is the role a review by the signed-in viewer would be recorded with (see below). lat/lng set `place.distance_m` and decide whether a hidden gem is revealed; a locked place has `merchant: null`. |
 | GET 🔒 | `/places/{id}/reviews?role=all\|local\|traveler&lat=&lng=` | `{"reviews": Review[]}` (newest first). A locked hidden gem → 403. |
-| POST 🔒 | `/places/{id}/reviews` | body `{"rating": 1-5, "body": "…(1-1000 chars)", "lat"?, "lng"?}`. The server snapshots `author_role` relative to the place (see below). Merchant accounts 403. → 201 `{"review": Review}` |
-| POST 🔒 | `/places` | **Add a local spot**: body `{"name":"1-80","category","description":"1-2000 (what makes it special)","lat","lng","rating":1-5,"review":"1-1000"}` → 201 `{"place": Place, "review": Review}`. The place has `merchant = null`, `added_by` = you, is never a hidden gem, and gets your review (role `local`) as its first recommendation. Only where you are a **local** (home area or a frequent area, ARCHITECTURE §1, relative to the spot's lat/lng): otherwise 403 `"You can only add spots where you are a local. Set your home area in your account, or add places you visit often."`. Merchant accounts 403. A place with the same name (case-insensitive) within 50 m already exists → 409 `{"detail": "This place is already on the map: recommend it there instead", …}` with the header `X-Existing-Place: <id>`. |
-| PATCH 🔒 | `/places/{id}` | Edit **your own local spot** (the one you added): any of `{"name","category","description","lat","lng"}` → `{"place": Place}`. Moving it re-checks that you are a local at the new spot (403 otherwise). Explicit `null` → 422. A shop's place, or someone else's spot → 403; unknown → 404. |
+| POST 🔒 | `/places/{id}/reviews` | body `{"rating": 1-5, "body"?: "…(0-1000 chars; optional, a rating alone is a review)", "lat"?, "lng"?}`. The server snapshots `author_role` relative to the place (see below). Merchant accounts 403. → 201 `{"review": Review}` |
+| POST 🔒 | `/places` | **Add a local spot**: body `{"name":"1-80","category","lat","lng","rating":1-5,"review":"1-1000","duration_days"?:1-7}` → 201 `{"place": Place, "review": Review}`. The place has `merchant = null`, `added_by` = you, is never a hidden gem, and gets your review (role `local`) as its first recommendation; that review is the spot's text (`description` is `""`; a `description` sent by an older client is ignored). Only where you are a **local** (home area or a frequent area, ARCHITECTURE §1, relative to the spot's lat/lng): otherwise 403 `"You can only add spots where you are a local. Set your home area in your account, or add places you visit often."`. Merchant accounts 403. A place with the same name (case-insensitive) within 50 m already exists → 409 `{"detail": "This place is already on the map: recommend it there instead", …}` with the header `X-Existing-Place: <id>`. |
+| PATCH 🔒 | `/places/{id}` | Edit **your own local spot** (the one you added): any of `{"name","category","description","lat","lng","duration_days"}` → `{"place": Place}`. Moving it re-checks that you are a local at the new spot (403 otherwise). Explicit `null` → 422. A shop's place, or someone else's spot → 403; unknown → 404. |
 | DELETE 🔒 | `/places/{id}` | Delete your own local spot and its reviews → `{"ok": true}`. Same 403 / 404 rules as PATCH. |
 | GET 🔒 | `/merchants/{id}?lat=&lng=` | `{"merchant": Merchant, "places": Place[]}`; hidden gems are gated the same way as in `/places` |
 | POST 🔒 | `/merchant/join` | Shop sign-up: body `{"code","name","category","description"?,"lat","lng"}` → 201 `{"merchant": Merchant}`; the signed-in account becomes a `merchant` (see below) |
 | GET 🔒 | `/merchant/me` | Merchant console: `{"merchant": Merchant, "places": Place[]}`; non-merchants 403 |
-| POST 🔒 | `/merchant/places` | body `{"name","category","description","lat","lng","hidden_gem":bool,"tags":[]}` → 201 `{"place": Place}`; non-merchants 403 |
+| POST 🔒 | `/merchant/places` | body `{"name","category","description","lat","lng","hidden_gem":bool,"tags":[],"duration_days"?:1-7}` → 201 `{"place": Place}`; non-merchants 403 |
 | PATCH 🔒 | `/merchant/places/{id}` | Partial update of the same fields; not the owner 403 → `{"place": Place}` |
 | DELETE 🔒 | `/merchant/places/{id}` | `{"ok": true}` (also deletes the place's reviews) |
 
@@ -118,9 +120,10 @@ Implementation details (discover):
 - `GET /places/areas`: same `category` / `hidden_gem` rules; ties in `count` are ordered by label, unnamed cells last. Every point comes from positions `GET /places` already shows a viewer far away, so it reveals nothing more.
 - `review_summary` averages are rounded to 2 decimals; a group with no reviews has `null`.
 - `POST /places/{id}/reviews` check order: 401 (not signed in) → 403 (merchant) → 404 (unknown place).
-- **`author_role` is relative to the reviewed place, not to where the reviewer stands**: `role_service.role_for(user, place.lat, place.lng)`. That is `local` if the place is within `HOME_RADIUS_M` (5 km) of the reviewer's home or in an area they visit often (the "frequent" rule, ARCHITECTURE §1), otherwise `traveler`. So a Kyoto local can review Kyoto places from anywhere, and a Tokyo resident reviewing a Kyoto place from home is a traveler. The body's `lat`/`lng` are optional and **ignored**; they are still accepted (and range-checked when present, 422 if out of range) for backward compatibility. For members, `viewer_role` from `GET /places/{id}` equals the `author_role` a review posted at that moment would get (`local` or `traveler`). `viewer_role = "merchant"` means the viewer cannot review at all (`POST /places/{id}/reviews` returns 403), so stored reviews are only ever `local` or `traveler`.
-- `POST /merchant/join` (shop sign-up with a code from the Stratum team): `code` 1-64 chars, `name` 1-80, `category` one of the place categories, `description` 0-500 (default `""`), `lat`/`lng` the shop's spot. Check order: 401 (not signed in) → 422 (body) → 409 `"This account is already a shop"` → 403 `"Demo accounts cannot become shops: create your own account first"` (seed accounts, `auth_user_id` null: they are shared on the public demo) → 403 `"Shop sign-up is not open on this server"` (`STRATUM_SHOP_CODES` empty) → 403 `"This shop code is not valid"`. Codes match after NFKC, trimming and upper-casing, so full-width or lower-case input works. On success `account_type` becomes `merchant` (so the account can no longer post reviews), a `merchants` row is created with `place_count` 0, and the existing merchant endpoints work at once. Clients then reload `/me`.
+- **`author_role` is relative to the reviewed place, not to where the reviewer stands**: `role_service.role_for(user, place.lat, place.lng)`. That is `local` if the place is within `HOME_RADIUS_M` (20 km) of the reviewer's home or in an area they visit often (the "frequent" rule, ARCHITECTURE §1), otherwise `traveler`. So a Kyoto local can review Kyoto places from anywhere, and a Tokyo resident reviewing a Kyoto place from home is a traveler. The body's `lat`/`lng` are optional and **ignored**; they are still accepted (and range-checked when present, 422 if out of range) for backward compatibility. For members, `viewer_role` from `GET /places/{id}` equals the `author_role` a review posted at that moment would get (`local` or `traveler`). `viewer_role = "merchant"` means the viewer cannot review at all (`POST /places/{id}/reviews` returns 403), so stored reviews are only ever `local` or `traveler`.
+- `POST /merchant/join` (shop sign-up with a code from the Stratum team): `code` 1-64 chars, `name` 1-80, `category` one of the place categories except `event`, `description` 0-500 (default `""`), `lat`/`lng` the shop's spot. Check order: 401 (not signed in) → 422 (body) → 409 `"This account is already a shop"` → 403 `"Demo accounts cannot become shops: create your own account first"` (seed accounts, `auth_user_id` null: they are shared on the public demo) → 403 `"Shop sign-up is not open on this server"` (`STRATUM_SHOP_CODES` empty) → 403 `"This shop code is not valid"`. Codes match after NFKC, trimming and upper-casing, so full-width or lower-case input works. On success `account_type` becomes `merchant` (so the account can no longer post reviews), a `merchants` row is created with `place_count` 0, and the existing merchant endpoints work at once. Clients then reload `/me`.
 - `GET /merchant/me`: a merchant account without a `merchants` row → 404.
+- **Events** (`category: "event"`, ARCHITECTURE §1): a temporary place, from a local (`POST /places`) or a shop (`POST /merchant/places`). `duration_days` (1-7, default 1) sets `expires_at` = now + that many days; it is 422 for any other category. Editing an event with `duration_days` restarts its time from now (1-7 days again). An event cannot change to another category, nor a place into an event (422 `"An event stays an event, and a place cannot become one: add a new place instead"`). Once `expires_at` has passed, the event is left out of `/places`, `/places/areas` and `/merchants/{id}`, and `/places/{id}` (with its reviews) is 404. `category=event` filters `/places` and `/places/areas` like any category. Events have no joining or RSVP.
 - `PATCH /merchant/places/{id}`: a field explicitly set to `null` → 422; an empty body → 200, unchanged; changing lat/lng recomputes `area_label`.
 
 ## chat (`features/chat`): nearby group chat
@@ -255,3 +258,36 @@ Implementation details (capsules):
 - **`open_at`**: optional; omit it, or send `null` or `""`, for no time lock (the capsule opens as soon as someone is on site). When given it must be **strictly in the future at creation time**, otherwise 422 with `"open_at must be in the future. Leave it empty if the capsule should open as soon as someone is on site"`. Any ISO 8601 date or datetime is accepted and stored as UTC ISO (milliseconds + `Z`); a date-only value (`2099-01-01`) means UTC midnight, so today's date is rejected. The web client sends a full ISO UTC datetime (`Date.toISOString()`, e.g. `2027-03-14T11:00:00.000Z`) chosen from presets or a `datetime-local` input, and refreshes the list by itself when the earliest loaded `not_yet` capsule reaches its `open_at`. Seed rows bypass the future-only rule.
 - `place_label` is optional (≤ 80); it defaults to `area_label_for(lat, lng)`. Merchant accounts can create capsules too.
 - Capsules and comments have no `author_role` (roles only appear on reviews and chat).
+
+## stamps (`features/stamps`): stamp collection
+
+Five **stamp areas** (circles defined in code, `STAMP_AREAS` in `backend/app/features/stamps/areas.py`): Ookayama & Jiyugaoka, Central Tokyo, Funabashi, Kyoto, Onomichi. Each area has up to **6 stamps**: the best places in it by a score that weighs locals' reviews twice as much as travelers' (see below), picked so they cover as many categories as possible. Which places are stamps is **secret** until you collect them: walk within **150 m** (`COLLECT_RADIUS_M`) of a stamp's place and it is yours. Collect every stamp of an area and you have its **badge** (`complete`).
+
+```jsonc
+// StampArea
+{ "id": "kyoto",                    // ookayama_jiyugaoka | central_tokyo | funabashi | kyoto | onomichi
+  "name": "Kyoto",                  // English; clients may show a translated name by id
+  "lat": 35.0035, "lng": 135.759, "radius_m": 5500,   // the area's circle
+  "total": 6,                       // how many stamps the area has now (6, fewer if it has fewer places)
+  "collected_count": 2,             // = stamps.length
+  "complete": false,                // total > 0 and every stamp collected (the badge)
+  "completed_at": null,             // when complete: collected_at of the last stamp; otherwise null
+  "stamps": [CollectedStamp] }      // only the stamps you collected, oldest first
+
+// CollectedStamp
+{ "place_id": "plc_kamo_turtles", "name": "Turtle stepping stones on the Kamo River delta",
+  "category": "nature", "collected_at": "…Z" }
+```
+
+| Method | Path | Description |
+|---|---|---|
+| GET 🔒 | `/stamps` | `{"areas": StampArea[]}`: every area in a fixed order, with your progress |
+| POST 🔒 | `/stamps/check` | body `{"lat","lng"}` (your current position): collects every stamp whose place is within 150 m → `{"collected": CollectedStamp[], "area": StampArea \| null}`. `collected` holds only the stamps this request collected (usually `[]`); `area` is the area whose circle, widened by 150 m, contains the position (with your progress after this request), or `null` outside every area. lat/lng out of range → 422. |
+
+Implementation details (stamps):
+- **Secret until collected**: no response ever names, locates or counts by category an uncollected stamp. An area only says how many stamps it has (`total`) and lists the ones you collected.
+- **Score** (`stamps.scoring.place_score`): a Bayesian average of the place's reviews where a `local` review counts twice and a `traveler` review once, plus a prior of 2 votes at 3.5 stars: `(2 × 3.5 + 2 × Σ local + Σ traveler) / (2 + 2 × n_local + n_traveler)`. So one 5-star review does not beat a place many people love. Places without reviews rank after every reviewed place. Ties go to the smaller place id.
+- **Pick** (`stamps.scoring.pick_stamps`): walk the places by score; first take the best place of each category not taken yet until there are 6, then fill the free slots with the best remaining places. Every place whose spot lies inside the area's circle is a candidate, except events (temporary places, `expires_at` set).
+- **Computed, not stored**: an area's stamps are computed from the current places and reviews on every request; only your collections are stored (`stamp_collections`, one row per account and place). New reviews or places can change the set; a collected place that drops out of it stops counting for `total` / `collected_count` (the row is kept, and counts again if the place comes back).
+- **Hidden gems**: 150 m is inside the 500 m reveal radius, so collecting a hidden gem also reveals it for good (a `place_unlocks` row, as when Discover reveals it). A collected stamp therefore always has its name.
+- Positions are reported by the client and trusted (prototype), as everywhere else.

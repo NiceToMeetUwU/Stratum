@@ -4,7 +4,7 @@
 // position, or by dragging the preview pin. After every change it emits
 // data:changed {kind:'places'} so the map (and other features) reload.
 
-import { categorySelect, errorState, field, focusIfMouse, loadingState, parseTags, placeCard, setPanelBody } from './shared.js';
+import { categorySelect, errorState, EVENT, eventDurationField, field, focusIfMouse, loadingState, parseTags, placeCard, setPanelBody } from './shared.js';
 import { profileCard } from './merchant.js';
 import { createLocationField, resetLocationPick } from './location.js';
 
@@ -124,7 +124,9 @@ export function createConsole(app) {
     const start = editing ? place : ctx.store.get().position || ctx.map.leaflet.getCenter();
 
     const name = h('input', { class: 'input', id: 'discover-f-name', maxlength: 80, required: true, placeholder: t('discover.form.namePlaceholder'), value: editing ? place.name : '' });
-    const category = categorySelect(ctx, 'discover-f-category', editing ? place.category : 'food');
+    const category = categorySelect(ctx, 'discover-f-category', editing ? place.category : 'food',
+      editing ? (place.category === EVENT ? 'only' : 'no') : 'yes');
+    const duration = eventDurationField(ctx, category, editing ? place : null);
     const description = h('textarea', { class: 'textarea', id: 'discover-f-desc', rows: 5, maxlength: 2000, required: true, placeholder: t('discover.form.descriptionPlaceholder'), value: editing ? place.description : '' });
     const tags = h('input', { class: 'input', id: 'discover-f-tags', placeholder: t('discover.form.tagsPlaceholder'), value: editing ? place.tags.join(', ') : '' });
     const gem = h('input', { type: 'checkbox', class: 'switch-input', checked: editing ? place.hidden_gem : true });
@@ -143,7 +145,8 @@ export function createConsole(app) {
       const loc = location.get();
       const payload = {
         name: name.value.trim(),
-        category: category.value,
+        category: category.disabled ? undefined : category.value,
+        duration_days: duration.days() || undefined,
         description: description.value.trim(),
         tags: parseTags(tags.value),
         hidden_gem: gem.checked,
@@ -158,6 +161,7 @@ export function createConsole(app) {
           ? await ctx.api.patch('/merchant/places/' + encodeURIComponent(place.id), payload)
           : await ctx.api.post('/merchant/places', payload);
         ui.toast(t(editing ? 'discover.console.updated' : 'discover.console.created', { name: res.place.name }), { type: 'success' });
+        app.keepPlace(res.place);
         ctx.events.emit('data:changed', { kind: 'places' });
         if (view === v) loadList(v);
       } catch (err) {
@@ -174,6 +178,7 @@ export function createConsole(app) {
       back,
       field(ctx, 'discover-f-name', t('discover.form.name'), name),
       field(ctx, 'discover-f-category', t('discover.form.category'), category),
+      duration.el,
       field(ctx, 'discover-f-desc', t('discover.form.description'), description),
       field(ctx, 'discover-f-tags', t('discover.form.tags'), tags),
       h('label', { class: 'switch discover-gem-switch' }, gem, h('span', { class: 'switch-track', 'aria-hidden': 'true' }), h('span', { class: 'switch-label' }, t('discover.form.hiddenGem'))),

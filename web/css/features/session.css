@@ -571,3 +571,32 @@ body {
 .session-demo-name:hover {
   background: var(--surface-2);
 }
+
+/* ---- live location (simulator "Use real location" while it follows the device) ---- */
+.sim-gps.is-live {
+  position: relative;
+  padding-left: 26px;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.sim-gps.is-live::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: sim-gps-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes sim-gps-blink {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}

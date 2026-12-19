@@ -12,7 +12,7 @@ import json
 import math
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -507,7 +507,7 @@ def test_only_six_places_are_stamps_at_most_two_per_category(client, collector, 
 
 def test_a_collected_place_that_drops_out_stops_counting(client, collector, db, make_place, rank_today):
     """When the next ranking picks better places, a collected stamp can leave the set (its
-    row is kept and would count again)."""
+    row is kept, but it would not count if the place came back: see the stint tests)."""
     weak_spot = spot(0)
     weak = make_place(*weak_spot, "food", local=[3])
     rank_today()
@@ -520,6 +520,114 @@ def test_a_collected_place_that_drops_out_stops_counting(client, collector, db, 
     assert (area["total"], area["collected_count"], area["stamps"]) == (6, 0, [])
     assert db.execute("SELECT 1 FROM stamp_collections WHERE user_id = ? AND place_id = ?",
                       (VISITOR_ID, weak)).fetchone() is not None
+
+
+# ---- stints: a stamp counts only if collected during its current run in the set --------
+def shift_day(day, days):
+    """'YYYY-MM-DD' moved by `days`."""
+    return (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=days)).strftime("%Y-%m-%d")
+
+
+@pytest.fixture
+def history(db, test_area):
+    """history({day_offset: [place ids] | None}): stores the test area's picks of earlier
+    days (offset -1 = yesterday) and of today (offset 0), as past rankings would have; None
+    = nobody ranked that day. Undone after the test."""
+    days = []
+
+    def _history(picks_by_offset):
+        today = service.current_day()
+        with transaction(db):
+            for offset, place_ids in sorted(picks_by_offset.items()):
+                day = shift_day(today, offset)
+                if place_ids is None:
+                    continue
+                if offset < 0:
+                    db.execute("INSERT INTO daily_pick_runs (day, computed_at) VALUES (?, ?)"
+                               " ON CONFLICT (day) DO NOTHING", (day, now_iso()))
+                    days.append(day)
+                db.execute("DELETE FROM daily_picks WHERE day = ? AND area_id = ?", (day, TEST_AREA["id"]))
+                for rank, place_id in enumerate(place_ids, start=1):
+                    db.execute(
+                        "INSERT INTO daily_picks (day, area_id, place_id, place_name, category, rank, score,"
+                        " local_count, traveler_count, computed_at) VALUES (?, ?, ?, 'Test', 'food', ?, 4.0, 1, 0, ?)",
+                        (day, TEST_AREA["id"], place_id, rank, now_iso()))
+            service.apply_hidden_gems(db, today)
+
+    yield _history
+    db.rollback()
+    with transaction(db):
+        db.execute("DELETE FROM daily_picks WHERE area_id = ?", (TEST_AREA["id"],))
+        for day in days:
+            db.execute("DELETE FROM daily_pick_runs WHERE day = ?", (day,))
+        service.apply_hidden_gems(db, service.current_day())
+
+
+def collected_on(db, place_id, day_offset):
+    """Back-date the visitor's collection of `place_id` to noon (Japan time) of that day."""
+    day = shift_day(service.current_day(), day_offset)
+    noon = (datetime.strptime(service.day_start_utc(day), "%Y-%m-%dT%H:%M:%S.000Z") + timedelta(hours=12))
+    with transaction(db):
+        db.execute("UPDATE stamp_collections SET collected_at = ? WHERE user_id = ? AND place_id = ?",
+                   (noon.strftime("%Y-%m-%dT%H:%M:%S.000Z"), VISITOR_ID, place_id))
+
+
+def test_day_start_is_midnight_in_japan():
+    assert service.day_start_utc("2026-12-20") == "2026-12-19T15:00:00.000Z"
+
+
+def test_a_returning_place_must_be_collected_again(client, collector, db, make_place, history):
+    """Picked two days ago (collected then), not yesterday, again today: a new stamp."""
+    lat, lng = spot(0)
+    back = make_place(lat, lng, local=[5])
+    other = make_place(*spot(1500, 90), local=[4])
+    history({-2: [back], -1: [other], 0: [back]})
+    check(client, collector, lat, lng)
+    collected_on(db, back, -2)
+    area = area_of(client, collector, "test_area")
+    assert (area["total"], area["collected_count"], area["stamps"]) == (1, 0, [])
+    again = check(client, collector, lat, lng)
+    assert [s["place_id"] for s in again["collected"]] == [back]
+    assert again["collected"][0]["collected_at"] >= service.day_start_utc(service.current_day())
+    assert (again["area"]["collected_count"], again["area"]["complete"]) == (1, True)
+    assert check(client, collector, lat, lng)["collected"] == []  # once per stint
+
+
+def test_a_stamp_kept_every_day_keeps_counting(client, collector, db, make_place, history):
+    lat, lng = spot(0)
+    kept = make_place(lat, lng, local=[5])
+    history({-2: [kept], -1: [kept], 0: [kept]})
+    check(client, collector, lat, lng)
+    collected_on(db, kept, -2)
+    assert area_of(client, collector, "test_area")["collected_count"] == 1
+    assert check(client, collector, lat, lng)["collected"] == []
+
+
+def test_a_day_nobody_ranked_does_not_break_a_stint(client, collector, db, make_place, history):
+    lat, lng = spot(0)
+    kept = make_place(lat, lng, local=[5])
+    history({-3: [kept], -2: None, -1: None, 0: [kept]})
+    check(client, collector, lat, lng)
+    collected_on(db, kept, -3)
+    assert area_of(client, collector, "test_area")["collected_count"] == 1
+
+
+def test_a_replaced_stamp_leaves_the_area_one_short(client, collector, db, make_place, history):
+    """A full area (2 of 2) whose stamp is replaced drops to 1 of 2 until the new one is collected."""
+    a_spot, b_spot, c_spot = spot(0), spot(1000, 90), spot(1000, 270)
+    a, b, c = (make_place(*s, local=[5]) for s in (a_spot, b_spot, c_spot))
+    history({-1: [a, b], 0: [a, c]})
+    check(client, collector, *a_spot)
+    check(client, collector, *b_spot)  # b is not today's stamp: nothing to collect
+    with transaction(db):
+        db.execute("INSERT INTO stamp_collections (user_id, place_id, area_id, collected_at) VALUES (?, ?, ?, ?)",
+                   (VISITOR_ID, b, TEST_AREA["id"], now_iso()))
+    collected_on(db, a, -1)
+    collected_on(db, b, -1)
+    area = area_of(client, collector, "test_area")
+    assert (area["total"], area["collected_count"], area["complete"]) == (2, 1, False)
+    done = check(client, collector, *c_spot)["area"]
+    assert (done["collected_count"], done["complete"]) == (2, True)
 
 
 # ---- the daily ranking (its own seeded database) ----------------------------------------

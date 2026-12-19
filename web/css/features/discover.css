@@ -971,3 +971,55 @@
   font: inherit; font-weight: 600; cursor: pointer;
 }
 .discover-status-nearest:hover { background: var(--accent-discover-soft); }
+
+/* ---- events (ARCHITECTURE §1 "Events") -------------------------------------------- */
+/* Temporary: a dotted, muted pin until its last day, then a highlighted one. */
+.discover-cat--event { --cat: #0d9488; --cat-soft: #ccfbf1; }
+
+.discover-pin.is-event {
+  border-style: dotted;
+  opacity: 0.6;
+  filter: saturate(0.5);
+}
+
+.discover-pin.is-event.is-last-day {
+  opacity: 1;
+  filter: none;
+  --cat: #d97706;
+  background: #fef3c7;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.35), 0 3px 8px rgba(60, 40, 20, 0.3);
+  animation: discover-last-day 1.6s ease-in-out infinite;
+}
+
+.discover-pin.is-event.is-selected { opacity: 1; filter: none; }
+
+@keyframes discover-last-day {
+  50% { box-shadow: 0 0 0 6px rgba(217, 119, 6, 0.15), 0 3px 8px rgba(60, 40, 20, 0.3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .discover-pin.is-event.is-last-day { animation: none; }
+}
+
+.discover-event-line {
+  margin: var(--space-1, 4px) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.discover-event-line.is-last-day {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.discover-event-field[hidden] { display: none; }
+
+.discover-event-range {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.discover-event-until {
+  display: block;
+  font-size: var(--fs-xs);
+}

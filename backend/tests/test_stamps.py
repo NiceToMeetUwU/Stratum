@@ -15,6 +15,7 @@ from backend.app.core.db import transaction
 from backend.app.core.geo import haversine_m, offset_point
 from backend.app.core.ids import new_id, now_iso
 from backend.app.features.discover.seed import PLACES as FIRST_CAST_PLACES
+from backend.app.features.discover.service import event_expiry
 from backend.app.features.stamps import areas, service
 from backend.app.features.stamps.scoring import pick_stamps, place_score, rank_places
 from backend.app.seed.kanto.places import PLACES as KANTO_PLACES
@@ -160,10 +161,10 @@ def make_place(db):
         with transaction(db):
             db.execute(
                 "INSERT INTO places (id, merchant_id, name, category, description, lat, lng, area_label,"
-                " hidden_gem, tags, photo_url, created_at)"
-                " VALUES (?, 'm_kamo', ?, ?, 'A test place', ?, ?, 'Test', ?, '[]', NULL, ?)",
+                " hidden_gem, tags, photo_url, expires_at, created_at)"
+                " VALUES (?, 'm_kamo', ?, ?, 'A test place', ?, ?, 'Test', ?, '[]', NULL, ?, ?)",
                 (place_id, name or f"Test place {len(created)}", category, lat, lng,
-                 1 if hidden_gem else 0, now_iso()),
+                 1 if hidden_gem else 0, event_expiry(1) if category == "event" else None, now_iso()),
             )
             reviewers = itertools.cycle(["u_an", "u_jay", "u_mika", "u_leo", "u_sora", "u_noor"])
             for role, ratings in (("local", local), ("traveler", traveler)):
@@ -287,6 +288,12 @@ def test_a_place_outside_the_circle_is_never_a_stamp(db, test_area, make_place):
     inside = make_place(*spot(TEST_AREA["radius_m"] - 100), local=[3])
     make_place(*spot(TEST_AREA["radius_m"] + 100), local=[5, 5, 5])
     assert ids(service.stamp_set(db, TEST_AREA)) == [inside]
+
+
+def test_an_event_is_never_a_stamp(db, test_area, make_place):
+    place = make_place(*spot(200), local=[3])
+    make_place(*spot(400), "event", local=[5, 5, 5, 5])
+    assert ids(service.stamp_set(db, TEST_AREA)) == [place]
 
 
 def test_collecting_a_hidden_gem_reveals_it_for_good(client, collector, db, test_area, make_place):

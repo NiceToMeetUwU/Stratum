@@ -3,8 +3,8 @@
 An area's stamps are computed from the current places and reviews on every call
 (scoring.pick_stamps), never stored. The candidates are every place in the area: the
 places whose spot lies inside the area's circle (_CANDIDATES_SQL with a bbox prefilter,
-then a haversine check). That WHERE clause is the one place to narrow the rule, for
-example to leave out temporary places.
+then a haversine check), except events: they are temporary (expires_at set), so they
+never become stamps. That WHERE clause is the one place to narrow the rule.
 
 Only collections are stored (stamp_collections, one row per account and place).
 Progress counts the collected places that are in the area's current stamp set, so a
@@ -36,7 +36,7 @@ _CANDIDATES_SQL = """
            COALESCE(SUM(r.rating) FILTER (WHERE r.author_role = 'traveler'), 0) AS traveler_sum
       FROM places p
       LEFT JOIN reviews r ON r.place_id = p.id
-     WHERE {in_box}
+     WHERE {in_box} AND p.expires_at IS NULL
      GROUP BY p.id
 """
 

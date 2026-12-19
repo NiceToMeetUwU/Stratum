@@ -5,12 +5,16 @@ accidental extra/missing fields. Request models do the input validation.
 """
 from typing import List, Literal, Optional, get_args
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ...core.schemas import Lat, Lng, Role, UserPublic
 
+# A shop's category (merchants) and a place's: places may also be a temporary event.
 Category = Literal["food", "cafe", "nature", "culture", "shop", "nightlife", "stay", "other"]
-CATEGORIES = get_args(Category)
+PlaceCategory = Literal["food", "cafe", "nature", "culture", "shop", "nightlife", "stay", "other", "event"]
+CATEGORIES = get_args(PlaceCategory)
+EVENT = "event"
+MAX_EVENT_DAYS = 7  # an event stays on the map 1 (default) to 7 days
 ReviewRoleFilter = Literal["all", "local", "traveler"]
 
 MAX_TAGS = 10
@@ -39,7 +43,7 @@ class Place(BaseModel):
 
     id: str
     name: Optional[str] = None
-    category: Category
+    category: PlaceCategory
     description: Optional[str] = None
     lat: float
     lng: float
@@ -53,6 +57,7 @@ class Place(BaseModel):
     locked: bool
     approx_radius_m: Optional[int] = None
     review_summary: ReviewSummary
+    expires_at: Optional[str] = None  # events only: gone from the map after this moment
     created_at: str
 
 
@@ -192,17 +197,27 @@ class ReviewIn(BaseModel):
 
 
 class _NewPlace(BaseModel):
-    """Fields every new place has, whether a local or a merchant adds it."""
+    """Fields every new place has, whether a local or a merchant adds it. An event also
+    has duration_days (1 by default): how long it stays on the map from now."""
 
     name: str = Field(..., min_length=1, max_length=80)
-    category: Category
+    category: PlaceCategory
     lat: Lat
     lng: Lng
+    duration_days: Optional[int] = Field(None, ge=1, le=MAX_EVENT_DAYS)
 
     @field_validator("name")
     @classmethod
     def _strip_name(cls, value: str) -> str:
         return _strip_required(value)
+
+    @model_validator(mode="after")
+    def _event_duration(self) -> "_NewPlace":
+        if self.category == EVENT and self.duration_days is None:
+            self.duration_days = 1
+        elif self.category != EVENT and self.duration_days is not None:
+            raise ValueError("duration_days is only for events")
+        return self
 
 
 class LocalSpotIn(_NewPlace):
@@ -223,10 +238,11 @@ class LocalSpotPatch(BaseModel):
     """PATCH /places/{id}: partial edit of your own local spot (explicit nulls rejected in the router)."""
 
     name: Optional[str] = Field(None, min_length=1, max_length=80)
-    category: Optional[Category] = None
+    category: Optional[PlaceCategory] = None
     description: Optional[str] = Field(None, min_length=1, max_length=2000)
     lat: Optional[Lat] = None
     lng: Optional[Lng] = None
+    duration_days: Optional[int] = Field(None, ge=1, le=MAX_EVENT_DAYS)  # events: on the map this long from now
 
     @field_validator("name", "description")
     @classmethod

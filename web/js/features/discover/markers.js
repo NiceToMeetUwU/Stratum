@@ -4,7 +4,7 @@
 // A locked hidden gem (place.locked) is drawn as a dashed circle of
 // approx_radius_m around its approximate centre plus a "?" mystery pin.
 
-import { categoryEmoji, isLocked, placeName } from './shared.js';
+import { categoryEmoji, eventTiming, hasEnded, isLocked, placeName } from './shared.js';
 
 const LAYER_NAME = 'discover.places';
 // The pin is a 34px rotated square inside a 40x48 box; its tip sits at ~(20, 44).
@@ -25,9 +25,12 @@ export function createMarkers(ctx, onSelect) {
         h('span', { class: 'discover-pin-emoji' }, '?')
       );
     }
+    // Events: a dotted pin, muted until their last day, then highlighted.
+    const event = eventTiming(place);
+    const eventClass = event ? ' is-event' + (event.lastDay ? ' is-last-day' : '') : '';
     return h(
       'div',
-      { class: 'discover-pin discover-cat--' + place.category + (place.hidden_gem ? ' is-gem' : '') },
+      { class: 'discover-pin discover-cat--' + place.category + (place.hidden_gem ? ' is-gem' : '') + eventClass },
       h('span', { class: 'discover-pin-emoji' }, categoryEmoji(place.category)),
       place.hidden_gem ? h('span', { class: 'discover-pin-gem' }, '✨') : null
     );
@@ -58,11 +61,13 @@ export function createMarkers(ctx, onSelect) {
     return { marker: marker, el: el, area: area };
   }
 
-  /** Replace all pins with `places`, keeping the current selection highlighted. */
+  /** Replace all pins with `places` (ended events left out), keeping the selection highlighted. */
   function render(places) {
     layer.clearLayers();
     pins.clear();
+    const now = Date.now();
     places.forEach(function (place) {
+      if (hasEnded(place, now)) return;
       const pin = createPin(place);
       pins.set(place.id, pin);
       if (pin.area) pin.area.addTo(layer);

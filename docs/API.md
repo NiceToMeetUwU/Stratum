@@ -44,7 +44,7 @@ Server → client: `{"type":"event","topic": "<topic>" | null, "event": {"kind":
 | `{"kind":"place_changed","place_id"}` | `place:<place_id>` | the place was edited (also: unverified → verified) |
 | `{"kind":"place_deleted","place_id"}` | `place:<place_id>` | the place was deleted |
 | `{"kind":"places_changed"}` | nearby | a place or event was added, edited or deleted there |
-| `{"kind":"comments_changed","capsule_id"}` | `capsule:<capsule_id>` | a comment or reaction was added |
+| `{"kind":"comments_changed","capsule_id"}` | `capsule:<capsule_id>` | a comment was added or a reaction toggled |
 
 No replay: after a reconnect the web client treats everything as stale (`{kind:'resync'}` to its handlers).
 

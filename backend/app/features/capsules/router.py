@@ -15,7 +15,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from ...core import storage, unlocks
+from ...core import live, storage, unlocks
 from ...core.access import require_found, require_owner
 from ...core.config import CAPSULE_PHOTO_BUCKET
 from ...core.db import Connection, conn_dep, transaction
@@ -172,6 +172,8 @@ def add_comment(
     _require_unlocked(conn, user, row, body.lat, body.lng)
     with transaction(conn):
         comment = service.add_comment(conn, capsule_id, user, body.body)
+    # Live updates (docs/API.md): open views of this capsule refetch it.
+    live.publish(f"capsule:{capsule_id}", {"kind": "comments_changed", "capsule_id": capsule_id})
     return {"comment": comment}
 
 
@@ -186,4 +188,5 @@ def toggle_reaction(
     _require_unlocked(conn, user, row, body.lat, body.lng)
     with transaction(conn):
         service.toggle_reaction(conn, capsule_id, user["id"], body.emoji)
+    live.publish(f"capsule:{capsule_id}", {"kind": "comments_changed", "capsule_id": capsule_id})
     return service.reaction_state(conn, capsule_id, user["id"])

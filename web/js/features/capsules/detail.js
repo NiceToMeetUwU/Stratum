@@ -35,14 +35,49 @@ export function createDetail(feature) {
   // ---- open / load -------------------------------------------------------
 
   function open(id) {
+    // New comments and reactions by others show up while the capsule is open.
+    const offLive = ctx.live.subscribe('capsule:' + id, function (event) {
+      if (event.kind === 'comments_changed' || event.kind === 'resync') liveRefresh(id);
+    });
     const panel = ui.openPanel({
       id: PANEL_IDS.detail,
       title: t('capsules.detail.title'),
       content: loadingView(),
-      onClose: function () { if (current && current.panel === panel) current = null; },
+      onClose: function () {
+        offLive();
+        if (current && current.panel === panel) current = null;
+      },
     });
     current = { id: id, panel: panel, capsule: null };
     return load(id);
+  }
+
+  /**
+   * Refetch after a live event. When the capsule was and still is open (unlocked), only
+   * the reactions and comments are redrawn, so a comment draft survives; otherwise the
+   * whole view. Its own sequence number: a live refresh never cancels a full load.
+   */
+  let liveSeq = 0;
+  async function liveRefresh(id) {
+    const pos = feature.position();
+    if (!pos || !isCurrent(id) || current.loading || !current.capsule) return;
+    const seq = ++liveSeq;
+    let res;
+    try {
+      res = await ctx.api.get(capsulePath(id), { lat: pos.lat, lng: pos.lng });
+    } catch (err) {
+      return; // the next event or a manual reopen will catch up
+    }
+    if (seq !== liveSeq || !isCurrent(id) || current.loading) return;
+    const before = current.capsule;
+    current.capsule = res.capsule;
+    if (before.is_unlocked && res.capsule.is_unlocked && current.commentsHost) {
+      renderReactions();
+      renderComments();
+    } else {
+      render();
+    }
+    feature.patchSummary(id, { comment_count: res.capsule.comment_count, reaction_counts: res.capsule.reaction_counts });
   }
 
   async function load(id) {

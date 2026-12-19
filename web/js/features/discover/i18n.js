@@ -25,6 +25,7 @@ const messages = {
     'discover.gem.toggle': '私房',
     'discover.gem.badge': '私房景點',
 
+    'discover.live.deleted': '這個地點剛剛被移除了',
     'discover.status.loading': '正在找附近的在地推薦…',
     'discover.status.count': '附近 {n} 個在地推薦',
     'discover.status.empty': '附近 {km} 公里內還沒有在地推薦',
@@ -218,6 +219,7 @@ const messages = {
     'discover.gem.toggle': 'Hidden gems',
     'discover.gem.badge': 'Hidden gem',
 
+    'discover.live.deleted': 'This place was just removed',
     'discover.status.loading': 'Finding local picks nearby…',
     'discover.status.count': '{n} local picks nearby',
     'discover.status.count_one': '1 local pick nearby',
@@ -416,6 +418,7 @@ const messages = {
     'discover.gem.toggle': '穴場',
     'discover.gem.badge': '穴場',
 
+    'discover.live.deleted': 'この場所はたった今削除されました',
     'discover.status.loading': '近くの地元のおすすめを探しています…',
     'discover.status.count': '近くの地元のおすすめ：{n}件',
     'discover.status.empty': '{km} km以内に地元のおすすめはまだありません',

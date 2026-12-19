@@ -140,3 +140,33 @@ def test_live_ws_delivers_topic_and_nearby_events(client, auth):
         sync(ws)
         live.publish("place:plc_live_test", {"kind": "reviews_changed"})
         sync(ws)  # the next frame is our pong, not the event: unsubscribed
+
+
+# ---- feature hooks: writes publish after they commit --------------------------------
+def test_review_edit_reaches_viewers_of_the_place(client, auth):
+    home = {"lat": 35.6618, "lng": 139.6675}
+    mine = client.get(f"{API}/places/plc_shimo_bside", params=home, headers=auth("u_an")).json()["my_review"]
+    assert mine is not None
+    with live_connect(client, auth, "u_mika") as ws:
+        ws.send_json({"type": "subscribe", "topics": ["place:plc_shimo_bside"]})
+        sync(ws)
+        res = client.patch(f"{API}/places/plc_shimo_bside/reviews/{mine['id']}",
+                           json={"rating": mine["rating"]}, headers=auth("u_an"))
+        assert res.status_code == 200, res.text
+        assert ws.receive_json() == {"type": "event", "topic": "place:plc_shimo_bside",
+                                     "event": {"kind": "reviews_changed", "place_id": "plc_shimo_bside"}}
+
+
+def test_capsule_comment_reaches_viewers_of_the_capsule(client, auth, make_capsule):
+    from backend.app.core.areas import preset_by_id
+    fushimi = preset_by_id("kyoto_fushimi")
+    c = make_capsule("u_an")
+    with live_connect(client, auth, "u_an") as ws:
+        ws.send_json({"type": "subscribe", "topics": [f"capsule:{c['id']}"]})
+        sync(ws)
+        res = client.post(f"{API}/capsules/{c['id']}/comments",
+                          json={"body": "live!", "lat": fushimi["lat"], "lng": fushimi["lng"]},
+                          headers=auth("u_mika"))
+        assert res.status_code == 201, res.text
+        assert ws.receive_json() == {"type": "event", "topic": f"capsule:{c['id']}",
+                                     "event": {"kind": "comments_changed", "capsule_id": c["id"]}}

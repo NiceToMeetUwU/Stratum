@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ...core import config, unlocks
+from ...core import config, live, unlocks
 from ...core.access import require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
 from ...core.schemas import OptQLat, OptQLng
@@ -51,6 +51,28 @@ LOCKED_GEM_DETAIL = (
 
 
 # ---- helpers -----------------------------------------------------------------
+def _announce(place_id: str, kind: str, *spots: Optional[Dict[str, Any]]) -> None:
+    """Live updates (docs/API.md): tell viewers of the place, and the map near each of
+    `spots` ({lat, lng} dicts; None skipped). Call after the transaction committed."""
+    live.publish(f"place:{place_id}", {"kind": kind, "place_id": place_id})
+    seen = set()
+    for spot in spots:
+        if not spot or spot.get("lat") is None:
+            continue
+        key = (round(spot["lat"], 4), round(spot["lng"], 4))
+        if key not in seen:
+            seen.add(key)
+            live.publish_near(spot["lat"], spot["lng"], {"kind": "places_changed"})
+
+
+def _announce_reviews(conn: Connection, place_id: str) -> None:
+    """A review was added or edited. On a user-added spot a local review can verify it
+    (pin style), so the map nearby hears about it too."""
+    source = service.place_source(conn, place_id)
+    near = source if source and source["merchant_id"] is None else None
+    _announce(place_id, "reviews_changed", near)
+
+
 def _check_latlng_pair(lat: Optional[float], lng: Optional[float]) -> None:
     if (lat is None) != (lng is None):
         raise HTTPException(status_code=400, detail="lat and lng must be given together")
@@ -231,6 +253,7 @@ def create_review(
     except service.DuplicateReview as dup:
         raise HTTPException(status_code=409, detail=DUPLICATE_REVIEW_DETAIL,
                             headers={"X-Existing-Review": dup.review_id})
+    _announce_reviews(conn, place_id)
     return {"review": review}
 
 
@@ -250,6 +273,7 @@ def update_review(
     _reject_nulls(updates)
     with transaction(conn):
         review = require_found(service.update_review(conn, review_id, place_id, user, updates), PLACE_NOT_FOUND)
+    _announce_reviews(conn, place_id)
     return {"review": review}
 
 
@@ -277,6 +301,7 @@ def add_local_spot(
     with transaction(conn):
         place_id = service.create_local_spot(conn, user, body.model_dump())
         review = service.create_review(conn, place_id, user, body.rating, body.review)
+    _announce(place_id, "place_changed", {"lat": body.lat, "lng": body.lng})
     place = service.get_place(conn, place_id, body.lat, body.lng)
     return {"place": place, "review": review}
 
@@ -304,6 +329,7 @@ def update_local_spot(
             raise HTTPException(status_code=403, detail=NOT_LOCAL_DETAIL)
     with transaction(conn):
         place = service.update_place(conn, place_id, updates)
+    _announce(place_id, "place_changed", source, place)
     return {"place": place}
 
 
@@ -313,9 +339,10 @@ def delete_local_spot(
     user: Dict[str, Any] = Depends(get_current_user),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, bool]:
-    _require_own_spot(conn, place_id, user)
+    source = _require_own_spot(conn, place_id, user)
     with transaction(conn):
         service.delete_place(conn, place_id)
+    _announce(place_id, "place_deleted", source)
     return {"ok": True}
 
 
@@ -381,6 +408,7 @@ def create_place(
 ) -> Dict[str, Any]:
     with transaction(conn):
         place = service.create_place(conn, merchant["id"], body.model_dump())
+    _announce(place["id"], "place_changed", place)
     return {"place": place}
 
 
@@ -397,6 +425,7 @@ def update_place(
     _check_event_patch(source, updates)
     with transaction(conn):
         place = service.update_place(conn, place_id, updates)
+    _announce(place_id, "place_changed", source, place)
     return {"place": place}
 
 
@@ -406,7 +435,8 @@ def delete_place(
     merchant: Dict[str, Any] = Depends(require_merchant),
     conn: Connection = Depends(conn_dep),
 ) -> Dict[str, bool]:
-    _require_own_place(conn, place_id, merchant)
+    source = _require_own_place(conn, place_id, merchant)
     with transaction(conn):
         service.delete_place(conn, place_id)
+    _announce(place_id, "place_deleted", source)
     return {"ok": True}

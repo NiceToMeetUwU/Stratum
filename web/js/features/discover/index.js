@@ -54,6 +54,9 @@ const KEY_GEM = 'discover.hiddenOnly';
 const PANEL_PREFIX = 'discover-';
 const MAX_FOUND_TOASTS = 3;
 
+// Live "places changed" events within this window trigger one reload.
+const LIVE_DEBOUNCE_MS = 400;
+
 function validCategory(id) {
   const known = CATEGORIES.some(function (c) { return c.id === id; });
   return known ? id : 'all';
@@ -414,6 +417,20 @@ export function init(ctx) {
     }
     // kind 'reviews': the detail panel reloads itself and hands the fresh place
     // (with its new review_summary) to app.updatePlace, so no list reload.
+  });
+
+  // ---- live updates (docs/API.md "Live updates") ------------------------------------
+  // A place or event was added, edited or removed near us (or the socket came back
+  // after a drop): reload the pins. Bursts collapse into one reload.
+  let liveTimer = null;
+  ctx.live.onNearby(function (event) {
+    if (event.kind !== 'places_changed' && event.kind !== 'resync') return;
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(function () {
+      state.lastLoadPos = null;
+      requestLoad(); // only fetches while Discover is shown; otherwise on the next onEnter
+      reloadAreas();
+    }, LIVE_DEBOUNCE_MS);
   });
 
   // session:changed already fired before features were initialised.

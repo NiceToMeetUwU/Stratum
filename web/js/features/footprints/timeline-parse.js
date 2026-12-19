@@ -16,6 +16,10 @@
 // Errors are thrown as Error with a `code`: unknown_format | no_points | gpx_dtd.
 
 const E7_WRAP = 4294967296; // old Takeout bug: large E7 values wrap to negative
+// Coordinate and time strings are short; longer values are rejected before a regex runs
+// (PAIR_RE and ISO_RE backtrack quadratically on long runs of digits or spaces).
+// Same limit as backend parsers.MAX_VALUE_CHARS.
+const MAX_VALUE_CHARS = 64;
 const PAIR_RE = /([-+]?\d+(?:\.\d+)?)\s*\u00b0?\s*[,;\s]\s*([-+]?\d+(?:\.\d+)?)\s*\u00b0?/;
 const ISO_RE = /^\s*(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(Z|z|[+-]\d{2}(?::?\d{2})?)?\s*$/;
 const EPOCH_RE = /^\s*\d{9,14}\s*$/;
@@ -63,7 +67,7 @@ function e7(value) {
 }
 
 function latlngStr(value) {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string' || value.length > MAX_VALUE_CHARS) return null;
   let text = value.trim();
   if (text.toLowerCase().indexOf('geo:') === 0) text = text.slice(4).split(';')[0];
   const m = PAIR_RE.exec(text);
@@ -91,6 +95,7 @@ function inDatetimeRange(ms) {
 /** ISO 8601 (any offset / fraction, naive = UTC) or epoch ms / s -> epoch ms, or null. */
 export function parseTime(value) {
   if (value === null || value === undefined || typeof value === 'boolean') return null;
+  if (typeof value === 'string' && value.length > MAX_VALUE_CHARS) return null;
   if (typeof value === 'number' || (typeof value === 'string' && EPOCH_RE.test(value))) {
     const n = Number(value);
     if (!isFinite(n)) return null;

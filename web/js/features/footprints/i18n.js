@@ -51,17 +51,6 @@ const messages = {
     'footprints.loadFailed': "Couldn't load footprints",
     'footprints.emptyHint': 'No footprints yet. Import your Google timeline from the account menu!',
 
-    // nearby memories
-    'footprints.memories.headline': '{name} was near here {ago}',
-    'footprints.memories.place': '{place} ({date})',
-    'footprints.memories.more': '{n} more memories ›',
-    'footprints.memories.more_one': '1 more memory ›',
-    'footprints.memories.open': 'Fly to this memory',
-    'footprints.memories.dismiss': 'Hide for now',
-    'footprints.memories.title': '👣 Memories nearby',
-    'footprints.memories.intro': 'Places your friends visited around here (within {radius})',
-    'footprints.memories.failed': "Couldn't load nearby memories",
-
     // import
     'footprints.import.entry': 'Import footprints',
     'footprints.import.title': '⬆ Import footprints',
@@ -224,16 +213,6 @@ const messages = {
     'footprints.loadFailed': '無法載入足跡',
     'footprints.emptyHint': '還沒有足跡。從帳號選單匯入你的 Google 時間軸吧！',
 
-    // nearby memories
-    'footprints.memories.headline': '{name} {ago}來過這附近',
-    'footprints.memories.place': '{place}（{date}）',
-    'footprints.memories.more': '還有 {n} 個回憶 ›',
-    'footprints.memories.open': '飛到這個回憶',
-    'footprints.memories.dismiss': '先不要顯示',
-    'footprints.memories.title': '👣 附近的回憶',
-    'footprints.memories.intro': '朋友們以前在這附近留下的足跡（{radius} 內）',
-    'footprints.memories.failed': '無法載入附近的回憶',
-
     // import
     'footprints.import.entry': '匯入足跡',
     'footprints.import.title': '⬆ 匯入足跡',
@@ -382,15 +361,6 @@ const messages = {
     'footprints.hint.zoom': '🔍 ここを拡大',
     'footprints.loadFailed': '足あとを読み込めませんでした',
     'footprints.emptyHint': 'まだ足あとがありません。アカウントメニューから、Google マップのタイムラインを取り込みましょう！',
-
-    'footprints.memories.headline': '{name}は{ago}、この近くにいました',
-    'footprints.memories.place': '{place}（{date}）',
-    'footprints.memories.more': 'ほかの思い出 {n}件 ›',
-    'footprints.memories.open': 'この思い出の場所へ移動',
-    'footprints.memories.dismiss': '今は隠す',
-    'footprints.memories.title': '👣 近くの思い出',
-    'footprints.memories.intro': '友だちがこのあたりで訪れた場所（{radius}以内）',
-    'footprints.memories.failed': '近くの思い出を読み込めませんでした',
 
     'footprints.import.entry': '足あとを取り込む',
     'footprints.import.title': '⬆ 足あとを取り込む',

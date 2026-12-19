@@ -1,33 +1,32 @@
 """users feature: HTTP layer. Paths are at the API root (no prefix), see docs/API.md.
 
-Accounts (docs/ARCHITECTURE.md "Authentication"): Supabase Auth checks email and
-password; we then issue our own session token. Demo login only for seed users and
-only while config.demo_login_enabled().
+Accounts (docs/ARCHITECTURE.md "Authentication"): a username and a password, checked
+here against the scrypt hash in users.password_hash; we then issue our own session
+token. Demo login only for seed users (no password_hash) and only while
+config.demo_login_enabled().
 
 Every write is wrapped in `with transaction(conn):` here; services never commit.
 """
-import logging
-from contextlib import contextmanager
-from typing import Annotated, Any, Dict, Iterator, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 
-from ...core import access, config, supabase_auth
+from ...core import access, config
 from ...core.areas import PRESETS, area_label_for
 from ...core.db import Connection, conn_dep, transaction
 from ...core.schemas import Context, QLat, QLng, UserMe, UserPublic, user_me, user_public
 from ...core.security import (
     clear_session_cookie, get_current_user, get_developer_user, request_token, set_session_cookie,
 )
-from . import role_service, service
+from . import passwords, role_service, service
 from .schemas import (
-    AuthConfigOut, CallbackIn, DemoLoginIn, FriendRequestIn, FriendRequestsOut, FriendStatusOut,
+    AuthConfigOut, DemoLoginIn, FriendRequestIn, FriendRequestsOut, FriendStatusOut,
     LoginIn, Preset, ProfileIn, SessionOut, SignupIn, UserSearchResult,
 )
+from .usernames import INVALID_MESSAGE, normalize_username
 
 router = APIRouter(tags=["users"])
-log = logging.getLogger("stratum.users")
 
 
 
@@ -36,32 +35,9 @@ def health() -> Dict[str, str]:
     return {"status": "ok", "version": config.APP_VERSION}
 
 
-# ---- accounts (Supabase Auth) ------------------------------------------------
-NOT_CONFIGURED = "Accounts are not available on this server right now"
-AUTH_ERRORS = {
-    # supabase_auth code -> (status, message)
-    "invalid_credentials": (401, "Wrong email or password"),
-    "email_not_confirmed": (403, "Please confirm your email first: check your inbox for the link"),
-    "user_exists": (409, "An account with this email already exists. Sign in instead"),
-    "weak_password": (422, "Please choose a stronger password (at least 8 characters)"),
-    "invalid_email": (422, "Please enter a valid email address"),
-    "rate_limited": (429, "Too many attempts. Please wait a moment and try again"),
-    "invalid_token": (401, "This sign-in link is invalid or has expired"),
-    "not_configured": (503, NOT_CONFIGURED),
-    "unavailable": (502, "The account service is not reachable right now. Please try again"),
-}
-
-
-@contextmanager
-def _account_errors() -> Iterator[None]:
-    """Turn a supabase_auth.AuthError into the HTTP error the frontend shows."""
-    try:
-        yield
-    except supabase_auth.AuthError as exc:
-        status_code, detail = AUTH_ERRORS.get(exc.code, AUTH_ERRORS["unavailable"])
-        if status_code >= 500:
-            log.warning("Supabase Auth failed: %s", exc)
-        raise HTTPException(status_code=status_code, detail=detail) from None
+# ---- accounts (username + password) -------------------------------------------
+WRONG_CREDENTIALS = "Wrong username or password"
+USERNAME_TAKEN = "This username is taken"
 
 
 def _issue_session(request: Request, response: Response, conn: Connection,
@@ -72,44 +48,39 @@ def _issue_session(request: Request, response: Response, conn: Connection,
     return {"user": user_me(user)}
 
 
-def _start_account_session(request: Request, response: Response, conn: Connection,
-                           account: supabase_auth.AuthUser, fallback_name: str = "") -> Dict[str, Any]:
-    """Sign in a Supabase account: its profile (created on first login) plus a session."""
-    name = account.display_name or fallback_name or account.email.split("@")[0] or "Traveler"
-    with transaction(conn):
-        user = service.get_or_create_account_user(conn, account.id, name[:40])
-        return _issue_session(request, response, conn, user)
-
-
 @router.get("/auth/config", response_model=AuthConfigOut)
 def auth_config() -> Dict[str, bool]:
-    return {"demo_login": config.demo_login_enabled(), "accounts": supabase_auth.configured()}
+    return {"demo_login": config.demo_login_enabled(), "accounts": True}
 
 
-@router.post("/auth/signup", response_model=SessionOut, status_code=201,
-             responses={202: {"description": "Confirmation mail sent: {\"status\": \"confirm_email\"}"}})
-def signup(body: SignupIn, request: Request, response: Response, conn: Connection = Depends(conn_dep)) -> Any:
-    with _account_errors():
-        result = supabase_auth.sign_up(body.email, body.password, body.display_name,
-                                       redirect_to=str(request.base_url))
-    if not result.has_session:
-        return JSONResponse(status_code=202, content={"status": "confirm_email"})
-    return _start_account_session(request, response, conn, result.user, body.display_name)
+@router.post("/auth/signup", response_model=SessionOut, status_code=201)
+def signup(body: SignupIn, request: Request, response: Response, conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
+    username = normalize_username(body.username)
+    if username is None:
+        raise HTTPException(status_code=422, detail=INVALID_MESSAGE)
+    display_name = (body.display_name or "").strip() or body.username.strip()
+    password_hash = passwords.hash_password(body.password)  # slow: before the transaction
+    with transaction(conn):
+        user = service.create_account_user(conn, username, password_hash, display_name[:40],
+                                           body.is_shop_owner)
+        if user is None:
+            raise HTTPException(status_code=409, detail=USERNAME_TAKEN)
+        return _issue_session(request, response, conn, user)
 
 
 @router.post("/auth/login", response_model=SessionOut)
 def login(body: LoginIn, request: Request, response: Response, conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
-    with _account_errors():
-        result = supabase_auth.sign_in(body.email, body.password)
-    return _start_account_session(request, response, conn, result.user)
-
-
-@router.post("/auth/callback", response_model=SessionOut)
-def auth_callback(body: CallbackIn, request: Request, response: Response,
-                  conn: Connection = Depends(conn_dep)) -> Dict[str, Any]:
-    with _account_errors():
-        account = supabase_auth.user_for_access_token(body.access_token)
-    return _start_account_session(request, response, conn, account)
+    """One answer for an unknown username, a wrong password and a demo account (no
+    password: those use /auth/demo-login); each costs one scrypt run."""
+    username = normalize_username(body.username)
+    user = service.get_user_by_username(conn, username) if username else None
+    if user is None or not user["password_hash"]:
+        passwords.burn_time(body.password)
+        raise HTTPException(status_code=401, detail=WRONG_CREDENTIALS)
+    if not passwords.verify_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail=WRONG_CREDENTIALS)
+    with transaction(conn):
+        return _issue_session(request, response, conn, user)
 
 
 @router.post("/auth/logout")
@@ -203,6 +174,12 @@ def update_me(
         else:
             label = (body.home.label or "").strip() or area_label_for(body.home.lat, body.home.lng)
             changes.update(home_label=label, home_lat=body.home.lat, home_lng=body.home.lng)
+    if "is_shop_owner" in sent:
+        if body.is_shop_owner is None:
+            raise HTTPException(status_code=422, detail="is_shop_owner must be true or false")
+        if not body.is_shop_owner and user["account_type"] == "merchant":
+            raise HTTPException(status_code=409, detail="This account is a shop")
+        changes["is_shop_owner"] = int(body.is_shop_owner)
     with transaction(conn):
         row = service.update_profile(conn, user["id"], changes)
     return user_me(row)

@@ -4,6 +4,7 @@
 //         view.js      panel DOM (status, message list, composer)
 //         socket.js    /chat/ws client (backoff reconnect, ping, position + room updates)
 //         messages.js  deduped chronological message list
+//         glow.js      the 💬 button's recency glow tiers
 //         popups.js    pop-up chat bubbles on the map (+ their cards)
 //         popup-chat.js  the pop-up chat panel and its start form
 //         i18n.js      en (default), zh-TW and ja strings ("chat." keys)
@@ -25,9 +26,16 @@
 // discover mode and can join one (one at a time, over the same socket). The area chat panel
 // has the "Start a pop-up chat" button (or "Open my pop-up chat" while yours is running).
 //
-// Stale responses: room lookups carry state.roomSeq and message fetches state.fetchSeq;
-// both are bumped as soon as an input changes (account, position, room, panel close),
-// so a late response for an old account / position / room is dropped.
+// Recency glow: the 💬 button glows by the age of the room's latest message (glow.js
+// tiers: 10 min, 3 h, 24 h), panel open or closed. The time comes from a
+// GET /chat/rooms/{id}/messages?limit=1 on entering a room, an account switch and a socket
+// reconnect, then from every message the list fetch, the socket or our own POST brings.
+// The tier is re-evaluated every 30 s; signed out, nothing glows.
+//
+// Stale responses: room lookups carry state.roomSeq, message fetches state.fetchSeq and
+// latest-message fetches state.latestSeq; each is bumped as soon as an input changes
+// (account, position, room, panel close), so a late response for an old account /
+// position / room is dropped.
 
 import { registerChatMessages } from './i18n.js';
 import { createMessageList } from './messages.js';
@@ -35,12 +43,14 @@ import { createPopupChat } from './popup-chat.js';
 import { createPopupBubbles, hasEnded } from './popups.js';
 import { createChatSocket } from './socket.js';
 import { createChatView } from './view.js';
+import { glowTier } from './glow.js';
 
 const PANEL_ID = 'chat';
 const FETCH_LIMIT = 50;
 const MAX_CHARS = 500;
 const ROOM_DEBOUNCE_MS = 400;
 const TICK_MS = 60000; // refresh "5 min ago" labels while open
+const GLOW_TICK_MS = 30000; // the button's glow fades a tier as its latest message ages
 const QUICK_PROMPT_KEYS = ['chat.quick.breakfast', 'chat.quick.crowd', 'chat.quick.cafe', 'chat.quick.secret'];
 
 export function init(ctx) {
@@ -61,6 +71,8 @@ export function init(ctx) {
     cacheRoomId: null, // room the cached messages belong to; null = empty cache
     cacheEpoch: 0, // bumps whenever the cache is thrown away (account switch, room change)
     myPopup: null, // my active pop-up chat (ChatPopup), if I have one
+    latestAt: null, // created_at (ms) of the room's newest known message, for the button's glow
+    latestSeq: 0,
   };
   let view = null; // non-null while the panel is open
   let panel = null;
@@ -175,6 +187,45 @@ export function init(ctx) {
     fab.el.setAttribute('aria-label', state.unread ? t('chat.fabUnread', { n: state.unread }) : t('chat.fab'));
   }
 
+  // ---- recency glow -------------------------------------------------------------
+  function updateGlow() {
+    const tier = ctx.store.get().me ? glowTier(state.latestAt, Date.now()) : null;
+    if (tier) fab.el.setAttribute('data-chat-glow', tier);
+    else fab.el.removeAttribute('data-chat-glow');
+  }
+
+  /** A message of the current room was seen (fetched, pushed or posted). */
+  function noteLatest(iso) {
+    const at = Date.parse(iso);
+    if (!(at > 0)) return;
+    if (state.latestAt === null || at > state.latestAt) state.latestAt = at;
+    updateGlow();
+  }
+
+  /** Forget the latest message time and drop an in-flight lookup (room or account changed). */
+  function resetLatest() {
+    state.latestSeq += 1;
+    state.latestAt = null;
+    updateGlow();
+  }
+
+  /** Ask for the room's newest message (one), even while the panel is closed. */
+  function fetchLatest() {
+    const s = ctx.store.get();
+    const room = state.room;
+    const seq = ++state.latestSeq;
+    if (!s.me || !s.position || !room) return;
+    ctx.api.get('/chat/rooms/' + encodeURIComponent(room.id) + '/messages', { lat: s.position.lat, lng: s.position.lng, limit: 1 })
+      .then(function (res) {
+        if (seq !== state.latestSeq) return; // account switched or room changed meanwhile
+        const list = res.messages || [];
+        if (list.length) noteLatest(list[list.length - 1].created_at);
+      })
+      .catch(function (err) {
+        if (seq === state.latestSeq) console.error(err); // quiet: the glow is only a hint
+      });
+  }
+
   function render(forceScroll) {
     if (!view) return;
     view.renderMessages({
@@ -224,6 +275,7 @@ export function init(ctx) {
     state.roomSeq += 1; // an older lookup must not move us back
     clearCache();
     socket.sendPosition(); // tell the socket which room we are in
+    fetchLatest(); // the new room's glow, panel open or closed
     if (!view) return;
     panel.setTitle(headerTitle());
     view.setOnline(null);
@@ -274,6 +326,7 @@ export function init(ctx) {
         const missed = opts && opts.countUnread && !view ? countMissed(res.messages) : 0;
         messages.reset(res.messages, state.liveDuringFetch);
         state.liveDuringFetch = null;
+        if (res.messages.length) noteLatest(res.messages[res.messages.length - 1].created_at);
         state.cacheRoomId = room.id;
         state.online = res.online_count;
         state.loadState = 'ready';
@@ -304,11 +357,13 @@ export function init(ctx) {
     state.online = null; // the socket pushes a fresh presence count
     state.loadState = 'idle';
     updateBadge();
+    resetLatest();
   }
 
   function onLiveMessage(message) {
     if (!state.room || message.room_id !== state.room.id) return; // another room (we just moved)
     if (state.liveDuringFetch) state.liveDuringFetch.push(message);
+    noteLatest(message.created_at);
     if (!messages.add(message)) return; // duplicate (e.g. our own POST already added it)
     state.cacheRoomId = state.room.id;
     if (view) {
@@ -325,6 +380,7 @@ export function init(ctx) {
    * anyway), and the new messages count as unread.
    */
   function catchUp() {
+    fetchLatest(); // messages posted while the socket was down were never pushed
     if (view) fetchMessages(false);
     else if (state.room && state.cacheRoomId === state.room.id) fetchMessages(false, { countUnread: true });
   }
@@ -343,6 +399,7 @@ export function init(ctx) {
           return;
         }
         if (messages.add(res.message)) state.cacheRoomId = state.room.id;
+        noteLatest(res.message.created_at);
         render(true);
       })
       .catch(function (err) {
@@ -399,6 +456,7 @@ export function init(ctx) {
     bubbles.clear();
     updateBubbles();
     bubbles.refresh();
+    fetchLatest(); // the room stays: no setRoom() to do it (signed out: no glow)
     if (!view) return;
     const s = ctx.store.get();
     view.setOnline(null);
@@ -429,4 +487,5 @@ export function init(ctx) {
   // session:changed already fired before features were initialised (main.js order).
   if (ctx.store.get().me) socket.connect();
   updateBubbles();
+  window.setInterval(updateGlow, GLOW_TICK_MS); // the app-long FAB lives as long as this
 }

@@ -1,8 +1,9 @@
 // features/session/wall.js — the sign-in wall. Everyone signs in (ARCHITECTURE §4):
 // without a session the app shows only this over the map, and session.init() waits
 // for it, so no feature starts (or asks the server for anything) before sign-in.
-// It offers the sign-in form (email accounts and, in demo mode, demo names) and the
-// language switch, both from signin.js. If /auth/config can't
+// It offers the sign-in form (username accounts) and the language switch, both from
+// signin.js, and in demo mode a small "Admin sign-in" button in the bottom-right corner
+// that picks a demo account. If /auth/config can't
 // be read it offers a retry and nothing else (fail closed).
 
 /**
@@ -23,7 +24,7 @@ export function signInWall(ctx, signin, authConfig) {
     document.body.appendChild(el);
 
     function done() {
-      if (!ctx.store.get().me) return; // e.g. "check your email": stay on the wall
+      if (!ctx.store.get().me) return; // e.g. a sign-in overtaken by a newer one: stay on the wall
       el.parentNode.removeChild(el);
       resolve();
     }
@@ -31,7 +32,11 @@ export function signInWall(ctx, signin, authConfig) {
     authConfig().then(function (cfg) {
       ctx.dom.clear(body);
       if (cfg.accounts || cfg.demo_login) {
-        body.appendChild(signin.authForm(done, 'login', { accounts: cfg.accounts, demo: cfg.demo_login }));
+        body.appendChild(signin.authForm(done, 'login', { accounts: cfg.accounts }));
+      }
+      if (cfg.demo_login) {
+        el.classList.add('session-wall--admin'); // room for the corner button below the card
+        el.appendChild(signin.adminSignIn(done));
       }
       if (!cfg.accounts && !cfg.demo_login) {
         body.appendChild(h('p', { class: 'session-wall-note' }, t(cfg.failed ? 'session.wall.offline' : 'session.wall.closed')));

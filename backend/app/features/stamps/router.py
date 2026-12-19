@@ -1,6 +1,7 @@
 """stamps feature: HTTP layer (docs/API.md "stamps").
 
-Every endpoint needs a session. POST /stamps/check is the only write: it runs inside
+Every endpoint needs a session. POST /stamps/check is the only write a client asks for;
+ensure_daily_picks may also rank the day first (service.ensure_today). Both run inside
 `with transaction(conn):`; the service never commits.
 """
 from typing import Any, Dict
@@ -12,7 +13,20 @@ from ...core.security import get_current_user
 from . import service
 from .schemas import CheckIn, CheckOut, StampListOut
 
-router = APIRouter(prefix="/stamps", tags=["stamps"])
+
+def ensure_daily_picks(
+    _user: Dict[str, Any] = Depends(get_current_user),
+    conn: Connection = Depends(conn_dep),
+) -> None:
+    """Dependency of every route that reads the day's stamps or hidden gems (this router,
+    and the discover routes through main.py): ranks the day if nobody has yet, so a
+    server that slept over midnight is right on its first request. Usually one lookup.
+    Signed-out requests get their 401 first and never rank."""
+    with transaction(conn):
+        service.ensure_today(conn)
+
+
+router = APIRouter(prefix="/stamps", tags=["stamps"], dependencies=[Depends(ensure_daily_picks)])
 
 
 @router.get("", response_model=StampListOut)

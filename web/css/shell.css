@@ -565,7 +565,7 @@ body.is-picking .panel.is-open {
     right: calc(var(--safe-right) + var(--panel-wide-w) + 28px);
   }
 
-  /* The toolbar row (chips, memory card) centres in the map area left of the panel
+  /* The toolbar row (chips) centres in the map area left of the panel
      instead of running under it. 14px = the panel's 2px wider inset + a 12px gap. */
   body.has-panel .mode-toolbar {
     padding-right: calc(var(--panel-w) + 14px);
@@ -652,7 +652,7 @@ body.is-picking .panel.is-open {
 /* ---- toasts -------------------------------------------------------------- */
 .toast-host {
   position: fixed;
-  /* Bottom-center: the top area is taken by the mode toolbar and the memories card. */
+  /* Bottom-center: the top area is taken by the mode toolbar. */
   bottom: calc(var(--safe-bottom) + 140px); /* clears the map-pick banner */
   left: 50%;
   z-index: var(--z-toast);

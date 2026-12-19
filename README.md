@@ -4,8 +4,8 @@ A travel app that opens straight onto a map (a web prototype for now, a native a
 
 | Mode | Visibility | What you see |
 |---|---|---|
-| 🧭 **Discover** | Public | Recommendations and hidden gems from partner local merchants, reviews (locals vs. travelers), **nearby group chat** |
-| 👣 **Footprints** | Private (you + friends) | Google Maps Timeline trails imported by you and your friends, nearby memories, **time capsules** (open them only on the spot; comment and react; leave one public and turn on strangers' public capsules nearby if you like) |
+| 🧭 **Discover** | Public | Recommendations from partner local merchants and members, the day's hidden gems, reviews (locals vs. travelers), **nearby group chat** |
+| 👣 **Footprints** | Private (you + friends) | Google Maps Timeline trails imported by you and your friends, **time capsules** (open them only on the spot; comment and react; leave one public and turn on strangers' public capsules nearby if you like) |
 
 The UI is in English by default (Japanese when the browser's first language is Japanese); Traditional Chinese (zh-TW) and Japanese (ja) are available from the account menu.
 
@@ -34,7 +34,7 @@ You need Python 3.10+. The app needs no Node or bundler; only the optional local
    - the **local stack**: run `npx supabase start`, then `npx supabase db reset` to apply `supabase/migrations/` (its URL is also the default when `DATABASE_URL` is unset), or
    - the **shared hosted project**: its session-pooler connection string (ask the team). It is also the public demo's database, so what you write there shows up on the demo.
 3. **Demo data**: `.\.venv\Scripts\python -m backend.app.seed` fills empty tables and keeps existing rows (the shared project is usually seeded already). `--reset` wipes and reseeds; a non-local database also needs `--allow-remote-reset`, and then everyone's data is wiped. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §6.
-4. **Sign-in mode**: everyone signs in. For the demo accounts locally (type a name such as `an`, empty password), add `STRATUM_DEMO_LOGIN=1` to `.env` (demo mode); without it the app runs as in production and only real accounts (Supabase Auth) can sign in.
+4. **Sign-in mode**: everyone signs in. For the demo accounts locally (the **Admin sign-in** button in the sign-in screen's bottom-right corner lists them), add `STRATUM_DEMO_LOGIN=1` to `.env` (demo mode); without it the app runs as in production and only real accounts (a username and a password, created on the sign-in screen) can sign in.
 5. **Run**: `.\.venv\Scripts\python run.py`, then open <http://127.0.0.1:8000> (API docs: <http://127.0.0.1:8000/docs>). The server never creates tables or seeds: on start-up it checks the schema and logs a warning when the demo data is missing or outdated.
 
 The basemap uses Esri's Light Gray Canvas tiles (a quiet, English-labelled map), which are fine for prototype use. Switch to a keyed tile provider before any production or heavy use (see `docs/ROADMAP.md`).

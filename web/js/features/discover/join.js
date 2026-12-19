@@ -1,5 +1,5 @@
 // features/discover/join.js — shop sign-up ("🏪 For shop owners" in the account panel).
-// Offered to every signed-in account that is not a merchant yet. A member enters the shop code from the
+// Offered to members who said "I'm a shop owner" (me.is_shop_owner) and are not a merchant yet. A member enters the shop code from the
 // Stratum team, the shop's name, type, a short line and its spot (map.startPick, the current
 // position, or by dragging the preview pin). POST /merchant/join turns the account into a shop;
 // then /me is reloaded, me + context:null are set in one store.set and session:changed is

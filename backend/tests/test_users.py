@@ -78,7 +78,9 @@ def test_me(client, auth):
     assert me["account_type"] == "member"
     assert me["home_label"] == "Kyoto · Demachiyanagi"
     assert set(me) == {"id", "display_name", "avatar", "color", "account_type",
-                       "home_label", "home_lat", "home_lng", "bio", "is_developer"}
+                       "home_label", "home_lat", "home_lng", "bio", "is_shop_owner",
+                       "is_developer"}
+    assert me["is_shop_owner"] is False
     assert me["is_developer"] is True
 
 

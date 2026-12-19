@@ -32,6 +32,18 @@ export const CATEGORIES = [
 export const EVENT = 'event';
 export const MAX_EVENT_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000; // Japan time is UTC+9 all year (no daylight saving)
+export const MIDNIGHT_GRACE_MS = 5000;   // reload this long after 00:00 JST (the daily ranking)
+
+/** Milliseconds from `now` (epoch ms) until the next 00:00 Japan time; never 0. */
+export function msUntilJstMidnight(now) {
+  return DAY_MS - ((now + JST_OFFSET_MS) % DAY_MS);
+}
+
+/** The Japan-time day of `now` (epoch ms) as a day number: it changes at 00:00 JST. */
+export function jstDay(now) {
+  return Math.floor((now + JST_OFFSET_MS) / DAY_MS);
+}
 
 /** null for a normal place; for an event {endsAt (ms), ended, lastDay (its last 24 h)}. */
 export function eventTiming(place, now) {
@@ -97,12 +109,6 @@ export function isUnverified(place) {
   return !!place && place.verified === false;
 }
 
-/** "Local pick by An", or "Traveler tip by An" while no local has reviewed the spot. */
-export function addedByLabel(t, place) {
-  return t(isUnverified(place) ? 'discover.place.travelerTipBy' : 'discover.place.localPickBy',
-    { name: place.added_by.display_name });
-}
-
 /** The place's name, or the "undiscovered hidden gem" label while it is locked. */
 export function placeName(t, place) {
   return isLocked(place) ? t('discover.locked.name') : place.name;
@@ -119,23 +125,6 @@ export function distanceFromMe(ctx, place) {
   const pos = ctx.store.get().position;
   if (pos) return ctx.geo.distanceM(pos, place);
   return place.distance_m;
-}
-
-/**
- * Parse "early morning, free, family" → ['early morning', 'free', 'family'].
- * Also splits on the full-width comma (U+FF0C) and the ideographic comma (U+3001)
- * that zh-TW keyboards produce.
- */
-export function parseTags(text) {
-  const seen = {};
-  return String(text || '')
-    .split(/[,\uFF0C\u3001]/)
-    .map(function (s) { return s.trim(); })
-    .filter(function (s) {
-      if (!s || seen[s]) return false;
-      seen[s] = true;
-      return true;
-    });
 }
 
 /** Emoji in a category-coloured circle (cards and headers); "?" for a locked hidden gem. */
@@ -334,7 +323,6 @@ export function placeCard(ctx, place, opts) {
   const meta = [];
   if (locked) meta.push(place.area_label);
   else if (options.showMerchant !== false && place.merchant) meta.push(place.merchant.name);
-  else if (place.added_by) meta.push(addedByLabel(t, place));
   if (options.showDistance !== false) {
     const d = distanceFromMe(ctx, place);
     if (d !== null && d !== undefined) meta.push(locked ? awayLabel(ctx, place, d) : ctx.geo.formatDistance(d));

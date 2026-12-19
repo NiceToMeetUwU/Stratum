@@ -105,13 +105,15 @@ def _viewer_merchant_id(conn: Connection, user: Optional[Dict[str, Any]]) -> Opt
 
 
 class _Viewer:
-    """Who is looking: the merchant they own (always sees its places) and the gems
-    they unlocked before (permanent unlocks, ARCHITECTURE §1). Anonymous: neither."""
+    """Who is looking: the merchant they own (always sees its places), and the gems they
+    unlocked before (permanent unlocks, ARCHITECTURE §1) plus the local spots they added
+    (always revealed to them, like a shop's places). Anonymous: none of these."""
 
     def __init__(self, conn: Connection, user: Optional[Dict[str, Any]]) -> None:
         self.user = user
         self.merchant_id = _viewer_merchant_id(conn, user)
-        self.unlocked = unlocks.unlocked_ids(conn, "place", user["id"]) if user else frozenset()
+        self.unlocked = (unlocks.unlocked_ids(conn, "place", user["id"]) | service.own_spot_ids(conn, user["id"])
+                         if user else frozenset())
 
     def remember(self, conn: Connection, places: List[Dict[str, Any]]) -> None:
         """Store the gems these places show revealed for the first time (signed-in only)."""
@@ -383,7 +385,7 @@ def join_as_merchant(
     one into a shop would change the demo for all visitors."""
     if user["account_type"] == "merchant":
         raise HTTPException(status_code=409, detail="This account is already a shop")
-    if user.get("auth_user_id") is None:
+    if user.get("password_hash") is None:  # a seeded demo account (no password)
         raise HTTPException(status_code=403, detail="Demo accounts cannot become shops: create your own account first")
     codes = config.shop_codes()
     if not codes:

@@ -49,7 +49,7 @@ def session_cutoff_iso() -> str:
 
 def user_from_token(conn: Connection, token: Optional[str]) -> Optional[Dict[str, Any]]:
     """The account of a live session, or None. A seed user's session (demo login, no
-    auth_user_id) only counts while demo login is on: switching it off ends them all."""
+    password_hash) only counts while demo login is on: switching it off ends them all."""
     if not token:
         return None
     row = conn.execute(
@@ -57,7 +57,7 @@ def user_from_token(conn: Connection, token: Optional[str]) -> Optional[Dict[str
         " WHERE s.token = ? AND s.created_at >= ?",
         (hash_token(token), session_cutoff_iso()),
     ).fetchone()
-    if row is None or (row["auth_user_id"] is None and not config.demo_login_enabled()):
+    if row is None or (row["password_hash"] is None and not config.demo_login_enabled()):
         return None
     return dict(row)
 

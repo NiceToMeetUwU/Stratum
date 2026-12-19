@@ -1,7 +1,6 @@
 // features/discover — owned by the discover feature.
 // Local recommendations (merchants' places and locals' own spots): map pins, category
-// filters, place details with local-vs-traveler reviews, nearby list, merchant console,
-// shop sign-up.
+// filters, place details with local-vs-traveler reviews, merchant console, shop sign-up.
 //
 // Files:  index.js    wiring: mode, data loading, standard events, FABs and account-panel entries
 //         shared.js   constants + small view helpers (cards, states, form fields)
@@ -9,10 +8,10 @@
 //         markers.js  place pins on map.layer('discover.places')
 //         areas.js    area bubbles (place counts) on map.layer('discover.areas') beyond the pins
 //         detail.js   place detail panel (summary, reviews, review form)
+//         countdown.js an event's big countdown at the top of its detail panel
 //         merchant.js public merchant panel (+ profileCard)
-//         nearby.js   "Nearby picks" list panel
 //         console.js  merchant dashboard (create / edit / delete places)
-//         join.js     shop sign-up for everyone who is not a merchant (POST /merchant/join)
+//         join.js     shop sign-up for shop owners who are not a merchant yet (POST /merchant/join)
 //         spot.js     "Add local spot" form for members (POST /places)
 //         location.js the forms' location field (map pick, own position, preview pin)
 //         i18n.js     en / zh-TW / ja messages
@@ -22,8 +21,8 @@
 //
 // What reloads /places: moving more than RELOAD_DISTANCE_M (or more than
 // LOCKED_RELOAD_M while a locked hidden gem is within LOCKED_WATCH_M, so walking
-// up to it reveals it), a session switch, the hidden-gem toggle and
-// data:changed {kind:'places'}. The category filter does NOT: /places loads every
+// up to it reveals it), a session switch, the hidden-gem toggle,
+// data:changed {kind:'places'} and 00:00 Japan time (the day's new hidden gems). The category filter does NOT: /places loads every
 // category (state.allPlaces) and the client picks the chosen one (state.places),
 // so the chips can show how many places each category has locally (within
 // RADIUS_M of the position) and sort by that count (toolbar.js).
@@ -41,13 +40,12 @@
 // session, a "You found a hidden gem" toast is shown.
 
 import { registerDiscoverMessages } from './i18n.js';
-import { CATEGORIES, hasEnded, isLocked, isUnverified, LOCKED_RELOAD_M, LOCKED_WATCH_M, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
+import { CATEGORIES, hasEnded, isLocked, isUnverified, LOCKED_RELOAD_M, LOCKED_WATCH_M, jstDay, MIDNIGHT_GRACE_MS, msUntilJstMidnight, nextEventChange, RADIUS_M, RELOAD_DISTANCE_M } from './shared.js';
 import { createToolbar } from './toolbar.js';
 import { createMarkers } from './markers.js';
 import { createAreas } from './areas.js';
 import { createPlaceDetail } from './detail.js';
 import { createMerchantPanel } from './merchant.js';
-import { createNearbyPanel } from './nearby.js';
 import { createConsole } from './console.js';
 import { createSpotForm } from './spot.js';
 import { createJoin } from './join.js';
@@ -109,13 +107,11 @@ export function init(ctx) {
   });
   const detail = createPlaceDetail(app);
   const merchantPanel = createMerchantPanel(app);
-  const nearby = createNearbyPanel(app);
   const merchantConsole = createConsole(app);
   const spotForm = createSpotForm(app);
   app.editSpot = function (place) { spotForm.open({ place: place }); };
   const shopJoin = createJoin(app);
 
-  app.reload = loadPlaces;
   /** The cached copy of a loaded place, or null. */
   app.findPlace = function (placeId) {
     for (let i = 0; i < state.places.length; i++) {
@@ -139,7 +135,6 @@ export function init(ctx) {
           markers.render(state.places); // a local's review verified the spot: full-size pin (or back)
           if (state.status === 'ready') showStatus();
         }
-        nearby.refresh();
         return;
       }
     }
@@ -210,13 +205,11 @@ export function init(ctx) {
   }
 
   // ---- FABs ---------------------------------------------------------------------
-  const nearbyFab = ctx.ui.addFab({ id: 'discover-nearby', icon: '📋', label: t('discover.nearby.fab'), modes: [MODE_ID], onClick: nearby.toggle });
-  app.setNearbyActive = nearbyFab.setActive;
-
   app.openConsole = function () { merchantConsole.open(); };
 
   // Shop pages live in the account panel (ui.addAccountItem): merchants open their
-  // console, every other signed-in account finds shop sign-up. Both switch to Discover
+  // console; members who said "I'm a shop owner" (me.is_shop_owner, at sign-up or in the
+  // account panel) find shop sign-up, everyone else sees neither. Both switch to Discover
   // first, where the console and the sign-up form show their places on the map.
   const shopGroup = t('discover.account.group');
   ctx.ui.addAccountItem({
@@ -226,7 +219,7 @@ export function init(ctx) {
   });
   ctx.ui.addAccountItem({
     id: 'discover-join', group: shopGroup, icon: '🏪', label: t('discover.join.entry'), order: 20,
-    visible: function (s) { return !!s.me && !merchantConsole.isMerchant(); },
+    visible: function (s) { return !!s.me && !!s.me.is_shop_owner && !merchantConsole.isMerchant(); },
     onClick: function () { ctx.map.setMode(MODE_ID); shopJoin.open(); },
   });
 
@@ -258,7 +251,6 @@ export function init(ctx) {
     state.lastLoadPos = { lat: pos.lat, lng: pos.lng };
     state.status = 'loading';
     toolbar.setStatus('loading');
-    nearby.refresh();
     try {
       const res = await ctx.api.get('/places', {
         lat: pos.lat,
@@ -292,7 +284,6 @@ export function init(ctx) {
       toolbar.setStatus('error');
       ctx.ui.toastError(err, t('discover.loadFailed'));
     }
-    nearby.refresh();
   }
 
   /**
@@ -315,7 +306,6 @@ export function init(ctx) {
       markers.render(state.places);
       areas.render();
       showStatus();
-      nearby.refresh();
       scheduleEventTick();
     }, delay);
   }
@@ -341,7 +331,6 @@ export function init(ctx) {
     markers.render(state.places);
     areas.render();
     showStatus();
-    nearby.refresh();
   }
 
   /** Add the place from app.keepPlace if the server's list lacks it (beyond the radius); once. */
@@ -430,13 +419,6 @@ export function init(ctx) {
   // ---- standard events --------------------------------------------------------------
   ctx.events.on('position:changed', function () {
     if (movedFar()) requestLoad(); // bumps loadSeq now, even when not in discover mode
-    else nearby.refresh(); // distances changed a little
-  });
-
-  // The places list does not depend on the role / area label: only refresh the
-  // nearby subtitle (area label). No /places request here.
-  ctx.events.on('context:changed', function () {
-    nearby.refresh();
   });
 
   ctx.events.on('session:changed', function () {
@@ -476,6 +458,37 @@ export function init(ctx) {
       requestLoad(); // only fetches while Discover is shown; otherwise on the next onEnter
       reloadAreas();
     }, LIVE_DEBOUNCE_MS);
+  });
+
+  // ---- the daily ranking (ARCHITECTURE §1 "Hidden gems & stamps") ---------------------
+  // The hidden gems are re-picked once a day at 00:00 Japan time. A map left open over
+  // midnight reloads then, MIDNIGHT_GRACE_MS late so the server's timer has ranked the
+  // new day (if it has not, this request ranks it: every Discover request checks first).
+  // A sleeping device runs no timers, so coming back into view checks the day as well.
+  let shownDay = jstDay(Date.now());
+  function onNewDay() {
+    const today = jstDay(Date.now());
+    if (today === shownDay) return;
+    shownDay = today;
+    if (!store.get().me) return; // signed out: the next sign-in loads afresh anyway
+    // Yesterday's locked gems may simply not be gems today: no "you found it" toasts.
+    state.lockBaseline = false;
+    state.lastLoadPos = null;
+    requestLoad(); // only fetches while Discover is shown; otherwise on the next onEnter
+    reloadAreas();
+    detail.refresh(); // an open place may have become, or stopped being, a hidden gem
+  }
+  let midnightTimer = null;
+  function scheduleMidnightReload() {
+    clearTimeout(midnightTimer);
+    midnightTimer = setTimeout(function () {
+      onNewDay();
+      scheduleMidnightReload();
+    }, msUntilJstMidnight(Date.now()) + MIDNIGHT_GRACE_MS);
+  }
+  scheduleMidnightReload();
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') onNewDay();
   });
 
   // session:changed already fired before features were initialised.

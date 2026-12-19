@@ -1,8 +1,9 @@
 """Demo seed runner. Order matters (docs/ARCHITECTURE.md §6):
-users -> footprints -> discover -> capsules -> chat -> kanto (the second cast).
+users -> footprints -> discover -> capsules -> chat -> kanto (the second cast) -> stamps.
 Every seed is idempotent; shared helpers live in core/seeding.py.
 footprints must run before discover: review roles use the 'frequent place' rule,
-which reads footprint_points.
+which reads footprint_points. stamps runs last: it ranks today's stamps and hidden
+gems from every seeded place and review.
 
 Seeding is its own step (`python -m backend.app.seed`, see cli.py); the server only
 reads seed_status() on start-up and never writes demo data.
@@ -24,14 +25,16 @@ from ..features.capsules import seed as capsules_seed
 from ..features.chat import seed as chat_seed
 from ..features.discover import seed as discover_seed
 from ..features.footprints import seed as footprints_seed
+from ..features.stamps import seed as stamps_seed
 from . import kanto as kanto_seed
 from . import users as users_seed
 
 log = logging.getLogger("stratum.seed")
 
-# kanto_seed (the second cast) is additive and runs last: it fills its own fixed-ID rows even
-# when the first cast's tables are already seeded, so existing databases pick it up without --reset.
-SEEDS = (users_seed, footprints_seed, discover_seed, capsules_seed, chat_seed, kanto_seed)
+# kanto_seed (the second cast) is additive and runs after the first cast: it fills its own fixed-ID
+# rows even when the first cast's tables are already seeded, so existing databases pick it up
+# without --reset. stamps_seed runs last: it ranks today's picks from every seeded place.
+SEEDS = (users_seed, footprints_seed, discover_seed, capsules_seed, chat_seed, kanto_seed, stamps_seed)
 
 # Bump when the demo content changes in a way an existing database should pick up.
 # "seed:en-1" = English demo content + place-relative review roles.

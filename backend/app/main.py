@@ -2,7 +2,7 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 from .core import config
@@ -13,7 +13,8 @@ from .features.capsules.router import router as capsules_router
 from .features.chat.router import router as chat_router
 from .features.discover.router import router as discover_router
 from .features.footprints.router import router as footprints_router
-from .features.stamps.router import router as stamps_router
+from .features.stamps import daily as daily_picks
+from .features.stamps.router import ensure_daily_picks, router as stamps_router
 from .features.users.router import router as users_router
 from .seed import RESET_HINT, seed_status
 
@@ -53,7 +54,8 @@ class DeveloperStaticFiles(NoCacheStaticFiles):
 def init_database() -> None:
     """Check that the database is reachable and has the schema (core.db.DatabaseNotReady
     otherwise). Read-only: the schema comes from supabase/migrations/ (Supabase CLI) and
-    the demo data from `python -m backend.app.seed`; the server never writes either."""
+    the demo data from `python -m backend.app.seed`; the server never writes either (it
+    only ranks the daily picks afterwards, see features/stamps/daily.py)."""
     open_checked(config.database_url()).close()
     conn = get_conn()  # also opens the pool now instead of on the first request
     try:
@@ -69,9 +71,11 @@ def init_database() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_database()
+    timer = daily_picks.start()  # today's stamps / hidden gems, then a timer for each 00:00 JST
     try:
         yield
     finally:
+        daily_picks.stop(timer)
         close_pool()
 
 
@@ -84,7 +88,9 @@ def create_app() -> FastAPI:
         allow_large=has_live_session,
     )
     for router in FEATURE_ROUTERS:
-        app.include_router(router, prefix=API_PREFIX)
+        # Discover shows the day's hidden gems: it checks the daily picks first, as stamps does.
+        deps = [Depends(ensure_daily_picks)] if router is discover_router else None
+        app.include_router(router, prefix=API_PREFIX, dependencies=deps)
     app.include_router(live_router, prefix=API_PREFIX)  # WS /api/v1/live (core.live)
     # Static frontend last, so /api/v1/* routes take precedence over "/".
     if config.WEB_DIR.is_dir():

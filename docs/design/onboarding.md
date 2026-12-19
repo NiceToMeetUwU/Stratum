@@ -11,15 +11,15 @@ What a new user meets today (read from the code on `origin/main` d9e5133):
 | Where | What | Teaching text already there |
 |---|---|---|
 | Top bar | 🧭 Discover / 👣 Footprints switch, role chip (Local / Traveler / Merchant · area), avatar | Role chip opens the rules (`session.role.rule*`) |
-| Discover | Category chips, "Hidden gems" toggle; FABs 📋 Nearby picks, ➕ Add local spot (members), 💬 Area chat (pop-up chats inside), ★ Stamps (only inside a stamp area), ◎ Back to my location | Locked gem card (`discover.locked.hint`, `.hidden`); `discover.spot.notLocal`; `discover.nearby.emptyHint` already points at the simulator |
-| Footprints | All / Friends / Me, 👣 Trails, Trips ▾, memory card, 💌 capsule list, ✍️ Leave a capsule | `footprints.hint.explain`, `capsules.locked.explain`, capsule visibility hints, `footprints.emptyHint`, `capsules.list.empty` |
-| Account panel | Profile (avatar, colour, bio, **home area**), friends, My footprints, Import, My stamps, shop sign-up / merchant console, language, sign out | `session.friends.empty`, `footprints.mine.emptyCta`, `stamps.overview.intro`, import dialog privacy lines |
+| Discover | Category chips, "Hidden gems" toggle; FABs ➕ Add local spot (members), 💬 Area chat (pop-up chats inside), ★ Stamps (only inside a stamp area), ◎ Back to my location | Locked gem card (`discover.locked.hint`, `.hidden`); `discover.spot.notLocal`; `discover.status.nearest` names the nearest area with places |
+| Footprints | All / Friends / Me, 👣 Trails, Trips ▾, ✍️ Leave a capsule | `footprints.hint.explain`, `capsules.locked.explain`, capsule visibility hints, `footprints.emptyHint` |
+| Account panel | Profile (avatar, colour, bio, **home area**), friends, My footprints, Import, My stamps, "I'm a shop owner" switch, shop sign-up (shop owners only) / merchant console, language, sign out | `session.friends.empty`, `footprints.mine.emptyCta`, `stamps.overview.intro`, import dialog privacy lines |
 | Bottom left | Location simulator "(dev)": presets, tap map to move, nudge, one-shot real GPS | `session.sim.keysHint` |
 
 Findings that shape the design:
 
 1. **In this build the simulator is the only way to move.** Real GPS is a one-shot button inside it, and everyone starts at the default position (Shimokitazawa, `main.js`). The simulator is a development tool: the production app has none, so the tutorial never mentions it.
-2. **A new email account has no home.** It is a traveler everywhere (role rule 2 needs a home) and cannot add local spots. Nothing asks the user to set one.
+2. **A new account has no home.** It is a traveler everywhere (role rule 2 needs a home) and cannot add local spots. Nothing asks the user to set one.
 3. **Footprint imports default to `friends`, not private.** Strangers never see trails, and friends only see points within 5 km of themselves. Capsules can be private, friends or public. "Footprints are private" is the wrong mental model, and the tutorial must not teach it.
 4. **FABs are emoji only on phones** (the text label is for screen readers).
 5. **There is no first-run or "seen" mechanism** anywhere in the client.
@@ -91,7 +91,7 @@ Terms follow the existing dictionaries: Discover 探索 / 探す, Footprints 足
 ### Empty states that teach (small copy changes in their own features)
 
 - **Footprints with no trips** (every new account): the line becomes a **⬆ Import a trip** button (footprints owns the import dialog) plus "Add friends in the account menu to see their trips here." Features cannot open each other's panels, so friends get a pointer, not a button.
-- **Discover with nothing nearby:** keep `discover.nearby.emptyHint`, which already points at the simulator presets.
+- **Discover with nothing nearby:** the status pill already names the nearest area that has places (`discover.status.nearest`); tapping it zooms out to that area.
 
 ### Never taught
 
@@ -103,7 +103,7 @@ The location simulator (development build only), the language switch (on the sig
 
 - Uses `ui.openPanel`: a bottom sheet on phones, the right-hand panel on desktop. On phones it takes **at most about 45 % of the height**, so the map (and the user's pin) stays visible above it.
 - Pager dots, **Next** / **Back**, and a **Skip** button visible on every card. Closing the panel (✕, Escape, swipe down) counts as skipped. Skipped and finished are both stored as seen.
-- Shown after the first `position:changed {source:'init'}`, so the map is already drawn behind it, and only when no other panel is open (the sign-in wall's "Email confirmed" flow, for example).
+- Shown after the first `position:changed {source:'init'}`, so the map is already drawn behind it, and only when no other panel is open.
 
 ### Tips
 

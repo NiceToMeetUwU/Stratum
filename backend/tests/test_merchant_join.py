@@ -1,7 +1,7 @@
 """POST /merchant/join: a signed-in account with a shop code becomes a shop (merchant).
 
-Real accounts are created directly in the test database (the same way /auth/callback links a
-Supabase account to a profile), so nothing here talks to Supabase.
+Real accounts are created directly in the test database with users.service.create_account_user
+(what /auth/signup does), so a signup is not repeated in every test.
 """
 import uuid
 
@@ -36,11 +36,12 @@ def shop_codes(monkeypatch):
 
 @pytest.fixture
 def real_account(client, db):
-    """A member profile linked to a (pretend) Supabase account, plus a session token for it."""
+    """A real (username + password) member account, plus a session token for it."""
     created = []
 
     def make(display_name="New Shop Owner"):
-        user = users_service.get_or_create_account_user(db, str(uuid.uuid4()), display_name)
+        username = "shop-" + uuid.uuid4().hex[:12]
+        user = users_service.create_account_user(db, username, "unusable-test-hash", display_name)
         token = users_service.create_session(db, user["id"])
         db.commit()
         created.append(user["id"])
@@ -76,7 +77,7 @@ def test_join_turns_a_member_into_a_shop(client, shop_codes, real_account):
     assert merchant["id"].startswith("m_")
 
     me = client.get(f"{API}/me", headers=headers).json()
-    assert me["account_type"] == "merchant"
+    assert me["account_type"] == "merchant" and me["is_shop_owner"] is True  # merchants always are
     # The new shop uses the existing merchant console right away.
     console = client.get(f"{API}/merchant/me", headers=headers)
     assert console.status_code == 200 and console.json()["places"] == []

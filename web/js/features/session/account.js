@@ -94,7 +94,7 @@ export function createAccountUI(ctx, actions) {
   }
 
   /** Signed in: sign out (accounts never switch in place). Signed out (a session that
-   * ended while the app was open): the email form. */
+   * ended while the app was open): the sign-in form. */
   function authSection(content, cfg) {
     const section = h('section', { class: 'session-section session-auth' },
       h('h3', { class: 'section-title' }, t('session.auth.title')));
@@ -106,7 +106,7 @@ export function createAccountUI(ctx, actions) {
         } }, t('session.auth.signOut'))));
     } else {
       section.appendChild(signin.authForm(function () { rerenderIfOpen(content); }, 'login',
-        { accounts: cfg.accounts, demo: cfg.demo_login }));
+        { accounts: cfg.accounts }));
     }
     return section;
   }

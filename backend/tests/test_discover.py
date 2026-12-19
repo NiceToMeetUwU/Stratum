@@ -68,22 +68,38 @@ def get_places(client, headers, **params):
 def place_body(**overrides):
     body = {
         "name": "Test corner shop", "category": "food", "description": "A local pick used by the tests",
-        "lat": DEMACHI["lat"] + 0.001, "lng": DEMACHI["lng"], "hidden_gem": True, "tags": ["test"],
+        "lat": DEMACHI["lat"] + 0.001, "lng": DEMACHI["lng"], "tags": ["test"],
     }
     body.update(overrides)
     return body
 
 
+def todays_gems(db):
+    """Ids of today's hidden gems: the daily picks the session's ranking chose (stamps
+    feature, ARCHITECTURE §1 "Hidden gems & stamps"), not the seed's own hidden_gem values."""
+    rows = db.execute("SELECT id FROM places WHERE hidden_gem = 1").fetchall()
+    db.rollback()
+    return {r["id"] for r in rows}
+
+
 @pytest.fixture
 def make_place(client, auth, db):
-    """make_place(owner='u_m_kamo', **fields) -> Place; deleted after the test."""
+    """make_place(owner='u_m_kamo', gem=True, **fields) -> Place; deleted after the test.
+    Only the daily ranking makes hidden gems, so gem=True sets the flag in the database
+    (as the ranking would) after the merchant created the place."""
     created = []
 
-    def _make(owner="u_m_kamo", **fields):
+    def _make(owner="u_m_kamo", gem=True, **fields):
         res = client.post(f"{API}/merchant/places", json=place_body(**fields), headers=auth(owner))
         assert res.status_code == 201, res.text
-        created.append(res.json()["place"]["id"])
-        return res.json()["place"]
+        place = res.json()["place"]
+        created.append(place["id"])
+        assert place["hidden_gem"] is False  # merchants cannot make gems
+        if gem:
+            with transaction(db):
+                db.execute("UPDATE places SET hidden_gem = 1 WHERE id = ?", (place["id"],))
+            place["hidden_gem"] = True
+        return place
 
     yield _make
     with transaction(db):  # services never commit
@@ -157,7 +173,7 @@ def test_list_all_places_without_location(client, visitor):
     assert all(p["distance_m"] is None for p in places)
 
 
-def test_place_shape(client, visitor):
+def test_place_shape(client, visitor, db):
     place = next(p for p in get_places(client, visitor, **at("plc_kamo_turtles")) if p["id"] == "plc_kamo_turtles")
     assert set(place) == PLACE_KEYS
     assert place["locked"] is False and place["approx_radius_m"] is None
@@ -165,7 +181,7 @@ def test_place_shape(client, visitor):
     assert set(place["review_summary"]) == SUMMARY_KEYS
     assert place["merchant"] == {"id": "m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe"}
     assert place["verified"] is True  # a shop's place always is
-    assert place["hidden_gem"] is True
+    assert place["hidden_gem"] is ("plc_kamo_turtles" in todays_gems(db))
     assert isinstance(place["tags"], list) and "early morning" in place["tags"]
     assert place["area_label"] == "Kyoto · Demachiyanagi"
     assert place["photo_url"] == "/assets/places/plc_kamo_turtles.svg"  # every seeded place has one
@@ -212,7 +228,7 @@ def test_bbox_corner_is_excluded_by_haversine(client, visitor, make_place):
     # ~800 m north and ~800 m east => ~1130 m away: inside the 1000 m bbox, outside the circle.
     base = {"lat": 10.0, "lng": 10.0}
     corner = make_place(lat=base["lat"] + 800 / 111320, lng=base["lng"] + 800 / (111320 * 0.9848),
-                        hidden_gem=False)
+                        gem=False)
     inside = get_places(client, visitor, lat=base["lat"], lng=base["lng"], radius_m=1000)
     assert corner["id"] not in {p["id"] for p in inside}
     wider = get_places(client, visitor, lat=base["lat"], lng=base["lng"], radius_m=1200)
@@ -233,18 +249,22 @@ def test_category_filter(client, visitor):
     assert len(get_places(client, visitor, category="")) == len(get_places(client, visitor))
 
 
-def test_hidden_gem_filter(client, visitor):
+def test_hidden_gem_filter(client, visitor, db):
     gems = get_places(client, visitor, hidden_gem="true")
     others = get_places(client, visitor, hidden_gem="false")
     assert gems and all(p["hidden_gem"] for p in gems)
     assert others and not any(p["hidden_gem"] for p in others)
     assert len(gems) + len(others) == len(get_places(client, visitor))
+    assert {p["id"] for p in gems} == todays_gems(db)
 
 
-def test_combined_filters(client, visitor):
+def test_combined_filters(client, visitor, db):
     places = get_places(client, visitor, lat=DEMACHI["lat"], lng=DEMACHI["lng"], category="nature", hidden_gem="true")
-    assert {p["id"] for p in places} >= {"plc_kamo_turtles", "plc_kamo_takano"}
-    assert "plc_kamo_tadasu" not in {p["id"] for p in places}  # nature but not a hidden gem
+    assert places and all(p["category"] == "nature" and p["hidden_gem"] for p in places)
+    assert {p["id"] for p in places} == {p["id"] for p in get_places(
+        client, visitor, lat=DEMACHI["lat"], lng=DEMACHI["lng"], category="nature")} & todays_gems(db)
+    assert "plc_kamo_tadasu" not in todays_gems(db)  # nature, ranked below the turtles: not a gem
+    assert "plc_kamo_tadasu" not in {p["id"] for p in places}
 
 
 @pytest.mark.parametrize("params,status", [
@@ -679,7 +699,7 @@ def test_merchant_me(client, auth):
 def test_create_place(client, visitor, auth, make_place):
     before = client.get(f"{API}/merchant/me", headers=auth("u_m_kamo")).json()["merchant"]["place_count"]
     place = make_place(name="  Riverside coffee cart  ", category="cafe",
-                       tags=[" breakfast ", "breakfast", "", "takeaway"], hidden_gem=False)
+                       tags=[" breakfast ", "breakfast", "", "takeaway"], gem=False)
     assert set(place) == PLACE_KEYS
     assert place["id"].startswith("plc_")
     assert place["name"] == "Riverside coffee cart"
@@ -711,6 +731,23 @@ def test_create_place_defaults(client, auth, db):
             service.delete_place(db, place["id"])
 
 
+def test_merchants_cannot_set_hidden_gem(client, auth, make_place):
+    """Only the daily ranking makes hidden gems (ARCHITECTURE §1 "Hidden gems & stamps"):
+    hidden_gem in a merchant's create or edit is ignored (an older client may still send
+    it), never stored and never a 422."""
+    place = make_place(gem=False, hidden_gem=True)
+    assert place["hidden_gem"] is False
+    url = f"{API}/merchant/places/{place['id']}"
+    res = client.patch(url, json={"hidden_gem": True, "name": "Still not a gem"}, headers=auth("u_m_kamo"))
+    assert res.status_code == 200, res.text
+    assert res.json()["place"]["hidden_gem"] is False and res.json()["place"]["name"] == "Still not a gem"
+    gem = make_place()  # today's pick, as far as this test is concerned
+    for value in (False, None, "sometimes"):
+        res = client.patch(f"{API}/merchant/places/{gem['id']}", json={"hidden_gem": value}, headers=auth("u_m_kamo"))
+        assert res.status_code == 200, res.text
+        assert res.json()["place"]["hidden_gem"] is True
+
+
 @pytest.mark.parametrize("overrides", [
     {"category": "museum"},
     {"name": ""},
@@ -723,7 +760,6 @@ def test_create_place_defaults(client, auth, db):
     {"tags": ["t%d" % i for i in range(11)]},
     {"tags": ["toolong" * 4]},
     {"tags": "a,b"},
-    {"hidden_gem": "sometimes"},
 ])
 def test_create_place_validation(client, auth, overrides):
     res = client.post(f"{API}/merchant/places", json=place_body(**overrides), headers=auth("u_m_kamo"))
@@ -752,13 +788,12 @@ def test_patch_place_partial(client, auth, make_place):
 
 def test_patch_place_all_fields_and_relocation(client, auth, make_place):
     place = make_place()
-    changes = {"category": "nightlife", "description": "A new insider tip", "hidden_gem": False,
+    changes = {"category": "nightlife", "description": "A new insider tip",
                "tags": ["evening", "evening", " sake "], "lat": ONOMICHI["lat"], "lng": ONOMICHI["lng"]}
     res = client.patch(f"{API}/merchant/places/{place['id']}", json=changes, headers=auth("u_m_kamo"))
     updated = res.json()["place"]
     assert updated["category"] == "nightlife"
     assert updated["description"] == "A new insider tip"
-    assert updated["hidden_gem"] is False
     assert updated["tags"] == ["evening", "sake"]
     assert updated["area_label"] == "Onomichi"  # recomputed from the new location
 
@@ -790,7 +825,7 @@ def test_patch_place_permissions(client, auth, make_place):
 
 
 @pytest.mark.parametrize("payload", [
-    {"name": None}, {"category": None}, {"hidden_gem": None}, {"tags": None},
+    {"name": None}, {"category": None}, {"tags": None},
     {"category": "museum"}, {"name": "  "}, {"lat": 91}, {"tags": ["x"] * 3 + ["y%d" % i for i in range(10)]},
 ])
 def test_patch_place_validation(client, auth, make_place, payload):
@@ -844,9 +879,10 @@ def beyond_centre(place_id, dist_m):
     return offset_point(a_lat, a_lng, dist_m, bearing_from_spot_to_centre(place_id))
 
 
-def gem_with_farthest_centre():
-    """The seeded hidden gem whose approximate centre is farthest from its real spot (secret-dependent)."""
-    gems = [pid for pid, p in SEEDED.items() if p.get("hidden_gem")]
+def gem_with_farthest_centre(db):
+    """Today's first-cast hidden gem whose approximate centre is farthest from its real spot
+    (secret-dependent)."""
+    gems = sorted(todays_gems(db) & SEEDED_IDS)
     return max(gems, key=lambda pid: haversine_m(*approx_of(pid), SEEDED[pid]["lat"], SEEDED[pid]["lng"]))
 
 
@@ -925,7 +961,7 @@ def test_hidden_gem_revealed_within_500_m(client, visitor, db):
 def test_hidden_gem_revealed_anywhere_inside_its_circle(client, visitor, db):
     """Walking into the drawn circle reveals the gem, even where the circle reaches
     beyond HIDDEN_GEM_REVEAL_RADIUS_M of the real spot (ARCHITECTURE §1)."""
-    place_id = gem_with_farthest_centre()
+    place_id = gem_with_farthest_centre(db)
     real = SEEDED[place_id]
     lat, lng = beyond_centre(place_id, config.APPROX_RADIUS_M - 10)  # just inside the circle
     assert haversine_m(lat, lng, real["lat"], real["lng"]) > config.HIDDEN_GEM_REVEAL_RADIUS_M
@@ -938,8 +974,8 @@ def test_hidden_gem_revealed_anywhere_inside_its_circle(client, visitor, db):
     assert client.get(f"{API}/places/{place_id}/reviews", params={"lat": lat, "lng": lng}, headers=visitor).status_code == 200
 
 
-def test_hidden_gem_just_outside_its_circle_and_beyond_500_m_stays_locked(client, visitor):
-    place_id = gem_with_farthest_centre()
+def test_hidden_gem_just_outside_its_circle_and_beyond_500_m_stays_locked(client, visitor, db):
+    place_id = gem_with_farthest_centre(db)
     real = SEEDED[place_id]
     lat, lng = beyond_centre(place_id, config.APPROX_RADIUS_M + 10)  # just outside the circle
     assert haversine_m(lat, lng, real["lat"], real["lng"]) > config.HIDDEN_GEM_REVEAL_RADIUS_M
@@ -1108,7 +1144,7 @@ def test_merchant_owner_sees_own_gem_from_afar(client, auth):
 
 
 def test_created_gem_is_unlocked_for_owner_and_locked_for_others(client, visitor, auth, make_place):
-    place = make_place(lat=10.0, lng=10.0)  # hidden_gem=True by default
+    place = make_place(lat=10.0, lng=10.0)  # a hidden gem (gem=True by default)
     assert place["locked"] is False and place["name"] == "Test corner shop"
     res = client.patch(f"{API}/merchant/places/{place['id']}", json={"name": "Renamed"}, headers=auth("u_m_kamo"))
     assert res.json()["place"]["locked"] is False and res.json()["place"]["name"] == "Renamed"
@@ -1121,7 +1157,7 @@ def test_public_merchant_page_is_gated(client, visitor, auth):
     url = f"{API}/merchants/m_onomichi"
     away = {p["id"]: p for p in client.get(url, headers=visitor).json()["places"]}  # no position
     assert_locked(away["plc_ono_ferry"], "plc_ono_ferry")
-    assert away["plc_ono_senkoji"]["locked"] is False  # a regular place
+    assert away["plc_ono_nekonohosomichi"]["locked"] is False  # a regular place (Onomichi ranks it last)
     near = {p["id"]: p for p in client.get(url, params=at("plc_ono_ferry"), headers=visitor).json()["places"]}
     assert_revealed(near["plc_ono_ferry"], "plc_ono_ferry")
     assert near["plc_ono_ferry"]["distance_m"] == 0
@@ -1170,7 +1206,7 @@ def test_areas_match_what_places_shows_a_viewer_with_nothing_unlocked(client, vi
 
 def test_areas_never_use_a_locked_gems_real_spot(client, visitor, auth, make_place):
     # Far from every known area (central Nagano): its own cell, no label, the locked position only.
-    gem = make_place(lat=36.2512, lng=137.9031, hidden_gem=True)
+    gem = make_place(lat=36.2512, lng=137.9031)
     area = next(a for a in _areas(client, visitor) if a["label"] is None and a["count"] == 1
                 and abs(a["lat"] - 36.25) < 0.05 and abs(a["lng"] - 137.9) < 0.05)
     shown = next(p for p in get_places(client, visitor) if p["id"] == gem["id"])

@@ -12,7 +12,7 @@ Current state: a zero-build web prototype (FastAPI + Supabase Postgres + native 
 
 ## 2. Accounts and authentication
 
-- Accounts are email + password through Supabase Auth, with 30-day sessions that logout ends. Next: OAuth providers (Google / Apple / LINE) or phone-number OTP, "sign out everywhere", and account deletion.
+- Accounts are a username + password (scrypt hashes in our own `users` table, no email, no password rules by product decision), with 30-day sessions that logout ends. Next: rate limiting of login / signup attempts (there is none yet, and empty passwords are allowed), OAuth providers (Google / Apple / LINE) or phone-number OTP, "sign out everywhere", changing the username or password, and account deletion.
 
 ## 3. Location trust and anti-spoofing
 

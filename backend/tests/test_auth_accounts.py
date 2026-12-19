@@ -1,211 +1,212 @@
-"""Real accounts via Supabase Auth + demo-login gating (docs/API.md "users").
+"""Username accounts + demo-login gating (docs/API.md "users", ARCHITECTURE §4 "Authentication").
 
-Supabase Auth is replaced by an in-memory fake (`fake_auth`); nothing here talks to
-a real project. Unit tests at the top need no database.
+Unit tests at the top need no database.
 """
-import json
+import uuid
+from pathlib import Path
 
+import psycopg
 import pytest
 
-from backend.app.core import supabase_auth
-from backend.app.core.supabase_auth import AuthError, AuthResult, AuthUser
+from backend.app.core import config
+from backend.app.features.users import passwords
+from backend.app.features.users.usernames import demo_username, normalize_username
+from backend.app.seed import run_seed
 from conftest import API, VISITOR_ID, bearer, session_token
 
 
-# ---- supabase_auth (no network) ----------------------------------------------
-@pytest.mark.parametrize("status, body, code", [
-    (400, {"error_code": "invalid_credentials", "msg": "Invalid login credentials"}, "invalid_credentials"),
-    (400, {"error": "invalid_grant", "error_description": "Invalid login credentials"}, "invalid_credentials"),
-    (400, {"error": "invalid_grant", "error_description": "Email not confirmed"}, "email_not_confirmed"),
-    (400, {"error_code": "email_not_confirmed"}, "email_not_confirmed"),
-    (422, {"error_code": "user_already_exists"}, "user_exists"),
-    (422, {"error_code": "weak_password"}, "weak_password"),
-    (429, {"error_code": "over_email_send_rate_limit"}, "rate_limited"),
-    (429, {}, "rate_limited"),
-    (403, {"error_code": "bad_jwt"}, "invalid_token"),
-    (500, {"message": "boom"}, "unavailable"),
+# ---- passwords and usernames (no database) ------------------------------------------
+@pytest.mark.parametrize("password", ["", " ", "pw", "correct horse battery staple", "\u30d1\u30b9\u30ef\u30fc\u30c9", "x" * 128])
+def test_hash_and_verify(password):
+    stored = passwords.hash_password(password)
+    scheme, n, r, p, salt, key = stored.split("$")
+    assert (scheme, n, r, p) == ("scrypt", str(2 ** 14), "8", "1")
+    assert passwords.verify_password(password, stored)
+    assert not passwords.verify_password(password + "x", stored)
+    assert stored != passwords.hash_password(password)  # a fresh salt every time
+
+
+def test_password_is_not_trimmed():
+    stored = passwords.hash_password(" pw ")
+    assert passwords.verify_password(" pw ", stored)
+    assert not passwords.verify_password("pw", stored)
+
+
+@pytest.mark.parametrize("stored", [None, "", "nope", "bcrypt$1$2$3$4$5", "scrypt$x$8$1$AA==$AA==",
+                                    "scrypt$16384$8$1$!!$AA==", "unusable-test-hash"])
+def test_verify_rejects_malformed_hashes(stored):
+    assert passwords.verify_password("", stored) is False
+
+
+@pytest.mark.parametrize("typed, stored", [
+    ("Aki", "aki"),
+    ("  AKI  ", "aki"),
+    ("\uff21\uff2b\uff29", "aki"),                       # full-width "ＡＫＩ"
+    ("\u305f\u308d\u3046", "\u305f\u308d\u3046"),         # Japanese is fine ("taro" in hiragana)
+    ("a_b.c-d", "a_b.c-d"),
+    ("x" * 30, "x" * 30),
+    ("Stra\u00dfe", "strasse"),                           # casefold, not just lower
 ])
-def test_error_codes(status, body, code):
-    assert supabase_auth._error_code(status, json.dumps(body).encode()) == code
+def test_normalize_username(typed, stored):
+    assert normalize_username(typed) == stored
 
 
-def test_not_configured(monkeypatch):
-    monkeypatch.delenv("SUPABASE_URL", raising=False)
-    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
-    with pytest.raises(AuthError) as exc:
-        supabase_auth.sign_in("a@b.co", "x")
-    assert exc.value.code == "not_configured"
+@pytest.mark.parametrize("typed", ["", "   ", "a b", "a@b", "\uff41\uff20\uff42", "x" * 31, "hi!", "tab\there"])
+def test_invalid_usernames(typed):
+    assert normalize_username(typed) is None
 
 
-def _fake_request(monkeypatch, answer):
-    calls = []
-
-    def fake(method, path, body=None, bearer=None, query=None):
-        calls.append({"method": method, "path": path, "body": body, "bearer": bearer, "query": query})
-        return answer
-
-    monkeypatch.setattr(supabase_auth, "_request", fake)
-    return calls
+def test_demo_username():
+    assert demo_username("u_an") == "an"
+    assert demo_username("u_m_kamo") == "kamo"
 
 
-def test_sign_up_with_session(monkeypatch):
-    calls = _fake_request(monkeypatch, {"access_token": "t", "user": {
-        "id": "uuid-1", "email": "a@b.co", "user_metadata": {"display_name": " Aki "}}})
-    res = supabase_auth.sign_up("a@b.co", "longpassword", "Aki", redirect_to="http://127.0.0.1:8000/")
-    assert res == AuthResult(AuthUser("uuid-1", "a@b.co", "Aki"), True)
-    assert calls[0]["path"] == "/signup" and calls[0]["query"] == {"redirect_to": "http://127.0.0.1:8000/"}
-    assert calls[0]["body"]["data"] == {"display_name": "Aki"}
-
-
-def test_sign_up_waiting_for_confirmation(monkeypatch):
-    _fake_request(monkeypatch, {"id": "uuid-2", "email": "a@b.co", "identities": [{"id": "x"}]})
-    assert supabase_auth.sign_up("a@b.co", "longpassword", "Aki").has_session is False
-
-
-def test_sign_up_existing_email_looks_the_same(monkeypatch):
-    # Supabase hides registered emails (look-alike user, no identities); so do we.
-    _fake_request(monkeypatch, {"id": "uuid-3", "email": "a@b.co", "identities": []})
-    assert supabase_auth.sign_up("a@b.co", "longpassword", "Aki").has_session is False
-
-
-def test_sign_in_and_token_lookup(monkeypatch):
-    calls = _fake_request(monkeypatch, {"access_token": "t", "user": {"id": "uuid-4", "email": "c@d.co"}})
-    assert supabase_auth.sign_in("c@d.co", "pw").user == AuthUser("uuid-4", "c@d.co", None)
-    assert calls[0]["query"] == {"grant_type": "password"}
-    calls = _fake_request(monkeypatch, {"id": "uuid-4", "email": "c@d.co"})
-    assert supabase_auth.user_for_access_token("jwt").id == "uuid-4"
-    assert calls[0]["bearer"] == "jwt" and calls[0]["path"] == "/user"
-
-
-# ---- endpoints (database + fake Supabase Auth) ------------------------------------
-class FakeAuth:
-    """email -> (uuid, password, display_name, confirmed)."""
-
-    def __init__(self):
-        self.accounts = {}
-        self.confirm_email = False
-        self.tokens = {}  # access token -> uuid
-
-    def sign_up(self, email, password, display_name, redirect_to=None):
-        if email in self.accounts:
-            raise AuthError("user_exists")
-        uid = f"00000000-0000-4000-8000-{len(self.accounts) + 1:012d}"
-        self.accounts[email] = (uid, password, display_name, not self.confirm_email)
-        return AuthResult(AuthUser(uid, email, display_name), not self.confirm_email)
-
-    def sign_in(self, email, password):
-        acc = self.accounts.get(email)
-        if acc is None or acc[1] != password:
-            raise AuthError("invalid_credentials")
-        if not acc[3]:
-            raise AuthError("email_not_confirmed")
-        return AuthResult(AuthUser(acc[0], email, acc[2]), True)
-
-    def user_for_access_token(self, token):
-        for email, acc in self.accounts.items():
-            if self.tokens.get(token) == acc[0]:
-                self.accounts[email] = acc[:3] + (True,)
-                return AuthUser(acc[0], email, acc[2])
-        raise AuthError("invalid_token")
-
-
+# ---- endpoints ------------------------------------------------------------------------
 @pytest.fixture
-def fake_auth(monkeypatch, db):
-    fake = FakeAuth()
-    monkeypatch.setattr(supabase_auth, "configured", lambda: True)
-    monkeypatch.setattr(supabase_auth, "sign_up", fake.sign_up)
-    monkeypatch.setattr(supabase_auth, "sign_in", fake.sign_in)
-    monkeypatch.setattr(supabase_auth, "user_for_access_token", fake.user_for_access_token)
-    yield fake
-    db.execute("DELETE FROM users WHERE auth_user_id IS NOT NULL AND id <> ?", (VISITOR_ID,))
+def accounts(client, db):
+    """Signs up accounts through the API (unique usernames); deletes them afterwards."""
+    made = []
+
+    def signup(username=None, password="", expect=201, **extra):
+        if username is None:
+            username = "t-" + uuid.uuid4().hex[:10]
+        res = client.post(f"{API}/auth/signup", json={"username": username, "password": password, **extra})
+        assert res.status_code == expect, res.text
+        if expect == 201:
+            made.append(res.json()["user"]["id"])
+        return res
+
+    yield signup
+    db.rollback()
+    for user_id in made:  # sessions cascade
+        db.execute("DELETE FROM users WHERE id = ?", (user_id,))
     db.commit()
 
 
-def test_auth_config(client, fake_auth):
+def login(client, username, password):
+    return client.post(f"{API}/auth/login", json={"username": username, "password": password})
+
+
+def test_auth_config(client):
     assert client.get(f"{API}/auth/config").json() == {"demo_login": True, "accounts": True}
 
 
-def test_signup_signs_in_and_creates_member_profile(client, fake_auth, db):
-    res = client.post(f"{API}/auth/signup", json={"email": "aki@example.com", "password": "longpassword",
-                                                  "display_name": "Aki"})
-    assert res.status_code == 201, res.text
+def test_signup_signs_in_and_creates_member_profile(client, accounts, db):
+    res = accounts("Aki_" + uuid.uuid4().hex[:6], "pw")
     body = res.json()
-    assert body["user"]["display_name"] == "Aki" and body["user"]["account_type"] == "member"
-    me = client.get(f"{API}/me", headers=bearer(session_token(client, res)))
+    assert body["user"]["account_type"] == "member"
+    assert body["user"]["display_name"].startswith("Aki_")  # the username as typed
+    token = session_token(client, res)
+    me = client.get(f"{API}/me", headers=bearer(token))
     assert me.status_code == 200 and me.json()["id"] == body["user"]["id"]
-    assert "auth_user_id" not in me.json()
-    row = db.execute("SELECT auth_user_id FROM users WHERE id = ?", (body["user"]["id"],)).fetchone()
-    assert str(row["auth_user_id"]) == fake_auth.accounts["aki@example.com"][0]
+    for secret in ("password_hash", "username", "auth_user_id"):
+        assert secret not in me.json() and secret not in body["user"]
+    row = db.execute("SELECT username, password_hash FROM users WHERE id = ?", (body["user"]["id"],)).fetchone()
+    assert row["username"] == body["user"]["display_name"].lower()
+    assert row["password_hash"].startswith("scrypt$16384$8$1$")
 
 
-def test_login_reuses_the_same_profile(client, fake_auth):
-    first_res = client.post(f"{API}/auth/signup", json={"email": "b@example.com", "password": "longpassword",
-                                                        "display_name": "Bo"})
-    first, first_token = first_res.json(), session_token(client, first_res)
-    again = client.post(f"{API}/auth/login", json={"email": "b@example.com", "password": "longpassword"})
+def test_signup_display_name(client, accounts):
+    res = accounts(password="", display_name="  Aki Tanaka  ")
+    assert res.json()["user"]["display_name"] == "Aki Tanaka"
+
+
+def test_empty_password_works(client, accounts):
+    name = "empty-" + uuid.uuid4().hex[:8]
+    accounts(name, "")
+    again = login(client, name, "")
     assert again.status_code == 200, again.text
-    assert again.json()["user"]["id"] == first["user"]["id"]
+    assert login(client, name, "x").status_code == 401
+
+
+def test_login_reuses_the_same_profile(client, accounts):
+    name = "bo-" + uuid.uuid4().hex[:8]
+    first = accounts(name, "secret")
+    first_token = session_token(client, first)
+    again = login(client, name, "secret")
+    assert again.status_code == 200, again.text
+    assert again.json()["user"]["id"] == first.json()["user"]["id"]
     assert session_token(client, again) != first_token
 
 
-@pytest.mark.parametrize("email, password, status", [
-    ("nobody@example.com", "longpassword", 401),
-    ("b2@example.com", "wrong-password", 401),
-])
-def test_login_wrong_credentials_same_answer(client, fake_auth, email, password, status):
-    client.post(f"{API}/auth/signup", json={"email": "b2@example.com", "password": "longpassword",
-                                            "display_name": "Bo"})
-    res = client.post(f"{API}/auth/login", json={"email": email, "password": password})
-    assert res.status_code == status
-    assert res.json()["detail"] == "Wrong email or password"
+def test_username_is_case_insensitive(client, accounts):
+    name = "MiXeD-" + uuid.uuid4().hex[:8]
+    accounts(name, "pw")
+    assert login(client, name.upper(), "pw").status_code == 200
+    assert login(client, "  " + name.lower() + " ", "pw").status_code == 200
+    taken = accounts(name.lower(), "other", expect=409)
+    assert taken.json()["detail"] == "This username is taken"
 
 
-def test_signup_validation(client, fake_auth):
-    short = client.post(f"{API}/auth/signup", json={"email": "c@example.com", "password": "short",
-                                                     "display_name": "C"})
-    assert short.status_code == 422
-    bad_email = client.post(f"{API}/auth/signup", json={"email": "not-an-email", "password": "longpassword",
-                                                        "display_name": "C"})
-    assert bad_email.status_code == 422
+def test_password_is_case_sensitive_and_untrimmed(client, accounts):
+    name = "pw-" + uuid.uuid4().hex[:8]
+    accounts(name, " Secret ")
+    assert login(client, name, "secret").status_code == 401
+    assert login(client, name, "Secret").status_code == 401
+    assert login(client, name, " Secret ").status_code == 200
 
 
-def test_confirmation_flow(client, fake_auth):
-    fake_auth.confirm_email = True
-    res = client.post(f"{API}/auth/signup", json={"email": "d@example.com", "password": "longpassword",
-                                                  "display_name": "Dee"})
-    assert res.status_code == 202 and res.json() == {"status": "confirm_email"}
-    early = client.post(f"{API}/auth/login", json={"email": "d@example.com", "password": "longpassword"})
-    assert early.status_code == 403
-    assert client.post(f"{API}/auth/callback", json={"access_token": "x" * 20}).status_code == 401
-    fake_auth.tokens["link-token-123"] = fake_auth.accounts["d@example.com"][0]
-    done = client.post(f"{API}/auth/callback", json={"access_token": "link-token-123"})
-    assert done.status_code == 200, done.text
-    assert done.json()["user"]["display_name"] == "Dee"
+@pytest.mark.parametrize("demo_name", ["an", "AN", "kamo", "tomas"])
+def test_demo_account_names_are_taken(client, accounts, demo_name):
+    res = accounts(demo_name, "pw", expect=409)
+    assert res.json()["detail"] == "This username is taken"
 
 
-def test_not_configured_is_503(client, monkeypatch):
-    monkeypatch.setattr(supabase_auth, "configured", lambda: False)
-    monkeypatch.setenv("SUPABASE_URL", "")
-    res = client.post(f"{API}/auth/login", json={"email": "e@example.com", "password": "x"})
-    assert res.status_code == 503
-    assert client.get(f"{API}/auth/config").json()["accounts"] is False
+def test_wrong_credentials_same_answer(client, accounts):
+    name = "wc-" + uuid.uuid4().hex[:8]
+    accounts(name, "right")
+    for username, password in [(name, "wrong"), ("nobody-" + uuid.uuid4().hex[:8], "right"),
+                               ("an", ""), ("an", "anything"), ("a b", "")]:
+        res = login(client, username, password)
+        assert res.status_code == 401, (username, res.text)
+        assert res.json()["detail"] == "Wrong username or password"
 
 
-def test_logout_ends_the_session(client, fake_auth):
-    token = session_token(client, client.post(f"{API}/auth/signup", json={
-        "email": "f@example.com", "password": "longpassword", "display_name": "Fi"}))
+def test_demo_users_cannot_use_password_login_even_in_production(client, monkeypatch):
+    monkeypatch.setenv("STRATUM_DEMO_LOGIN", "0")
+    assert login(client, "an", "").status_code == 401
+
+
+@pytest.mark.parametrize("username", ["", "   ", "a b", "me@example.com", "x" * 31, "hi!"])
+def test_signup_rejects_invalid_usernames(client, accounts, username):
+    res = accounts(username, "pw", expect=422)
+    assert isinstance(res.json()["detail"], str) and "Usernames are 1-30" in res.json()["detail"]
+
+
+def test_signup_validation(client, accounts):
+    accounts(password="x" * 129, expect=422)
+    accounts(display_name="x" * 41, expect=422)
+    no_password = client.post(f"{API}/auth/signup", json={"username": "nopw-" + uuid.uuid4().hex[:6]})
+    assert no_password.status_code == 422
+    assert client.post(f"{API}/auth/signup", json={"email": "a@b.co", "password": "longpassword"}).status_code == 422
+
+
+def test_removed_endpoints(client):
+    assert client.post(f"{API}/auth/callback", json={"access_token": "x" * 20}).status_code in (404, 405)
+
+
+def test_logout_ends_the_session(client, accounts):
+    token = session_token(client, accounts(password="pw"))
     assert client.post(f"{API}/auth/logout", headers=bearer(token)).json() == {"ok": True}
     assert client.get(f"{API}/me", headers=bearer(token)).status_code == 401
     # Signing out again (expired / unknown session) still succeeds and clears the cookie.
     assert client.post(f"{API}/auth/logout", headers=bearer(token)).json() == {"ok": True}
 
 
-def test_demo_login_never_reaches_real_accounts(client, fake_auth):
-    user = client.post(f"{API}/auth/signup", json={"email": "g@example.com", "password": "longpassword",
-                                                   "display_name": "Gi"}).json()["user"]
+def test_demo_login_never_reaches_real_accounts(client, accounts):
+    user = accounts(password="").json()["user"]
     listed = {u["id"] for u in client.get(f"{API}/auth/demo-accounts").json()["accounts"]}
-    assert user["id"] not in listed and "u_an" in listed
+    assert user["id"] not in listed and VISITOR_ID not in listed and "u_an" in listed
     assert client.post(f"{API}/auth/demo-login", json={"user_id": user["id"]}).status_code == 404
+
+
+def test_real_accounts_work_in_production(client, accounts, monkeypatch):
+    monkeypatch.setenv("STRATUM_DEMO_LOGIN", "0")
+    name = "prod-" + uuid.uuid4().hex[:8]
+    token = session_token(client, accounts(name, ""))
+    assert client.get(f"{API}/me", headers=bearer(token)).status_code == 200
+    assert login(client, name, "").status_code == 200
+    assert client.get(f"{API}/auth/config").json() == {"demo_login": False, "accounts": True}
 
 
 def test_demo_login_off_in_production(client, monkeypatch):
@@ -230,7 +231,6 @@ def test_production_ends_seed_sessions_but_keeps_real_ones(client, auth, visitor
 
 
 def test_demo_autoreply_needs_demo_mode(monkeypatch):
-    from backend.app.core import config
     monkeypatch.setenv("STRATUM_DEMO_AUTOREPLY", "1")
     monkeypatch.setenv("STRATUM_DEMO_LOGIN", "1")
     assert config.demo_autoreply() is True
@@ -238,3 +238,41 @@ def test_demo_autoreply_needs_demo_mode(monkeypatch):
     assert config.demo_autoreply() is False
     monkeypatch.delenv("STRATUM_DEMO_LOGIN")
     assert config.demo_login_enabled() is False  # production is the default
+
+
+# ---- the migration's backfill ---------------------------------------------------------
+MIGRATION = next(config.MIGRATIONS_DIR.glob("*_users_username_password.sql"))
+
+
+def test_seed_users_get_usernames_and_no_password(empty_db):
+    run_seed(empty_db)
+    rows = empty_db.execute("SELECT id, username, password_hash FROM users").fetchall()
+    assert rows and all(r["password_hash"] is None for r in rows)
+    assert all(r["username"] == demo_username(r["id"]) for r in rows)
+
+
+def test_migration_backfill_matches_the_seed(empty_db, empty_db_url):
+    """A database seeded before the migration: re-running the migration fills the same
+    usernames the seed writes, gives clashing names a suffix and is safe to repeat."""
+    run_seed(empty_db)
+    seeded = {r["id"]: r["username"] for r in empty_db.execute("SELECT id, username FROM users")}
+    empty_db.execute("DROP INDEX users_username_key")
+    empty_db.execute("UPDATE users SET username = NULL")
+    # u_kamo would clash with u_m_kamo ("kamo"): the newer row gets "kamo2".
+    empty_db.execute("INSERT INTO users (id, account_type, display_name, created_at)"
+                     " VALUES ('u_kamo', 'member', 'Another Kamo', '2026-01-01T00:00:00Z')")
+    # An account from the old Supabase Auth sign-in must not become a demo account.
+    empty_db.execute("INSERT INTO users (id, account_type, display_name, created_at, auth_user_id)"
+                     " VALUES ('u_0123456789ab', 'member', 'Old Email Account', '2026-01-02T00:00:00Z',"
+                     " '00000000-0000-4000-8000-000000000001')")
+    empty_db.commit()
+    sql = Path(MIGRATION).read_text(encoding="utf-8")
+    with psycopg.connect(empty_db_url, autocommit=True) as raw:
+        for _ in range(2):  # re-runnable
+            raw.execute(sql)
+    got = {r["id"]: r["username"] for r in empty_db.execute("SELECT id, username FROM users")}
+    assert got.pop("u_kamo") == "kamo2"
+    assert got.pop("u_0123456789ab") == "0123456789ab"
+    assert got == seeded
+    hashes = {r["id"]: r["password_hash"] for r in empty_db.execute("SELECT id, password_hash FROM users")}
+    assert hashes.pop("u_0123456789ab") == "!" and set(hashes.values()) == {None}

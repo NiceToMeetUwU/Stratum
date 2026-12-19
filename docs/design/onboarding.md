@@ -19,7 +19,7 @@ What a new user meets today (read from the code on `origin/main` d9e5133):
 Findings that shape the design:
 
 1. **In this build the simulator is the only way to move.** Real GPS is a one-shot button inside it, and everyone starts at the default position (Shimokitazawa, `main.js`). The simulator is a development tool: the production app has none, so the tutorial never mentions it.
-2. **A new email account has no home.** It is a traveler everywhere (role rule 2 needs a home) and cannot add local spots. Nothing asks the user to set one.
+2. **A new account has no home.** It is a traveler everywhere (role rule 2 needs a home) and cannot add local spots. Nothing asks the user to set one.
 3. **Footprint imports default to `friends`, not private.** Strangers never see trails, and friends only see points within 5 km of themselves. Capsules can be private, friends or public. "Footprints are private" is the wrong mental model, and the tutorial must not teach it.
 4. **FABs are emoji only on phones** (the text label is for screen readers).
 5. **There is no first-run or "seen" mechanism** anywhere in the client.
@@ -103,7 +103,7 @@ The location simulator (development build only), the language switch (on the sig
 
 - Uses `ui.openPanel`: a bottom sheet on phones, the right-hand panel on desktop. On phones it takes **at most about 45 % of the height**, so the map (and the user's pin) stays visible above it.
 - Pager dots, **Next** / **Back**, and a **Skip** button visible on every card. Closing the panel (✕, Escape, swipe down) counts as skipped. Skipped and finished are both stored as seen.
-- Shown after the first `position:changed {source:'init'}`, so the map is already drawn behind it, and only when no other panel is open (the sign-in wall's "Email confirmed" flow, for example).
+- Shown after the first `position:changed {source:'init'}`, so the map is already drawn behind it, and only when no other panel is open.
 
 ### Tips
 

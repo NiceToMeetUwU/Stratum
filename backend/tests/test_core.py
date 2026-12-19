@@ -328,7 +328,7 @@ def test_app_body_limits_before_auth(client, auth):
     """An anonymous client never gets a large body read: the default limit applies to
     every route, and the import's large limit needs a live session."""
     big = "x" * (config.MAX_REQUEST_BODY_BYTES + 1)
-    res = client.post(f"{API}/auth/login", json={"email": "a@b.co", "password": big})
+    res = client.post(f"{API}/auth/login", json={"username": "a", "password": big})
     assert res.status_code == 413 and "64 KB" in res.json()["detail"]
     payload = {"data": big, "filename": "x.json", "visibility": "private"}
     res = client.post(f"{API}/footprints/import", json=payload)

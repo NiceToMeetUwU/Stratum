@@ -385,7 +385,7 @@ def join_as_merchant(
     one into a shop would change the demo for all visitors."""
     if user["account_type"] == "merchant":
         raise HTTPException(status_code=409, detail="This account is already a shop")
-    if user.get("auth_user_id") is None:
+    if user.get("password_hash") is None:  # a seeded demo account (no password)
         raise HTTPException(status_code=403, detail="Demo accounts cannot become shops: create your own account first")
     codes = config.shop_codes()
     if not codes:

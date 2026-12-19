@@ -1,7 +1,7 @@
 // features/session/wall.js — the sign-in wall. Everyone signs in (ARCHITECTURE §4):
 // without a session the app shows only this over the map, and session.init() waits
 // for it, so no feature starts (or asks the server for anything) before sign-in.
-// It offers the sign-in form (email accounts and, in demo mode, demo names) and the
+// It offers the sign-in form (username accounts and, in demo mode, demo names) and the
 // language switch, both from signin.js. If /auth/config can't
 // be read it offers a retry and nothing else (fail closed).
 
@@ -23,7 +23,7 @@ export function signInWall(ctx, signin, authConfig) {
     document.body.appendChild(el);
 
     function done() {
-      if (!ctx.store.get().me) return; // e.g. "check your email": stay on the wall
+      if (!ctx.store.get().me) return; // e.g. a sign-in overtaken by a newer one: stay on the wall
       el.parentNode.removeChild(el);
       resolve();
     }

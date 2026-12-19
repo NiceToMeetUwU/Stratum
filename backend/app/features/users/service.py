@@ -20,38 +20,44 @@ def get_user(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
 
 
 def list_demo_accounts(conn: Connection) -> List[Dict[str, Any]]:
-    """Seed users only (never real Supabase accounts), members first, then seed order."""
+    """Seed users only (no password_hash, never real accounts), members first, then seed order."""
     return rows_to_dicts(conn.execute(
-        "SELECT * FROM users WHERE auth_user_id IS NULL ORDER BY account_type = 'merchant', seq"
+        "SELECT * FROM users WHERE password_hash IS NULL ORDER BY account_type = 'merchant', seq"
     ))
 
 
 def get_demo_user(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
     """A seed user by id; None for unknown ids and for real accounts."""
     return row_to_dict(conn.execute(
-        "SELECT * FROM users WHERE id = ? AND auth_user_id IS NULL", (user_id,)
+        "SELECT * FROM users WHERE id = ? AND password_hash IS NULL", (user_id,)
     ).fetchone())
 
 
+# ---- username accounts ------------------------------------------------------------
 # Avatar / colour for new accounts, picked from the account id so it stays stable.
 NEW_AVATARS = ("🙂", "🐱", "🦊", "🐼", "🐧", "🌻", "🍀", "🌊", "⛰️", "🍙")
 NEW_COLORS = ("#2563eb", "#db2777", "#059669", "#d97706", "#7c3aed", "#0891b2", "#dc2626", "#4d7c0f")
 
 
-def get_or_create_account_user(conn: Connection, auth_user_id: str, display_name: str) -> Dict[str, Any]:
-    """The profile linked to a Supabase account, created (member) on first login.
+def get_user_by_username(conn: Connection, username: str) -> Optional[Dict[str, Any]]:
+    """The account with this (already normalized, usernames.normalize_username) username."""
+    return row_to_dict(conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone())
 
-    Safe under concurrent first logins: the unique index on auth_user_id makes the
-    second INSERT a no-op and both read the same row.
-    """
-    pick = int(hashlib.sha256(auth_user_id.encode("utf-8")).hexdigest(), 16)
-    conn.execute(
-        "INSERT INTO users (id, account_type, display_name, avatar, color, created_at, auth_user_id)"
-        " VALUES (?, 'member', ?, ?, ?, ?, ?) ON CONFLICT (auth_user_id) DO NOTHING",
-        (new_id("u"), display_name, NEW_AVATARS[pick % len(NEW_AVATARS)],
-         NEW_COLORS[pick % len(NEW_COLORS)], now_iso(), auth_user_id),
-    )
-    return dict(conn.execute("SELECT * FROM users WHERE auth_user_id = ?", (auth_user_id,)).fetchone())
+
+def create_account_user(conn: Connection, username: str, password_hash: str,
+                        display_name: str) -> Optional[Dict[str, Any]]:
+    """A new member account; None when the (normalized) username is taken. Safe under
+    concurrent sign-ups: the unique index on username turns the second INSERT into a no-op.
+    No commit."""
+    user_id = new_id("u")
+    pick = int(hashlib.sha256(user_id.encode("utf-8")).hexdigest(), 16)
+    row = conn.execute(
+        "INSERT INTO users (id, account_type, display_name, avatar, color, created_at, username, password_hash)"
+        " VALUES (?, 'member', ?, ?, ?, ?, ?, ?) ON CONFLICT (username) DO NOTHING RETURNING *",
+        (user_id, display_name, NEW_AVATARS[pick % len(NEW_AVATARS)],
+         NEW_COLORS[pick % len(NEW_COLORS)], now_iso(), username, password_hash),
+    ).fetchone()
+    return row_to_dict(row)
 
 
 def delete_session(conn: Connection, token: str) -> None:

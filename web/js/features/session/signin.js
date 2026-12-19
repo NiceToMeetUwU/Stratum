@@ -1,8 +1,9 @@
 // features/session/signin.js — the sign-in pieces shared by the sign-in wall (wall.js)
-// and the account panel (account.js): the sign-in / sign-up form and the language
-// switch. In demo mode the form also signs in to a demo account by its name (its
-// fixed seed id without the prefix: u_an → "an", u_m_kamo → "kamo") with an empty
-// password, and lists those names. Callers get onDone() after an attempt.
+// and the account panel (account.js): the sign-in / sign-up form (username and
+// password; any password, the empty one included) and the language switch. In demo
+// mode the form also signs in to a demo account by its name (its fixed seed id
+// without the prefix: u_an → "an", u_m_kamo → "kamo", which is also its username)
+// with an empty password, and lists those names. Callers get onDone() after an attempt.
 
 import { setLang, getLang } from '../../core/i18n.js';
 
@@ -34,19 +35,19 @@ function demoName(user) {
   return user.id.replace(/^u_(m_)?/, '');
 }
 
-/** actions: {login(email, pw), signup(email, pw, name), switchAccount(userId)} → {authForm, languageSection} */
+/** actions: {login(username, pw), signup(username, pw, name), switchAccount(userId)} → {authForm, languageSection} */
 export function createSignIn(ctx, actions) {
   const h = ctx.dom.h;
   const t = ctx.t;
 
-  /** opts: {accounts, demo} from /auth/config: email accounts exist / demo names work. */
+  /** opts: {accounts, demo} from /auth/config: username accounts exist / demo names work. */
   function authForm(onDone, initialMode, opts) {
     const demo = !!opts.demo;
     let mode = opts.accounts ? initialMode : 'login'; // 'login' | 'signup'
     const name = h('input', { type: 'text', class: 'input', maxlength: 40, autocomplete: 'nickname', placeholder: t('session.auth.namePlaceholder') });
-    const email = h('input', { type: demo ? 'text' : 'email', class: 'input', maxlength: 254, autocomplete: demo ? 'username' : 'email',
-      autocapitalize: 'none', spellcheck: 'false', required: true, placeholder: demo ? t('session.auth.demoPlaceholder') : 'you@example.com' });
-    const password = h('input', { type: 'password', class: 'input', maxlength: 72 });
+    const username = h('input', { type: 'text', class: 'input', maxlength: 30, autocomplete: 'username',
+      autocapitalize: 'none', spellcheck: 'false', required: true });
+    const password = h('input', { type: 'password', class: 'input', maxlength: 128 });
     const nameField = h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.name')), name);
     const status = h('p', { class: 'session-auth-status', role: 'status', 'aria-live': 'polite' });
     const submit = h('button', { type: 'submit', class: 'btn btn--primary btn--block' });
@@ -54,18 +55,18 @@ export function createSignIn(ctx, actions) {
       mode = mode === 'login' ? 'signup' : 'login';
       render();
     } }) : null;
-    const hint = demo ? demoHint(email, password) : null;
+    const hint = demo ? demoHint(username, password) : null;
     const form = h('form', { class: 'session-auth-form', novalidate: true },
-      nameField,
-      h('label', { class: 'field' }, h('span', { class: 'field-label' }, t(demo ? 'session.auth.emailOrDemo' : 'session.auth.email')), email),
+      h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.username')), username),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.password')), password),
+      nameField,
       status, submit, switchBtn, hint);
 
     function render() {
       const signup = mode === 'signup';
       nameField.hidden = !signup;
+      username.placeholder = signup ? t('session.auth.usernameHint') : (demo ? t('session.auth.demoPlaceholder') : '');
       password.setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
-      password.placeholder = signup ? t('session.auth.passwordHint') : '';
       submit.textContent = t(signup ? 'session.auth.signUp' : 'session.auth.signIn');
       if (switchBtn) switchBtn.textContent = t(signup ? 'session.auth.haveAccount' : 'session.auth.noAccount');
       if (hint) hint.hidden = signup;
@@ -81,26 +82,22 @@ export function createSignIn(ctx, actions) {
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       const signup = mode === 'signup';
-      const em = email.value.trim();
-      const pw = password.value;
+      const un = username.value.trim();
+      const pw = password.value; // any password, also empty; never trimmed
       const nm = name.value.trim();
-      const asDemo = demo && !signup && em && em.indexOf('@') < 0;
-      if (!asDemo && (!em || !pw || (signup && !nm))) return showStatus(t('session.auth.required'), 'error');
-      if (signup && pw.length < 8) return showStatus(t('session.auth.passwordHint'), 'error');
+      if (!un) return showStatus(t('session.auth.usernameRequired'), 'error');
       submit.disabled = true;
       showStatus(t('core.loading'));
-      const done = asDemo ? demoLogin(em) : signup ? actions.signup(em, pw, nm) : actions.login(em, pw);
-      done.then(function (result) {
+      let done;
+      if (signup) done = actions.signup(un, pw, nm);
+      else if (demo && !pw) done = demoLoginOr(un, function () { return actions.login(un, pw); });
+      else done = actions.login(un, pw);
+      done.then(function () {
         password.value = '';
-        if (result === 'confirm_email') {
-          submit.disabled = false;
-          showStatus(t('session.auth.checkEmail', { email: em }), 'success');
-          return;
-        }
         onDone();
       }).catch(function (err) {
         submit.disabled = false;
-        // 4xx details are written for people (wrong password, rate limit, …).
+        // 4xx details are written for people (wrong password, username taken, …).
         const detail = err && err.status >= 400 && err.status < 500 && (err.detail || err.message);
         showStatus(detail || t('session.auth.failed'), 'error');
       });
@@ -117,22 +114,18 @@ export function createSignIn(ctx, actions) {
     });
   }
 
-  /** Sign in to the demo account with this name; rejects with a readable message if none. */
-  function demoLogin(nameText) {
+  /** Demo mode, empty password: sign in to the demo account with this name if there is
+   * one, otherwise fall back() to a username sign-in (an account with an empty password). */
+  function demoLoginOr(nameText, fallback) {
     const wanted = nameText.toLowerCase();
     return loadAccounts().then(function (accounts) {
       const user = accounts.filter(function (u) { return demoName(u) === wanted; })[0];
-      if (!user) {
-        const err = new Error(t('session.auth.demoUnknown', { name: nameText }));
-        err.status = 404;
-        throw err;
-      }
-      return actions.switchAccount(user.id);
+      return user ? actions.switchAccount(user.id) : fallback();
     });
   }
 
   /** "Demo: a name below, empty password", then the names; a tap fills the field. */
-  function demoHint(email, password) {
+  function demoHint(username, password) {
     const host = h('div', { class: 'session-demo' }, h('p', { class: 'session-note' }, t('session.auth.demoHint')));
     loadAccounts().then(function (accounts) {
       [
@@ -148,9 +141,9 @@ export function createSignIn(ctx, actions) {
               class: 'session-demo-name',
               title: u.display_name,
               'on:click': function () {
-                email.value = demoName(u);
+                username.value = demoName(u);
                 password.value = '';
-                email.focus();
+                username.focus();
               },
             }, demoName(u));
           })));

@@ -16,22 +16,16 @@ class SessionOut(BaseModel):
     user: UserMe
 
 
-class _AuthIn(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-
-class LoginIn(_AuthIn):
-    email: str = Field(..., min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-    password: str = Field(..., min_length=1, max_length=72)
+class LoginIn(BaseModel):
+    """The username is checked and normalized by the router (users/usernames.py), so a bad
+    one gets a readable 422. The password is taken exactly as sent (never trimmed): any
+    length from empty up to 128, which only bounds the hashing work."""
+    username: str = Field(..., max_length=200)
+    password: str = Field(..., max_length=128)
 
 
 class SignupIn(LoginIn):
-    password: str = Field(..., min_length=8, max_length=72)
-    display_name: str = Field(..., min_length=1, max_length=40)
-
-
-class CallbackIn(BaseModel):
-    access_token: str = Field(..., min_length=10, max_length=8192)
+    display_name: Optional[str] = Field(None, max_length=40)  # default: the username as typed
 
 
 class AuthConfigOut(BaseModel):

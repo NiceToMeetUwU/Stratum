@@ -3,14 +3,17 @@
 The `merchants` rows (m_kamo, ...) are seeded by the discover feature; here we
 only create the owner user accounts (u_m_*), homed at their shop's area.
 insert_users / insert_friendships also seed the second cast (kanto/people.py).
+Every seed user gets a username (usernames.demo_username: u_an -> "an") and no
+password_hash: that marks a demo account, which only demo login signs in.
 """
 from typing import Sequence, Tuple
 
 from ..core.db import Connection
 from ..core.seeding import SEED_CREATED_AT, insert_rows, table_is_empty
+from ..features.users.usernames import demo_username
 
 USER_COLUMNS = ("id", "account_type", "display_name", "avatar", "color",
-                "home_label", "home_lat", "home_lng", "bio", "created_at")
+                "home_label", "home_lat", "home_lng", "bio", "created_at", "username")
 
 # (id, account_type, display_name, avatar, color, home_label, home_lat, home_lng, bio)
 USERS = [
@@ -52,7 +55,8 @@ FRIEND_PAIRS = [("u_an", "u_jay"), ("u_an", "u_mika"), ("u_jay", "u_mika")]
 def insert_users(conn: Connection, users: Sequence[tuple], skip_existing: bool = False) -> None:
     """Users given as (id, account_type, display_name, avatar, color, home_label, home_lat,
     home_lng, bio)."""
-    insert_rows(conn, "users", USER_COLUMNS, [u + (SEED_CREATED_AT,) for u in users], skip_existing)
+    insert_rows(conn, "users", USER_COLUMNS,
+                [u + (SEED_CREATED_AT, demo_username(u[0])) for u in users], skip_existing)
 
 
 def insert_friendships(conn: Connection, pairs: Sequence[Tuple[str, str]]) -> None:

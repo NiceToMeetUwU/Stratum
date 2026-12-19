@@ -17,7 +17,7 @@ from conftest import API
 
 PUBLIC = {
     ("GET", "/health"), ("GET", "/auth/config"), ("POST", "/auth/signup"), ("POST", "/auth/login"),
-    ("POST", "/auth/callback"), ("GET", "/auth/demo-accounts"), ("POST", "/auth/demo-login"),
+    ("GET", "/auth/demo-accounts"), ("POST", "/auth/demo-login"),
     ("POST", "/auth/logout"),  # always succeeds and clears the cookie, also with an expired session
 }
 # Everyone signs in (ARCHITECTURE §4): no content route answers an anonymous request,

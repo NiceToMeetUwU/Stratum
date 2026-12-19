@@ -214,16 +214,17 @@ VISITOR_ID = "u_test_visitor"  # test-only account, never seeded
 @pytest.fixture
 def visitor(client):
     """Bearer headers of a plain signed-in member, for requests that need a session but no
-    particular person (every content route does). A real account (auth_user_id set, so it
-    also works with demo login off), no home, no friends, nothing unlocked, a fresh session
+    particular person (every content route does). A real account (password_hash set, so it
+    also works with demo login off; no username, so nobody can sign in to it), no home, no friends, nothing unlocked, a fresh session
     per test: it stands where an anonymous request stood before sign-in was required."""
     token = "visitor-" + uuid.uuid4().hex
     conn = get_conn()
     try:
         conn.execute(
-            "INSERT INTO users (id, account_type, display_name, avatar, color, created_at, auth_user_id)"
-            " VALUES (?, 'member', 'Visitor', '🙂', '#64748b', ?, ?) ON CONFLICT (id) DO NOTHING",
-            (VISITOR_ID, now_iso(), str(uuid.uuid4())),
+            "INSERT INTO users (id, account_type, display_name, avatar, color, created_at, password_hash)"
+            " VALUES (?, 'member', 'Visitor', '🙂', '#64748b', ?, 'unusable-test-hash')"
+            " ON CONFLICT (id) DO NOTHING",
+            (VISITOR_ID, now_iso()),
         )
         for table in ("place_unlocks", "capsule_unlocks"):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (VISITOR_ID,))

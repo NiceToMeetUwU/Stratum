@@ -9,7 +9,7 @@ from backend.app.core.db import get_conn, transaction
 from backend.app.core.geo import approximate_point, haversine_m, offset_point
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.discover import service
-from conftest import API, bearing, moved_home
+from conftest import API, VISITOR_ID, bearing, moved_home
 
 DEMACHI = preset_by_id("kyoto_demachi")
 FUSHIMI = preset_by_id("kyoto_fushimi")
@@ -50,6 +50,13 @@ def at(place_id):
 
 
 # ---- helpers / fixtures ------------------------------------------------------------
+def forget_my_unlocks(db, user_id=VISITOR_ID):
+    """Drop user_id's permanent unlocks: the next request is judged by its position alone,
+    as an anonymous one used to be (a signed-in reveal is remembered, ARCHITECTURE §1)."""
+    with transaction(db):
+        db.execute("DELETE FROM place_unlocks WHERE user_id = ?", (user_id,))
+
+
 def get_places(client, headers, **params):
     """GET /places as `headers` (sign-in required: tests pass `visitor` for "a viewer with
     nothing unlocked", or a seed user's auth)."""
@@ -798,18 +805,19 @@ def test_hidden_gem_locked_from_afar(client, visitor):
     assert listed == place
 
 
-def test_hidden_gem_revealed_within_500_m(client, visitor):
+def test_hidden_gem_revealed_within_500_m(client, visitor, db):
     real = SEEDED["plc_kamo_turtles"]
     lat, lng = offset_point(real["lat"], real["lng"], 450, 1.0)
     body = client.get(f"{API}/places/plc_kamo_turtles", params={"lat": lat, "lng": lng}, headers=visitor).json()
     assert_revealed(body["place"], "plc_kamo_turtles")
     assert body["place"]["distance_m"] == round(haversine_m(lat, lng, real["lat"], real["lng"]))
     assert body["merchant"]["id"] == "m_kamo"
+    forget_my_unlocks(db)  # the list must reveal it by position, not by the stored unlock
     listed = next(p for p in get_places(client, visitor, lat=lat, lng=lng) if p["id"] == "plc_kamo_turtles")
     assert_revealed(listed, "plc_kamo_turtles")
 
 
-def test_hidden_gem_revealed_anywhere_inside_its_circle(client, visitor):
+def test_hidden_gem_revealed_anywhere_inside_its_circle(client, visitor, db):
     """Walking into the drawn circle reveals the gem, even where the circle reaches
     beyond HIDDEN_GEM_REVEAL_RADIUS_M of the real spot (ARCHITECTURE §1)."""
     place_id = gem_with_farthest_centre()
@@ -818,8 +826,10 @@ def test_hidden_gem_revealed_anywhere_inside_its_circle(client, visitor):
     assert haversine_m(lat, lng, real["lat"], real["lng"]) > config.HIDDEN_GEM_REVEAL_RADIUS_M
     body = client.get(f"{API}/places/{place_id}", params={"lat": lat, "lng": lng}, headers=visitor).json()
     assert_revealed(body["place"], place_id)
+    forget_my_unlocks(db)  # each endpoint must reveal it by position, not by the stored unlock
     listed = next(p for p in get_places(client, visitor, lat=lat, lng=lng) if p["id"] == place_id)
     assert_revealed(listed, place_id)
+    forget_my_unlocks(db)
     assert client.get(f"{API}/places/{place_id}/reviews", params={"lat": lat, "lng": lng}, headers=visitor).status_code == 200
 
 

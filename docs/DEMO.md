@@ -15,6 +15,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 - Open http://127.0.0.1:8000 on a phone, or in a browser's mobile view (about 375 × 812).
 - Reset right before the demo: chat messages are timed relative to when the seed ran.
 - You are **An**, at home in Shimokitazawa, Tokyo. "Today" in the story is December 2026.
+- Hidden gems are the day's stamps, ranked from the reviews at 00:00 Japan time (ARCHITECTURE §1 "Hidden gems & stamps"). After a reset they are the ones this script names; reviews written during a demo can change them from the next day on.
 - The **Location simulator** dock (bottom left) moves you. Use presets to jump, and **Tap map to move** to walk. Following a walk is the point of the demo, so prefer tapping a few hundred metres at a time over jumping.
 
 ## 1. Home: a map that knows your friends (Tokyo · Shimokitazawa)
@@ -22,7 +23,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 1. **Discover mode.** The role chip says **Local · Tokyo · Shimokitazawa**.
    - Pins are local picks from partner merchants.
    - Dashed circles with a **?** are hidden gems you haven't found yet. Tap one: no name, just "somewhere around here, get within 500 m to reveal it".
-2. Tap a regular pin, e.g. **B-Side, a late-night record bar**: illustration, the merchant's insider tip, and reviews split into locals vs travelers.
+2. Tap a pin, e.g. **B-Side, a late-night record bar** (a hidden gem, but only about 100 m away, so it is revealed): illustration, the merchant's insider tip, and reviews split into locals vs travelers.
 3. Switch to **Footprints**. Without searching for anything:
    - The card at the top: **"Jay was near here 2 years ago"**. Tap "more memories" for the full list: Jay's winter layover (Dec 2024) and Mika's cherry-blossom weekend (Apr 2025).
    - Jay's (orange) and Mika's (pink) trails around the neighbourhood.
@@ -51,7 +52,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 The story: An visited Mika in Kyoto in October 2025, but they ran out of time for Fushimi. Today she finally goes.
 
 1. Preset **Kyoto · Fushimi Inari**. The role chip turns into **Traveler**.
-2. **Discover**: the gems near the station are revealed; more **?** circles wait up the mountain and to the south. Walk east towards the shrine and the mountain path: each gem you get within 500 m of pops a **"You found a hidden gem"** toast.
+2. **Discover**: the gems near the station (Kissa Hakobune and the Kogane fox-mask atelier) are revealed; two more **?** circles wait to the south-west and the south. Walk south a few hundred metres at a time: each gem you get within 500 m of pops a **"You found a hidden gem"** toast.
 3. **Area chat** (💬, the room of the ward you are in): ask a question ending in "?" (e.g. "Where should I eat after the climb?"). After a couple of seconds the local merchant, **Inari Lane Sake Kitchen**, answers with a Traveler/Local/Merchant badge on every message.
    - Everyone talks in one thread: every message shows its author's Local / Traveler / Shop badge. Jump more than 10 km away and the chat starts fresh for the new area.
 4. **Footprints**: Jay's 2023 trail is drawn now (you are within 5 km), with the memory card "Jay was near here 3 years ago".

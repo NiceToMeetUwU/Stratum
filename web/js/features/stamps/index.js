@@ -28,6 +28,11 @@ const OVERVIEW_PANEL = 'stamps-all';
 const MIN_MOVE_M = 20;      // well below the 150 m collecting radius
 const CHECK_DELAY_MS = 400; // let simulator nudges and map taps settle
 const BUMP_MS = 700;
+// The day's stamps are re-picked at 00:00 Japan time (UTC+9, no daylight saving):
+// re-check a few seconds after it, so the badge and an open card show the new set.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const MIDNIGHT_GRACE_MS = 5000;
 
 export function init(ctx) {
   registerStampMessages();
@@ -227,6 +232,30 @@ export function init(ctx) {
     // New places or reviews can change which places are stamps.
     const kind = payload && payload.kind;
     if (kind === 'places' || kind === 'reviews') schedule(true);
+  });
+
+  // A new day's stamps (see DAY_MS above): one timer, re-armed after each midnight, and a
+  // check when the page comes back into view (a sleeping device runs no timers).
+  function jstDay(now) { return Math.floor((now + JST_OFFSET_MS) / DAY_MS); }
+  let shownDay = jstDay(Date.now());
+  function onNewDay() {
+    const today = jstDay(Date.now());
+    if (today === shownDay) return;
+    shownDay = today;
+    schedule(true); // runCheck does nothing while signed out
+  }
+  let midnightTimer = null;
+  function scheduleMidnightCheck() {
+    clearTimeout(midnightTimer);
+    const now = Date.now();
+    midnightTimer = window.setTimeout(function () {
+      onNewDay();
+      scheduleMidnightCheck();
+    }, DAY_MS - ((now + JST_OFFSET_MS) % DAY_MS) + MIDNIGHT_GRACE_MS);
+  }
+  scheduleMidnightCheck();
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') onNewDay();
   });
 
   // The first check comes with main.js's position:changed {source:'init'}.

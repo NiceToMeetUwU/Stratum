@@ -30,7 +30,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 5. **Strangers' capsules.** The Footprints bar starts on **All**: you, your friends and strangers' public capsules nearby. Tap **Friends** or **Me** to narrow it, and **All** again: a toast says how many public capsules from strangers are nearby; they appear as teal pins with a small globe, below your friends' ones. **👣 Trails** off leaves only the capsules.
    - **"New to Shimokita? Start here"** is An's own **public** capsule by the station. Open it: Noor (a traveler from Kuala Lumpur) and Sora (a local skater) replied, strangers talking to each other through a capsule.
    - Sora's "The skate lane to Daita" (~680 m), Noor's "Three weeks in a six-tatami room" (~530 m) and Sora's "Plum blossoms come first" (~1.1 km) show as approximate circles until you are on site: walk into a circle and that capsule opens.
-   - Tap the chip again to go back to friends only. The choice is remembered on the device; it starts off.
+   - Tap **Friends** to go back to friends only. The choice is remembered on the device; the bar starts on **All**.
    - Leave a capsule (✍️): the **Who can see it** control now has **🌐 Public**, with a note that strangers see your name and avatar.
 
 ## 2. Walk to a friend's secret (Yoyogi-Uehara)

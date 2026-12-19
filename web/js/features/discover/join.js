@@ -90,7 +90,7 @@ export function createJoin(app) {
       autocapitalize: 'characters', spellcheck: 'false', placeholder: t('discover.join.codePlaceholder'),
     });
     const name = h('input', { class: 'input', id: 'discover-j-name', maxlength: 80, required: true, placeholder: t('discover.join.namePlaceholder') });
-    const category = categorySelect(ctx, 'discover-j-category', 'cafe');
+    const category = categorySelect(ctx, 'discover-j-category', 'cafe', 'no'); // a shop is never an event
     const description = h('textarea', { class: 'textarea', id: 'discover-j-desc', rows: 3, maxlength: 500, placeholder: t('discover.join.descriptionPlaceholder') });
     const location = createLocationField(ctx, {
       label: t('discover.join.location'),

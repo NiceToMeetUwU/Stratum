@@ -11,22 +11,7 @@
 // small locked card instead: category, area, rating summary, approximate distance
 // and how to reveal it. Its reviews are never requested (the server would 403).
 
-import {
-  GEM_REVEAL_M,
-  awayLabel,
-  backLink,
-  categoryIcon,
-  categoryLabel,
-  directionsUrl,
-  distanceFromMe,
-  errorState,
-  formatAvg,
-  isLocked,
-  isWideScreen,
-  loadingState,
-  placeHero,
-  placeName,
-} from './shared.js';
+import { awayLabel, backLink, categoryIcon, categoryLabel, directionsUrl, distanceFromMe, errorState, eventTiming, formatAvg, formatEnd, GEM_REVEAL_M, isLocked, isWideScreen, loadingState, placeHero, placeName } from './shared.js';
 
 const PLACE_PANEL = 'discover-place';
 
@@ -134,7 +119,7 @@ export function createPlaceDetail(app) {
       placeHero(ctx, v.place),
       renderHeader(v.place),
       v.merchant ? renderMerchantLink(v) : renderLocalPick(v.place),
-      renderTip(v.place, v.merchant),
+      v.place.description ? renderTip(v.place, v.merchant) : null, // new local spots: the text is their first review
       renderTags(v.place),
       renderActions(v.place),
       renderSummary(v.place.review_summary),
@@ -201,9 +186,18 @@ export function createPlaceDetail(app) {
           place.hidden_gem ? h('span', { class: 'chip discover-gem-chip' }, '✨ ' + t('discover.gem.badge')) : null,
           locked ? h('span', { class: 'chip discover-locked-chip' }, t('discover.locked.badge')) : null
         ),
-        h('p', { class: 'discover-detail-sub' }, sub.filter(Boolean).join(' · '))
+        h('p', { class: 'discover-detail-sub' }, sub.filter(Boolean).join(' · ')),
+        renderEventLine(place)
       )
     );
+  }
+
+  /** Events: "🎉 On the map until Sat, Dec 21, 7:00 PM", or "Last day!" in its last 24 h. */
+  function renderEventLine(place) {
+    const e = eventTiming(place);
+    if (!e) return null;
+    return h('p', { class: 'discover-event-line' + (e.lastDay ? ' is-last-day' : '') },
+      '🎉 ' + (e.lastDay ? t('discover.event.lastDay') + ' · ' : '') + t('discover.event.until', { date: formatEnd(ctx, place.expires_at) }));
   }
 
   function renderMerchantLink(v) {
@@ -383,8 +377,7 @@ export function createPlaceDetail(app) {
     async function onSubmit(e) {
       e.preventDefault();
       const body = textarea.value.trim();
-      if (!stars.get()) return ui.toast(t('discover.review.needRating'), { type: 'warning' });
-      if (!body) return ui.toast(t('discover.review.needBody'), { type: 'warning' });
+      if (!stars.get()) return ui.toast(t('discover.review.needRating'), { type: 'warning' }); // the text is optional
       setBusy(true);
       try {
         // No lat/lng: the server derives author_role from the place's location.
@@ -477,7 +470,7 @@ export function createPlaceDetail(app) {
           h('span', { class: 'discover-review-sub' }, ui.stars(r.rating), h('time', { datetime: r.created_at, title: ui.formatDate(r.created_at) }, ui.timeAgo(r.created_at)))
         )
       ),
-      h('p', { class: 'discover-review-body' }, r.body)
+      r.body ? h('p', { class: 'discover-review-body' }, r.body) : null
     );
   }
 

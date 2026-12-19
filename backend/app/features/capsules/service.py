@@ -370,13 +370,3 @@ def reaction_state(conn: Connection, capsule_id: str, user_id: str) -> Dict[str,
         "reaction_counts": reaction_counts(conn, [capsule_id]).get(capsule_id, {}),
         "my_reactions": my_reactions(conn, capsule_id, user_id),
     }
-
-
-# ---- seed helper ---------------------------------------------------------------
-def insert_rows(conn: Connection, table: str, columns: Iterable[str], rows: Iterable[tuple]) -> None:
-    """Bulk insert used by seed.py (table/columns are trusted constants)."""
-    cols = list(columns)
-    conn.executemany(
-        f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
-        list(rows),
-    )

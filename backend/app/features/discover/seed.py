@@ -6,16 +6,23 @@ Merchant IDs and owner users are fixed (docs/ARCHITECTURE.md §6). Places mix
 real public spots (landmarks, streets, nature) with FICTIONAL small shops.
 Each review's author_role is computed with the same rule as live reviews
 (service.review_role): the author's role relative to the PLACE's location.
-Every seeded place gets an illustration at photo_url() (web/assets/places/<id>.svg).
+Every place of this first cast gets an illustration at photo_url() (web/assets/places/<id>.svg).
+insert_merchants / insert_place / insert_reviews / insert_review also seed the second cast
+(backend/app/seed/kanto/places.py).
 """
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from ...core.db import Connection
 from ...core.areas import area_label_for
+from ...core.seeding import SEED_CREATED_AT, insert_rows, table_is_empty, users_by_id
 from ..users import role_service
 
-SEED_CREATED_AT = "2023-01-01T00:00:00Z"
+MERCHANT_COLUMNS = ("id", "owner_user_id", "name", "category", "description", "lat", "lng",
+                    "address", "area_label", "created_at")
+PLACE_COLUMNS = ("id", "merchant_id", "added_by_user_id", "name", "category", "description", "lat", "lng",
+                 "area_label", "hidden_gem", "tags", "photo_url", "created_at")
+REVIEW_COLUMNS = ("id", "place_id", "user_id", "rating", "body", "author_role", "created_at")
 
 
 def photo_url(place_id: str) -> str:
@@ -1173,48 +1180,49 @@ PLACES: List[Dict[str, Any]] = [
 ]
 
 
-def _insert_merchants(conn: Connection) -> None:
-    conn.executemany(
-        "INSERT INTO merchants (id, owner_user_id, name, category, description, lat, lng,"
-        " address, area_label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [m + (area_label_for(m[5], m[6]), SEED_CREATED_AT) for m in MERCHANTS],
-    )
+def insert_merchants(conn: Connection, merchants: Sequence[tuple], skip_existing: bool = False) -> None:
+    """Merchants given as (id, owner_user_id, name, category, description, lat, lng, address,
+    created_at); area_label comes from the location."""
+    insert_rows(conn, "merchants", MERCHANT_COLUMNS,
+                [m[:8] + (area_label_for(m[5], m[6]), m[8]) for m in merchants], skip_existing)
 
 
-def _insert_place(conn: Connection, place: Dict[str, Any]) -> None:
-    conn.execute(
-        "INSERT INTO places (id, merchant_id, name, category, description, lat, lng,"
-        " area_label, hidden_gem, tags, photo_url, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            place["id"], place["merchant_id"], place["name"], place["category"],
-            place["description"], place["lat"], place["lng"],
-            area_label_for(place["lat"], place["lng"]),
-            1 if place["hidden_gem"] else 0,
-            json.dumps(place["tags"], ensure_ascii=False),
-            photo_url(place["id"]),
-            place["created_at"],
-        ),
-    )
+def insert_place(conn: Connection, place: Mapping[str, Any], photo: Optional[str] = None,
+                 skip_existing: bool = False) -> None:
+    """One place dict. A merchant's place has merchant_id; a local's spot has added_by
+    instead, and is never a hidden gem and has no tags."""
+    local_spot = "added_by" in place
+    insert_rows(conn, "places", PLACE_COLUMNS, [(
+        place["id"], place.get("merchant_id"), place.get("added_by"), place["name"], place["category"],
+        place["description"], place["lat"], place["lng"], area_label_for(place["lat"], place["lng"]),
+        0 if local_spot else (1 if place["hidden_gem"] else 0),
+        "[]" if local_spot else json.dumps(place["tags"], ensure_ascii=False),
+        photo, place["created_at"],
+    )], skip_existing)
 
 
-def _insert_reviews(conn: Connection, place: Dict[str, Any], users: Dict[str, Any]) -> None:
+def insert_review(conn: Connection, review_id: str, place: Mapping[str, Any], user: Mapping[str, Any],
+                  rating: int, created_at: str, body: str, skip_existing: bool = False) -> None:
+    """One review. Same rule as live reviews (service.review_role): the author's role
+    relative to the place's location, wherever they happened to be."""
+    role = role_service.role_for(conn, user, place["lat"], place["lng"])
+    insert_rows(conn, "reviews", REVIEW_COLUMNS,
+                [(review_id, place["id"], user["id"], rating, body, role, created_at)], skip_existing)
+
+
+def insert_reviews(conn: Connection, place: Mapping[str, Any], users: Mapping[str, Mapping[str, Any]],
+                   skip_existing: bool = False) -> None:
+    """The place's own reviews, (user_id, rating, created_at, body), as rev_<place>_<n>."""
     for i, (user_id, rating, created_at, body) in enumerate(place["reviews"], start=1):
-        # Same rule as live reviews (service.review_role): the author's role
-        # relative to the place's location, wherever they happened to be.
-        role = role_service.role_for(conn, users[user_id], place["lat"], place["lng"])
-        conn.execute(
-            "INSERT INTO reviews (id, place_id, user_id, rating, body, author_role, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (f"rev_{place['id'][4:]}_{i}", place["id"], user_id, rating, body, role, created_at),
-        )
+        insert_review(conn, f"rev_{place['id'][4:]}_{i}", place, users[user_id], rating, created_at, body,
+                      skip_existing)
 
 
 def seed(conn: Connection) -> None:
-    if conn.execute("SELECT 1 FROM merchants LIMIT 1").fetchone():
+    if not table_is_empty(conn, "merchants"):
         return  # already seeded
-    users = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM users")}
-    _insert_merchants(conn)
+    users = users_by_id(conn)
+    insert_merchants(conn, [m + (SEED_CREATED_AT,) for m in MERCHANTS])
     for place in PLACES:
-        _insert_place(conn, place)
-        _insert_reviews(conn, place, users)
+        insert_place(conn, place, photo=photo_url(place["id"]))
+        insert_reviews(conn, place, users)

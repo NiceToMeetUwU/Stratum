@@ -23,14 +23,12 @@ Friends' memories around An's home (preset home_shimokita):
   Only 3 days, so An stays a traveler everywhere in Kyoto (frequent rule needs 4). Jay and Mika have 2 Tokyo days each, so they stay travelers in Tokyo.
 """
 import logging
-import random
-from datetime import date
 from typing import Any, Optional
 
 from ...core.db import Connection
 from ...core import config
 from . import parsers, service
-from .routes import day_points
+from .routes import trip_points
 
 log = logging.getLogger("stratum.footprints.seed")
 SAMPLES_DIR = config.BASE_DIR / "samples" / "google-timeline"
@@ -219,14 +217,6 @@ AN_KYOTO_DAYS = [(2025, 10, 25, "demachi", "10:40"), (2025, 10, 26, "nishijin", 
                  (2025, 10, 27, "slow", "09:00")]
 
 
-def _points_from_plans(days, plans, spots, seed: int):
-    rng = random.Random(seed)
-    points = []
-    for *ymd, plan_key, start in days:
-        points.extend(day_points(date(*ymd), start, plans[plan_key], spots, rng=rng))
-    return points
-
-
 def _sample_points(filename: str) -> Optional[Any]:
     """Parse a file from samples/google-timeline with the real parser (None if missing)."""
     path = SAMPLES_DIR / filename
@@ -246,7 +236,7 @@ def seed(conn: Connection) -> None:
                               visibility="friends", import_id=JAY_KYOTO, created_at="2026-10-30T12:00:00Z")
 
     tokyo_days = [(2026, m, d, plan, start) for m, d, plan, start in TOKYO_DAYS]
-    service.create_import(conn, "u_an", _points_from_plans(tokyo_days, TOKYO_PLANS, TOKYO_SPOTS, 2026),
+    service.create_import(conn, "u_an", trip_points(tokyo_days, TOKYO_PLANS, TOKYO_SPOTS, 2026),
                           source="seed", title="Everyday Tokyo", visibility="friends",
                           import_id=AN_TOKYO, created_at="2026-11-30T13:00:00Z")
 
@@ -255,25 +245,25 @@ def seed(conn: Connection) -> None:
         service.create_import(conn, "u_an", onomichi, source="gpx", title="Onomichi's hillside lanes, summer 2025",
                               visibility="friends", import_id=AN_ONOMICHI, created_at="2025-08-20T10:00:00Z")
 
-    service.create_import(conn, "u_mika", _points_from_plans(KYOTO_DAYS, KYOTO_PLANS, KYOTO_SPOTS, 39),
+    service.create_import(conn, "u_mika", trip_points(KYOTO_DAYS, KYOTO_PLANS, KYOTO_SPOTS, 39),
                           source="seed", title="Everyday walks in Kyoto", visibility="friends",
                           import_id=MIKA_KYOTO, created_at="2026-11-15T09:00:00Z")
 
-    leo = _points_from_plans([(2024, 9, 14, "kobe", "13:00")], {"kobe": KOBE_PLAN}, KOBE_SPOTS, 7)
+    leo = trip_points([(2024, 9, 14, "kobe", "13:00")], {"kobe": KOBE_PLAN}, KOBE_SPOTS, 7)
     service.create_import(conn, "u_leo", leo, source="seed", title="A quiet Kobe stroll (just for me)",
                           visibility="private", import_id=LEO_PRIVATE, created_at="2024-09-20T09:00:00Z")
 
     service.create_import(conn, "u_jay",
-                          _points_from_plans(JAY_TOKYO_DAYS, JAY_TOKYO_PLANS, FRIENDS_TOKYO_SPOTS, 2024),
+                          trip_points(JAY_TOKYO_DAYS, JAY_TOKYO_PLANS, FRIENDS_TOKYO_SPOTS, 2024),
                           source="seed", title="Tokyo layover, winter 2024", visibility="friends",
                           import_id=JAY_TOKYO, created_at="2024-12-21T11:00:00Z")
 
     service.create_import(conn, "u_mika",
-                          _points_from_plans(MIKA_TOKYO_DAYS, MIKA_TOKYO_PLANS, FRIENDS_TOKYO_SPOTS, 2025),
+                          trip_points(MIKA_TOKYO_DAYS, MIKA_TOKYO_PLANS, FRIENDS_TOKYO_SPOTS, 2025),
                           source="seed", title="Cherry blossoms in Tokyo with An, 2025", visibility="friends",
                           import_id=MIKA_TOKYO, created_at="2025-04-09T12:00:00Z")
 
     service.create_import(conn, "u_an",
-                          _points_from_plans(AN_KYOTO_DAYS, AN_KYOTO_PLANS, AN_KYOTO_SPOTS, 1025),
+                          trip_points(AN_KYOTO_DAYS, AN_KYOTO_PLANS, AN_KYOTO_SPOTS, 1025),
                           source="seed", title="Kyoto with Mika, autumn 2025", visibility="friends",
                           import_id=AN_KYOTO, created_at="2025-11-02T10:00:00Z")

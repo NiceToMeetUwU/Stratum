@@ -1,5 +1,6 @@
 """Demo seed runner. Order matters (docs/ARCHITECTURE.md §6):
-users -> footprints -> discover -> capsules -> chat. Every seed is idempotent.
+users -> footprints -> discover -> capsules -> chat -> kanto (the second cast).
+Every seed is idempotent; shared helpers live in core/seeding.py.
 footprints must run before discover: review roles use the 'frequent place' rule,
 which reads footprint_points.
 
@@ -18,6 +19,7 @@ import logging
 
 from ..core.db import Connection
 from ..core.ids import now_iso
+from ..core.seeding import table_is_empty
 from ..features.capsules import seed as capsules_seed
 from ..features.chat import seed as chat_seed
 from ..features.discover import seed as discover_seed
@@ -51,7 +53,7 @@ RESET_HINT = ("Run `python -m backend.app.seed --reset` once to rebuild it with 
 def seed_status(conn: Connection) -> SeedStatus:
     """Read-only: "empty" (no users yet), "current" or "outdated" (older demo content)."""
     try:
-        if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None:
+        if table_is_empty(conn, "users"):
             return "empty"
         return "current" if _has_marker(conn) else "outdated"
     finally:
@@ -62,7 +64,7 @@ def run_seed(conn: Connection) -> bool:
     """Seed empty tables and commit once. Returns False when the database holds demo
     content from an older seed version (a warning has been logged)."""
     try:
-        fresh = conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None
+        fresh = table_is_empty(conn, "users")
         for module in SEEDS:
             module.seed(conn)
         if fresh:

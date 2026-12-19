@@ -6,11 +6,8 @@ Public capsules near Ookayama and Jiyugaoka are about 6 km from An's home, so An
 sees them with "Show strangers' capsules" on: that is where the two casts meet.
 """
 from ...core.db import Connection
-from ...features.capsules import service
 from ...features.capsules.schemas import HEART
-
-COLUMNS = ("id", "user_id", "title", "body", "lat", "lng", "place_label",
-           "unlock_radius_m", "visibility", "open_at", "created_at")
+from ...features.capsules.seed import insert_capsules
 
 TOMAS_BENZAITEN = """If you found this, you found the waterfall. Most people walk past the driveway at the top and never know.
 
@@ -132,9 +129,6 @@ REACTIONS = [
 
 def seed(conn: Connection) -> None:
     existing = {r["id"] for r in conn.execute("SELECT id FROM capsules WHERE id LIKE 'cap_%'")}
-    service.insert_rows(conn, "capsules", COLUMNS, [c for c in CAPSULES if c[0] not in existing])
     new = {c[0] for c in CAPSULES} - existing
-    service.insert_rows(conn, "capsule_comments", ("id", "capsule_id", "user_id", "body", "created_at"),
-                        [c for c in COMMENTS if c[1] in new])
-    service.insert_rows(conn, "capsule_reactions", ("capsule_id", "user_id", "emoji", "created_at"),
-                        [r for r in REACTIONS if r[0] in new])
+    insert_capsules(conn, [c for c in CAPSULES if c[0] in new], [c for c in COMMENTS if c[1] in new],
+                    [r for r in REACTIONS if r[0] in new])

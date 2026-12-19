@@ -6,12 +6,9 @@ becomes a 'frequent' local away from home (that needs 4 days within 1.5 km).
 Stations, streets, parks, shrines and temples are real; the shops are the fictional
 merchants from places.py, and homes are only described, never named.
 """
-import random
-from datetime import date
-
 from ...core.db import Connection
 from ...features.footprints import service
-from ...features.footprints.routes import day_points
+from ...features.footprints.routes import trip_points
 
 # ---- Ookayama + Senzoku-ike ----------------------------------------------------------
 OOKAYAMA = {
@@ -386,17 +383,9 @@ IMPORTS = [
 ]
 
 
-def points_for(days, plans, spots, rng_seed: int):
-    rng = random.Random(rng_seed)
-    points = []
-    for *ymd, plan_key, start in days:
-        points.extend(day_points(date(*ymd), start, plans[plan_key], spots, rng=rng))
-    return points
-
-
 def seed(conn: Connection) -> None:
     for imp_id, user_id, title, created_at, days, plans, spots, rng_seed in IMPORTS:
         if conn.execute("SELECT 1 FROM footprint_imports WHERE id = ?", (imp_id,)).fetchone():
             continue
-        service.create_import(conn, user_id, points_for(days, plans, spots, rng_seed), source="seed",
+        service.create_import(conn, user_id, trip_points(days, plans, spots, rng_seed), source="seed",
                               title=title, visibility="friends", import_id=imp_id, created_at=created_at)

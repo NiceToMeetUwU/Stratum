@@ -4,15 +4,20 @@ Idempotent: skipped when chat_messages already has rows. created_at is relative
 to *now* (minutes to hours ago) so the chat looks live right after a fresh seed
 (`python -m backend.app.seed --reset`). author_role is snapshotted with role_service, exactly
 like a real post (u_mika in Demachiyanagi -> local, u_an in Shimokitazawa ->
-local, u_leo in Kyoto -> traveler, ...).
+local, u_leo in Kyoto -> traveler, ...). insert_messages also seeds the second cast's chat
+(backend/app/seed/kanto/chat.py).
 """
 import math
 from datetime import datetime, timedelta, timezone
+from typing import Sequence
 
 from ...core.db import Connection
 from ...core.areas import area_label_for, preset_by_id
 from ...core.ids import new_id, to_iso
+from ...core.seeding import insert_rows, table_is_empty, users_by_id
 from ..users import role_service
+
+MESSAGE_COLUMNS = ("id", "user_id", "body", "lat", "lng", "area_label", "author_role", "created_at")
 
 # Area centers (ARCHITECTURE §6 presets).
 DEMACHI = preset_by_id("kyoto_demachi")
@@ -127,13 +132,13 @@ def _offset(lat: float, lng: float, north_m: float, east_m: float):
     return round(lat + dlat, 6), round(lng + dlng, 6)
 
 
-def seed(conn: Connection) -> None:
-    if conn.execute("SELECT 1 FROM chat_messages LIMIT 1").fetchone():
-        return  # already seeded
-    users = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM users")}
+def insert_messages(conn: Connection, messages: Sequence[tuple]) -> None:
+    """Messages given as (center, author, metres north, metres east, minutes ago, body),
+    timed relative to now."""
+    users = users_by_id(conn)
     now = datetime.now(timezone.utc)
     rows = []
-    for center, user_id, north_m, east_m, minutes_ago, body in MESSAGES:
+    for center, user_id, north_m, east_m, minutes_ago, body in messages:
         user = users.get(user_id)
         if user is None:
             continue  # users seed missing (should not happen)
@@ -143,8 +148,10 @@ def seed(conn: Connection) -> None:
             role_service.role_for(conn, user, lat, lng),
             to_iso(now - timedelta(minutes=minutes_ago)),
         ))
-    conn.executemany(
-        "INSERT INTO chat_messages (id, user_id, body, lat, lng, area_label, author_role, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        rows,
-    )
+    insert_rows(conn, "chat_messages", MESSAGE_COLUMNS, rows)
+
+
+def seed(conn: Connection) -> None:
+    if not table_is_empty(conn, "chat_messages"):
+        return  # already seeded
+    insert_messages(conn, MESSAGES)

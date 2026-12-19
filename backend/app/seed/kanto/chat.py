@@ -4,13 +4,9 @@ Like the first cast's chat seed, times are relative to when the seed runs and ro
 snapshotted with role_service (locals answer, travelers ask, merchants are merchants).
 Questions and answers paraphrase docs/research/areas/*.md section 4.
 """
-import math
-from datetime import datetime, timedelta, timezone
-
-from ...core.areas import area_label_for, preset_by_id
+from ...core.areas import preset_by_id
 from ...core.db import Connection
-from ...core.ids import new_id, to_iso
-from ...features.users import role_service
+from ...features.chat.seed import insert_messages
 
 OOKAYAMA = preset_by_id("tokyo_ookayama")
 JIYUGAOKA = preset_by_id("tokyo_jiyugaoka")
@@ -81,26 +77,5 @@ MESSAGES = [
 ]
 
 
-def _offset(lat: float, lng: float, north_m: float, east_m: float):
-    """Shift a point by metres north / east (small distances)."""
-    dlat = north_m / 111320.0
-    dlng = east_m / (111320.0 * math.cos(math.radians(lat)))
-    return round(lat + dlat, 6), round(lng + dlng, 6)
-
-
 def seed(conn: Connection) -> None:
-    users = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM users")}
-    now = datetime.now(timezone.utc)
-    rows = []
-    for center, user_id, north_m, east_m, minutes_ago, body in MESSAGES:
-        lat, lng = _offset(center["lat"], center["lng"], north_m, east_m)
-        rows.append((
-            new_id("msg"), user_id, body, lat, lng, area_label_for(lat, lng),
-            role_service.role_for(conn, users[user_id], lat, lng),
-            to_iso(now - timedelta(minutes=minutes_ago)),
-        ))
-    conn.executemany(
-        "INSERT INTO chat_messages (id, user_id, body, lat, lng, area_label, author_role, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        rows,
-    )
+    insert_messages(conn, MESSAGES)

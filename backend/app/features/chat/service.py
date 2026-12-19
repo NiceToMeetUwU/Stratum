@@ -5,6 +5,7 @@ WebSockets, and none of them commit (callers wrap writes in core.db.transaction)
 Messages are returned as API-shaped dicts (ChatMessage).
 """
 import math
+import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from ...core.db import Connection
@@ -24,7 +25,7 @@ _SELECT_MESSAGES = (
 )
 
 
-# Chat is public (no sign-in needed to read it), so a message never shows exactly where
+# Every signed-in user can read chat, so a message never shows exactly where
 # its author stood: positions are snapped to a grid of POSITION_GRID_M (at most ~106 m
 # off). New messages are stored snapped; rows stored unsnapped (older messages and the
 # seed's) are snapped on the way out.
@@ -57,14 +58,27 @@ def with_distance(message: Mapping[str, Any], lat: float, lng: float) -> Dict[st
     return data
 
 
+# area_label_for's fallback for places outside every known area: "lat, lng".
+_COORDINATE_LABEL = re.compile(r"^-?\d+(\.\d+)?, -?\d+(\.\d+)?$")
+
+
+def public_area_label(lat: float, lng: float) -> str:
+    """A message's area label, from its published (snapped) position: a label computed from
+    the exact position would give it away when it falls back to coordinates."""
+    return area_label_for(*coarse_position(lat, lng))
+
+
 def _to_api(row: Mapping[str, Any], viewer_lat: float, viewer_lng: float) -> Dict[str, Any]:
     c_lat, c_lng = coarse_position(row["lat"], row["lng"])
+    area_label = row["area_label"]
+    if _COORDINATE_LABEL.match(area_label):  # older rows: coordinates of the exact position
+        area_label = area_label_for(c_lat, c_lng)
     return {
         "id": row["id"],
         "user": user_public(row, prefix="u_"),
         "body": row["body"],
         "author_role": row["author_role"],
-        "area_label": row["area_label"],
+        "area_label": area_label,
         "lat": c_lat,
         "lng": c_lng,
         "distance_m": round(haversine_m(viewer_lat, viewer_lng, c_lat, c_lng)),
@@ -113,7 +127,8 @@ def create_message(
     conn: Connection, user: Mapping[str, Any], body: str, lat: float, lng: float
 ) -> Dict[str, Any]:
     """Insert a message; author_role is snapshotted from the author's role at (lat, lng).
-    The stored position is coarse_position(lat, lng); role and area label use the exact one.
+    The stored position is coarse_position(lat, lng); the role uses the exact position, the
+    area label the snapped one (public_area_label).
 
     The returned distance_m is relative to the author (0 up to ~106 m, from the snapping). Does NOT commit:
     the caller owns the transaction (`with transaction(conn): ...`).
@@ -123,7 +138,7 @@ def create_message(
     conn.execute(
         "INSERT INTO chat_messages (id, user_id, body, lat, lng, area_label, author_role, created_at)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (message_id, user["id"], body, *coarse_position(lat, lng), area_label_for(lat, lng), role, now_iso()),
+        (message_id, user["id"], body, *coarse_position(lat, lng), public_area_label(lat, lng), role, now_iso()),
     )
     return get_message(conn, message_id, lat, lng)
 

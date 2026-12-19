@@ -7,6 +7,8 @@
 // Reconnects with exponential backoff (1 s → 30 s, with jitter), pings every
 // 25 s, and gives up on close code 4401 (no valid session).
 // Status values passed to onStatus: 'idle' | 'connecting' | 'live' | 'offline' | 'unauthorized'.
+// opts.onReconnect (optional) runs when the socket is live again after a drop (not after
+// connect()): the server does not replay what was posted while it was down.
 
 const PING_MS = 25000;
 const BACKOFF_BASE_MS = 1000;
@@ -20,6 +22,7 @@ export function createChatSocket(opts) {
   let wanted = false; // true while we should stay connected
   let reconnectTimer = null;
   let pingTimer = null;
+  let wasLive = false; // this connect() has been live before: the next open is a reconnect
 
   function setStatus(status, info) {
     if (opts.onStatus) opts.onStatus(status, info || {});
@@ -104,6 +107,8 @@ export function createChatSocket(opts) {
       setStatus('live');
       sendPosition();
       pingTimer = window.setInterval(function () { send({ type: 'ping' }); }, PING_MS);
+      if (wasLive && opts.onReconnect) opts.onReconnect();
+      wasLive = true;
     };
     sock.onmessage = function (ev) {
       if (gen === generation) handleFrame(ev.data);
@@ -138,6 +143,7 @@ export function createChatSocket(opts) {
     connect: function () {
       wanted = true;
       attempt = 0;
+      wasLive = false; // a new session: its first open is not a reconnect
       open();
     },
     sendPosition: sendPosition,

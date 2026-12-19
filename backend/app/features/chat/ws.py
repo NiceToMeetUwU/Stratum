@@ -32,6 +32,9 @@ class ChatConnection:
     lat: Optional[float] = None
     lng: Optional[float] = None
     radius_m: float = service.DEFAULT_RADIUS_M
+    # Where this connection is counted in presence: (lat, lng) snapped to PRESENCE_GRID_M.
+    presence_lat: Optional[float] = None
+    presence_lng: Optional[float] = None
     last_presence: Optional[int] = None  # last online_count sent, to skip duplicates
 
     @property
@@ -41,6 +44,12 @@ class ChatConnection:
     def covers(self, lat: float, lng: float) -> bool:
         """True if (lat, lng) lies inside this connection's circle."""
         return self.has_position and haversine_m(self.lat, self.lng, lat, lng) <= self.radius_m
+
+
+# Presence is visible to every signed-in user (GET /chat/nearby), so it never uses where people
+# really are: each connection is counted at its position snapped to this grid (at most
+# ~707 m off). Otherwise sweeping small circles would locate anyone with the chat open.
+PRESENCE_GRID_M = 1000.0
 
 
 class ConnectionManager:
@@ -70,15 +79,17 @@ class ConnectionManager:
         self, conn: ChatConnection, lat: float, lng: float, radius_m: float
     ) -> None:
         conn.lat, conn.lng, conn.radius_m = lat, lng, radius_m
+        conn.presence_lat, conn.presence_lng = service.coarse_position(lat, lng, PRESENCE_GRID_M)
         await self.push_presence(always_for=conn)
 
     # ---- presence -------------------------------------------------------------
     def online_count(self, lat: float, lng: float, radius_m: float) -> int:
-        """Distinct users with a connection positioned within radius_m of (lat, lng)."""
+        """Distinct users with a connection whose presence point (its position snapped to
+        PRESENCE_GRID_M) is within radius_m of (lat, lng)."""
         users = {
             c.user["id"]
             for c in self._connections
-            if c.has_position and haversine_m(lat, lng, c.lat, c.lng) <= radius_m
+            if c.has_position and haversine_m(lat, lng, c.presence_lat, c.presence_lng) <= radius_m
         }
         return len(users)
 

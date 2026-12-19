@@ -53,7 +53,7 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 1. Preset **Kyoto · Fushimi Inari**. The role chip turns into **Traveler**.
 2. **Discover**: the gems near the station are revealed; more **?** circles wait up the mountain and to the south. Walk east towards the shrine and the mountain path: each gem you get within 500 m of pops a **"You found a hidden gem"** toast.
 3. **Area chat** (💬, the room of the ward you are in): ask a question ending in "?" (e.g. "Where should I eat after the climb?"). After a couple of seconds the local merchant, **Inari Lane Sake Kitchen**, answers with a Traveler/Local/Merchant badge on every message.
-   - The **Locals & shops** filter hides travelers (your own messages always show). Jump more than 10 km away and the chat starts fresh for the new area.
+   - Everyone talks in one thread: every message shows its author's Local / Traveler / Shop badge. Jump more than 10 km away and the chat starts fresh for the new area.
 4. **Footprints**: Jay's 2023 trail is drawn now (you are within 5 km), with the memory card "Jay was near here 3 years ago".
 5. Capsules: **"For whoever comes to Fushimi next"** (Jay, Nov 2023) opens here. Nobody from An's side has answered it yet: leave a comment as An.
 6. Under **All**: Noor's **"Count the keys"** opens at the station, with a stranger-to-stranger thread (Leo found a fox holding a ball). Elena's **"Golden hour at Yotsutsuji"** is an approximate circle about 1 km up the mountain: climb east into the circle and it opens. Mika, An's friend, already left a comment there.

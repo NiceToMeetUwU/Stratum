@@ -4,12 +4,6 @@
 
 const MAX_MESSAGES = 200;
 
-// author_role values shown by each role filter.
-const FILTER_ROLES = {
-  local: ['local', 'merchant'],
-  traveler: ['traveler'],
-};
-
 function byTime(a, b) {
   if (a.created_at === b.created_at) return 0;
   return a.created_at < b.created_at ? -1 : 1; // ISO strings sort chronologically
@@ -50,18 +44,9 @@ export function createMessageList() {
     size: function () {
       return ordered.length;
     },
-    /**
-     * filter: 'all' | 'local' | 'traveler'. Partner merchants count as locals
-     * (they are the product's local recommenders). The user's own messages
-     * (myId) are always kept so a question never vanishes from the thread.
-     */
-    list: function (filter, myId) {
-      if (!filter || filter === 'all') return ordered.slice();
-      const roles = FILTER_ROLES[filter] || [filter];
-      return ordered.filter(function (m) {
-        const mine = !!myId && !!m.user && m.user.id === myId;
-        return mine || roles.indexOf(m.author_role) >= 0;
-      });
+    /** Every message, oldest first (the chat has no role filter: everyone talks in one thread). */
+    list: function () {
+      return ordered.slice();
     },
   };
 }

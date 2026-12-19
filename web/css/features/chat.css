@@ -3,7 +3,9 @@
    a chat (scrolling list + pinned composer), scoped to [data-panel="chat"]. */
 
 /* ---- panel frame: fixed-height sheet, body without padding --------------- */
-.panel[data-panel="chat"] .panel-body {
+/* Both chat panels (area room and pop-up chat) host the same chat view. */
+.panel[data-panel="chat"] .panel-body,
+.panel[data-panel="chat-popup"] .panel-body {
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -11,7 +13,8 @@
 }
 
 @media (max-width: 899.98px) {
-  .panel[data-panel="chat"] {
+  .panel[data-panel="chat"],
+  .panel[data-panel="chat-popup"] {
     height: var(--sheet-max-h);
   }
 }
@@ -23,7 +26,7 @@
   min-height: 0;
 }
 
-/* ---- head: online count + connection status + role filter ---------------- */
+/* ---- head: online count + connection status ------------------------------ */
 .chat-head {
   display: flex;
   flex-wrap: wrap;
@@ -71,22 +74,6 @@
 .chat-status--offline,
 .chat-status--unauthorized {
   color: var(--warning);
-}
-
-.chat-filters {
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.chat-filters::-webkit-scrollbar {
-  display: none;
-}
-
-.chat-filter-btn {
-  min-width: 0;
-  white-space: nowrap;
-  font-size: var(--fs-xs);
 }
 
 /* ---- message list ----------------------------------------------------------- */
@@ -306,6 +293,11 @@
   font-size: 16px; /* >= 16px prevents iOS zoom-on-focus */
   line-height: 1.35;
   resize: none;
+}
+
+/* The one-row input never shows a wrapped second placeholder line (it would be clipped). */
+.chat-input::placeholder {
+  white-space: nowrap;
 }
 
 .chat-input:focus {

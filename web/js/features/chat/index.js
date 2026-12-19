@@ -1,7 +1,7 @@
 // features/chat — owned by the chat feature: area chat rooms (discover mode).
 //
 // Files:  index.js     wiring: FAB + unread badge, panel lifecycle, events, API calls
-//         view.js      panel DOM (status, role filter, message list, composer)
+//         view.js      panel DOM (status, message list, composer)
 //         socket.js    /chat/ws client (backoff reconnect, ping, position + room updates)
 //         messages.js  deduped chronological message list
 //         popups.js    pop-up chat bubbles on the map (+ their cards)
@@ -49,7 +49,6 @@ export function init(ctx) {
   const messages = createMessageList();
 
   const state = {
-    filter: 'all',
     unread: 0,
     online: null,
     room: null, // ChatRoom the user is in; null until the first lookup
@@ -179,10 +178,8 @@ export function init(ctx) {
   function render(forceScroll) {
     if (!view) return;
     view.renderMessages({
-      messages: messages.list(state.filter, myId()),
-      total: messages.size(),
+      messages: messages.list(),
       myId: myId(),
-      filter: state.filter,
       loadState: state.loadState,
       roomLabel: roomName(),
       forceScroll: !!forceScroll,
@@ -246,7 +243,7 @@ export function init(ctx) {
 
   /** Messages in `list` posted after everything cached, not by me: what a closed panel missed. */
   function countMissed(list) {
-    const cached = messages.list('all', null);
+    const cached = messages.list();
     const newest = cached.length ? cached[cached.length - 1].created_at : '';
     const me = myId();
     return list.filter(function (m) {
@@ -363,14 +360,9 @@ export function init(ctx) {
   function openPanel() {
     const s = ctx.store.get();
     const newView = createChatView(ctx, {
-      initialFilter: state.filter, // index.js owns the filter; the view only mirrors it
       maxChars: MAX_CHARS,
       quickPrompts: QUICK_PROMPT_KEYS.map(function (k) { return t(k); }),
       onSend: sendMessage,
-      onFilter: function (f) {
-        state.filter = f;
-        render(true);
-      },
       onRetry: function () { fetchMessages(true); },
       headExtra: popupButton,
     });

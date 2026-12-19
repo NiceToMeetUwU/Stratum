@@ -201,7 +201,7 @@ const messages = {
     'discover.cat.nightlife': 'Nightlife',
     'discover.cat.stay': 'Stays',
     'discover.cat.other': 'Other',
-    'discover.cat.event': 'Event',
+    'discover.cat.event': 'Events',
     'discover.event.duration': 'Stays on the map for',
     'discover.event.days': '{n} days',
     'discover.event.days_one': '1 day',

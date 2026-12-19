@@ -18,6 +18,7 @@ import { addedByLabel, awayLabel, backLink, categoryIcon, categoryLabel, directi
 
 const PLACE_PANEL = 'discover-place';
 
+const LIVE_DEBOUNCE_MS = 250; // a burst of live events (e.g. review + place change) = one reload
 const INSIGHT_GAP = 0.3; // min avg difference to call one group "more enthusiastic"
 const REVIEW_MAX = 1000;
 const ROLE_TABS = ['all', 'local', 'traveler'];
@@ -32,20 +33,47 @@ export function createPlaceDetail(app) {
   // ---- open / load ----------------------------------------------------------
   function open(placeId, opts) {
     const options = opts || {};
-    const v = { placeId: placeId, back: options.back || null, tab: 'all', formOpen: false, viewerRole: null, loadSeq: 0 };
+    const v = { placeId: placeId, back: options.back || null, tab: 'all', formOpen: false, viewerRole: null, loadSeq: 0,
+      livePending: false, liveTimer: null };
     v.panel = ui.openPanel({
       id: PLACE_PANEL,
       title: t('core.loading'),
       content: loadingState(ctx),
       onClose: function () {
+        v.offLive();
+        clearTimeout(v.liveTimer);
         if (view !== v) return;
         view = null;
         app.selectMarker(null);
       },
     });
     view = v;
+    // New or edited reviews by anyone show up while the panel is open.
+    v.offLive = ctx.live.subscribe('place:' + placeId, function (event) { onLive(v, event); });
     app.selectMarker(placeId);
     load(v, false);
+  }
+
+  /**
+   * A live event for the open place. While the review form is open a reload would
+   * wipe the draft, so it waits until the form closes (submit reloads anyway).
+   */
+  function onLive(v, event) {
+    if (view !== v) return;
+    if (event.kind === 'place_deleted') {
+      ui.toast(t('discover.live.deleted'), { type: 'warning' });
+      v.panel.close();
+      return;
+    }
+    if (event.kind !== 'reviews_changed' && event.kind !== 'place_changed' && event.kind !== 'resync') return;
+    if (v.formOpen) {
+      v.livePending = true;
+      return;
+    }
+    clearTimeout(v.liveTimer);
+    v.liveTimer = setTimeout(function () {
+      if (view === v && !v.formOpen) load(v, true);
+    }, LIVE_DEBOUNCE_MS);
   }
 
   /**
@@ -84,6 +112,7 @@ export function createPlaceDetail(app) {
       v.viewerRole = detail.viewer_role || null;
       v.myReview = detail.my_review || null; // one review per person: then the form edits it
       v.reviews = reviews;
+      v.livePending = false;
       app.updatePlace(v.place); // keeps the list's review summary (and lock state) fresh
       const scroll = keepScroll ? v.panel.body.scrollTop : 0;
       render(v);
@@ -357,6 +386,7 @@ export function createPlaceDetail(app) {
       v.formOpen = false;
       form.el.hidden = true;
       toggle.hidden = false;
+      if (v.livePending) load(v, true); // catch up on what changed while the form was open
     };
     toggle.hidden = v.formOpen;
     form.el.hidden = !v.formOpen;

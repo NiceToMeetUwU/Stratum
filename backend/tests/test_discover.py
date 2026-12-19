@@ -22,7 +22,7 @@ PLACE_KEYS = {"id", "name", "category", "description", "lat", "lng", "area_label
 SUMMARY_KEYS = {"count", "avg_rating", "local_count", "local_avg", "traveler_count", "traveler_avg"}
 MERCHANT_KEYS = {"id", "owner_user_id", "name", "category", "description", "lat", "lng",
                  "address", "area_label", "place_count"}
-REVIEW_KEYS = {"id", "place_id", "user", "rating", "body", "author_role", "created_at"}
+REVIEW_KEYS = {"id", "place_id", "user", "rating", "body", "author_role", "created_at", "edited_at"}
 USER_KEYS = {"id", "display_name", "avatar", "color", "account_type"}
 SEEDED_IDS = {p["id"] for p in discover_seed.PLACES}
 SEEDED = {p["id"]: p for p in discover_seed.PLACES}
@@ -408,6 +408,61 @@ def test_post_review_traveler_snapshot(client, auth, cleanup_reviews):
     assert res.status_code == 201
     cleanup_reviews.append(res.json()["review"]["id"])
     assert res.json()["review"]["author_role"] == "traveler"
+
+
+# ---- one review per person: 409, then edit (PATCH) ----------------------------------------
+def test_a_second_review_is_refused_and_points_at_the_first(client, auth, cleanup_reviews):
+    first = post_review(client, auth("u_an"), "plc_kamo_turtles", rating=3)
+    assert first.status_code == 201, first.text
+    review = first.json()["review"]
+    cleanup_reviews.append(review["id"])
+    assert review["edited_at"] is None
+    again = post_review(client, auth("u_an"), "plc_kamo_turtles", rating=5, body="Once more")
+    assert again.status_code == 409
+    assert again.json()["detail"] == "You already reviewed this place: edit your review instead"
+    assert again.headers["X-Existing-Review"] == review["id"]
+    detail = client.get(f"{API}/places/plc_kamo_turtles", params=at("plc_kamo_turtles"), headers=auth("u_an")).json()
+    assert detail["my_review"] == review
+    others = client.get(f"{API}/places/plc_kamo_turtles", params=at("plc_kamo_turtles"), headers=auth("u_leo")).json()
+    assert others["my_review"] is None or others["my_review"]["user"]["id"] == "u_leo"
+
+
+def test_edit_your_review(client, auth, cleanup_reviews):
+    res = post_review(client, auth("u_an"), "plc_kamo_turtles", rating=3, body="Fine")
+    review = res.json()["review"]
+    cleanup_reviews.append(review["id"])
+    url = f"{API}/places/plc_kamo_turtles/reviews/{review['id']}"
+    res = client.patch(url, json={"rating": 5, "body": "  Better at sunrise  "}, headers=auth("u_an"))
+    assert res.status_code == 200, res.text
+    edited = res.json()["review"]
+    assert set(edited) == REVIEW_KEYS
+    assert (edited["rating"], edited["body"], edited["author_role"]) == (5, "Better at sunrise", "traveler")
+    assert edited["created_at"] == review["created_at"] and edited["edited_at"].endswith("Z")
+    # The text can be removed (a rating alone is a review); nothing sent changes nothing.
+    assert client.patch(url, json={"body": ""}, headers=auth("u_an")).json()["review"]["body"] == ""
+    assert client.patch(url, json={}, headers=auth("u_an")).json()["review"]["rating"] == 5
+    reviews = get_reviews(client, auth("u_an"), "plc_kamo_turtles")
+    assert [r["id"] for r in reviews].count(review["id"]) == 1
+
+
+@pytest.mark.parametrize("payload", [{"rating": 0}, {"rating": 6}, {"rating": None}, {"body": None},
+                                     {"body": "x" * 1001}])
+def test_edit_review_validation(client, auth, cleanup_reviews, payload):
+    review = post_review(client, auth("u_an"), "plc_kamo_turtles").json()["review"]
+    cleanup_reviews.append(review["id"])
+    res = client.patch(f"{API}/places/plc_kamo_turtles/reviews/{review['id']}", json=payload, headers=auth("u_an"))
+    assert res.status_code == 422
+
+
+def test_only_the_author_edits_a_review(client, auth, cleanup_reviews):
+    review = post_review(client, auth("u_an"), "plc_kamo_turtles").json()["review"]
+    cleanup_reviews.append(review["id"])
+    url = f"{API}/places/plc_kamo_turtles/reviews/{review['id']}"
+    assert client.patch(url, json={"rating": 1}, headers=auth("u_leo")).status_code == 403
+    assert client.patch(f"{API}/places/plc_kamo_asagiri/reviews/{review['id']}", json={"rating": 1},
+                        headers=auth("u_an")).status_code == 404  # not this place's review
+    assert client.patch(f"{API}/places/plc_kamo_turtles/reviews/rev_nope", json={"rating": 1},
+                        headers=auth("u_an")).status_code == 404
 
 
 def test_post_review_without_location_is_accepted(client, auth, cleanup_reviews):

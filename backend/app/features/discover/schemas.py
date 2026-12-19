@@ -82,6 +82,7 @@ class Review(BaseModel):
     body: str
     author_role: Role
     created_at: str
+    edited_at: Optional[str] = None  # set when the author changed it (PATCH)
 
 
 class PlacesOut(BaseModel):
@@ -107,6 +108,9 @@ class PlaceDetailOut(BaseModel):
     # Role the authenticated viewer would review this place with (relative to the
     # place's location); null for anonymous requests.
     viewer_role: Optional[Role] = None
+    # The viewer's own review of this place (one per person), so the client offers
+    # "Edit your review" instead of a second one; null when none, anonymous or locked.
+    my_review: Optional[Review] = None
 
 
 class PlaceOut(BaseModel):
@@ -194,6 +198,18 @@ class ReviewIn(BaseModel):
     @classmethod
     def _strip_body(cls, value: str) -> str:
         return value.strip()
+
+
+class ReviewPatch(BaseModel):
+    """Edit your own review: any of rating / body (body may become "")."""
+
+    rating: Optional[int] = Field(None, ge=1, le=5)
+    body: Optional[str] = Field(None, max_length=1000)
+
+    @field_validator("body")
+    @classmethod
+    def _strip_body(cls, value: Optional[str]) -> Optional[str]:
+        return value.strip() if value is not None else None
 
 
 class _NewPlace(BaseModel):

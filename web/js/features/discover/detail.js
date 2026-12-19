@@ -79,6 +79,7 @@ export function createPlaceDetail(app) {
       v.place = detail.place;
       v.merchant = detail.merchant;
       v.viewerRole = detail.viewer_role || null;
+      v.myReview = detail.my_review || null; // one review per person: then the form edits it
       v.reviews = reviews;
       app.updatePlace(v.place); // keeps the list's review summary (and lock state) fresh
       const scroll = keepScroll ? v.panel.body.scrollTop : 0;
@@ -337,7 +338,8 @@ export function createPlaceDetail(app) {
     if (me.account_type === 'merchant') return h('p', { class: 'discover-note discover-note--merchant' }, t('discover.review.merchantNote'));
 
     const form = buildReviewForm(v);
-    const toggle = h('button', { type: 'button', class: 'btn btn--block discover-write-btn', 'on:click': expand }, t('discover.review.write'));
+    const toggle = h('button', { type: 'button', class: 'btn btn--block discover-write-btn', 'on:click': expand },
+      t(v.myReview ? 'discover.review.edit' : 'discover.review.write'));
     function expand() {
       v.formOpen = true;
       toggle.hidden = true;
@@ -354,22 +356,25 @@ export function createPlaceDetail(app) {
     return h('section', { class: 'discover-compose' }, toggle, form.el);
   }
 
+  /** The review form: a new review, or (v.myReview set) the viewer's own one to edit. */
   function buildReviewForm(v) {
-    const stars = ui.starInput(0);
-    const counter = h('span', { class: 'discover-counter' }, t('discover.review.counter', { n: 0 }));
+    const mine = v.myReview;
+    const stars = ui.starInput(mine ? mine.rating : 0);
+    const counter = h('span', { class: 'discover-counter' }, t('discover.review.counter', { n: mine ? mine.body.length : 0 }));
     const textarea = h('textarea', {
       class: 'textarea discover-review-input',
       rows: 4,
       maxlength: REVIEW_MAX,
       placeholder: t('discover.review.placeholder'),
       'aria-label': t('discover.review.placeholder'),
+      value: mine ? mine.body : '',
       'on:input': function () { counter.textContent = t('discover.review.counter', { n: textarea.value.length }); },
     });
     // The role the review will be posted as: the server's viewer_role for this place.
     const roleSlot = h('span', { class: 'discover-role-slot' },
       v.viewerRole ? ui.roleBadge(v.viewerRole) : h('span', { class: 'muted' }, t('discover.review.roleUnknown')));
 
-    const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, t('discover.review.submit'));
+    const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, t(mine ? 'discover.review.save' : 'discover.review.submit'));
     // Handle returned to renderCompose (which wires expand / cancel).
     const handle = { el: null, onCancel: null, focus: function () { textarea.focus(); } };
     const cancel = h('button', { type: 'button', class: 'btn btn--ghost', 'on:click': function () { if (handle.onCancel) handle.onCancel(); } }, t('core.cancel'));
@@ -379,26 +384,33 @@ export function createPlaceDetail(app) {
       const body = textarea.value.trim();
       if (!stars.get()) return ui.toast(t('discover.review.needRating'), { type: 'warning' }); // the text is optional
       setBusy(true);
+      const path = '/places/' + encodeURIComponent(v.placeId) + '/reviews';
       try {
         // No lat/lng: the server derives author_role from the place's location.
-        const res = await ctx.api.post('/places/' + encodeURIComponent(v.placeId) + '/reviews', {
-          rating: stars.get(), body: body,
-        });
-        ui.toast(t('discover.review.posted', { role: t('core.role.' + res.review.author_role) }), { type: 'success' });
+        const res = mine
+          ? await ctx.api.patch(path + '/' + encodeURIComponent(mine.id), { rating: stars.get(), body: body })
+          : await ctx.api.post(path, { rating: stars.get(), body: body });
+        ui.toast(t(mine ? 'discover.review.updated' : 'discover.review.posted', { role: t('core.role.' + res.review.author_role) }), { type: 'success' });
         v.formOpen = false;
         v.tab = 'all';
         ctx.events.emit('data:changed', { kind: 'reviews', placeId: v.placeId });
         load(v, true);
       } catch (err) {
         setBusy(false);
-        if (err.status === 403) ui.toast(t('discover.review.merchantNote'), { type: 'error' });
-        else ui.toastError(err);
+        if (err.status === 403 && !mine) ui.toast(t('discover.review.merchantNote'), { type: 'error' });
+        else if (err.status === 409) {
+          // Reviewed meanwhile (another tab): reload, so the form edits that review.
+          ui.toast(t('discover.review.already'), { type: 'warning' });
+          v.formOpen = false;
+          load(v, true);
+        } else ui.toastError(err);
       }
     }
 
     function setBusy(busy) {
       submit.disabled = busy;
-      submit.textContent = t(busy ? 'discover.review.posting' : 'discover.review.submit');
+      submit.textContent = t(busy ? (mine ? 'discover.review.saving' : 'discover.review.posting')
+        : (mine ? 'discover.review.save' : 'discover.review.submit'));
     }
 
     handle.el = h(
@@ -467,7 +479,8 @@ export function createPlaceDetail(app) {
           'div',
           { class: 'discover-review-who' },
           h('span', { class: 'discover-review-name' }, h('span', null, r.user.display_name), ui.roleBadge(r.author_role)),
-          h('span', { class: 'discover-review-sub' }, ui.stars(r.rating), h('time', { datetime: r.created_at, title: ui.formatDate(r.created_at) }, ui.timeAgo(r.created_at)))
+          h('span', { class: 'discover-review-sub' }, ui.stars(r.rating), h('time', { datetime: r.created_at, title: ui.formatDate(r.created_at) }, ui.timeAgo(r.created_at)),
+            r.edited_at ? h('span', { class: 'discover-review-edited', title: ui.formatDate(r.edited_at) }, t('discover.review.edited')) : null)
         )
       ),
       r.body ? h('p', { class: 'discover-review-body' }, r.body) : null

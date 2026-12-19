@@ -1023,3 +1023,11 @@
   display: block;
   font-size: var(--fs-xs);
 }
+
+/* An edited review: a quiet mark after its time. */
+.discover-review-edited {
+  margin-left: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-style: italic;
+}

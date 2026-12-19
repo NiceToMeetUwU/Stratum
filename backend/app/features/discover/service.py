@@ -190,6 +190,7 @@ def review_from_row(row: Mapping[str, Any]) -> Dict[str, Any]:
         "body": row["body"],
         "author_role": row["author_role"],
         "created_at": row["created_at"],
+        "edited_at": row["edited_at"],
     }
 
 
@@ -423,6 +424,20 @@ def get_review(conn: Connection, review_id: str) -> Optional[Dict[str, Any]]:
     return review_from_row(row) if row else None
 
 
+def get_my_review(conn: Connection, place_id: str, user_id: str) -> Optional[Dict[str, Any]]:
+    """This person's review of the place (there is at most one), or None."""
+    row = conn.execute(_REVIEW_SELECT + " WHERE r.place_id = ? AND r.user_id = ?", (place_id, user_id)).fetchone()
+    return review_from_row(row) if row else None
+
+
+class DuplicateReview(Exception):
+    """The person already reviewed this place; `review_id` is that review."""
+
+    def __init__(self, review_id: str):
+        super().__init__(review_id)
+        self.review_id = review_id
+
+
 def review_role(conn: Connection, place_id: str, user: Mapping[str, Any]) -> Optional[str]:
     """The role `user` reviews this place with, or None if the place does not exist
     (or is an event that has ended).
@@ -449,16 +464,35 @@ def create_review(
     body: str,
 ) -> Optional[Dict[str, Any]]:
     """Insert a review, or return None if the place does not exist. author_role is
-    snapshotted from review_role() (place-relative)."""
+    snapshotted from review_role() (place-relative). One review per person and place
+    (unique index): a second one raises DuplicateReview."""
     author_role = review_role(conn, place_id, user)
     if author_role is None:
         return None
     review_id = new_id("rev")
-    conn.execute(
+    inserted = conn.execute(
         "INSERT INTO reviews (id, place_id, user_id, rating, body, author_role, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (place_id, user_id) DO NOTHING RETURNING id",
         (review_id, place_id, user["id"], rating, body, author_role, now_iso()),
-    )
+    ).fetchone()
+    if inserted is None:
+        raise DuplicateReview(get_my_review(conn, place_id, user["id"])["id"])
+    return get_review(conn, review_id)
+
+
+def update_review(conn: Connection, review_id: str, place_id: str, user: Mapping[str, Any],
+                  updates: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """Change rating / body of the author's own review; None if the place is gone (an
+    ended event). author_role is recomputed (the role the author has now, like a new
+    review) and edited_at set. An empty update changes nothing."""
+    author_role = review_role(conn, place_id, user)
+    if author_role is None:
+        return None
+    values = {k: updates[k] for k in ("rating", "body") if k in updates}
+    if values:
+        values["author_role"] = author_role
+        values["edited_at"] = now_iso()
+        update_by_id(conn, "reviews", review_id, values)
     return get_review(conn, review_id)
 
 

@@ -9,7 +9,7 @@ import pytest
 
 from backend.app.core import supabase_auth
 from backend.app.core.supabase_auth import AuthError, AuthResult, AuthUser
-from conftest import API, bearer, session_token
+from conftest import API, VISITOR_ID, bearer, session_token
 
 
 # ---- supabase_auth (no network) ----------------------------------------------
@@ -117,7 +117,7 @@ def fake_auth(monkeypatch, db):
     monkeypatch.setattr(supabase_auth, "sign_in", fake.sign_in)
     monkeypatch.setattr(supabase_auth, "user_for_access_token", fake.user_for_access_token)
     yield fake
-    db.execute("DELETE FROM users WHERE auth_user_id IS NOT NULL")
+    db.execute("DELETE FROM users WHERE auth_user_id IS NOT NULL AND id <> ?", (VISITOR_ID,))
     db.commit()
 
 
@@ -213,3 +213,28 @@ def test_demo_login_off_in_production(client, monkeypatch):
     assert client.get(f"{API}/auth/demo-accounts").status_code == 404
     assert client.post(f"{API}/auth/demo-login", json={"user_id": "u_an"}).status_code == 404
     assert client.get(f"{API}/auth/config").json()["demo_login"] is False
+
+
+def test_production_ends_seed_sessions_but_keeps_real_ones(client, auth, visitor, monkeypatch):
+    """With demo login off, a seed user's session (from demo mode) no longer signs anyone in,
+    also over the WebSocket's lookup; a real account's session keeps working."""
+    seed = auth("u_an")
+    assert client.get(f"{API}/me", headers=seed).status_code == 200
+    monkeypatch.setenv("STRATUM_DEMO_LOGIN", "0")
+    assert client.get(f"{API}/me", headers=seed).status_code == 401
+    assert client.get(f"{API}/places", headers=seed).status_code == 401
+    assert client.get(f"{API}/me", headers=visitor).status_code == 200
+    assert client.get(f"{API}/places", headers=visitor).status_code == 200
+    monkeypatch.setenv("STRATUM_DEMO_LOGIN", "1")
+    assert client.get(f"{API}/me", headers=seed).status_code == 200  # demo mode back: valid again
+
+
+def test_demo_autoreply_needs_demo_mode(monkeypatch):
+    from backend.app.core import config
+    monkeypatch.setenv("STRATUM_DEMO_AUTOREPLY", "1")
+    monkeypatch.setenv("STRATUM_DEMO_LOGIN", "1")
+    assert config.demo_autoreply() is True
+    monkeypatch.setenv("STRATUM_DEMO_LOGIN", "0")
+    assert config.demo_autoreply() is False
+    monkeypatch.delenv("STRATUM_DEMO_LOGIN")
+    assert config.demo_login_enabled() is False  # production is the default

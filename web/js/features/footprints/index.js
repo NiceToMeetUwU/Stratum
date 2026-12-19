@@ -1,10 +1,12 @@
 // features/footprints — owned by the footprints feature.
-// The private map mode: my + friends' trails (imported Google timelines),
-// a friend filter, nearby memories, import and "my footprints" management.
+// The private map mode: my + friends' trails (imported Google timelines), the
+// All / Friends / Me bar, nearby memories, import and "my footprints" management.
 //
 // Files:  index.js     mode registration + data loading + event wiring
-//         trails.js    Leaflet drawing (lines, visit dots, popups, highlight, fit)
-//         filterbar.js friend chips in #mode-toolbar (persisted hidden owners)
+//         trails.js    Leaflet drawing (dotted lines, visit dots, popups, highlight, fit)
+//         filterbar.js the bar in #mode-toolbar (scope, trails on/off, "Trips ▾") and
+//                      trailFilter(): which trails are drawn
+//         details.js   "Trips ▾" dropdown: pick people and single trips, fit them all
 //         memories.js  "Jay was near here 3 years ago" card + list panel
 //         importer.js  "⬆ Import footprints" modal: pick the trips found in a whole
 //                      timeline, or import a date range as one trip
@@ -26,11 +28,18 @@
 // Stale responses: state.seq guards trail loads and is bumped as soon as the
 // inputs change (account switch, mode exit, the view leaving the loaded area,
 // a move of more than POSITION_RELOAD_M); state.epoch guards one-off camera
-// fetches (account switch, mode exit).
+// fetches and the whole-trip list (account switch, mode exit).
+//
+// With the trails switched off nothing is fetched: the map only shows capsules
+// (features/capsules), and switching them on loads the view again.
 
 import { registerFootprintsMessages } from './i18n.js';
 import { createTrailLayer, visitPopupContent } from './trails.js';
-import { createFilterBar, getHidden, setHidden, HIDDEN_KEY, STRANGERS_KEY } from './filterbar.js';
+import {
+  createFilterBar, revealTrip, scopeOf, trailFilter, trailsOn,
+  HIDDEN_TRIPS_KEY, HIDDEN_USERS_KEY, PERSISTED_KEYS, SCOPE_KEY, TRAILS_KEY,
+} from './filterbar.js';
+import { createDetails, DETAILS_ID } from './details.js';
 import { createMemories } from './memories.js';
 import { openImportModal } from './importer.js';
 import { createMinePanel } from './mine.js';
@@ -46,9 +55,8 @@ const HINT_HALF_CELL_DEG = 0.05; // hints are rounded to 0.1° cells: fit the wh
 
 export function init(ctx) {
   registerFootprintsMessages();
-  ctx.store.persistKeys.add(HIDDEN_KEY);
-  ctx.store.persistKeys.add(STRANGERS_KEY);
-  ctx.store.restore([HIDDEN_KEY, STRANGERS_KEY]);
+  PERSISTED_KEYS.forEach(function (k) { ctx.store.persistKeys.add(k); });
+  ctx.store.restore(PERSISTED_KEYS);
 
   const t = ctx.t;
   const state = {
@@ -64,16 +72,30 @@ export function init(ctx) {
     reloadTimer: null,
     pendingSelectId: null, // highlight this import once it is drawn (after import / "show on map")
     emptyHinted: false,
+    whole: null, // {epoch, promise}: every trip, without bbox (dropdown, fit, fly to a trip)
   };
 
   const trails = createTrailLayer(ctx);
-  const bar = createFilterBar(ctx, { onFitAll: fitAll, onRetry: loadTrails, trailOwners: trailOwners });
-  const memories = createMemories(ctx, { isActive: isActive, openMemory: openMemory });
-  const mine = createMinePanel(ctx, { showTrail: showTrail, openImport: openImport });
+  const bar = createFilterBar(ctx, {
+    detailsId: DETAILS_ID,
+    onRetry: loadTrails,
+    onToggleDetails: function () { details.toggle(); },
+  });
+  const details = createDetails(ctx, {
+    loadTrips: loadWholeTrips,
+    showTrip: function (trip) { showTrail(trip.user.id, trip.id); },
+    fitAll: fitAll,
+    anchor: function () { return bar.detailsBtn; },
+    onOpenChange: renderBar,
+  });
+  // The friends' memory card belongs to the trails: hidden under "Me" and with the trails off.
+  const memories = createMemories(ctx, { isActive: memoriesActive, openMemory: openMemory });
+  const mine = createMinePanel(ctx, { showTrail: function (importId) { showMine(importId); }, openImport: openImport });
 
   const toolbar = ctx.dom.qs('#mode-toolbar');
   if (toolbar) {
     toolbar.appendChild(bar.el);
+    toolbar.appendChild(details.el);
     toolbar.appendChild(memories.el);
   }
 
@@ -81,8 +103,12 @@ export function init(ctx) {
     return state.active;
   }
 
-  function trailOwners() {
-    return new Set(state.trails.map(function (tr) { return tr.user.id; }));
+  function memoriesActive() {
+    return state.active && trailsOn(ctx.store) && scopeOf(ctx.store) !== 'me';
+  }
+
+  function renderBar() {
+    bar.render(details.isOpen());
   }
 
   // ---- data ----------------------------------------------------------------
@@ -109,6 +135,14 @@ export function init(ctx) {
   async function loadTrails() {
     const s = ctx.store.get();
     if (!s.me || !ctx.map.leaflet) return;
+    if (!trailsOn(ctx.store)) {
+      // Nothing drawn, nothing fetched; switching the trails on calls invalidate().
+      state.seq++;
+      state.loading = false;
+      state.stale = true;
+      bar.setStatus('ready');
+      return;
+    }
     const mySeq = ++state.seq;
     const area = loadArea(ctx.map.leaflet);
     const pos = currentPos();
@@ -123,8 +157,8 @@ export function init(ctx) {
       state.loading = false;
       state.trails = res.trails || [];
       state.loaded = true;
-      trails.setTrails(state.trails, getHidden(ctx.store));
-      bar.render();
+      trails.setTrails(state.trails, trailFilter(ctx.store));
+      renderBar();
       bar.setStatus(state.trails.length ? 'ready' : 'empty');
       selectPending();
       hintIfNoFootprints();
@@ -143,10 +177,30 @@ export function init(ctx) {
     if (isActive()) loadTrails();
   }
 
-  /** Whole trails (no bbox, tiny path budget): only used to know where trails are. */
-  async function fetchWholeTrails(params) {
-    const res = await ctx.api.get('/footprints', Object.assign({ max_points: OVERVIEW_POINTS }, posParams(currentPos()), params));
-    return res.trails || [];
+  /**
+   * Every trip I may see (no bbox, tiny path budget): titles and dates for the dropdown,
+   * extents for fitting. Shared until the trips change, the account switches or the mode
+   * exits (state.epoch); a failed fetch is not kept, so the next call tries again.
+   */
+  function loadWholeTrips() {
+    const epoch = state.epoch;
+    if (!state.whole || state.whole.epoch !== epoch) {
+      const entry = { epoch: epoch, promise: null };
+      entry.promise = ctx.api.get('/footprints', Object.assign({ max_points: OVERVIEW_POINTS }, posParams(currentPos())))
+        .then(function (res) { return res.trails || []; })
+        .catch(function (err) {
+          if (state.whole === entry) state.whole = null;
+          throw err;
+        });
+      state.whole = entry;
+    }
+    return state.whole.promise;
+  }
+
+  /** The trips changed (import, edit, delete, friends): drop the list everywhere it is kept. */
+  function tripsChanged() {
+    state.whole = null;
+    details.invalidate();
   }
 
   /** Points to fit for one trail: its returned points plus the cell of its hint (withheld points). */
@@ -174,22 +228,16 @@ export function init(ctx) {
   }
 
   // ---- camera helpers ---------------------------------------------------------
-  function unhideMe() {
-    const me = ctx.store.get().me;
-    const hidden = getHidden(ctx.store);
-    if (me && hidden.indexOf(me.id) >= 0) setHidden(ctx.store, hidden.filter(function (id) { return id !== me.id; }));
-  }
-
-  /** "All trips": fit to every trip of the owners currently shown (wherever they are). */
+  /** "Zoom to all" (Trips dropdown): fit to every trip that is drawn (wherever it is). */
   async function fitAll() {
     const epoch = state.epoch;
     try {
-      const whole = await fetchWholeTrails({});
+      const whole = await loadWholeTrips();
       if (epoch !== state.epoch) return; // account switch or mode exit meanwhile
-      const hidden = getHidden(ctx.store);
+      const shown = trailFilter(ctx.store);
       const points = [];
       whole.forEach(function (tr) {
-        if (hidden.indexOf(tr.user.id) < 0) Array.prototype.push.apply(points, extentPoints(tr));
+        if (shown(tr)) Array.prototype.push.apply(points, extentPoints(tr));
       });
       if (!trails.fitPoints(points)) ctx.ui.toast(t('footprints.toolbar.nothingToFit'));
     } catch (err) {
@@ -203,13 +251,12 @@ export function init(ctx) {
     if (id && isActive() && trails.selectTrail(id)) state.pendingSelectId = null;
   }
 
-  /** Fly to one of my imports and highlight it (after the view's reload draws it). */
+  /** Fly to a trip and highlight it (after the view's reload draws it). */
   async function focusTrail(importId) {
-    const me = ctx.store.get().me;
-    if (!me) return;
+    if (!ctx.store.get().me) return;
     const epoch = state.epoch;
     try {
-      const trail = (await fetchWholeTrails({ user_ids: me.id })).find(function (tr) { return tr.id === importId; });
+      const trail = (await loadWholeTrips()).find(function (tr) { return tr.id === importId; });
       if (epoch !== state.epoch || !isActive()) return; // account switch or mode exit meanwhile
       if (!trail) return ctx.ui.toast(t('footprints.mine.notOnMap'), { type: 'warning' });
       state.pendingSelectId = importId;
@@ -220,10 +267,16 @@ export function init(ctx) {
     }
   }
 
-  /** "Show on map" from the my-footprints panel. Problems are reported by a toast. */
-  function showTrail(importId) {
-    unhideMe();
+  /** Show one trip (drawn even if it was hidden or out of scope), then fly to it. */
+  function showTrail(userId, importId) {
+    revealTrip(ctx.store, userId, importId);
     focusTrail(importId);
+  }
+
+  /** "Show on map" from the my-footprints panel. Problems are reported by a toast. */
+  function showMine(importId) {
+    const me = ctx.store.get().me;
+    if (me) showTrail(me.id, importId);
   }
 
   function onMoveEnd() {
@@ -268,9 +321,8 @@ export function init(ctx) {
   function openImport() {
     openImportModal(ctx, {
       onImported: function (imp) {
-        unhideMe();
-        ctx.events.emit('data:changed', { kind: 'footprints' });
-        focusTrail(imp.id); // fly to the new trip, wherever it is
+        ctx.events.emit('data:changed', { kind: 'footprints' }); // drops the old trip list first
+        showMine(imp.id); // draw it (whatever the bar was set to) and fly to it, wherever it is
       },
     });
   }
@@ -279,7 +331,7 @@ export function init(ctx) {
   function onEnter() {
     state.active = true;
     trails.attach();
-    bar.render();
+    renderBar();
     // The map (or the user) may have moved while another mode was shown.
     if (state.stale || !state.loaded || positionMoved() || needsReload(state.loadedArea, ctx.map.leaflet)) loadTrails();
     memories.refresh();
@@ -296,6 +348,7 @@ export function init(ctx) {
       state.stale = true;
     }
     memories.cancel();
+    details.close();
     trails.detach();
     if (ctx.map.leaflet) ctx.map.leaflet.closePopup();
     mine.close();
@@ -310,8 +363,17 @@ export function init(ctx) {
     onEnter: onEnter,
     onExit: onExit,
   });
-  ctx.ui.addFab({ id: 'footprints-import', icon: '⬆', label: t('footprints.import.fab'), modes: [MODE], onClick: openImport });
-  ctx.ui.addFab({ id: 'footprints-mine', icon: '🗂', label: t('footprints.mine.fab'), modes: [MODE], onClick: function () { mine.toggle(); } });
+  // "My footprints" and "Import" live in the account panel (ui.addAccountItem). Both
+  // switch to Footprints first, so the trip they show or import lands on its map.
+  const accountGroup = t('footprints.mode.label');
+  ctx.ui.addAccountItem({
+    id: 'footprints-mine', group: accountGroup, icon: '🗂', label: t('footprints.mine.entry'), order: 10,
+    onClick: function () { ctx.map.setMode(MODE); mine.open(); },
+  });
+  ctx.ui.addAccountItem({
+    id: 'footprints-import', group: accountGroup, icon: '⬆', label: t('footprints.import.entry'), order: 10,
+    onClick: function () { ctx.map.setMode(MODE); openImport(); },
+  });
 
   // ---- events ----------------------------------------------------------------
   ctx.events.on('session:changed', function () {
@@ -324,10 +386,13 @@ export function init(ctx) {
     state.loadedPos = null;
     state.pendingSelectId = null;
     state.emptyHinted = false;
-    trails.setTrails([], getHidden(ctx.store));
+    state.whole = null;
+    trails.setTrails([], trailFilter(ctx.store));
+    details.invalidate();
+    details.close();
     mine.close();
     memories.reset();
-    bar.render();
+    renderBar();
     invalidate();
     if (isActive()) memories.refresh();
   });
@@ -350,13 +415,27 @@ export function init(ctx) {
   ctx.events.on('data:changed', function (payload) {
     // A new or removed friend changes whose trails we may see.
     if (!payload || (payload.kind !== 'footprints' && payload.kind !== 'friends')) return;
+    tripsChanged();
     invalidate();
   });
 
   ctx.store.subscribe(function (s, changed) {
-    if (changed.indexOf(HIDDEN_KEY) >= 0) trails.applyVisibility(getHidden(ctx.store));
-    if (changed.indexOf(HIDDEN_KEY) >= 0 || changed.indexOf(STRANGERS_KEY) >= 0 ||
-        changed.indexOf('friends') >= 0 || changed.indexOf('me') >= 0) bar.render();
+    function has(key) { return changed.indexOf(key) >= 0; }
+    const filterChanged = has(SCOPE_KEY) || has(TRAILS_KEY) || has(HIDDEN_USERS_KEY) || has(HIDDEN_TRIPS_KEY);
+    if (filterChanged) trails.applyVisibility(trailFilter(ctx.store));
+    if (filterChanged || has('friends') || has('me')) {
+      renderBar();
+      details.render();
+    }
+    if (has(TRAILS_KEY) && trailsOn(ctx.store)) invalidate(); // nothing was fetched while they were off
+    if (has(SCOPE_KEY) || has(TRAILS_KEY)) {
+      if (memoriesActive()) memories.refresh();
+      else {
+        memories.cancel();
+        memories.hide();
+        ctx.ui.closePanel(memories.panelId);
+      }
+    }
   });
 
   if (ctx.map.leaflet) {
@@ -367,6 +446,6 @@ export function init(ctx) {
     });
   }
 
-  bar.render();
+  renderBar();
   bar.setStatus('ready');
 }

@@ -1,10 +1,10 @@
-// features/discover/join.js — shop sign-up ("🏪 For shop owners").
-// Shown to everyone who is not a merchant yet. A signed-in member enters the shop code from the
+// features/discover/join.js — shop sign-up ("🏪 For shop owners" in the account panel).
+// Offered to every signed-in account that is not a merchant yet. A member enters the shop code from the
 // Stratum team, the shop's name, type, a short line and its spot (map.startPick, the current
 // position, or by dragging the preview pin). POST /merchant/join turns the account into a shop;
 // then /me is reloaded, me + context:null are set in one store.set and session:changed is
-// emitted (ARCHITECTURE §5), so every feature sees the new merchant account and the merchant
-// console FAB replaces this one. Demo (seed) accounts are refused by the server.
+// emitted (ARCHITECTURE §5), so every feature sees the new merchant account and the account
+// panel offers the merchant console instead. Demo (seed) accounts are refused by the server.
 
 import { categorySelect, field, focusIfMouse, setPanelBody } from './shared.js';
 import { createLocationField, resetLocationPick } from './location.js';
@@ -41,17 +41,10 @@ export function createJoin(app) {
         view = null;
         v.seq++; // a sign-up still in flight must not touch a closed panel
         resetLocationPick(ctx);
-        app.setJoinActive(false);
       },
     });
     view = v;
-    app.setJoinActive(true);
     render(v);
-  }
-
-  function toggle() {
-    if (ui.currentPanel() === JOIN_PANEL) ui.closePanel(JOIN_PANEL);
-    else open();
   }
 
   /** Account switched: redraw for the new account (signed out, member, or now a shop). */
@@ -168,5 +161,5 @@ export function createJoin(app) {
     focusIfMouse(code);
   }
 
-  return { open: open, toggle: toggle, onSessionChanged: onSessionChanged };
+  return { open: open, onSessionChanged: onSessionChanged };
 }

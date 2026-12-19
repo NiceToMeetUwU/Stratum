@@ -2,7 +2,7 @@
 //
 // In footprints mode, on enter and on every position change (debounced), asks
 // GET /footprints/nearby-memories. If friends left visits nearby, shows a
-// dismissible card under the filter bar; "+N" opens a panel with all of them.
+// dismissible card under the Footprints bar; "+N" opens a panel with all of them.
 // The card is the only announcement: a toast repeating it just cluttered small screens.
 // Dates are the visit's local date at the place (format.js).
 //
@@ -27,8 +27,8 @@ function signature(list) {
 }
 
 /**
- * deps: { isActive() → bool, openMemory(memory) }
- * → { el, schedule(), refresh(), cancel(), reset(), panelId }
+ * deps: { isActive() → bool (the card is wanted now), openMemory(memory) }
+ * → { el, schedule(), refresh(), cancel(), hide(), reset(), panelId }
  */
 export function createMemories(ctx, deps) {
   const h = ctx.dom.h;
@@ -178,5 +178,5 @@ export function createMemories(ctx, deps) {
     ctx.ui.closePanel(PANEL_ID);
   }
 
-  return { el: el, schedule: schedule, refresh: refresh, cancel: cancel, reset: reset, panelId: PANEL_ID };
+  return { el: el, schedule: schedule, refresh: refresh, cancel: cancel, hide: hide, reset: reset, panelId: PANEL_ID };
 }

@@ -990,7 +990,8 @@
 .discover-status-nearest:hover { background: var(--accent-discover-soft); }
 
 /* ---- events (ARCHITECTURE §1 "Events") -------------------------------------------- */
-/* Temporary: a dotted, muted pin until its last day, then a highlighted one. */
+/* Temporary: a dotted, muted pin; on its last day it is in full colour with a soft glow.
+   Only last-day events glow (pin and countdown), nothing else does. */
 .discover-cat--event { --cat: #0d9488; --cat-soft: #ccfbf1; }
 
 .discover-pin.is-event {
@@ -999,34 +1000,70 @@
   filter: saturate(0.5);
 }
 
+/* Un-muted: opacity and filter would dim the halo too. */
 .discover-pin.is-event.is-last-day {
   opacity: 1;
   filter: none;
-  --cat: #d97706;
-  background: #fef3c7;
-  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.35), 0 3px 8px rgba(60, 40, 20, 0.3);
-  animation: discover-last-day 1.6s ease-in-out infinite;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 0 14px 5px rgba(13, 148, 136, 0.38), 0 3px 8px rgba(60, 40, 20, 0.3);
 }
 
 .discover-pin.is-event.is-selected { opacity: 1; filter: none; }
 
-@keyframes discover-last-day {
-  50% { box-shadow: 0 0 0 6px rgba(217, 119, 6, 0.15), 0 3px 8px rgba(60, 40, 20, 0.3); }
+/* Selected keeps its accent ring, with the glow behind it. */
+.discover-pin.is-event.is-last-day.is-selected {
+  box-shadow: 0 0 0 4px var(--accent), 0 0 18px 7px rgba(13, 148, 136, 0.35), 0 6px 14px rgba(60, 40, 20, 0.35);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .discover-pin.is-event.is-last-day { animation: none; }
+/* The countdown at the top of an event's detail panel (countdown.js). */
+.discover-countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  text-align: center;
+  transition: box-shadow var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease);
 }
 
-.discover-event-line {
-  margin: var(--space-1, 4px) 0 0;
+.discover-countdown p { margin: 0; }
+
+.discover-countdown-label {
   font-size: var(--fs-sm);
+  font-weight: 600;
   color: var(--text-muted);
 }
 
-.discover-event-line.is-last-day {
-  color: #b45309;
-  font-weight: 600;
+.discover-countdown-time {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-discover-ink);
+}
+
+.discover-countdown-days { margin-right: 0.3em; }
+
+.discover-countdown-until {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.discover-countdown.is-last-day {
+  border-color: var(--accent-discover-soft);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-discover-soft), 0 0 22px 4px rgba(13, 148, 136, 0.22);
+}
+
+.discover-countdown.is-last-day .discover-countdown-label { color: var(--accent-discover-strong); }
+
+.discover-countdown.is-ended .discover-countdown-time {
+  font-size: var(--fs-xl);
+  color: var(--text-faint);
 }
 
 .discover-event-field[hidden] { display: none; }
@@ -1053,7 +1090,7 @@
 /* Smaller and greyed out, still clickable. The pin is 24px instead of 34px, placed so
    its tip stays at the marker anchor (20, 44): no transform, which the hover, selected
    and drop-in rules already use. After the events rules, so a traveler's event is grey
-   too (only its last-day highlight, which is more specific, still shows). */
+   too (only its last-day glow, which is more specific, still shows). */
 .discover-pin.is-unverified {
   --cat: #9ca3af;
   left: 8px;

@@ -1,7 +1,8 @@
 // features/session/signin.js — the sign-in pieces shared by the sign-in wall (wall.js)
-// and the account panel (account.js): the email sign-in / sign-up form, the demo
-// account list (demo mode only) and the language switch. Both call onDone() after an attempt; the caller
-// decides what to show next.
+// and the account panel (account.js): the sign-in / sign-up form and the language
+// switch. In demo mode the form also signs in to a demo account by its name (its
+// fixed seed id without the prefix: u_an → "an", u_m_kamo → "kamo") with an empty
+// password, and lists those names. Callers get onDone() after an attempt.
 
 import { setLang, getLang } from '../../core/i18n.js';
 
@@ -28,43 +29,37 @@ function nativeLanguageName(tag) {
 
 let demoAccounts = null; // cached /auth/demo-accounts result
 
-/** actions: {login(email, pw), signup(email, pw, name), switchAccount(userId)} → {authForm, demoSection, languageSection} */
+/** A demo account's sign-in name: its seed id without "u_" / "u_m_" (u_an → "an"). */
+function demoName(user) {
+  return user.id.replace(/^u_(m_)?/, '');
+}
+
+/** actions: {login(email, pw), signup(email, pw, name), switchAccount(userId)} → {authForm, languageSection} */
 export function createSignIn(ctx, actions) {
   const h = ctx.dom.h;
   const t = ctx.t;
 
-  function demoSection(onDone) {
-    const listHost = h('div', { class: 'session-accounts' }, h('p', { class: 'muted' }, t('core.loading')));
-    loadAccounts().then(function (accounts) {
-      renderAccountList(listHost, accounts, onDone);
-    }).catch(function (err) {
-      ctx.dom.clear(listHost);
-      listHost.appendChild(h('p', { class: 'muted' }, t('session.account.loadFailed')));
-      console.error(err);
-    });
-    return h('section', { class: 'session-section' },
-      h('h3', { class: 'section-title' }, t('session.account.switchTitle')),
-      h('p', { class: 'session-note' }, t('session.account.demoNote')),
-      listHost);
-  }
-
-  function authForm(onDone, initialMode) {
-    let mode = initialMode; // 'login' | 'signup'
+  /** opts: {accounts, demo} from /auth/config: email accounts exist / demo names work. */
+  function authForm(onDone, initialMode, opts) {
+    const demo = !!opts.demo;
+    let mode = opts.accounts ? initialMode : 'login'; // 'login' | 'signup'
     const name = h('input', { type: 'text', class: 'input', maxlength: 40, autocomplete: 'nickname', placeholder: t('session.auth.namePlaceholder') });
-    const email = h('input', { type: 'email', class: 'input', maxlength: 254, autocomplete: 'email', required: true, placeholder: 'you@example.com' });
-    const password = h('input', { type: 'password', class: 'input', maxlength: 72, required: true });
+    const email = h('input', { type: demo ? 'text' : 'email', class: 'input', maxlength: 254, autocomplete: demo ? 'username' : 'email',
+      autocapitalize: 'none', spellcheck: 'false', required: true, placeholder: demo ? t('session.auth.demoPlaceholder') : 'you@example.com' });
+    const password = h('input', { type: 'password', class: 'input', maxlength: 72 });
     const nameField = h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.name')), name);
     const status = h('p', { class: 'session-auth-status', role: 'status', 'aria-live': 'polite' });
     const submit = h('button', { type: 'submit', class: 'btn btn--primary btn--block' });
-    const switchBtn = h('button', { type: 'button', class: 'btn btn--ghost btn--sm', 'on:click': function () {
+    const switchBtn = opts.accounts ? h('button', { type: 'button', class: 'btn btn--ghost btn--sm', 'on:click': function () {
       mode = mode === 'login' ? 'signup' : 'login';
       render();
-    } });
+    } }) : null;
+    const hint = demo ? demoHint(email, password) : null;
     const form = h('form', { class: 'session-auth-form', novalidate: true },
       nameField,
-      h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.email')), email),
+      h('label', { class: 'field' }, h('span', { class: 'field-label' }, t(demo ? 'session.auth.emailOrDemo' : 'session.auth.email')), email),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.password')), password),
-      status, submit, switchBtn);
+      status, submit, switchBtn, hint);
 
     function render() {
       const signup = mode === 'signup';
@@ -72,7 +67,8 @@ export function createSignIn(ctx, actions) {
       password.setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
       password.placeholder = signup ? t('session.auth.passwordHint') : '';
       submit.textContent = t(signup ? 'session.auth.signUp' : 'session.auth.signIn');
-      switchBtn.textContent = t(signup ? 'session.auth.haveAccount' : 'session.auth.noAccount');
+      if (switchBtn) switchBtn.textContent = t(signup ? 'session.auth.haveAccount' : 'session.auth.noAccount');
+      if (hint) hint.hidden = signup;
       status.textContent = '';
       status.className = 'session-auth-status';
     }
@@ -88,11 +84,12 @@ export function createSignIn(ctx, actions) {
       const em = email.value.trim();
       const pw = password.value;
       const nm = name.value.trim();
-      if (!em || !pw || (signup && !nm)) return showStatus(t('session.auth.required'), 'error');
+      const asDemo = demo && !signup && em && em.indexOf('@') < 0;
+      if (!asDemo && (!em || !pw || (signup && !nm))) return showStatus(t('session.auth.required'), 'error');
       if (signup && pw.length < 8) return showStatus(t('session.auth.passwordHint'), 'error');
       submit.disabled = true;
       showStatus(t('core.loading'));
-      const done = signup ? actions.signup(em, pw, nm) : actions.login(em, pw);
+      const done = asDemo ? demoLogin(em) : signup ? actions.signup(em, pw, nm) : actions.login(em, pw);
       done.then(function (result) {
         password.value = '';
         if (result === 'confirm_email') {
@@ -120,49 +117,48 @@ export function createSignIn(ctx, actions) {
     });
   }
 
-  function renderAccountList(listHost, accounts, onDone) {
-    ctx.dom.clear(listHost);
-    const groups = [
-      { key: 'session.account.members', items: accounts.filter(function (a) { return a.account_type !== 'merchant'; }) },
-      { key: 'session.account.merchants', items: accounts.filter(function (a) { return a.account_type === 'merchant'; }) },
-    ];
-    groups.forEach(function (g) {
-      if (!g.items.length) return;
-      listHost.appendChild(h('h4', { class: 'session-group-title' }, t(g.key)));
-      listHost.appendChild(h('ul', { class: 'session-account-list' }, g.items.map(function (u) {
-        return h('li', null, accountRow(u, listHost, onDone));
-      })));
+  /** Sign in to the demo account with this name; rejects with a readable message if none. */
+  function demoLogin(nameText) {
+    const wanted = nameText.toLowerCase();
+    return loadAccounts().then(function (accounts) {
+      const user = accounts.filter(function (u) { return demoName(u) === wanted; })[0];
+      if (!user) {
+        const err = new Error(t('session.auth.demoUnknown', { name: nameText }));
+        err.status = 404;
+        throw err;
+      }
+      return actions.switchAccount(user.id);
     });
   }
 
-  function accountRow(user, listHost, onDone) {
-    const s = ctx.store.get();
-    const isCurrent = !!(s.me && s.me.id === user.id);
-    const isFriend = (s.friends || []).some(function (f) { return f.id === user.id; });
-    return h('button', {
-      type: 'button',
-      class: 'session-account-row' + (isCurrent ? ' is-current' : ''),
-      'aria-current': isCurrent ? 'true' : null,
-      disabled: isCurrent,
-      'on:click': function () { onSwitch(user, listHost, onDone); },
-    },
-      ctx.ui.avatar(user, 36),
-      h('span', { class: 'session-account-name' }, user.display_name),
-      isFriend ? h('span', { class: 'chip chip--soft' }, t('session.account.friendTag')) : null,
-      isCurrent ? h('span', { class: 'chip chip--accent' }, t('session.account.currentTag')) : null
-    );
-  }
-
-  function onSwitch(user, listHost, onDone) {
-    ctx.dom.qsa('button', listHost).forEach(function (b) { b.disabled = true; });
-    listHost.classList.add('is-busy');
-    actions.switchAccount(user.id).then(onDone, function (err) {
-      ctx.ui.toastError(err);
-      // Usable again (the wall stays and does not re-render; the panel re-renders anyway).
-      ctx.dom.qsa('button', listHost).forEach(function (b) { b.disabled = b.classList.contains('is-current'); });
-      listHost.classList.remove('is-busy');
-      onDone();
+  /** "Demo: a name below, empty password", then the names; a tap fills the field. */
+  function demoHint(email, password) {
+    const host = h('div', { class: 'session-demo' }, h('p', { class: 'session-note' }, t('session.auth.demoHint')));
+    loadAccounts().then(function (accounts) {
+      [
+        { key: 'session.account.members', items: accounts.filter(function (a) { return a.account_type !== 'merchant'; }) },
+        { key: 'session.account.merchants', items: accounts.filter(function (a) { return a.account_type === 'merchant'; }) },
+      ].forEach(function (g) {
+        if (!g.items.length) return;
+        host.appendChild(h('p', { class: 'session-demo-names' },
+          h('span', { class: 'session-group-title' }, t(g.key)),
+          g.items.map(function (u) {
+            return h('button', {
+              type: 'button',
+              class: 'session-demo-name',
+              title: u.display_name,
+              'on:click': function () {
+                email.value = demoName(u);
+                password.value = '';
+                email.focus();
+              },
+            }, demoName(u));
+          })));
+      });
+    }).catch(function (err) {
+      console.error(err); // the hint still says how; typing a name still works or explains
     });
+    return host;
   }
 
   function languageSection() {
@@ -185,5 +181,5 @@ export function createSignIn(ctx, actions) {
     );
   }
 
-  return { authForm: authForm, demoSection: demoSection, languageSection: languageSection };
+  return { authForm: authForm, languageSection: languageSection };
 }

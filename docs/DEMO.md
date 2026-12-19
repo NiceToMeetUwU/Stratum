@@ -10,7 +10,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 .\.venv\Scripts\python run.py
 ```
 
-- The story needs **demo mode**: the public site runs in production mode, where only real accounts sign in. On the sign-in screen pick **An**.
+- The story needs **demo mode** (the public site runs in it). On the sign-in screen type **an** and leave the password empty.
 
 - Open http://127.0.0.1:8000 on a phone, or in a browser's mobile view (about 375 × 812).
 - Reset right before the demo: chat messages are timed relative to when the seed ran.
@@ -69,7 +69,7 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 
 ## 6. Second cast: Ookayama, Jiyugaoka, Funabashi
 
-A second set of demo accounts lives east and south of An (ARCHITECTURE §6 "Second cast"). Switch to them from the avatar menu.
+A second set of demo accounts lives east and south of An (ARCHITECTURE §6 "Second cast"). To switch, sign out (avatar menu) and sign in with another name, e.g. **tomas** or **yui**.
 
 - As **Tomás** at preset **Tokyo · Ookayama**: you're a local (home). The chat is busy with Sam asking about Senzoku-ike and Haru answering. The hidden gem **Shimizukubo Benzaiten**, about 460 m north, is already revealed.
 - Switch to **Sam** (a stranger to Tomás) at the same preset, keep the bar on **All** and walk north to the shrine: Tomás's public capsule "If you found the waterfall" opens on the spot, with comments from Kenji and Megan.

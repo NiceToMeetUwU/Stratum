@@ -19,21 +19,18 @@ from ...features.discover.seed import insert_merchants, insert_place, insert_rev
 # (id, owner_user_id, name, category, description, lat, lng, address, created_at)
 MERCHANTS = [
     ("m_ookayama", "u_m_ookayama", "Hillside Sourdough", "food",
-     "A six-loaf-a-batch sourdough bakery halfway up Ookayama's north shopping street. The baker "
-     "came to the neighbourhood as a student, never left, and still knows which lab works late "
-     "by who buys the last walnut loaf.",
+     "Small-batch sourdough halfway up Ookayama's north shopping street. The baker came here as a student "
+     "and never left, and can tell which lab is working late by who buys the last walnut loaf.",
      35.6098, 139.6858, "3 min walk from Ookayama Station north exit, Kita-senzoku, Ota, Tokyo",
      "2025-09-01T00:00:00Z"),
     ("m_jiyugaoka", "u_m_jiyugaoka", "Sunset Lane Chestnut Atelier", "food",
-     "A chestnut-only patisserie with four seats, on a side lane off Sunset Alley. The owner grew up "
-     "in Okusawa, trained in pastry across town and came home to make one thing well: Mont Blanc, "
-     "in a different form every season.",
+     "Four-seat, chestnut-only patisserie off Sunset Alley. The owner grew up in Okusawa and makes one "
+     "thing: Mont Blanc, different every season.",
      35.6095, 139.6688, "4 min walk from Jiyugaoka Station main exit, Jiyugaoka, Meguro, Tokyo",
      "2025-09-01T00:00:00Z"),
     ("m_funabashi", "u_m_funabashi", "Ebigawa Chowder Stand", "food",
-     "A takeaway counter by the Ebi River serving chowder made with hon-binos clams from the "
-     "Sanbanze flats and Funabashi carrots. The owner's family has fished the bay for three "
-     "generations; the chowder was her own idea.",
+     "Takeaway chowder by the Ebi River: hon-binos clams from the Sanbanze flats and Funabashi carrots. "
+     "Three generations of fishers, and the chowder was her idea.",
      35.6975, 139.9895, "6 min walk from Keisei Funabashi Station, Honcho, Funabashi, Chiba",
      "2025-09-01T00:00:00Z"),
 ]
@@ -47,22 +44,20 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["spring water", "waterfall", "quiet", "shrine"],
         "created_at": "2025-09-02T00:00:00Z",
         "description": (
-            "Walk a few minutes north of the station, turn down what looks like someone's driveway and take "
-            "the stone steps into the hollow: Shimizukubo Benzaiten has a spring-fed waterfall and a little "
-            "bridge. This spring is one of the sources of Senzoku-ike, and its water once irrigated the rice "
-            "paddies that used to be here. Come in daylight, because the waterfall is switched off in the "
-            "evening. People live right above, so keep your voice down."
+            "A few minutes north of the station, down what looks like someone's driveway: stone steps, a "
+            "spring-fed waterfall and a little bridge. This spring feeds Senzoku-ike. Come in daylight, "
+            "the waterfall is switched off in the evening. People live right above, so keep it quiet."
         ),
         "reviews": [
             ("u_tomas", 5, "2026-03-14T00:40:00Z",
-             "Lived here half a year before a neighbour pointed me down these steps. A waterfall, in "
-             "Ookayama. I now take every visitor here and pretend I found it myself."),
+             "Half a year here before a neighbour pointed me down these steps. A waterfall, in Ookayama. "
+             "Now I bring every visitor and pretend I found it."),
             ("u_haru", 5, "2025-08-03T22:15:00Z",
-             "This spring feeds my pond. On the hottest mornings it's a few degrees cooler down in the "
-             "hollow. Bow at the little shrine and keep it quiet."),
+             "This spring feeds my pond. On hot mornings it's a few degrees cooler down here. Bow at the "
+             "shrine, keep it quiet."),
             ("u_sam", 4, "2025-04-05T02:10:00Z",
-             "Would have walked straight past it. Tiny, but the sound of falling water in the middle of a "
-             "residential block is worth the detour."),
+             "Would've walked right past it. Tiny, but falling water in the middle of a residential block "
+             "is worth the detour."),
         ],
     },
     {
@@ -71,19 +66,18 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["Mt. Fuji", "winter", "sunset", "free"],
         "created_at": "2025-09-03T00:00:00Z",
         "description": (
-            "The campus footbridge in front of the Health Center is officially one of the Kanto region's "
-            "hundred best places to see Mt. Fuji, and almost nobody stops on it. On a clear winter morning "
-            "Fuji floats above the rooftops to the west; at dusk it becomes a dark cut-out against an orange "
-            "sky. In summer the haze hides it. The campus is open to the public: just keep it quiet near "
-            "the labs."
+            "The campus footbridge by the Health Center is officially one of Kanto's hundred best Fuji "
+            "views, and almost nobody stops. Clear winter mornings: Fuji over the rooftops to the west. At "
+            "dusk, a silhouette against orange sky. Hidden by haze in summer. The campus is open, just "
+            "keep it quiet near the labs."
         ),
         "reviews": [
             ("u_tomas", 5, "2026-01-08T23:30:00Z",
-             "Crossed this bridge every day for three months before I looked left on a cold January "
-             "morning. Fuji, right there. Now I'm late for the lab every clear day."),
+             "Crossed this bridge every day for three months before I looked left one cold January "
+             "morning. Fuji, right there. Now I'm late to the lab every clear day."),
             ("u_haru", 4, "2025-12-20T07:50:00Z",
-             "Thirty years in this neighbourhood and I learned about this bridge from the student next "
-             "door. Winter only; in summer the haze swallows the mountain."),
+             "Thirty years here and I learned about this bridge from the student next door. Winter only, "
+             "the summer haze swallows it."),
         ],
     },
     {
@@ -92,25 +86,23 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False, "tags": ["cherry blossoms", "campus", "picnic", "spring"],
         "created_at": "2025-09-04T00:00:00Z",
         "description": (
-            "Sixteen Somei-Yoshino cherry trees planted in 1950 line the walk to the university's 1934 Main "
-            "Building, with a wooden deck running between them. In early April students eat lunch on the "
-            "deck and nap on the grassy slope, and half the neighbourhood wanders in after work. The trees "
-            "are old and have been pruned hard to keep them going, so please don't pull the branches down "
-            "for photos. Weekday mornings are calmest."
+            "Sixteen old cherry trees (planted in 1950) line the walk to the 1934 Main Building, with a "
+            "wooden deck between them. Early April, students eat lunch on the deck and half the "
+            "neighbourhood drops by after work. Please don't pull branches down for photos. Weekday "
+            "mornings are calmest."
         ),
         "reviews": [
             ("u_tomas", 5, "2026-04-02T03:20:00Z",
-             "Lunch on the deck under the blossoms, then back to the lab. Hard to complain about student "
-             "life this week."),
+             "Lunch on the deck under the blossoms, then back to the lab. Hard to complain this week."),
             ("u_sam", 5, "2025-04-05T01:45:00Z",
-             "Came on a Saturday expecting crowds and found picnic mats, a dog in a raincoat and maybe "
-             "twenty people. Much nicer than the famous spots."),
+             "Came on a Saturday expecting crowds. Found picnic mats, a dog in a raincoat and maybe twenty "
+             "people. Way nicer than the famous spots."),
             ("u_kenji", 4, "2026-04-04T05:00:00Z",
-             "Biked over from Jiyugaoka and somehow I'd never been. The old building behind the trees is "
+             "Biked over from Jiyugaoka and somehow I'd never been. That old building behind the trees is "
              "the best backdrop in Meguro."),
             ("u_megan", 4, "2026-05-09T04:00:00Z",
-             "Five weeks too late for the blossoms, but Tomás insisted on the tour. Even in green it's a "
-             "lovely walk."),
+             "Five weeks too late for the blossoms, but Tomás insisted on the tour. Still a lovely walk in "
+             "green."),
         ],
     },
     {
@@ -119,22 +111,20 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False, "tags": ["shopping street", "retro", "cheap eats", "festival"],
         "created_at": "2025-09-05T00:00:00Z",
         "description": (
-            "Ookayama's north shopping street runs about 500 metres from the station, with around 120 shops. "
-            "In the Showa years it was the neighbourhood's kitchen: butchers, fishmongers, greengrocers. "
-            "Today it's mostly places to eat, but the old guard is still here: set meals under a thousand yen, "
-            "croquettes fried to order, a summer bon-odori with a children's mikoshi. Come hungry around 6 "
-            "p.m., when the labs empty out. We're halfway up, on the left."
+            "Ookayama's north shopping street: about 500 m and 120 shops. Mostly places to eat now, but "
+            "the old guard is still here: set meals under 1,000 yen, croquettes fried to order, a summer "
+            "bon-odori. Come hungry around 6, when the labs empty out. We're halfway up on the left."
         ),
         "reviews": [
             ("u_haru", 4, "2025-07-27T10:30:00Z",
-             "When I moved here it was all fish and vegetables. Now it's ramen and curry, but the summer "
-             "bon-odori is exactly the same, and so is the butcher's croquette."),
+             "When I moved here it was fish and vegetables. Now it's ramen and curry, but the bon-odori "
+             "and the butcher's croquette haven't changed."),
             ("u_tomas", 5, "2026-02-19T10:40:00Z",
-             "The cafeteria closes at two, so this street is my dinner plan. Free extra toppings if you look "
+             "Cafeteria closes at two, so this street is my dinner plan. Free extra toppings if you look "
              "like a student. I look like a student."),
             ("u_megan", 4, "2026-05-09T05:10:00Z",
              "Came over from Funabashi to see Tomás's lab town. Smaller and gentler than our station "
-             "streets, and nobody tried to pull me into a bar."),
+             "streets, and nobody tried to drag me into a bar."),
         ],
     },
     {
@@ -143,18 +133,18 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["temple", "legend", "bamboo", "history"],
         "created_at": "2025-09-06T00:00:00Z",
         "description": (
-            "On the quiet south-east side of Senzoku-ike, an old wooden gate opens onto a bamboo-lined path. "
-            "Legend says the monk Nichiren washed his feet in the pond here (senzoku means 'washing feet') "
-            "and hung his robe on a pine. The pine you see now is the third generation; Hiroshige drew its "
-            "ancestor. Most people circling the pond never look up the lane."
+            "On the quiet south-east side of Senzoku-ike, an old wooden gate opens onto a bamboo-lined "
+            "path. Legend says Nichiren washed his feet in the pond here (senzoku means 'washing feet') "
+            "and hung his robe on a pine. Today's pine is the third generation; Hiroshige drew its "
+            "ancestor."
         ),
         "reviews": [
             ("u_haru", 5, "2025-11-15T22:20:00Z",
-             "I tell every visitor the foot-washing story and they never believe me. It's on the sign. Go "
-             "on a weekday morning, when the bamboo is the only sound."),
+             "I tell every visitor the foot-washing story and nobody believes me. It's on the sign. Go on "
+             "a weekday morning, when the bamboo is the only sound."),
             ("u_sam", 4, "2025-04-05T04:10:00Z",
-             "A hidden temple lane five minutes from a busy pond. The pine is smaller than in the print, "
-             "but so is everything in real life."),
+             "Hidden temple lane five minutes from a busy pond. The pine's smaller than in the print, but "
+             "so is everything in real life."),
         ],
     },
     # ---- Ookayama + Senzoku-ike, added by locals ----------------------------------------
@@ -163,22 +153,21 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Senzoku-ike pond loop", "lat": 35.6016, "lng": 139.6902,
         "created_at": "2025-06-01T21:30:00Z",
         "description": (
-            "A spring-fed pond with a 1.2 km loop path, about thirty minutes at a walk. Hiroshige drew it, "
-            "Katsu Kaishu loved it enough to build a villa here, and in 2019 it became Ota ward's first Tokyo "
-            "scenic site. Rowboats and swan boats go out on fine days. The best moment is sunset from the "
-            "boardwalk on the east side."
+            "Spring-fed pond with a 1.2 km loop, about thirty minutes on foot. Hiroshige drew it and Katsu "
+            "Kaishu had a villa here. Rowboats and swan boats on fine days. Best moment: sunset from the "
+            "east boardwalk."
         ),
         "reviews": [
             ("u_haru", 5, "2025-06-01T21:30:00Z",
-             "Thirty years of morning loops. Six ducklings this year; I counted them every morning until "
+             "Thirty years of morning loops. Six ducklings this year. I counted them every morning until "
              "they could fly."),
             ("u_tomas", 5, "2026-04-05T08:00:00Z",
-             "Rowed a swan boat badly under the cherry trees. The koi were unimpressed."),
+             "Rowed a swan boat badly under the cherry trees. The koi were not impressed."),
             ("u_sam", 4, "2025-04-05T06:30:00Z",
              "Lovely loop, and the sunset from the east boardwalk is everything the locals promised."),
             ("u_megan", 5, "2026-05-09T07:20:00Z",
              "Tomás timed it perfectly: sunset on the boardwalk, then the train home. Funabashi has the "
-             "sea, but we don't have this."),
+             "sea, but not this."),
         ],
     },
     {
@@ -186,14 +175,14 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Katsu Kaishu's grave by the pond", "lat": 35.6024, "lng": 139.6922,
         "created_at": "2025-09-21T01:00:00Z",
         "description": (
-            "The Edo-era statesman Katsu Kaishu built a villa on this shore and is buried here. At his wife's "
-            "request, the grave faces Mt. Fuji. The small memorial museum next door is in an old library "
-            "building, and a stone for his friend Saigo Takamori stands nearby."
+            "Katsu Kaishu built a villa on this shore and is buried here, his grave facing Mt. Fuji as his "
+            "wife asked. Small memorial museum next door, and a stone for his friend Saigo Takamori "
+            "nearby."
         ),
         "reviews": [
             ("u_haru", 4, "2025-09-21T01:00:00Z",
-             "The museum is small and good. The grave I like better: quiet, facing Fuji, a bench nearby "
-             "where I rest halfway round the loop."),
+             "The museum is small and good. I like the grave more: quiet, facing Fuji, with a bench where "
+             "I rest halfway round the loop."),
         ],
     },
     {
@@ -201,14 +190,14 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Centennial Hall, the 'robot' by the station", "lat": 35.6068, "lng": 139.6848,
         "created_at": "2025-10-18T08:30:00Z",
         "description": (
-            "Kazuo Shinohara's Centennial Hall stands by the university's main gate, topped by a silver "
-            "half-cylinder that locals call the robot or the spaceship. It houses the university museum. "
-            "The best photo is from the station exit at dusk."
+            "Kazuo Shinohara's Centennial Hall by the university's main gate, topped with a silver "
+            "half-cylinder locals call the robot. It's the university museum. Best photo from the station "
+            "exit at dusk."
         ),
         "reviews": [
             ("u_tomas", 4, "2025-10-18T08:30:00Z",
-             "First thing I saw when I came out of the station on day one. I thought it was a lab. It's "
-             "a museum. Still looks like it might take off."),
+             "First thing I saw coming out of the station on day one. Thought it was a lab. It's a museum. "
+             "Still looks ready for take-off."),
         ],
     },
     # ---- Jiyugaoka + Okusawa + Kuhonbutsu (m_jiyugaoka) ------------------------------------
@@ -218,18 +207,17 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["stone paving", "cafés", "crafts", "photo spot"],
         "created_at": "2025-09-02T00:00:00Z",
         "description": (
-            "A short lane a few minutes north of the main shops, paved in pinkish porphyry. Small cafés, "
-            "craft and ceramic shops and a florist, run mostly by first-time shop owners who chose it over "
-            "the main streets for the gentler rent and pace. We're on a side lane just off it. Late "
-            "afternoon is best, when the low sun turns the stones pink."
+            "Short lane north of the main shops, paved in pinkish stone. Small cafés, ceramics and a "
+            "florist, mostly run by first-time shop owners. We're on a side lane just off it. Best in late "
+            "afternoon, when the stones turn pink."
         ),
         "reviews": [
             ("u_kenji", 5, "2025-10-04T07:30:00Z",
-             "Grew up two streets from here. Half the shops change every few years, but the stones and the "
-             "light at five o'clock never do."),
+             "Grew up two streets away. Half the shops change every few years, but the stones and the five "
+             "o'clock light never do."),
             ("u_megan", 4, "2026-10-11T06:10:00Z",
-             "Came for the festival, escaped the crowds and found this. Quieter, prettier, and the coffee "
-             "was cheaper than by the station."),
+             "Came for the festival, escaped the crowds, found this. Quieter, prettier, and cheaper coffee "
+             "than by the station."),
             ("u_sam", 4, "2025-12-06T06:40:00Z",
              "The best street in Jiyugaoka is the one with no big names on it."),
         ],
@@ -240,18 +228,17 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["shrine", "quiet", "ginkgo", "festival"],
         "created_at": "2025-09-03T00:00:00Z",
         "description": (
-            "Jiyugaoka's guardian shrine is three minutes from the shopping streets, and the noise drops "
-            "away as soon as you pass the torii. A sacred zelkova and a big ginkgo shade the grounds, and in "
-            "early December the ginkgo drops a yellow carpet. In September the mikoshi go out through the "
-            "shopping streets. Locals cut through on the way to the station, so bow at the gate like they do."
+            "Jiyugaoka's guardian shrine, three minutes from the shops, and the noise drops the moment you "
+            "pass the torii. Big ginkgo and zelkova; in early December the ginkgo leaves a yellow carpet. "
+            "Mikoshi go out in September. Locals bow at the gate as they cut through."
         ),
         "reviews": [
             ("u_kenji", 5, "2025-09-07T02:00:00Z",
-             "Carried the mikoshi for the first time at fourteen and I still do. This is where the whole "
-             "shopping street meets once a year."),
+             "Carried the mikoshi for the first time at fourteen and I still do. The whole shopping street "
+             "meets here once a year."),
             ("u_yui", 4, "2026-12-05T01:30:00Z",
-             "Our winter ritual: the kids kick through the ginkgo leaves, I drink hot tea from a vending "
-             "machine on the steps. Five minutes from the crowds and nobody here."),
+             "Winter ritual: the kids kick through the ginkgo leaves, I drink vending-machine tea on the "
+             "steps. Five minutes from the crowds and nobody here."),
         ],
     },
     {
@@ -260,19 +247,18 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["shrine", "folklore", "festival", "goshuin"],
         "created_at": "2025-09-04T00:00:00Z",
         "description": (
-            "A straw serpent about ten metres long wraps the torii of Okusawa Shrine, and a newer one rests "
-            "inside the worship hall. On the second Saturday of September the neighbourhood carries a fresh "
-            "serpent on a four-kilometre parade through Okusawa, Midorigaoka and Kuhonbutsu; it's a Tokyo "
-            "intangible folk cultural property. The serpent goshuin stamp is a favourite with collectors. "
-            "Two minutes from Okusawa Station, five from Jiyugaoka's south exit."
+            "A ten-metre straw serpent wraps the torii of Okusawa Shrine. On the second Saturday of "
+            "September the neighbourhood parades a fresh one four kilometres through Okusawa, Midorigaoka "
+            "and Kuhonbutsu. The serpent goshuin stamp is a collectors' favourite. Two minutes from "
+            "Okusawa Station."
         ),
         "reviews": [
             ("u_yui", 5, "2026-09-12T03:10:00Z",
-             "My youngest was terrified of the snake last year and begged to walk next to it this year. We "
-             "followed the parade almost to Kuhonbutsu."),
+             "Last year my youngest was terrified of the snake. This year she begged to walk next to it. "
+             "We followed the parade almost to Kuhonbutsu."),
             ("u_kenji", 4, "2025-09-13T02:30:00Z",
-             "Everyone talks about Jiyugaoka's festivals, but the serpent parade is the oldest thing around "
-             "here, and the most fun."),
+             "Everyone talks about Jiyugaoka's festivals, but the serpent parade is the oldest thing "
+             "around here. And the most fun."),
         ],
     },
     {
@@ -281,21 +267,20 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False, "tags": ["temple", "autumn leaves", "ginkgo", "history"],
         "created_at": "2025-09-05T00:00:00Z",
         "description": (
-            "A Jodo-sect temple finished in 1698 on the site of Okusawa Castle, a ten-minute walk west along "
-            "the greenway. Three halls each hold three Amida statues, nine in all: the 'Kuhonbutsu' of the "
-            "name. They are being restored one at a time, so not every statue is on view. The grounds are "
-            "free and open early. The ginkgo turns first; the maples by the main hall are usually best in the "
-            "first week of December."
+            "Temple from 1698, ten minutes west along the greenway. Three halls with three Amida statues "
+            "each, restored one at a time, so not all are on view. Free grounds, open early. The ginkgo "
+            "turns first; the maples by the main hall are usually best in early December."
         ),
         "reviews": [
             ("u_yui", 5, "2025-12-02T02:00:00Z",
-             "Every year we bring the stroller and come home with a bag of leaves. The ginkgo was nearly "
-             "bare, but the maples by the main hall were glowing."),
+             "Every year we bring the stroller and leave with a bag of leaves. Ginkgo nearly bare, but the "
+             "maples by the main hall were glowing."),
             ("u_sam", 5, "2025-12-06T02:40:00Z",
-             "Walked over from Jiyugaoka along the greenway. Came for the leaves, stayed an hour on a bench "
-             "by the gate. Early December really is the time."),
+             "Walked over along the greenway. Came for the leaves, stayed an hour on a bench by the gate. "
+             "Early December really is the time."),
             ("u_haru", 4, "2025-12-02T01:00:00Z",
-             "Two stops from home and I'd never been in autumn. My knees like flat temples, and this is one."),
+             "Two stops from home and I'd never been in autumn. My knees like flat temples, and this is "
+             "one."),
         ],
     },
     {
@@ -304,17 +289,16 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False, "tags": ["walk", "benches", "cherry blossoms", "people watching"],
         "created_at": "2025-09-06T00:00:00Z",
         "description": (
-            "The Kuhonbutsu River was covered over in 1974 and its old course became this promenade. By the "
-            "south exit it's lined with terraces and benches where everyone sits with takeaway coffee and "
-            "sweets; past the Oimachi Line crossing it turns residential, with cherry and dogwood trees, "
-            "almost a kilometre to Kuhonbutsu. There are hardly any bins, so take your wrappers home."
+            "The old Kuhonbutsu River, covered over in 1974, is now a promenade. By the south exit it's "
+            "benches and takeaway coffee; past the Oimachi Line it turns residential, with cherry and "
+            "dogwood trees, almost a kilometre to Kuhonbutsu. Hardly any bins, take your wrappers home."
         ),
         "reviews": [
             ("u_yui", 5, "2026-04-01T00:30:00Z",
              "Stroller rush hour is 9 a.m. We nod at each other like commuters."),
             ("u_megan", 4, "2026-10-11T04:50:00Z",
-             "Sat on a bench with a chestnut tart while the festival went past. Couldn't find a bin "
-             "anywhere, so I carried my wrapper home to Funabashi."),
+             "Chestnut tart on a bench while the festival went past. Couldn't find a bin anywhere, so my "
+             "wrapper came home with me to Funabashi."),
         ],
     },
     # ---- Jiyugaoka, added by locals -------------------------------------------------------
@@ -323,16 +307,16 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Nekojarashi Park", "lat": 35.6098, "lng": 139.6595,
         "created_at": "2026-03-03T01:00:00Z",
         "description": (
-            "A grassy park with no play equipment, designed by residents in a 1994 workshop and still looked "
-            "after by them. There's a mosaic stream, a toilet building with a funny shape and olive trees. "
-            "Bring a picnic and take your rubbish home."
+            "Grassy park with no play equipment, designed by residents in 1994 and still looked after by "
+            "them. Mosaic stream, a funny-shaped toilet building, olive trees. Bring a picnic and take "
+            "your trash home."
         ),
         "reviews": [
             ("u_yui", 5, "2026-03-03T01:00:00Z",
-             "No swings, and the kids don't miss them: the mosaic stream keeps them busy for an hour. "
+             "No swings and the kids don't miss them: the mosaic stream keeps them busy for an hour. "
              "Neighbours mow the grass, so be kind to it."),
             ("u_kenji", 4, "2026-06-01T05:50:00Z",
-             "Yui's picnic spot. Quietest grass within walking distance of the station."),
+             "Yui's picnic spot. Quietest grass near the station."),
         ],
     },
     {
@@ -340,14 +324,13 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Hikari-gai arcade", "lat": 35.6093, "lng": 139.6697,
         "created_at": "2025-10-04T03:00:00Z",
         "description": (
-            "A covered Showa-era arcade from 1948, one minute from the station along the Toyoko Line tracks. "
-            "Small independent shops, some in the same family for generations. Good on rainy days. Most "
-            "shops close on Wednesdays."
+            "Covered Showa-era arcade from 1948, a minute from the station along the Toyoko Line. Small "
+            "family shops, some there for generations. Good on rainy days. Most shops close on Wednesdays."
         ),
         "reviews": [
             ("u_kenji", 5, "2025-10-04T03:00:00Z",
              "My grandfather opened our rice shop here. The buildings are old and everyone argues about "
-             "the future, but come and see it as it is."),
+             "what's next, but come and see it as it is."),
             ("u_tomas", 4, "2026-06-20T07:00:00Z",
              "I come all the way from Ookayama for rice and gossip. Both excellent."),
         ],
@@ -359,22 +342,21 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False, "tags": ["shrine", "lighthouse", "history", "festival"],
         "created_at": "2025-09-02T00:00:00Z",
         "description": (
-            "Funabashi Daijingu is the city's oldest shrine, ten minutes east of Keisei Funabashi. In the "
-            "grounds stands the Tōmyōdai, a wooden lighthouse from 1880: two Japanese-style floors with a "
-            "Western-style lamp room on top. Boats steered by it until 1895, and today it's lit once a year, "
-            "at the January coming-of-age festival. Look for the shrine to the boat spirits: Funabashi was a "
-            "fishing town long before it was a commuter town."
+            "Funabashi Daijingu, the city's oldest shrine, ten minutes east of Keisei Funabashi. In the "
+            "grounds: a wooden lighthouse from 1880, lit once a year at the January coming-of-age "
+            "festival. Look for the shrine to the boat spirits. This was a fishing town long before it was "
+            "a commuter town."
         ),
         "reviews": [
             ("u_aoi", 5, "2026-01-12T09:30:00Z",
-             "My grandfather claimed he steered home by this light. Every January when they light it, the "
-             "whole fishing co-op turns up."),
+             "Grandpa claimed he steered home by this light. Every January when they light it, the whole "
+             "fishing co-op shows up."),
             ("u_megan", 4, "2025-10-20T03:00:00Z",
              "Stumbled into the October festival. There was sumo. At a shrine. In my neighbourhood. Nobody "
-             "had told me."),
+             "told me."),
             ("u_tomas", 4, "2026-05-03T07:40:00Z",
-             "Detour on the way back from clam digging. A wooden lighthouse in the middle of a shrine. "
-             "Funabashi keeps surprising me."),
+             "Detour on the way back from clam digging. A wooden lighthouse inside a shrine. Funabashi "
+             "keeps surprising me."),
         ],
     },
     {
@@ -383,18 +365,16 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["history", "river walk", "bridges", "Edo"],
         "created_at": "2025-09-03T00:00:00Z",
         "description": (
-            "Funabashi means 'boat bridge': boats were once lined up across the Ebi River so travellers could "
-            "cross. A stone by the Ebigawa Bridge on Honcho-dori marks the spot, and each of the dozen or so "
-            "small bridges along the river has its own relief or statue, so kids here do a 'bridge hunt'. This "
-            "was the heart of Funabashi-juku, an old post town on the road to Narita. Our stand is a minute "
-            "upstream."
+            "Funabashi means 'boat bridge': boats were lined up across the Ebi River so travellers could "
+            "cross. A stone by Ebigawa Bridge marks the spot, and every little bridge along the river has "
+            "its own statue, so kids here do a 'bridge hunt'. Our stand is a minute upstream."
         ),
         "reviews": [
             ("u_megan", 5, "2026-03-21T05:00:00Z",
              "Did the bridge hunt with my Saturday class. Every bridge has a statue, and one very proud "
              "ten-year-old found them all first."),
             ("u_daichi", 4, "2026-03-29T01:00:00Z",
-             "Lived here ten years before I knew the city was named after a row of boats."),
+             "Ten years here before I knew the city was named after a row of boats."),
         ],
     },
     {
@@ -403,21 +383,20 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["market", "breakfast", "seafood", "early morning"],
         "created_at": "2025-09-04T00:00:00Z",
         "description": (
-            "Funabashi's wholesale market is mainly for trade buyers, but the canteens inside open around five "
-            "in the morning and anyone can eat there: rice bowls piled with whatever came in overnight, miso "
-            "soup, a pot of tea. Aim for 8 to 10 a.m., once the buyers have gone. Every other month the "
-            "market opens its doors for a public market day, and half the city queues for it. Fifteen "
-            "minutes on foot from the station along the Ebi River."
+            "The wholesale market is for trade buyers, but anyone can eat at the canteens inside from "
+            "about 5 a.m.: rice bowls piled with whatever came in overnight. Aim for 8 to 10, once the "
+            "buyers are gone. Every other month there's a public market day. Fifteen minutes from the "
+            "station along the Ebi River."
         ),
         "reviews": [
             ("u_aoi", 5, "2026-06-14T23:30:00Z",
              "The fish in these bowls went past our boat a few hours earlier. Come after the buyers leave "
-             "and the cooks have time to talk."),
+             "and the cooks have time to chat."),
             ("u_sam", 5, "2026-04-28T23:10:00Z",
-             "Seafood bowl at 8 a.m. next to men in rubber boots. Best breakfast I've had east of the "
-             "Sumida River."),
+             "Seafood bowl at 8 a.m. next to guys in rubber boots. Best breakfast I've had east of the "
+             "Sumida."),
             ("u_daichi", 4, "2025-11-08T23:40:00Z",
-             "My Saturday reward after a week on the Tozai Line. Go to a public market day once, but bring "
+             "My Saturday reward after a week on the Tozai Line. Try a public market day once, but bring "
              "patience."),
         ],
     },
@@ -427,18 +406,18 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["fishing", "harbour", "nori", "sea bass"],
         "created_at": "2025-09-05T00:00:00Z",
         "description": (
-            "Funabashi still has a working harbour. On winter mornings the nori farmers head out into the "
-            "freezing bay before six; only a handful of families still farm nori. The port is proud of its "
-            "sea bass, and the fishers' own shop sells the day's catch, but call ahead: if the sea was rough, "
-            "there's nothing to sell. Watch the boats come in from the quay and stay out of the forklifts' way."
+            "Yes, Funabashi still has a working port. On winter mornings the last few nori families head "
+            "out before six. The port is proud of its sea bass, and the fishers' own shop sells the day's "
+            "catch, but call ahead: rough sea, nothing to sell. Watch the boats from the quay and stay out "
+            "of the forklifts' way."
         ),
         "reviews": [
             ("u_aoi", 5, "2025-12-14T21:30:00Z",
-             "Our boat leaves at 5:40 in nori season. If you see someone on the quay waving with a "
-             "thermos, that's my mother."),
+             "Our boat leaves at 5:40 in nori season. Someone on the quay waving a thermos? That's my "
+             "mother."),
             ("u_megan", 4, "2026-02-28T01:00:00Z",
-             "My students told me I live in a fishing town. I didn't believe them until I walked down here "
-             "on a Saturday morning."),
+             "My students told me I live in a fishing town. Didn't believe them until I walked down here "
+             "one Saturday morning."),
         ],
     },
     {
@@ -447,17 +426,15 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False, "tags": ["clam digging", "tidal flat", "birdwatching", "Mt. Fuji"],
         "created_at": "2025-09-06T00:00:00Z",
         "description": (
-            "The closest tidal flat to central Tokyo where you can dig for clams. In 2026 the season ran from "
-            "mid-April to the end of May. Tickets come only from 7-Eleven machines, you pay for what you dig "
-            "by weight, and the hours follow the tide, so check the day before. Most of what you'll find are "
-            "hon-binos clams, the city's adopted specialty. Out of season it's a birdwatching spot, and on "
-            "clear winter days Mt. Fuji stands across the bay. Take the bus from Keisei Funabashi: it's not a "
-            "walk."
+            "The closest clam-digging flats to central Tokyo. In 2026 the season ran mid-April to the end "
+            "of May. Tickets only from 7-Eleven machines, you pay by weight, and the hours follow the "
+            "tide. Mostly hon-binos clams. Off season it's birds, and Fuji across the bay on clear winter "
+            "days. Take the bus from Keisei Funabashi, it's not a walk."
         ),
         "reviews": [
             ("u_tomas", 5, "2026-05-03T05:30:00Z",
-             "Took Megan's advice, bought the tickets at a 7-Eleven the week before, dug for two hours and "
-             "came home with a kilo of clams and a sunburn. Worth the bus."),
+             "Took Megan's advice and got tickets at a 7-Eleven the week before. Two hours of digging, a "
+             "kilo of clams and a sunburn. Worth the bus."),
             ("u_megan", 5, "2026-05-03T06:00:00Z",
              "Bring a bucket, a hat and a friend who doesn't mind mud. Tomás did not know he minded mud."),
             ("u_aoi", 4, "2026-01-25T02:30:00Z",
@@ -470,16 +447,15 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True, "tags": ["history", "WWII", "map oddity", "park"],
         "created_at": "2025-09-07T00:00:00Z",
         "description": (
-            "Open a map and look north-west of the station: the road around Gyoda Park is a perfect circle. "
-            "It traces the Imperial Navy's wireless station, built in 1915, whose tall tower sent the coded "
-            "order that started the attack on Pearl Harbor. The towers came down in 1971 and only a memorial "
-            "stone remains. On foot it's just a park and a housing estate, which is exactly what makes it "
-            "strange."
+            "Look at a map: the road around Gyoda Park is a perfect circle. It traces a 1915 navy radio "
+            "station whose tower sent the coded order that started the attack on Pearl Harbor. The towers "
+            "came down in 1971 and only a memorial stone is left. On foot it's just a park and flats, "
+            "which makes it stranger."
         ),
         "reviews": [
             ("u_daichi", 5, "2026-08-15T00:30:00Z",
-             "Walked the whole circle on the anniversary. Ordinary flats, an ordinary playground, and then "
-             "the memorial stone. Quietly unsettling."),
+             "Walked the whole circle on the anniversary. Ordinary flats, an ordinary playground, then the "
+             "memorial stone. Quietly unsettling."),
             ("u_megan", 4, "2026-02-08T04:00:00Z",
              "Used it for a map lesson. Half my students had lived inside the circle all their lives and "
              "never noticed."),
@@ -491,15 +467,15 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Ebigawa riverside path", "lat": 35.7084, "lng": 139.9980,
         "created_at": "2025-10-20T05:00:00Z",
         "description": (
-            "Paths on both banks of the Ebi River, lined with hundreds of cherry trees that are lit up in "
-            "late March. The rest of the year it's joggers, dog walkers and herons."
+            "Paths on both banks of the Ebi River, with hundreds of cherry trees lit up in late March. The "
+            "rest of the year: joggers, dog walkers, herons."
         ),
         "reviews": [
             ("u_megan", 5, "2025-10-20T05:00:00Z",
-             "My running route. In blossom season it's packed; in October it's me, a heron and a man who "
-             "walks his cat on a lead."),
+             "My running route. Packed in blossom season; in October it's me, a heron and a man walking "
+             "his cat on a lead."),
             ("u_aoi", 4, "2026-06-15T00:30:00Z",
-             "Walk it upstream from the market after breakfast. Flat, shady, and nobody's in a hurry."),
+             "Walk it upstream from the market after breakfast. Flat, shady, nobody's in a hurry."),
         ],
     },
     {
@@ -507,13 +483,12 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Nishi-Funabashi Kinrin Park", "lat": 35.7049, "lng": 139.9656,
         "created_at": "2026-02-01T01:00:00Z",
         "description": (
-            "A neighbourhood park five minutes from Nishi-Funabashi's north exit, right beside the Sobu "
-            "Line. Lots of play equipment, cherry trees in spring, and trains every few minutes."
+            "Neighbourhood park five minutes from Nishi-Funabashi's north exit, right by the Sobu Line. "
+            "Lots of play equipment, cherries in spring, trains every few minutes."
         ),
         "reviews": [
             ("u_daichi", 4, "2026-02-01T01:00:00Z",
-             "Weekday me rides these trains; weekend me sits here and watches them. Good hanami spot "
-             "without the crowds."),
+             "Weekday me rides these trains, weekend me sits here watching them. Good hanami, no crowds."),
         ],
     },
     {
@@ -521,17 +496,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Nakayama Hokekyo-ji", "lat": 35.7203, "lng": 139.9482,
         "created_at": "2026-02-01T05:00:00Z",
         "description": (
-            "A head temple of the Nichiren school, up a stone-paved approach from Keisei Nakayama Station, "
-            "with a vermilion five-storey pagoda. From November 1 to February 10 its monks keep a hundred-day "
-            "winter austerity: you may hear the water-purification chanting. Be quiet and respectful."
+            "Head temple of the Nichiren school, up a stone approach from Keisei Nakayama, with a "
+            "vermilion five-storey pagoda. From November 1 to February 10 the monks do a hundred-day "
+            "winter austerity, and you may hear the cold-water chanting. Be quiet and respectful."
         ),
         "reviews": [
             ("u_daichi", 5, "2026-02-01T05:00:00Z",
              "Heard the monks' cold-water chanting through the wall on a freezing February morning. Ten "
              "minutes from my flat and it felt like another century."),
             ("u_megan", 4, "2026-07-04T03:00:00Z",
-             "Daichi's tip. The pagoda against a summer sky is ridiculous, and the approach has a great "
-             "old sweets shop."),
+             "Daichi's tip. The pagoda against a summer sky is ridiculous, and there's a great old sweets "
+             "shop on the approach."),
         ],
     },
 ]
@@ -539,24 +514,23 @@ PLACES: List[Dict[str, Any]] = [
 # Trips: reviews on existing places (discover seed). (place_id, user_id, rating, created_at, body)
 EXTRA_REVIEWS = [
     ("plc_fushimi_backtrail", "u_tomas", 5, "2025-11-22T04:30:00Z",
-     "Went down the back way like the tip said and had the whole forest to myself. Better than the famous "
-     "tunnel, and I'd walked the famous tunnel twice."),
+     "Took the back way like the tip said and had the whole forest to myself. Better than the famous "
+     "tunnel, and I'd done the tunnel twice."),
     ("plc_fushimi_okusha", "u_tomas", 4, "2025-11-22T01:00:00Z",
-     "Lifted the stone, guessed wrong, lifted it again. The wish is between me and the stone."),
+     "Lifted the stone, guessed wrong, lifted it again. The wish stays between me and the stone."),
     ("plc_fushimi_tofukuji", "u_tomas", 5, "2025-11-23T01:20:00Z",
-     "Late November and the maple valley under the bridge was red all the way down. Get there right at "
-     "opening, it filled up by ten."),
+     "Late November, the maple valley red all the way down. Go right at opening, it was full by ten."),
     ("plc_kamo_masugata", "u_kenji", 5, "2026-02-24T04:00:00Z",
      "Shopkeeper's kid from a Tokyo arcade, comparing notes. Same worries, same regulars, better rice "
-     "crackers. I could have stayed all day."),
+     "crackers. Could've stayed all day."),
     ("plc_nishi_tenjin", "u_kenji", 5, "2026-02-25T01:30:00Z",
-     "Came on the 25th for the market and the plum blossoms were out too. Bought my mother a secondhand "
-     "kimono sash and ate my way along every stall."),
+     "Came on the 25th for the market and the plums were out too. Got my mother a secondhand kimono sash "
+     "and ate my way down every stall."),
     ("plc_ono_ferry", "u_megan", 5, "2025-10-10T23:30:00Z",
-     "Wheeled my bike on with the commuters, paid with a coin, was across before I'd finished my coffee. "
-     "Best start to a cycling day."),
+     "Wheeled my bike on with the commuters, paid with a coin, across before I'd finished my coffee. Best "
+     "start to a ride."),
     ("plc_ono_nekonohosomichi", "u_megan", 4, "2025-10-12T01:30:00Z",
-     "Counted eleven cats. My legs, still recovering from the day before on the bike, counted every step."),
+     "Counted eleven cats. My legs, still wrecked from the bike the day before, counted every step."),
 ]
 
 

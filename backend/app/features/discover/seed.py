@@ -33,27 +33,22 @@ def photo_url(place_id: str) -> str:
 # (id, owner_user_id, name, category, description, lat, lng, address)
 MERCHANTS = [
     ("m_kamo", "u_m_kamo", "Kamo Pour-Over Coffee", "cafe",
-     "A six-seat pour-over coffee bar right by the Kamo River delta in Demachiyanagi. "
-     "The owner walks the riverbank every morning at dawn and knows the rhythm of this "
-     "neighborhood better than anyone.",
+     "Six-seat pour-over bar by the Kamo delta. The owner walks the riverbank every morning at dawn.",
      35.0295, 135.7712, "3 min walk from Demachiyanagi Station, Sakyo Ward, Kyoto"),
     ("m_nishijin", "u_m_nishijin", "Nishijin Machiya Tea House", "cafe",
-     "A tea house in a hundred-year-old Nishijin weaver's townhouse. The owner's family "
-     "has lived in Nishijin for four generations and knows every lane where you can "
-     "still hear the looms clacking.",
+     "Tea house in a 100-year-old weaver's townhouse. Four generations in Nishijin, and we know every lane "
+     "where the looms still clack.",
      35.0338, 135.7478, "Down a side lane near Imadegawa-Omiya, Kamigyo Ward, Kyoto"),
     ("m_onomichi", "u_m_onomichi", "Onomichi Slope Books", "shop",
-     "A secondhand bookshop halfway up Mt. Senkoji, where the shop cats patrol the "
-     "shelves. The owner has been climbing Onomichi's slopes for twenty years.",
+     "Secondhand books halfway up Mt. Senkoji. The shop cats run the place.",
      34.4093, 133.2046, "Midway up the Mt. Senkoji slope, Onomichi, Hiroshima"),
     ("m_shimokita", "u_m_shimokita", "Shimokita Vintage & Vinyl", "shop",
-     "A tiny vintage clothing and vinyl shop tucked down a Shimokitazawa lane. The owner "
-     "is Setagaya born and bred, and spends most evenings at the little live houses nearby.",
+     "Tiny vintage and vinyl shop down a Shimokita lane. Setagaya born, most nights at the little live "
+     "houses.",
      35.6612, 139.6680, "4 min walk from Shimokitazawa Station West Exit, Kitazawa, Setagaya, Tokyo"),
     ("m_fushimi", "u_m_fushimi", "Inari Lane Sake Kitchen", "food",
-     "A seven-seat counter kitchen one lane west of the Fushimi Inari approach, pouring sake from "
-     "the Fushimi breweries alongside small seasonal plates. The owner grew up in the lanes below the "
-     "mountain and has climbed it more times than he can count.",
+     "Seven-seat counter one lane west of the Inari approach: Fushimi sake and small seasonal plates. The "
+     "owner grew up below the mountain.",
      34.9668, 135.7703, "1 min walk from JR Inari Station, Fukakusa, Fushimi Ward, Kyoto"),
 ]
 
@@ -66,25 +61,22 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["early morning", "free", "family", "photo spot"], "created_at": "2023-03-01T00:00:00Z",
         "description": (
-            "This is where the Kamogawa and Takano rivers meet to become the Kamo River, and that row of "
-            "turtle- and plover-shaped stepping stones is where we all grew up hopping across. "
-            "Come before 7 a.m.: there's mist on the water, herons hunting breakfast in the shallows, and "
-            "the only other people on the delta are joggers. The day after heavy rain the water runs over "
-            "the stones, so take the bridge instead. Grab a coffee to go and sit on the grass at the very "
-            "tip of the delta: that's a local's morning."
+            "Where the Kamo and Takano rivers meet. Hop across on the turtle stones (after heavy rain, "
+            "take the bridge). Come before 7: mist, herons, just a few joggers. Coffee on the grass at the "
+            "tip of the delta is a proper local morning."
         ),
         "reviews": [
             ("u_mika", 5, "2024-05-12T22:10:00Z",
-             "I've been hopping these stones since primary school and I still come and sit here every week. "
-             "Early morning really is the best: hardly any people, lots of birds."),
+             "Been hopping these since primary school and I still come most weeks. Early morning is best: "
+             "no people, lots of birds."),
             ("u_jay", 5, "2023-11-20T01:50:00Z",
-             "Walked down from Shimogamo Shrine mid-morning and the mist still hadn't quite lifted. "
-             "Crossed the whole row of turtles on my own and got strangely emotional."),
+             "Walked down from Shimogamo and the mist was still on the water. Crossed every turtle on my "
+             "own and got weirdly emotional."),
             ("u_leo", 4, "2025-08-03T09:20:00Z",
-             "Fun little stones! Afternoon was crowded with kids, come early like the tip says."),
+             "Fun stones! Packed with kids in the afternoon, so come early like the tip says."),
             ("u_an", 5, "2025-10-26T00:05:00Z",
-             "Sat at the tip of the delta with a coffee, watching two rivers become one. "
-             "Finally I get why people in Kyoto love the Kamo River so much."),
+             "Coffee at the tip of the delta, two rivers turning into one. Now I get why Kyoto loves this "
+             "river."),
         ],
     },
     {
@@ -93,23 +85,18 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["forest bathing", "World Heritage", "free"], "created_at": "2023-03-02T00:00:00Z",
         "description": (
-            "Tadasu no Mori is a primeval forest that has survived since the Heian period, and in summer the "
-            "old trees along the approach keep it several degrees cooler than the city. Most visitors rush "
-            "straight to the main hall; we suggest starting at Kawai Shrine at the southern end and wandering "
-            "north slowly, listening to the Semi-no-Ogawa stream. Around the Day of the Ox in July, the "
-            "Mitarashi Festival lets you wade barefoot into the icy pond for good health: it's how Kyoto "
-            "people beat the heat. Neighbors often do their morning exercises among the trees, so tread softly."
+            "Ancient forest on the way to Shimogamo Shrine, a few degrees cooler in summer. Start at Kawai "
+            "Shrine in the south and wander north along the stream. In July the Mitarashi Festival has "
+            "everyone wading barefoot in the icy pond."
         ),
         "reviews": [
             ("u_mika", 5, "2024-07-25T01:30:00Z",
-             "I wade in at the Mitarashi Festival every year. My feet go numb with cold, but it keeps me "
-             "going for the whole summer."),
+             "I wade in at Mitarashi every year. Feet go numb, summer gets easier."),
             ("u_jay", 4, "2023-11-20T00:50:00Z",
-             "The autumn leaves on the approach were beautiful. I walked in from the south like the tip "
-             "said, and it got quieter with every step."),
+             "Gorgeous autumn colours. Walked in from the south like the tip said and it got quieter with "
+             "every step."),
             ("u_an", 5, "2025-10-26T02:40:00Z",
-             "So much cooler inside the forest, and the stream is so soothing. "
-             "I had no idea a place like this existed in the middle of the city."),
+             "So much cooler under the trees. Can't believe this is in the middle of the city."),
         ],
     },
     {
@@ -117,21 +104,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Demachi Masugata Shopping Street", "lat": 35.0302, "lng": 135.7688, "hidden_gem": True,
         "tags": ["shopping street", "local life", "rainy day"], "created_at": "2023-03-03T00:00:00Z",
         "description": (
-            "This old covered arcade is the neighborhood's kitchen: a tofu maker, dried-goods shops, mackerel "
-            "sushi, secondhand books, and a fishmonger covered in handwritten signs. It's liveliest around "
-            "4 p.m., when grandmas push their shopping trolleys and chat their way down the street. "
-            "Especially pleasant on a rainy day. Give the shopkeepers a nod before you take photos, and buy a "
-            "small bag of pickles to take home: it says Kyoto better than any souvenir."
+            "Old covered arcade: tofu, pickles, mackerel sushi, a fishmonger with handwritten signs. "
+            "Liveliest around 4 p.m., great on a rainy day. Nod before you take photos, and take home some "
+            "pickles."
         ),
         "reviews": [
             ("u_mika", 4, "2025-02-08T07:20:00Z",
-             "Half of what ends up on my dinner table comes from here. The fishmonger will tell you exactly "
-             "how to cook what you buy."),
+             "Half my dinners start here. The fishmonger tells you exactly how to cook what you buy."),
             ("u_leo", 5, "2025-08-03T06:00:00Z",
-             "Rainy day saver. Bought pickles and the shop lady explained each one."),
+             "Saved a rainy day. The pickle lady explained every single one."),
             ("u_an", 4, "2025-10-25T07:45:00Z",
-             "A shopping street full of everyday life. They were so generous with the pickle samples, "
-             "and I was still missing them back in Tokyo."),
+             "So much everyday life. Generous pickle samples, and I missed them back in Tokyo."),
         ],
     },
     {
@@ -139,21 +122,16 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Koharu Shokudo by the delta", "lat": 35.0287, "lng": 135.7702, "hidden_gem": True,
         "tags": ["set meals", "lunch", "cash only"], "created_at": "2023-03-04T00:00:00Z",
         "description": (
-            "A family-run diner with a single long counter. Every morning the owner sees what fish came into "
-            "the market before deciding the day's set meal. Order the grilled fish of the day with a bowl of "
-            "miso soup heaped with Kujo green onions; your first rice refill is free. Doors open at 11:30, and "
-            "office workers pour in after noon, so come early if you want to take your time. Cash only. When "
-            "you finish, slide your dishes to the edge of the counter: it's the house custom."
+            "Family-run counter diner. Get the grilled fish of the day; the miso soup comes loaded with "
+            "Kujo onions and the first rice refill is free. Opens 11:30, packed after noon. Cash only."
         ),
         "reviews": [
             ("u_mika", 5, "2024-11-02T03:00:00Z",
-             "Her grilled mackerel is the best in Kyoto as far as I'm concerned, and it hasn't changed in "
-             "ten years."),
+             "Best grilled mackerel in Kyoto. Hasn't changed in ten years."),
             ("u_jay", 4, "2023-11-20T02:45:00Z",
-             "Exactly the kind of place you need when traveling solo. The counter is relaxed and the miso "
-             "soup is lovely."),
+             "Perfect when you're traveling solo. Relaxed counter, lovely miso soup."),
             ("u_leo", 3, "2025-08-03T03:40:00Z",
-             "Tasty and cheap, but the wait after noon was long. Go before 12."),
+             "Tasty and cheap, but a long wait after noon. Go before 12."),
         ],
     },
     {
@@ -162,21 +140,16 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["cherry blossoms", "walking", "cycling"], "created_at": "2023-03-05T00:00:00Z",
         "description": (
-            "While everyone crams onto the Philosopher's Path, Kyoto locals quietly slip off to the Takano "
-            "River. Walk north along the east bank from the delta for about 15 minutes and you'll find "
-            "Somei-Yoshino and weeping cherries on both banks with barely a crowd in sight. Early April "
-            "evenings are the most beautiful, when the sunset tints the blossoms a soft orange. This "
-            "embankment is also the locals' cycling commute, so keep to the side when you stroll and leave "
-            "the middle for bikes."
+            "Locals skip the Philosopher's Path and come here. Walk 15 minutes north up the east bank: "
+            "cherries on both sides, hardly anyone around. Early April evenings are the best. It's a bike "
+            "commute too, so keep to the side."
         ),
         "reviews": [
             ("u_mika", 5, "2025-04-04T09:10:00Z",
-             "This is where Kyoto people actually go for hanami! Bring a bento and sit by the river, "
-             "it's never crowded."),
+             "Where Kyoto people actually do hanami! Bring a bento, sit by the water, never crowded."),
             ("u_an", 4, "2025-10-26T01:00:00Z",
-             "A cool October morning walk: the river was so clear I could count the pebbles, and the first "
-             "cherry leaves were turning orange. Mika keeps talking about the blossoms here, so I'm coming "
-             "back in April. Lots of bikes though, so stay alert."),
+             "October, so no blossoms, but the river was crystal clear and the cherry leaves were turning. "
+             "Mika won't stop talking about April, so I'll be back. Watch out for bikes."),
         ],
     },
     {
@@ -184,19 +157,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Yoakari standing bar on Imadegawa", "lat": 35.0293, "lng": 135.7680, "hidden_gem": True,
         "tags": ["standing bar", "sake", "solo friendly"], "created_at": "2023-03-06T00:00:00Z",
         "description": (
-            "A standing bar down a lane off Imadegawa-dori with room for just eight people. The chalkboard "
-            "changes daily with local sake from Fushimi and Shiga. Start with the three-glass tasting flight "
-            "of the day, then add a plate of oden daikon. The regulars love chatting with travelers, but "
-            "please don't take loud phone calls inside. Open until 11 p.m., closed Mondays."
+            "Eight-person standing bar off Imadegawa. Start with the three-glass sake flight and some oden "
+            "daikon. Regulars love a chat, just no loud phone calls. Open till 11, closed Mondays."
         ),
         "reviews": [
             ("u_mika", 4, "2025-06-14T12:30:00Z",
-             "My after-work ritual. The owner's sake picks have never let me down."),
+             "My after-work stop. Never had a bad pick from the owner."),
             ("u_jay", 5, "2023-11-19T11:40:00Z",
-             "The man next to me bought me a glass and we talked for an hour in my broken Japanese. "
-             "Best night of the whole trip."),
+             "The guy next to me bought me a glass and we talked for an hour in my bad Japanese. Best "
+             "night of the trip."),
             ("u_leo", 4, "2025-08-02T12:10:00Z",
-             "Tiny standing bar, great sake flight. Locals were super friendly."),
+             "Tiny bar, great sake flight, super friendly locals."),
         ],
     },
     {
@@ -205,19 +176,15 @@ PLACES: List[Dict[str, Any]] = [
         "lng": 135.7618, "hidden_gem": False,
         "tags": ["cherry blossoms", "free", "picnic", "early spring"], "created_at": "2023-03-07T00:00:00Z",
         "description": (
-            "Fifteen minutes' walk west over the Kamo River, in the north part of the Kyoto Gyoen park, a "
-            "group of old weeping cherries leans over a small pond where a noble family's mansion once stood. "
-            "They bloom earlier than the Somei-Yoshino, usually in late March, so this is where Kyoto people "
-            "have their first hanami of the year. Come at 8 a.m. on a weekday, when it's just photographers "
-            "and morning walkers, and look for the branches reflected in the pond. The gravel paths are wide "
-            "and flat, fine for strollers. Bring your own picnic and take everything home with you."
+            "Old weeping cherries over a pond in the north of Kyoto Gyoen. They bloom in late March, "
+            "before everything else, so it's our first hanami of the year. Come at 8 on a weekday. Flat "
+            "paths, fine for strollers."
         ),
         "reviews": [
             ("u_mika", 5, "2025-03-24T23:30:00Z",
-             "My first hanami every year. When these are in full bloom I know the Takano River cherries are "
-             "about a week away."),
+             "My first hanami every year. When these peak, the Takano River ones are a week away."),
             ("u_leo", 4, "2026-03-27T01:00:00Z",
-             "Came early on a weekday as suggested. Lots of photographers but still calm. Beautiful "
+             "Came early on a weekday as suggested. Lots of photographers but still calm. Great "
              "reflections in the pond."),
         ],
     },
@@ -226,24 +193,18 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Shokokuji's quiet pine grounds", "lat": 35.0328, "lng": 135.7619, "hidden_gem": True,
         "tags": ["zen temple", "quiet", "free grounds"], "created_at": "2023-03-08T00:00:00Z",
         "description": (
-            "Just north of Imadegawa-dori, behind Doshisha University, Shokokuji is a large Zen temple that "
-            "most visitors walk straight past on their way to the palace park. The grounds are free and full "
-            "of tall pines, raked gravel and long stone paths, and on a weekday afternoon you can walk from "
-            "gate to gate in near silence. The halls only open for the spring and autumn special viewings; "
-            "if you catch one, clap your hands under the painted dragon on the Dharma Hall ceiling and listen "
-            "to it 'cry' back. Otherwise just come for the quiet: it's where we go when the market street "
-            "gets too much."
+            "Big Zen temple behind Doshisha that most people walk straight past. Free grounds, tall pines, "
+            "near silence on weekdays. If the halls are open (spring and autumn), clap under the dragon on "
+            "the ceiling and listen."
         ),
         "reviews": [
             ("u_mika", 5, "2024-10-12T06:00:00Z",
-             "I cut through here on my way home from the palace park just for the quiet. Time your visit "
-             "for the autumn opening and clap under the dragon."),
+             "My shortcut home, just for the quiet. Come for the autumn opening and clap under the dragon."),
             ("u_an", 4, "2025-10-25T06:20:00Z",
-             "Mika walked me through on the way from Nishijin to her place. Pines, gravel and silence, "
-             "five minutes from a busy road."),
+             "Mika walked me through on the way back from Nishijin. Pines, gravel, silence, five minutes "
+             "off a busy road."),
             ("u_leo", 4, "2025-08-02T05:30:00Z",
-             "Shade under the pines on a 35-degree day. The halls were closed but the grounds alone were "
-             "worth it."),
+             "Shade under the pines on a 35-degree day. Halls were closed, grounds still worth it."),
         ],
     },
     {
@@ -251,23 +212,20 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Asagiri Bakery's 7 a.m. window", "lat": 35.0328, "lng": 135.7752, "hidden_gem": True,
         "tags": ["bakery", "breakfast", "takeaway", "early morning"], "created_at": "2023-03-09T00:00:00Z",
         "description": (
-            "A one-man bakery a few lanes from Demachiyanagi Station that sells through a window in the front "
-            "wall, because the shop itself is all oven. The first batch comes out at 7 a.m.: get the salted "
-            "butter roll and the white-miso and walnut loaf, and if you're lucky, the cinnamon roll spiked "
-            "with Kyoto sansho. Walk them down to the river delta with a coffee from us and you have the best "
-            "breakfast in Sakyo. Most things are gone by 11 and he closes when the shelves are empty. "
+            "One-man bakery that sells through a window. First batch at 7: get the salted butter roll and "
+            "the miso-walnut loaf, then take them to the delta with one of our coffees. Mostly gone by 11. "
             "Closed Wednesdays."
         ),
         "reviews": [
             ("u_mika", 5, "2024-09-20T22:20:00Z",
-             "I've bought the miso-walnut loaf every Saturday for years. He's started setting one aside for "
-             "me, which is the highest honor this neighborhood can give."),
+             "Miso-walnut loaf every Saturday for years. He sets one aside for me now, which is the "
+             "highest honor around here."),
             ("u_jay", 4, "2023-11-19T23:30:00Z",
-             "Found the window on my last morning in Kyoto. The miso bread was still warm; I ate half of it "
-             "before I even reached Shimogamo Shrine."),
+             "Found the window on my last morning. Miso bread still warm, half gone before I reached "
+             "Shimogamo."),
             ("u_an", 5, "2025-10-25T23:30:00Z",
-             "Mika's Saturday ritual, moved to Sunday for me. A salted butter roll and a coffee on the delta: "
-             "now I understand why she'll never move to Tokyo."),
+             "Mika's Saturday ritual, moved to Sunday for me. Butter roll and coffee on the delta. I get "
+             "why she won't move to Tokyo."),
         ],
     },
     {
@@ -276,23 +234,18 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["sento", "evening", "local life", "budget"], "created_at": "2023-03-10T00:00:00Z",
         "description": (
-            "A neighborhood public bath west of the river, with a tiled Mt. Fuji on the wall and an old radio "
-            "playing the baseball in the changing room. Entry is the standard Kyoto sento price, and towels "
-            "and soap are sold at the front desk, so you can come empty-handed. Wash properly at the low taps "
-            "before you get in, keep your towel out of the water, and tie up long hair. The cold plunge after "
-            "the hot bath is the regulars' secret. It's quietest after 9 p.m., when the grandparents have gone "
-            "home and the students haven't arrived yet."
+            "Old neighborhood sento with a tiled Mt. Fuji on the wall. Towels and soap at the desk. Wash "
+            "first, keep your towel out of the water, then hot bath and cold plunge. Quietest after 9 p.m."
         ),
         "reviews": [
             ("u_mika", 4, "2025-01-25T12:30:00Z",
-             "Winter evenings here are a Demachi institution. The lady at the desk has watched me grow up and "
-             "still tells me to dry my hair properly."),
+             "Winter evenings here are a Demachi thing. The desk lady watched me grow up and still tells "
+             "me to dry my hair."),
             ("u_an", 5, "2025-10-25T12:40:00Z",
-             "My first sento ever, with Mika as my guide. I was nervous about the rules, but everyone was "
-             "kind, and the cold plunge was amazing."),
+             "First sento ever, with Mika as my guide. Was nervous about the rules, but everyone was kind. "
+             "That cold plunge!"),
             ("u_leo", 4, "2025-08-02T13:30:00Z",
-             "After a hot day and a sake flight, the hot bath was exactly right. Nobody minded the foreigner "
-             "figuring out the taps."),
+             "Perfect after a hot day and a sake flight. Nobody minded me figuring out the taps."),
         ],
     },
     {
@@ -301,19 +254,16 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["machiya", "guesthouse", "river view"], "created_at": "2023-03-11T00:00:00Z",
         "description": (
-            "A narrow wooden townhouse on the east bank of the Kamo River with just three guest rooms, two of "
-            "them looking straight onto the water. Ask for the upstairs river room and leave the window open "
-            "a crack: you'll fall asleep to the sound of the river, which is what the name means. Breakfast "
-            "is optional and simple: rice, miso soup and pickles from the Masugata shopping street. The owner "
-            "lends out bicycles, which is how you should see this part of the city. Check-in closes at "
-            "10 p.m., and the old stairs are steep, so pack light."
+            "Three-room townhouse inn right on the river. Ask for the upstairs river room and sleep with "
+            "the window open a crack. The owner lends out bikes. Steep stairs, so pack light. Check-in "
+            "until 10 p.m."
         ),
         "reviews": [
             ("u_an", 5, "2025-10-25T22:30:00Z",
-             "Mika's flat is tiny, so she booked me in here. Woke up to the river with the window open, and "
-             "the borrowed bike made the whole trip."),
+             "Mika's flat is tiny, so she booked me in here. Woke up to the river, and the borrowed bike "
+             "made the trip."),
             ("u_leo", 4, "2025-08-02T23:30:00Z",
-             "Cozy and quiet, steep stairs. Borrowed a bike and was at the delta in two minutes."),
+             "Cozy, quiet, steep stairs. Bike to the delta in two minutes."),
         ],
     },
     # ---- Kyoto · Nishijin (m_nishijin) -----------------------------------------------
@@ -322,20 +272,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Senbon Shakado (Daihoonji Temple)", "lat": 35.0317, "lng": 135.7432, "hidden_gem": True,
         "tags": ["national treasure", "quiet", "wooden architecture"], "created_at": "2023-04-01T00:00:00Z",
         "description": (
-            "The main hall was built in 1227, making it the oldest wooden building in central Kyoto. It "
-            "miraculously survived the fires of the Onin War, and the pillars still bear sword marks from "
-            "those days, so get up close and look. Tour groups almost never come here; you can sit quietly "
-            "on the hall's veranda and let your mind wander. In early December, the Daikon-daki festival "
-            "serves steaming bowls of simmered daikon radish: it's how Nishijin welcomes winter."
+            "Main hall from 1227, the oldest wooden building in central Kyoto. Look for the sword marks on "
+            "the pillars. Hardly any tour groups. In early December, Daikon-daki: steaming bowls of "
+            "simmered daikon."
         ),
         "reviews": [
             ("u_mika", 5, "2024-12-07T02:00:00Z",
-             "I queue for Daikon-daki every year. One bowl of simmered daikon warms you right to your heart."),
+             "I queue for Daikon-daki every year. One bowl and you're warm all the way through."),
             ("u_jay", 4, "2023-11-20T04:15:00Z",
-             "It took me ages to find the sword marks on the pillars. An 800-year-old building, just "
-             "sitting quietly in a back street."),
+             "Took me ages to find the sword marks. 800 years old, just sitting in a back street."),
             ("u_leo", 4, "2026-03-15T04:10:00Z",
-             "Quiet and beautiful. Almost no one there on a weekday."),
+             "Quiet and beautiful. Nobody there on a weekday."),
         ],
     },
     {
@@ -343,21 +290,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Kamishichiken's stone lanes at dusk", "lat": 35.0283, "lng": 135.7408, "hidden_gem": True,
         "tags": ["geisha district", "dusk", "photo etiquette"], "created_at": "2023-04-02T00:00:00Z",
         "description": (
-            "Kamishichiken is Kyoto's oldest geisha district, and far quieter than Gion. Around 5:30 p.m. the "
-            "teahouses light their lanterns and sprinkle water by the doors, and the stone paving starts to "
-            "shimmer. If you meet a geiko on her way to an engagement, smile and step aside; never chase her "
-            "for photos or block her path. That is the single most important rule on this street. The summer "
-            "beer garden is a rare chance for anyone to step inside a teahouse."
+            "Kyoto's oldest geisha district, much quieter than Gion. Lanterns go on around 5:30. If you "
+            "meet a geiko, smile and step aside. Never chase anyone for photos. In summer the teahouse "
+            "beer garden is open to everyone."
         ),
         "reviews": [
             ("u_mika", 5, "2025-07-19T10:00:00Z",
-             "The summer beer garden is a must every year. Drinking beer in a teahouse garden is our "
-             "little Kyoto luxury."),
+             "Summer beer garden, every year. Beer in a teahouse garden is our little luxury."),
             ("u_an", 4, "2025-10-25T09:00:00Z",
-             "The moment the lanterns came on at dusk was gorgeous, and everyone on the street lowered "
-             "their voices without a word."),
+             "The lanterns came on at dusk and the whole street went quiet without anyone saying a word."),
             ("u_leo", 5, "2026-03-14T09:30:00Z",
-             "Much calmer than Gion. Please follow the etiquette tip, it matters."),
+             "Way calmer than Gion. Follow the etiquette tip, it matters."),
         ],
     },
     {
@@ -365,23 +308,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Sunset from Funaokayama", "lat": 35.0388, "lng": 135.7432, "hidden_gem": True,
         "tags": ["sunset", "free", "short hike"], "created_at": "2023-04-03T00:00:00Z",
         "description": (
-            "A little hill only 112 meters high, yet it takes in the whole city and the Higashiyama range in "
-            "one view. Climb the stone steps from Kenkun Shrine for about 10 minutes; the big rock at the top "
-            "is where high-schoolers and elderly couples have always watched the sunset. On the night of "
-            "Gozan no Okuribi on August 16 you can see several of the bonfire characters at once, but come "
-            "very early to claim a spot. There are no lights on the path, so bring a flashlight for the walk "
-            "down after dark."
+            "A 112 m hill with the whole city in view. Ten minutes up the steps from Kenkun Shrine; the "
+            "big rock at the top is the sunset spot. On August 16 you can see several Okuribi fires at "
+            "once. No lights on the path, so bring a flashlight."
         ),
         "reviews": [
             ("u_mika", 5, "2024-08-16T10:30:00Z",
-             "Came with my family on Okuribi night and saw several characters at once. A spot only Kyoto "
-             "people know about."),
+             "Okuribi night with my family, several of the fires at once. A real Kyoto-people spot."),
             ("u_jay", 5, "2023-11-18T07:35:00Z",
-             "Ten minutes of climbing for a sunset over all of Kyoto. It won me over on the first day of "
-             "my trip."),
+             "Ten minutes of stairs for a sunset over all of Kyoto. Won me over on day one."),
             ("u_an", 4, "2025-10-26T08:20:00Z",
-             "An easy little hill. It really is dark on the way down; glad I saw the reminder to bring "
-             "a flashlight."),
+             "Easy little hill. Really dark on the way down, glad I read the flashlight tip."),
         ],
     },
     {
@@ -389,19 +326,15 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Tenjin-san market at Kitano Tenmangu", "lat": 35.0312, "lng": 135.7351, "hidden_gem": False,
         "tags": ["market", "25th of each month", "antiques"], "created_at": "2023-04-04T00:00:00Z",
         "description": (
-            "On the 25th of every month, more than a thousand stalls fill the grounds of Kitano Tenmangu and "
-            "the streets around it: old kimono fabric, antique ceramics, handmade sweets, bonsai and much more. "
-            "The local trick is to arrive before 8 a.m., before collectors snap up the best pieces. Haggling is "
-            "fine, but do it with a smile and one offer at a time. The February market during plum-blossom "
-            "season is the liveliest; when your feet get tired, a skewer of grilled mochi by the approach is "
-            "how Nishijin people spend Tenjin day."
+            "Flea market at Kitano Tenmangu on the 25th of every month: old kimono, ceramics, sweets, "
+            "bonsai. Get there before 8, before the collectors. Haggle with a smile. February, with the "
+            "plum blossoms, is the best."
         ),
         "reviews": [
             ("u_mika", 4, "2025-02-25T00:30:00Z",
-             "Getting there before 8 really makes a difference. I found a beautiful piece of old "
-             "Nishijin brocade."),
+             "Before 8 really makes a difference. Found a gorgeous piece of old Nishijin brocade."),
             ("u_leo", 3, "2025-05-25T03:00:00Z",
-             "Interesting market but very crowded by 11am. Prices for tourists can be high."),
+             "Interesting, but packed by 11am and tourist prices."),
         ],
     },
     {
@@ -409,18 +342,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Itoya Udon", "lat": 35.0346, "lng": 135.7462, "hidden_gem": True,
         "tags": ["udon", "yuba", "loom sounds"], "created_at": "2023-04-05T00:00:00Z",
         "description": (
-            "A tiny udon shop hidden among the weaving workshops; the name comes from the owner's grandfather, "
-            "who once sold silk thread. The signature bowl is Kinugasa udon, topped with sweet simmered Kyoto "
-            "yuba in a clear broth with deep kombu flavor. Listen while you eat: you can still hear the clatter "
-            "of the loom next door. Lunch runs only until the broth sells out, usually around 1:30 p.m."
+            "Tiny udon shop among the weaving workshops. Get the Kinugasa udon with sweet yuba. You can "
+            "hear the loom next door while you eat. Lunch only, until the broth runs out (usually around "
+            "1:30)."
         ),
         "reviews": [
             ("u_mika", 4, "2025-01-18T03:10:00Z",
-             "A bowl of Kinugasa udon in winter, and I drank the broth down to the last drop."),
+             "Kinugasa udon in winter. Drank every drop of the broth."),
             ("u_jay", 5, "2023-11-20T03:50:00Z",
-             "I could hear the loom next door while I ate. You only get that in Nishijin."),
+             "Loom clacking next door while I ate. Only in Nishijin."),
             ("u_an", 5, "2025-10-25T03:15:00Z",
-             "Sweet yuba, a clean broth. Worth the 20-minute wait."),
+             "Sweet yuba, clean broth. Worth the 20-minute wait."),
         ],
     },
     {
@@ -429,22 +361,18 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["shrine", "history", "free", "short walk"], "created_at": "2023-04-06T00:00:00Z",
         "description": (
-            "Seimei Shrine on Horikawa-dori honors Abe no Seimei, the Heian-era court diviner, and you'll "
-            "spot his five-pointed star on the lanterns and the gate. It's small and fills up with fans of "
-            "the novels and films about him, so come before 10 a.m. Afterwards walk two minutes south to the "
-            "little Ichijo Modoribashi bridge over the Horikawa, then follow the stream-side path for a quiet "
-            "stretch most visitors never see. From here it's a ten-minute walk west into the weaving lanes "
-            "of Nishijin."
+            "Small, busy shrine to the Heian diviner Abe no Seimei, with his star everywhere. Come before "
+            "10. Then walk two minutes south to the little Ichijo Modoribashi bridge and follow the stream "
+            "path."
         ),
         "reviews": [
             ("u_mika", 4, "2025-01-04T01:00:00Z",
-             "I come every New Year for a charm. The bridge and the stream path are the part locals "
-             "actually love."),
+             "I get a charm here every New Year. The bridge and the stream path are what locals actually "
+             "love."),
             ("u_an", 4, "2025-10-25T01:30:00Z",
-             "A friend in Tokyo made me promise to bring back a star charm. Small shrine, big crowd by 11, "
-             "glad we came early."),
+             "Promised a friend in Tokyo a star charm. Tiny shrine, packed by 11, glad we came early."),
             ("u_leo", 3, "2026-03-15T01:00:00Z",
-             "Interesting but tiny and full of tour groups. The stream path south was the nicer part."),
+             "Tiny and full of tour groups. The stream path was the nicer part."),
         ],
     },
     {
@@ -453,22 +381,19 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["shrine", "sweets", "old Kyoto"], "created_at": "2023-04-07T00:00:00Z",
         "description": (
-            "Just north-west of Daitokuji, Imamiya Shrine has an east approach where two very old aburi-mochi "
-            "shops face each other across the stone path, each fanning its charcoal and calling you in. "
-            "The idea is the same on both sides: thumb-sized rice cakes on bamboo skewers, toasted and "
-            "covered in sweet white-miso sauce, eaten on a bench with a pot of tea. Locals never pick a side "
-            "out loud. The shrine itself is quiet and leafy, and the walk back south through Daitokuji's "
-            "walled lanes is one of the nicest in the north of the city. Come mid-afternoon on a weekday."
+            "Two old aburi-mochi shops face each other at Imamiya Shrine's east gate. Tiny "
+            "charcoal-grilled rice cakes in sweet white miso, with a pot of tea. Locals never say which "
+            "side they prefer. Weekday afternoons are best."
         ),
         "reviews": [
             ("u_mika", 5, "2024-04-20T06:00:00Z",
-             "My grandmother had her favorite side and so do I; I'm not telling which. The charcoal smell "
-             "and the sweet miso are what spring tastes like to me."),
+             "My grandmother had a favorite side and so do I. Not telling. Charcoal and sweet miso taste "
+             "like spring to me."),
             ("u_an", 5, "2025-10-26T06:30:00Z",
-             "Mika made me choose a side without looking at the signs. Tiny mochi, smoky and sweet, eaten "
-             "in the sun before we walked to Funaokayama for the sunset."),
+             "Mika made me pick a side without looking. Smoky, sweet, eaten in the sun before we walked to "
+             "Funaokayama for the sunset."),
             ("u_leo", 4, "2025-05-25T05:30:00Z",
-             "Walked up here after the Tenjin market. One plate is not enough, I ordered two."),
+             "Came up after the Tenjin market. One plate is not enough. Had two."),
         ],
     },
     {
@@ -476,22 +401,18 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Hatamoto weaving workshop", "lat": 35.0352, "lng": 135.7455, "hidden_gem": True,
         "tags": ["crafts", "workshop", "Nishijin-ori", "rainy day"], "created_at": "2023-04-08T00:00:00Z",
         "description": (
-            "Down a lane where you can still hear the looms, a third-generation weaving family opens the "
-            "front of their workshop to visitors, Monday to Saturday. Watch the big jacquard loom work "
-            "through its punched pattern cards, then sit at a small hand loom and weave a coaster-sized piece "
-            "of silk yourself in about 40 minutes. It's a working workshop, not a museum, so book a day ahead "
-            "and keep your voice down near the loom room. The offcut basket by the door sells scraps of real "
-            "Nishijin brocade for a few hundred yen; they make perfect bookmarks."
+            "A weaving family's workshop, open Monday to Saturday. Watch the big jacquard loom, then weave "
+            "a little silk square yourself (about 40 minutes). Book a day ahead. The scrap basket by the "
+            "door has real Nishijin brocade for a few hundred yen."
         ),
         "reviews": [
             ("u_an", 5, "2025-10-25T04:30:00Z",
-             "Wove my own little square of silk in forty minutes. Hearing the big loom clatter next door "
-             "while you work is something else."),
+             "Wove my own little silk square in forty minutes, with the big loom clattering next door."),
             ("u_mika", 4, "2024-12-14T02:00:00Z",
-             "Lived in Kyoto all my life and had never tried weaving. The offcut basket is dangerous: "
-             "I left with twelve scraps."),
+             "Lived in Kyoto all my life and never tried weaving. The scrap basket is dangerous: I left "
+             "with twelve."),
             ("u_leo", 4, "2026-03-14T05:30:00Z",
-             "Booked a day ahead, glad I did. Patient teacher, and a real working shop, not a tourist show."),
+             "Booked a day ahead, glad I did. Patient teacher, real working shop."),
         ],
     },
     {
@@ -499,22 +420,16 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Kotone, an obanzai counter", "lat": 35.0320, "lng": 135.7492, "hidden_gem": True,
         "tags": ["obanzai", "dinner", "home cooking", "sake"], "created_at": "2023-04-09T00:00:00Z",
         "description": (
-            "Obanzai is everyday Kyoto home cooking, and at this eight-seat counter the owner lines up a dozen "
-            "big bowls of it every evening: simmered daikon, okara, eggplant with sesame, whatever the "
-            "greengrocer had that morning. Point at four or five and she'll plate them with rice and miso "
-            "soup, or with a carafe of warm sake if you'd rather drink. Ask which dish she's proudest of "
-            "today; she'll pretend not to have one. Doors open at 6 p.m. and the best bowls are gone by 8. "
-            "Solo walk-ins usually find a seat."
+            "Eight-seat counter with a dozen bowls of obanzai, everyday Kyoto home cooking. Point at four "
+            "or five and get them with rice, or with warm sake. Opens at 6; the best bowls are gone by 8."
         ),
         "reviews": [
             ("u_mika", 5, "2025-03-07T10:30:00Z",
-             "The okara here tastes like my grandmother's, and I don't say that lightly. Go early, the "
-             "eggplant is always gone by eight."),
+             "The okara tastes like my grandmother's. Go early, the eggplant is always gone by eight."),
             ("u_an", 5, "2025-10-25T10:00:00Z",
-             "After the lanterns in Kamishichiken, Mika brought me here for dinner. Pointing at bowls is the "
-             "best way to order when you can't read the menu."),
+             "Dinner after the Kamishichiken lanterns. Pointing at bowls is the best menu ever."),
             ("u_leo", 4, "2026-03-14T10:30:00Z",
-             "Homey food in small portions, so I ordered six. The owner was very sweet."),
+             "Small portions of home cooking, so I ordered six. Lovely owner."),
         ],
     },
     {
@@ -522,20 +437,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Orime, a weaver's townhouse inn", "lat": 35.0310, "lng": 135.7450, "hidden_gem": False,
         "tags": ["machiya", "inn", "one group a night"], "created_at": "2023-04-10T00:00:00Z",
         "description": (
-            "A long, narrow weaver's townhouse that once had looms in the front room, restored as an inn for "
-            "one group a night. The old loom room is now a high-ceilinged tatami living room under a "
-            "skylight, and the tiny inner garden glows when it rains. You get the whole house, a deep wooden "
-            "bath and a hand-drawn map of the lanes from the owners, who live two doors down. Kitano "
-            "Tenmangu is a ten-minute walk, so book the night of the 24th if you want to be first at the "
-            "Tenjin market. Old houses are cold in winter: use the heated carpet and ask for an extra quilt."
+            "Weaver's townhouse for one group a night. The old loom room is now a tatami living room under "
+            "a skylight, and there's a deep wooden bath. The owners live two doors down and leave you a "
+            "hand-drawn map. Cold in winter, ask for an extra quilt."
         ),
         "reviews": [
             ("u_leo", 5, "2026-03-14T23:00:00Z",
-             "Had the whole house to myself. Deep wooden bath, silent lanes, and the owners dropped by with "
-             "a map. Best place I've stayed in Kyoto."),
+             "Whole house to myself. Wooden bath, silent lanes, and the owners dropped by with a map. Best "
+             "stay in Kyoto."),
             ("u_mika", 4, "2024-11-24T02:00:00Z",
-             "Booked it for my parents' anniversary and ended up staying for tea. The skylight in the old "
-             "loom room is beautiful in the morning."),
+             "Booked it for my parents' anniversary and ended up staying for tea. That skylight in the "
+             "morning!"),
         ],
     },
     # ---- Kyoto · Fushimi Inari (m_kamo / m_nishijin / m_fushimi) ---------------------------
@@ -545,17 +457,14 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["hiking", "avoid crowds", "early morning"], "created_at": "2023-05-01T00:00:00Z",
         "description": (
-            "Most of the Senbon Torii crowds turn back at the Yotsutsuji crossroads. From there, head north "
-            "instead, past Tanaka Shrine and onto the fork toward Kojin Peak: the gates thin out, bamboo takes "
-            "over, and it gets so quiet you can hear only crows and your own footsteps. A small lookout near "
-            "Kojin Peak gives you a view over southern Kyoto. The full loop takes about two hours with plenty "
-            "of stone steps, so wear good shoes and bring water. It gets very dark on the mountain after "
-            "sunset; start heading down before 4 p.m."
+            "Most people turn back at Yotsutsuji. Head north instead, past Tanaka Shrine toward Kojin "
+            "Peak: fewer gates, bamboo, just crows and your footsteps. About two hours of stone steps. "
+            "Bring water and start down before 4."
         ),
         "reviews": [
             ("u_jay", 5, "2023-11-19T07:20:00Z",
-             "The first half was shoulder to shoulder, then I turned onto this path and had the whole "
-             "mountain to myself. My favorite hike ever."),
+             "Shoulder to shoulder at first, then I turned onto this path and had the mountain to myself. "
+             "Favorite hike ever."),
             ("u_leo", 4, "2025-11-23T01:00:00Z",
              "Great escape from the crowds. Steep stairs, bring water."),
         ],
@@ -565,16 +474,12 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Kogitsune standing udon", "lat": 34.9661, "lng": 135.7702, "hidden_gem": True,
         "tags": ["standing counter", "kitsune udon", "budget"], "created_at": "2023-05-02T00:00:00Z",
         "description": (
-            "Leave the Inari shrine approach and walk two lanes west to find this standing-only udon counter. "
-            "In Fushimi you have to try kitsune udon, the fox's favorite: two sheets of sweet fried tofu laid "
-            "over the noodles, all for under 600 yen. It opens at 7 a.m. and plenty of locals slurp a bowl on "
-            "their way to work. Standing-bar manners: finish within ten minutes or so and make room for the "
-            "next person."
+            "Standing-only udon two lanes west of the shrine approach. Kitsune udon, sweet fried tofu on "
+            "top, under 600 yen. Opens at 7. Eat up and make room for the next person."
         ),
         "reviews": [
             ("u_jay", 4, "2023-11-19T08:30:00Z",
-             "Just right after climbing the mountain. The fried tofu is so sweet, and eating standing up "
-             "has its own charm."),
+             "Just right after the mountain. Super sweet tofu, and eating standing up is half the fun."),
             ("u_leo", 5, "2026-01-02T23:20:00Z",
              "Best cheap breakfast near Inari. In and out in 10 minutes."),
         ],
@@ -584,19 +489,16 @@ PLACES: List[Dict[str, Any]] = [
         "name": "The 500 Rakan of Sekihoji", "lat": 34.9612, "lng": 135.7745, "hidden_gem": True,
         "tags": ["quiet", "bamboo grove", "no photos"], "created_at": "2023-05-03T00:00:00Z",
         "description": (
-            "Five minutes south of Fushimi Inari, through the red Ryugu-style gate at the top of the stone "
-            "steps, are the five hundred stone Rakan disciples designed by the Edo painter Ito Jakuchu in his "
-            "later years. Every face is different: some laughing, some dozing, some wrapped in moss. Photos "
-            "are not allowed here, which somehow makes you really look. There's a small admission fee, very "
-            "few visitors, and the moss is at its best just after rain."
+            "Five minutes south of Inari: 500 stone disciples designed by Ito Jakuchu, every face "
+            "different, lots of moss. No photos allowed. Small fee, very few visitors. Best right after "
+            "rain."
         ),
         "reviews": [
             ("u_jay", 5, "2023-11-19T05:05:00Z",
-             "Not being allowed to take photos made me remember it more clearly. Each Rakan in the "
-             "bamboo grove is cuter than the last."),
+             "No photos, so I actually remember it. Each one in the bamboo grove is cuter than the last."),
             ("u_mika", 5, "2024-06-15T02:30:00Z",
-             "My rainy-season secret. The moss on the Rakan is at its greenest in June, and I usually have "
-             "the bamboo grove to myself."),
+             "My rainy-season secret. The moss is greenest in June and I usually have the bamboo grove to "
+             "myself."),
         ],
     },
     # (m_fushimi) Hidden gems sit at different distances from the shrine (~150 m to ~1 km), so a
@@ -607,22 +509,19 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["shrine", "make a wish", "free", "early morning"], "created_at": "2023-05-04T00:00:00Z",
         "description": (
-            "Walk through the first double tunnel of the Senbon Torii and you come out at the Okusha "
-            "Hohaisho, the inner prayer hall, where most day-trippers take their photo and turn back. Look "
-            "for the stone lanterns beside it with a round stone on top: make a wish, then lift the stone. If "
-            "it feels lighter than you expected, the wish is said to come true; if it feels heavy, you have "
-            "some work to do. Before 8 a.m. you'll have the gates almost to yourself and the vermilion glows "
-            "in the low sun. Set the stone down gently."
+            "Past the first tunnel of gates, find the stone lanterns with round stones on top. Make a wish "
+            "and lift: lighter than you thought means yes, heavier means keep working on it. Almost empty "
+            "before 8. Put it down gently."
         ),
         "reviews": [
             ("u_jay", 4, "2023-11-19T06:20:00Z",
-             "Lifted it and it was much heavier than I expected. Guess I have work to do. The tunnel of gates "
-             "before it was packed, but it thinned out right after."),
+             "Way heavier than I expected. Guess I have work to do. The gates were packed before it, "
+             "quieter right after."),
             ("u_mika", 5, "2024-01-06T23:30:00Z",
-             "I come to lift the stone every January, once the New Year crowds have gone home. It's been "
-             "light three years running, so no complaints."),
+             "I lift it every January once the New Year crowds are gone. Light three years running, no "
+             "complaints."),
             ("u_leo", 3, "2025-11-23T00:20:00Z",
-             "Fun ritual, but there was a queue for the stone by 9. Go early."),
+             "Fun, but there was a queue for the stone by 9. Go early."),
         ],
     },
     {
@@ -631,20 +530,16 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["autumn leaves", "temple", "one stop from Inari"], "created_at": "2023-05-05T00:00:00Z",
         "description": (
-            "One stop north of Inari on the JR Nara Line, or a 15-minute walk, Tofukuji's covered wooden "
-            "bridge, Tsutenkyo, spans a valley full of maples. In mid-to-late November the whole gorge turns "
-            "red and the crowds arrive before the gates open, so come right at opening time on a weekday. In "
-            "early summer the same maples are soft green and you can stand on the bridge in near silence. "
-            "There's an admission fee for the bridge and garden area. Pair it with the shrine: Tofukuji in "
-            "the morning, then walk south and climb Inari in the afternoon light."
+            "One stop north of Inari. Tofukuji's Tsutenkyo bridge looks down on a valley of maples. "
+            "Mid-to-late November is red and packed, so come at opening. Our plan: Tofukuji in the "
+            "morning, then walk south and climb Inari in the afternoon."
         ),
         "reviews": [
             ("u_jay", 5, "2023-11-19T04:10:00Z",
-             "Started here and walked south to Inari like the tip says. The leaves were at their peak and so "
-             "were the crowds, but looking down from the bridge was worth every shuffle."),
+             "Started here and walked south to Inari like the tip says. Peak leaves, peak crowds, still "
+             "worth every shuffle."),
             ("u_mika", 4, "2024-06-08T00:30:00Z",
-             "Kyoto people like it better in June than in November. Green maples, no queue, and the moss "
-             "still wet from the rainy season."),
+             "Kyoto people like it better in June. Green maples, no queue."),
             ("u_leo", 4, "2025-11-22T23:50:00Z",
              "Got there at opening and it was already busy. Did Inari's back trail the same morning. Great "
              "day trip from Osaka."),
@@ -656,21 +551,19 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["kissaten", "breakfast", "siphon coffee", "cash only"], "created_at": "2023-05-06T00:00:00Z",
         "description": (
-            "Two lanes north of the main shrine approach, behind a sliding wooden door with no sign, only a "
-            "small paper lantern, an old couple has been brewing siphon coffee for decades. Order the morning "
-            "set before 10 a.m.: thick toast with butter and sweet red-bean paste, a boiled egg and coffee, for "
-            "less than a bowl of ramen. Sit at the counter and watch the siphons bubble. They open at 7, which "
-            "makes this the best place to warm up before climbing the mountain. Cash only, no Wi-Fi, no laptops."
+            "No sign, just a paper lantern, two lanes north of the approach. An old couple has been making "
+            "siphon coffee here for decades. Morning set before 10: thick toast with red bean, an egg, "
+            "coffee. Opens at 7. Cash only, no laptops."
         ),
         "reviews": [
             ("u_mika", 5, "2024-04-06T00:20:00Z",
-             "My grandfather brought me here when I was small and the toast tastes exactly the same. Sit at "
-             "the counter, not by the window, and the owner will talk you through the beans."),
+             "My grandfather brought me here as a kid and the toast hasn't changed. Sit at the counter, "
+             "not the window, and the owner will talk you through the beans."),
             ("u_jay", 4, "2023-11-19T04:45:00Z",
-             "Wandered in on the walk down from Tofukuji because the lantern looked warm. Too late for the "
-             "morning set, but the coffee was the best of my trip."),
+             "Walked in on the way down from Tofukuji because the lantern looked warm. Missed the morning "
+             "set, but best coffee of the trip."),
             ("u_leo", 4, "2026-01-03T00:30:00Z",
-             "Second breakfast after the standing udon place. Very old-school, very quiet. Bring cash."),
+             "Second breakfast after the standing udon place. Old-school and quiet. Bring cash."),
         ],
     },
     {
@@ -679,23 +572,17 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["inari-zushi", "takeaway", "picnic"], "created_at": "2023-05-07T00:00:00Z",
         "description": (
-            "Inari-zushi is named for the fox messengers of Inari, who are said to love fried tofu, and this "
-            "little takeaway window just north of JR Inari Station fills the tofu pockets fresh every morning. "
-            "Get the mixed box: the classic sweet one, one with sansho pepper and yuzu peel, and one with "
-            "sesame and burdock. They travel well, so buy a box on the way in and eat it at a rest stop "
-            "halfway up the mountain. The window opens at 8 and the sansho ones are usually gone by 1 p.m. "
-            "Bins are scarce on the mountain, so carry your rubbish back down."
+            "Takeaway inari-zushi just north of JR Inari Station. Get the mixed box (classic, sansho-yuzu, "
+            "sesame-burdock) and eat it halfway up the mountain. Opens at 8; the sansho ones are gone by "
+            "1. Take your trash back down."
         ),
         "reviews": [
             ("u_jay", 4, "2023-11-19T13:10:00Z",
-             "By late afternoon the sansho ones were long gone, but the classic box was still great on the "
-             "train back to my inn."),
+             "Sansho ones long gone by late afternoon, but the classic box was great on the train back."),
             ("u_mika", 4, "2025-03-15T02:30:00Z",
-             "Whenever friends visit Kyoto I walk them past here. The yuzu one is the house secret: ask for it "
-             "even if it's not on the board."),
+             "I walk every visiting friend past here. Ask for the yuzu one even if it's not on the board."),
             ("u_leo", 5, "2026-01-03T02:30:00Z",
-             "Bought a mixed box at 8, ate it at a rest stop halfway up. The sesame-burdock one surprised me "
-             "the most."),
+             "Mixed box at 8, eaten halfway up. The sesame-burdock one surprised me most."),
         ],
     },
     {
@@ -703,20 +590,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Kogane fox-mask atelier", "lat": 34.9705, "lng": 135.7710, "hidden_gem": True,
         "tags": ["crafts", "souvenir", "workshop"], "created_at": "2023-05-08T00:00:00Z",
         "description": (
-            "On the quiet stretch between Tofukuji and the shrine, a mask painter works in her front room "
-            "with the door open. Every fox mask is papier-mache, shaped and painted by hand, and no two have "
-            "the same eyes. Skip the plastic ones on the approach: these cost more, but you can watch the "
-            "brushwork, and if you book a day ahead she'll let you paint your own blank mask in about 90 "
-            "minutes. Closed on rainy days because the paint won't dry, and she breaks for lunch from noon "
-            "to one."
+            "A mask painter works in her front room with the door open. Hand-made papier-mache fox masks, "
+            "no two alike. Book a day ahead to paint your own (about 90 minutes). Closed when it rains, "
+            "since the paint won't dry."
         ),
         "reviews": [
             ("u_jay", 5, "2023-11-19T04:30:00Z",
-             "I only stopped because the door was open. Watched her paint the eyes on a mask for ten minutes "
-             "and then of course I bought it. It hangs on my wall in Taipei now."),
+             "Only stopped because the door was open. Watched her paint the eyes for ten minutes, then "
+             "obviously bought it. It's on my wall in Taipei now."),
             ("u_mika", 5, "2025-12-20T05:00:00Z",
-             "Bought New Year masks for my nieces here, and she painted each of their names inside in tiny "
-             "brushstrokes. Book the paint-your-own slot if you have a free afternoon."),
+             "Got New Year masks for my nieces and she painted their names inside. Book the paint-your-own "
+             "if you have a free afternoon."),
         ],
     },
     {
@@ -725,22 +609,17 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["hiking", "rest stop", "amazake", "view"], "created_at": "2023-05-09T00:00:00Z",
         "description": (
-            "About forty minutes up the mountain, just below the Yotsutsuji crossroads, a family teahouse "
-            "feeds tired hikers at a wooden counter that looks out over southern Kyoto. Have hot amazake in "
-            "winter or shaved ice with green-tea syrup in summer, and if you're hungry, soba topped with sweet "
-            "fried tofu. Prices are higher than at the bottom because everything is carried up by hand, so "
-            "think of it as a thank-you to whoever carried it. Take the bench on the far left: it has the "
-            "best view and catches the late-afternoon sun. Last orders around 4:30 p.m., earlier in winter."
+            "Family teahouse just below Yotsutsuji, looking out over southern Kyoto. Hot amazake in "
+            "winter, shaved ice in summer, soba if you're hungry. A bit pricier, since it's all carried up "
+            "by hand. Take the far-left bench. Last orders around 4:30."
         ),
         "reviews": [
             ("u_jay", 4, "2023-11-19T06:45:00Z",
-             "Thirty seconds after I sat down my legs stopped shaking. Hot amazake with the whole city spread "
-             "out below me."),
+             "Sat down and my legs finally stopped shaking. Hot amazake, the whole city below."),
             ("u_mika", 4, "2024-11-30T06:30:00Z",
-             "The prices are fair once you remember someone carries every bottle up those steps. I always "
-             "stop for the soba on my autumn climb."),
+             "Fair prices once you remember someone carries it all up. My soba stop on the autumn climb."),
             ("u_leo", 4, "2025-11-23T00:40:00Z",
-             "Perfect stop before the back trail. Shaved ice even in November, no regrets."),
+             "Perfect stop before the back trail. Shaved ice in November, no regrets."),
         ],
     },
     {
@@ -749,19 +628,16 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["sake", "evening", "small plates"], "created_at": "2023-05-10T00:00:00Z",
         "description": (
-            "We pour Fushimi sake ourselves, but after we close, this is where we drink: a rice storehouse in "
-            "Fukakusa turned into a twelve-seat bar. The owner serves only sake from the Fushimi brewing "
-            "district a few stations south, and lines up three cups from three breweries so you can taste the "
-            "difference. Ask for it warm in winter; the house pairing is grilled fresh tofu with white miso. "
-            "JR Inari is a short walk away and Kyoto Station two stops up the line, so it's a perfect last "
-            "stop before an evening train. Doors open at 5 p.m.; closed Tuesdays."
+            "Where we drink after closing: an old rice storehouse turned twelve-seat sake bar. Fushimi "
+            "sake only, three cups from three breweries. Warm in winter, with grilled tofu. From 5 p.m., "
+            "closed Tuesdays."
         ),
         "reviews": [
             ("u_mika", 5, "2025-02-14T11:00:00Z",
-             "The three-cup flight taught me more about Fushimi sake than twenty years of living in Kyoto. "
-             "Warm, with the grilled tofu, in February: perfect."),
+             "The three-cup flight taught me more about Fushimi sake than twenty years in Kyoto. Warm, "
+             "with the grilled tofu, in February: perfect."),
             ("u_leo", 4, "2025-11-23T09:00:00Z",
-             "Tiny and warm, with great sake. I'd come back to Fushimi just for this."),
+             "Tiny, warm, great sake. I'd come back to Fushimi just for this."),
         ],
     },
     # ---- Onomichi (m_onomichi) ---------------------------------------------------------
@@ -771,20 +647,17 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["slopes", "sea views", "on foot"], "created_at": "2023-06-01T00:00:00Z",
         "description": (
-            "Most people ride the ropeway up and walk down. We suggest the opposite: climb slowly from the "
-            "shopping street at the bottom, past the eaves of people's homes, cats on the stone walls, and "
-            "the Onomichi Channel suddenly appearing in the gaps between roofs. At the Tama-no-iwa rock beside "
-            "Senkoji's main hall, turn around and the islands of the Seto Inland Sea are spread out behind "
-            "you. The light is softest at 7 a.m. The slope is steeper than it looks, so bring water."
+            "Skip the ropeway and walk up from the shopping street: cats on the walls, the channel between "
+            "the roofs. Turn around at Senkoji for the islands. Softest light at 7. Bring water, it's "
+            "steeper than it looks."
         ),
         "reviews": [
             ("u_an", 5, "2024-09-14T23:30:00Z",
-             "Climbed up at dawn and it was just me and the cats. The sea was sparkling, totally worth "
-             "every one of those steps."),
+             "Climbed up at dawn, just me and the cats. Sparkling sea, worth every step."),
             ("u_leo", 4, "2025-05-04T01:20:00Z",
              "Steeper than expected but the view at the top is unreal."),
             ("u_mika", 4, "2026-05-03T00:40:00Z",
-             "Even steeper than Kyoto's hills! But there's a surprise around every corner."),
+             "Even steeper than Kyoto's hills! Something new around every corner."),
         ],
     },
     {
@@ -792,19 +665,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Neko no Hosomichi (Cat Alley)", "lat": 34.4097, "lng": 133.2032, "hidden_gem": True,
         "tags": ["cats", "back alleys", "quiet"], "created_at": "2023-06-02T00:00:00Z",
         "description": (
-            "A narrow stone path behind Ushitora Shrine, lined with round 'lucky stone cats' painted on rocks, "
-            "while the real cats sunbathe on the roofs above. Please don't feed or pick up the cats; the "
-            "neighbors look after them together. People live on both sides of the path, so keep your voice "
-            "down and don't let tripods block the way. After 3 p.m., when the sun comes in low, the cats are "
-            "much more willing to come out for a stroll."
+            "Narrow path behind Ushitora Shrine, lined with painted lucky-cat stones, real cats on the "
+            "roofs. Don't feed or pick them up. People live here, so keep it down. The cats come out after "
+            "3."
         ),
         "reviews": [
             ("u_an", 5, "2024-09-15T06:30:00Z",
-             "A ginger cat walked me down the whole alley. It felt like being personally shown around."),
+             "A ginger cat walked me down the whole alley. Private tour."),
             ("u_jay", 4, "2024-03-21T07:00:00Z",
-             "The path is really narrow and everyone was quietly watching the cats. Lovely atmosphere."),
+             "Really narrow, everyone quietly watching the cats. Lovely."),
             ("u_leo", 3, "2025-05-04T03:00:00Z",
-             "Cute, but only saw two cats at noon. Come later in the afternoon."),
+             "Cute, but only two cats at noon. Come later in the afternoon."),
         ],
     },
     {
@@ -813,16 +684,14 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["shrine", "ancient tree", "free"], "created_at": "2023-06-03T00:00:00Z",
         "description": (
-            "One of Onomichi's oldest shrines. The great camphor tree in its grounds is said to be nine hundred "
-            "years old and wraps the whole precinct in green shade; the ropeway cabins skim right over its "
-            "crown. Sit here for a while in summer and you'll feel how much cooler it is than the slopes. At "
-            "New Year, locals pray here first and then walk all the way up to Senkoji."
+            "One of Onomichi's oldest shrines. The camphor tree is said to be 900 years old, and the "
+            "ropeway skims right over it. Noticeably cooler in summer."
         ),
         "reviews": [
             ("u_an", 4, "2024-09-15T05:40:00Z",
-             "Looking up to see the ropeway glide over the giant tree felt like magic."),
+             "Watching the ropeway glide over that giant tree felt like magic."),
             ("u_mika", 5, "2026-05-03T02:10:00Z",
-             "Such a huge, peaceful tree. The best rest stop on the way up."),
+             "Huge, peaceful tree. Best rest stop on the way up."),
         ],
     },
     {
@@ -831,18 +700,15 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["ferry", "cycling", "budget"], "created_at": "2023-06-04T00:00:00Z",
         "description": (
-            "A few little ferries link the two shores of the Onomichi Channel, and in five minutes you're on "
-            "Mukaishima. High-schoolers and cyclists ride them every day to school and work. Tickets are just "
-            "over a hundred yen and you can wheel your bike straight on. Our favorite: in the early evening, "
-            "look back from Mukaishima at the hillside town as its lights come on one by one. Boats run so "
-            "often there's no need for a timetable; just wait at the pier and one will come."
+            "Five-minute ferries to Mukaishima, full of students and cyclists. Just over 100 yen, bikes "
+            "roll straight on. No timetable needed. At dusk, look back at the hillside lights."
         ),
         "reviews": [
             ("u_an", 5, "2024-09-15T09:10:00Z",
-             "Watching the lights come on one by one across the hills of Onomichi from Mukaishima. "
-             "I wanted to move here on the spot."),
+             "Watched the lights come on across the hills from Mukaishima. Wanted to move here on the "
+             "spot."),
             ("u_jay", 5, "2024-03-21T08:30:00Z",
-             "Crossed the water with a boatload of high-schoolers. A tiny five-minute journey."),
+             "Crossed with a boatload of high-schoolers. Five minutes, loved it."),
             ("u_leo", 4, "2025-05-04T08:00:00Z",
              "Took my bike across for the Shimanami route. Super easy."),
         ],
@@ -853,17 +719,15 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["onigiri", "takeaway", "breakfast"], "created_at": "2023-06-05T00:00:00Z",
         "description": (
-            "An elderly couple runs this rice-ball stand from the front entrance of their own home, using "
-            "Seto Inland Sea nori and rice grown nearby, and they keep shaping onigiri every morning until "
-            "they sell out. Try the baby sardine with sansho pepper and the soy-marinated Spanish mackerel, "
-            "then take them up to a bench at Senkoji to eat with a view of the sea. Cash only, closed "
-            "Wednesdays, and usually sold out before 11."
+            "An elderly couple selling onigiri from their front door. Get the baby sardine with sansho and "
+            "the Spanish mackerel, then eat them up at Senkoji. Cash only, closed Wednesdays, usually gone "
+            "before 11."
         ),
         "reviews": [
             ("u_an", 5, "2024-09-15T00:20:00Z",
-             "Bought two before the climb and ate them at the top with the sea view. The nori smelled amazing."),
+             "Bought two before the climb and ate them at the top looking at the sea. That nori smell."),
             ("u_mika", 4, "2026-05-03T00:10:00Z",
-             "The grandma kept telling me to eat more. The Spanish mackerel one was really unusual."),
+             "Grandma kept telling me to eat more. The Spanish mackerel one was a first for me."),
         ],
     },
     {
@@ -872,18 +736,15 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["old house", "sea views", "one group a night"], "created_at": "2023-06-06T00:00:00Z",
         "description": (
-            "An early-Showa wooden house at the very top of the slope, turned into an inn that takes just one "
-            "group a night. You'll carry your own luggage up more than a hundred stone steps, and in return "
-            "you get the whole Onomichi Channel and the shipyard lights outside the upstairs window. You wake "
-            "to ferry horns and temple bells. There's no TV; borrow any book from the shelves and just put it "
-            "back when you check out."
+            "Early-Showa house at the very top of the slope, one group a night. A hundred-plus steps with "
+            "your bags, then the channel and shipyard lights from upstairs. No TV; borrow any book off the "
+            "shelf."
         ),
         "reviews": [
             ("u_an", 5, "2024-09-15T13:00:00Z",
-             "Spent the evening gazing at the shipyard lights and woke to temple bells. The quietest night "
-             "of my life."),
+             "Shipyard lights all evening, temple bells in the morning. Quietest night of my life."),
             ("u_leo", 4, "2025-05-04T12:30:00Z",
-             "Lovely old house. Carrying luggage up the stairs is a workout though."),
+             "Lovely old house. Hauling luggage up the stairs is a workout though."),
         ],
     },
     # ---- Tokyo · Shimokitazawa (m_shimokita) -------------------------------------------
@@ -893,21 +754,17 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["shopping street", "vintage", "strolling"], "created_at": "2023-07-01T00:00:00Z",
         "description": (
-            "The area around the South Exit is always packed, so locals tend to use Ichibangai to the north: "
-            "an old-school greengrocer, a public bathhouse, secondhand furniture and brand-new little vintage "
-            "shops all side by side. Weekend afternoons feel the most lived-in, and in the evening the "
-            "izakaya put their tables out on the street. Most vintage shops don't open until after noon, so "
-            "don't come too early."
+            "Locals skip the South Exit crowds for Ichibangai up north: a greengrocer, a bathhouse, old "
+            "furniture, new vintage shops. Most vintage opens after noon."
         ),
         "reviews": [
             ("u_an", 4, "2025-06-21T05:00:00Z",
-             "Everyone who lives around here walks this street! The greengrocer next to the bathhouse "
-             "always sneaks an extra tomato into my bag."),
+             "Everyone around here walks this street! The greengrocer by the bathhouse always sneaks me an "
+             "extra tomato."),
             ("u_jay", 5, "2024-12-14T04:30:00Z",
-             "So much nicer to browse than the South Exit. Dug up an old jacket I really love."),
+             "Way nicer to browse than the South Exit. Found an old jacket I love."),
             ("u_mika", 4, "2025-04-05T04:00:00Z",
-             "Wandered here while visiting An in Tokyo. So many vintage shops, but remember to come "
-             "after noon."),
+             "Wandered here while visiting An. So much vintage, just come after noon."),
         ],
     },
     {
@@ -916,17 +773,14 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["strolling", "architecture", "free"], "created_at": "2023-07-02T00:00:00Z",
         "description": (
-            "When the Odakyu Line moved underground, the old tracks above became a long walkway linking "
-            "Higashi-Kitazawa, Shimokitazawa and Setagaya-Daita. Along the way there are little plazas, "
-            "planting and low-slung shop buildings, and it's where neighbors walk their dogs and take the "
-            "kids out. Setagaya-Daita is just a 10-minute walk west, and on a clear day you might spot Mt. "
-            "Fuji from the overpass near Daita."
+            "The old Odakyu tracks are now a long walkway from Higashi-Kitazawa to Setagaya-Daita. Dogs, "
+            "kids, little plazas. On a clear day you might see Mt. Fuji from the overpass near Daita."
         ),
         "reviews": [
             ("u_an", 5, "2025-01-03T00:30:00Z",
-             "My weekend morning walk. On a crisp winter day you really can see Mt. Fuji!"),
+             "My weekend morning walk. You really can see Fuji on a crisp winter day!"),
             ("u_leo", 4, "2025-09-20T04:00:00Z",
-             "Nice modern walkway, good coffee stands along the way."),
+             "Nice walkway, good coffee stands along it."),
         ],
     },
     {
@@ -934,20 +788,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Kitazawa Hachiman Shrine", "lat": 35.6662, "lng": 139.6634, "hidden_gem": True,
         "tags": ["shrine", "quiet", "festival"], "created_at": "2023-07-03T00:00:00Z",
         "description": (
-            "Eight minutes from the station and up a flight of stone steps, busy Shimokitazawa suddenly goes "
-            "quiet. This is the guardian shrine of the neighborhood, with benches under the big trees where "
-            "plenty of locals stop to rest after a day of wandering. At the grand festival in early September, "
-            "portable shrines are paraded through the shopping streets: the one day of the year that feels "
-            "most like old Shimokita."
+            "Up the stone steps and Shimokita suddenly goes quiet. Our neighborhood shrine, with benches "
+            "under big trees. At the festival in early September the mikoshi go through the shopping "
+            "streets."
         ),
         "reviews": [
             ("u_an", 5, "2025-09-06T08:00:00Z",
-             "Every year I follow the portable shrine around at the grand festival. This is the "
-             "Shimokitazawa I know."),
+             "I follow the mikoshi around every year at the festival. This is my Shimokita."),
             ("u_jay", 4, "2024-12-15T01:00:00Z",
-             "An brought me here. I'd never have guessed lively Shimokitazawa had such a quiet corner."),
+             "An brought me here. Didn't think Shimokita had a corner this quiet."),
             ("u_mika", 4, "2025-04-06T03:00:00Z",
-             "Up the steps and the scenery changes completely. It feels a lot like a little Kyoto shrine."),
+             "Up the steps and everything changes. Feels like a little Kyoto shrine."),
         ],
     },
     {
@@ -955,18 +806,17 @@ PLACES: List[Dict[str, Any]] = [
         "name": "B-Side, a late-night record bar", "lat": 35.6609, "lng": 139.6671, "hidden_gem": True,
         "tags": ["vinyl", "whisky", "late night"], "created_at": "2023-07-04T00:00:00Z",
         "description": (
-            "A ten-seat record bar in a basement, with three thousand LPs on the walls, every one picked by "
-            "the owner. To request a song, write it on a slip of paper and hand it to the bar; don't pull "
-            "records off the shelf yourself. Wednesday is B-Side Night, when only B-side tracks get played. "
-            "Doors open after 8 p.m.; one drink gets you in, and coming alone is not awkward at all."
+            "Ten-seat basement bar, 3,000 records, every one picked by the owner. Write requests on a "
+            "slip, don't touch the shelves. Wednesday is B-Side Night. From 8 p.m., one drink minimum, "
+            "totally fine to come alone."
         ),
         "reviews": [
             ("u_an", 5, "2025-11-12T13:30:00Z",
-             "Wednesday B-Side Night is how I recharge. The owner's picks always surprise me."),
+             "Wednesday B-Side Night is how I recharge. The owner always surprises me."),
             ("u_jay", 4, "2024-12-14T15:00:00Z",
-             "I requested a really obscure track, the owner's eyes lit up, and we ended up talking for ages."),
+             "Requested something really obscure, the owner's eyes lit up, and we talked for ages."),
             ("u_leo", 5, "2025-09-20T13:00:00Z",
-             "Incredible record collection. Felt like a secret club."),
+             "Incredible collection. Felt like a secret club."),
         ],
     },
     {
@@ -975,22 +825,19 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["soup curry", "lunch", "expect a queue"], "created_at": "2023-07-05T00:00:00Z",
         "description": (
-            "Shimokitazawa is curry battleground, but the place locals keep coming back to is this "
-            "counter-only shop at the end of an alley. Order the chicken leg and vegetable soup curry at "
-            "spice level 3, and add a side of fried maitake mushrooms. On weekends there's a line before it "
-            "opens at 11:30; on weekdays it's easiest to get a seat after 2 p.m. When you finish, tell the "
-            "owner \"gochisosama\" (thanks for the meal) and he'll light up."
+            "Counter-only soup curry at the end of an alley. Chicken and vegetables, spice level 3, add "
+            "the fried maitake. Weekend queue before the 11:30 opening; weekdays after 2 are easy. Say "
+            "\"gochisosama\" on the way out."
         ),
         "reviews": [
             ("u_an", 4, "2025-03-08T05:20:00Z",
-             "Spice level 3 is just right, and you have to add the fried maitake. No queue on weekday "
-             "afternoons."),
+             "Level 3 is just right, and get the maitake. No queue on weekday afternoons."),
             ("u_mika", 5, "2025-04-05T02:45:00Z",
-             "Such a rich, fragrant broth. An brought me here and I haven't stopped thinking about it."),
+             "So rich and fragrant. An brought me here and I keep thinking about it."),
             ("u_leo", 4, "2025-09-20T02:40:00Z",
              "Waited 30 min on Saturday but worth it."),
             ("u_jay", 5, "2024-12-15T04:00:00Z",
-             "The best soup curry I've had in Tokyo. Every vegetable was fried to perfection."),
+             "Best soup curry I've had in Tokyo. Every vegetable fried perfectly."),
         ],
     },
     {
@@ -999,17 +846,16 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["cherry blossoms", "strolling", "family"], "created_at": "2023-07-06T00:00:00Z",
         "description": (
-            "Ten minutes' walk south of Shimokitazawa is a greenway built over a buried river: a slender "
-            "stream, wooden boardwalks and cherry trees stretching along both sides. From late March to "
-            "early April it's the neighborhood's private hanami spot, nothing like the crush at the Meguro "
-            "River. On early-summer nights you may even see fireflies; please don't shine a flashlight at them."
+            "Ten minutes south: a greenway over a buried river, with a little stream and cherry trees on "
+            "both sides. Late March to early April it's our quiet hanami spot. Fireflies in early summer, "
+            "so no flashlights please."
         ),
         "reviews": [
             ("u_an", 5, "2026-03-29T01:00:00Z",
-             "In my opinion the best cherry-blossom walk in Tokyo. Bring a coffee and take your time."),
+             "Best cherry walk in Tokyo, if you ask me. Grab a coffee and go slow."),
             ("u_jay", 4, "2024-12-15T03:00:00Z",
-             "Not a tourist in sight, just residents walking their dogs, and bare cherry branches over the "
-             "path in the winter sun. An says it turns into a tunnel of pink in April."),
+             "No tourists, just dog walkers and bare cherry branches in the winter sun. An says it turns "
+             "pink in April."),
         ],
     },
     {
@@ -1018,22 +864,19 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["architecture", "free", "Yoyogi-Uehara"], "created_at": "2023-07-07T00:00:00Z",
         "description": (
-            "A 15-minute walk north-east of Shimokitazawa, near Yoyogi-Uehara Station, a white dome and a "
-            "slender minaret suddenly rise above the traffic on Inokashira-dori. Tokyo Camii is a working "
-            "mosque built in the Ottoman style, and visitors are welcome in the prayer hall outside prayer "
-            "times. Dress modestly, take your shoes off at the entrance, and women should cover their hair; "
-            "keep your voice low and don't photograph people at prayer. Come on a sunny afternoon and look "
-            "up: the light pouring in under the dome is the reason we send every visiting friend here."
+            "A white dome and minaret on Inokashira-dori, 15 minutes from Shimokita. Tokyo Camii is a "
+            "working mosque, and visitors are welcome outside prayer times. Dress modestly, shoes off, "
+            "women cover their hair, no photos of people praying. Look up on a sunny afternoon."
         ),
         "reviews": [
             ("u_jay", 5, "2024-12-14T06:00:00Z",
-             "An walked me up here from Shimokitazawa. I never expected anything like this on a Tokyo main "
-             "road. Sitting quietly under that dome was the calmest hour of my trip."),
+             "An walked me up from Shimokita. Didn't expect this on a Tokyo main road. Calmest hour of my "
+             "trip."),
             ("u_an", 4, "2025-05-17T05:00:00Z",
-             "I pass it on my runs along Inokashira-dori and still look up every time. Visitors really are "
-             "welcome, just follow the dress rules."),
+             "I pass it on my runs and still look up every time. Visitors are welcome, just follow the "
+             "dress rules."),
             ("u_leo", 4, "2025-09-20T07:30:00Z",
-             "Beautiful interior. A quick, peaceful stop between Shimokita and Shibuya."),
+             "Beautiful inside. Quick, peaceful stop between Shimokita and Shibuya."),
         ],
     },
     {
@@ -1042,22 +885,18 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["plum blossoms", "park", "family", "February"], "created_at": "2023-07-08T00:00:00Z",
         "description": (
-            "Twenty minutes' walk west, between Higashi-Matsubara and Umegaoka stations, Hanegi Park climbs a "
-            "gentle hill planted with hundreds of plum trees. In February and early March the slope turns "
-            "white and pink weeks before any cherry blossom, and the neighborhood holds its plum festival "
-            "with stalls selling plum juice and sweets. Weekday mornings are calm; weekend afternoons belong "
-            "to families. The park also has one of Tokyo's best-loved adventure playgrounds, where kids "
-            "build, dig and climb, so it's worth the walk with children any time of year."
+            "Hundreds of plum trees on a hill, 20 minutes west. They bloom in February, weeks before the "
+            "cherries, and there's a plum festival. Weekday mornings are calm. The adventure playground is "
+            "great for kids any time of year."
         ),
         "reviews": [
             ("u_an", 5, "2025-02-22T01:00:00Z",
-             "My February ritual: plum blossoms, a cup of hot plum juice, and a slow walk home along the old "
-             "railway path."),
+             "My February ritual: plum blossoms, hot plum juice, slow walk home along the old tracks."),
             ("u_mika", 4, "2025-04-05T07:30:00Z",
-             "We were a month too late for the plums, but An wanted to show me the hill anyway. The "
-             "adventure playground was wonderful chaos."),
+             "A month too late for the plums, but An showed me the hill anyway. The adventure playground "
+             "was wonderful chaos."),
             ("u_leo", 4, "2026-02-28T02:30:00Z",
-             "Festival weekend: crowded but cheerful, and the whole hill smelled of plum blossom."),
+             "Festival weekend. Crowded but cheerful, and the whole hill smelled of plum."),
         ],
     },
     {
@@ -1066,22 +905,19 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["kissaten", "breakfast", "coffee jelly", "no laptops"], "created_at": "2023-07-09T00:00:00Z",
         "description": (
-            "Above a bicycle repair shop near Ikenoue Station, a staircase as steep as a ladder leads to an "
-            "eight-seat coffee house with a window right over the Inokashira Line. The owner roasts in small "
-            "batches and makes a dark, barely sweet coffee jelly that regulars order with cream on the side. "
-            "Come before 10 for thick toast while the trains rattle past at eye level. There's a shelf of old "
-            "photo books you can take to your seat, but no laptops. Mind the stairs on the way down, "
-            "especially after the second cup."
+            "Up a ladder-steep staircase above a bike shop near Ikenoue: eight seats and a window right "
+            "over the Inokashira Line. Get the coffee jelly with cream, and toast before 10. No laptops. "
+            "Careful on the stairs."
         ),
         "reviews": [
             ("u_an", 5, "2025-11-30T00:30:00Z",
-             "My Sunday-morning hideout. The coffee jelly is half the reason I live within walking distance."),
+             "My Sunday-morning hideout. The coffee jelly is half the reason I live nearby."),
             ("u_jay", 4, "2024-12-15T00:10:00Z",
-             "An's favorite breakfast spot, and now I see why: trains rolling past the window at eye level "
-             "while you eat your toast."),
+             "An's breakfast spot, and now I get it: trains rolling past at eye level while you eat your "
+             "toast."),
             ("u_mika", 5, "2025-04-05T23:30:00Z",
-             "The coffee jelly is as good as anything in Kyoto, and I don't say that easily. Climbing those "
-             "stairs felt like sneaking into someone's attic."),
+             "Coffee jelly as good as anything in Kyoto, and I don't say that lightly. Felt like sneaking "
+             "into someone's attic."),
         ],
     },
     {
@@ -1090,22 +926,17 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["live music", "indie", "late night"], "created_at": "2023-07-10T00:00:00Z",
         "description": (
-            "Shimokitazawa grew up on small live houses, and this is one of the smallest: a basement that "
-            "fits about forty people standing, where new bands play some of their first shows. Check the "
-            "hand-written schedule taped by the stairs; weeknight shows are cheap and usually four bands "
-            "with short sets. Expect a one-drink charge at the door on top of the ticket. Stand at the back "
-            "left if you want to hear the vocals over the drums. Earplugs are sold at the bar for 100 yen, "
-            "and the regulars use them."
+            "Basement live house for about forty people, where new bands play their first shows. The "
+            "schedule is taped by the stairs. Weeknights are cheap, one drink at the door. Earplugs at the "
+            "bar for 100 yen."
         ),
         "reviews": [
             ("u_an", 5, "2025-07-11T13:00:00Z",
-             "I've seen three bands play here before they got big. Weeknight shows are the best deal in the "
-             "neighborhood."),
+             "Saw three bands here before they got big. Weeknight shows are the best deal around."),
             ("u_jay", 5, "2024-12-14T13:00:00Z",
-             "Four bands, forty people, one sweaty basement, and An knew the drummer of the second band. "
-             "Unforgettable night."),
+             "Four bands, forty people, one sweaty basement, and An knew the drummer. Unforgettable."),
             ("u_leo", 4, "2025-09-20T11:00:00Z",
-             "Loud, cheap, fun. Then I walked over to the record bar. A very Shimokita night."),
+             "Loud, cheap, fun. Then over to the record bar. Very Shimokita night."),
         ],
     },
     {
@@ -1114,22 +945,19 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": False,
         "tags": ["guesthouse", "quiet", "near the station"], "created_at": "2023-07-11T00:00:00Z",
         "description": (
-            "A six-room guesthouse in a converted 1970s apartment block near Setagaya-Daita Station, ten "
-            "minutes' walk along the old railway path from Shimokitazawa. It's the right base if you want our "
-            "neighborhood's evenings without sleeping above a bar: the streets around Daita go quiet by 11. "
-            "Rooms are small but bright, with the big windows that give the place its name. The shared "
-            "kitchen has a rice cooker and a shelf of local maps marked up by past guests. Ask for the top "
-            "floor: on clear winter mornings you might see Mt. Fuji."
+            "Six-room guesthouse in an old 1970s block by Setagaya-Daita, ten minutes along the old "
+            "tracks. Our neighborhood without sleeping above a bar: Daita goes quiet by 11. Small, bright "
+            "rooms, a shared kitchen and maps from past guests. Top floor for winter Fuji views."
         ),
         "reviews": [
             ("u_jay", 5, "2024-12-15T02:00:00Z",
-             "Stayed here to be near An. Quiet, clean, and the maps from past guests were gold. Saw Fuji from "
-             "the top floor on my last morning!"),
+             "Stayed here to be near An. Quiet, clean, the old guests' maps were gold. Saw Fuji from the "
+             "top floor on my last morning!"),
             ("u_mika", 4, "2025-04-06T01:30:00Z",
-             "An's sofa is too short for guests, so I stayed here. Small room, lots of light, and a pretty "
-             "walk to her flat along the old railway path."),
+             "An's sofa is too short, so I stayed here. Small room, lots of light, pretty walk to her "
+             "place."),
             ("u_leo", 3, "2025-09-20T23:00:00Z",
-             "Fine for a night, but the rooms are really small. Good location though."),
+             "Fine for a night, but the rooms are tiny. Good location though."),
         ],
     },
     {
@@ -1137,20 +965,18 @@ PLACES: List[Dict[str, Any]] = [
         "name": "Kamiyui Letterpress", "lat": 35.6652, "lng": 139.6718, "hidden_gem": False,
         "tags": ["stationery", "letterpress", "souvenir", "workshop"], "created_at": "2023-07-12T00:00:00Z",
         "description": (
-            "A letterpress studio towards Higashi-Kitazawa Station, where the shop counter stands right next "
-            "to a heavy old platen press that's still in daily use. Postcards, notebooks and little calendars "
-            "are printed here in small runs, many with Setagaya street scenes. On Saturday afternoons you can "
-            "print your own set of postcards in about an hour; book ahead. It's the souvenir we recommend most "
-            "to visiting friends: light to carry, and made in the neighborhood."
+            "Letterpress studio near Higashi-Kitazawa, with an old press still running next to the "
+            "counter. Postcards and notebooks with Setagaya street scenes. Saturday afternoons you can "
+            "print your own (book ahead). Our favorite souvenir."
         ),
         "reviews": [
             ("u_an", 4, "2025-06-14T05:00:00Z",
-             "Every New Year card I send comes from here. The owner remembers which paper I like."),
+             "All my New Year cards come from here. The owner remembers which paper I like."),
             ("u_mika", 5, "2025-04-05T06:00:00Z",
-             "An booked us the Saturday postcard session. I printed a card for my mother with Shimokita's "
-             "rooftops on it, and it's on her fridge now."),
+             "An booked us the Saturday session. Printed my mom a card with Shimokita's rooftops, and it's "
+             "on her fridge now."),
             ("u_leo", 4, "2025-09-20T06:00:00Z",
-             "Bought a calendar and some cards, and watched the press for a while. Lovely little shop."),
+             "Bought a calendar and some cards, watched the press for a bit. Lovely shop."),
         ],
     },
     {
@@ -1159,22 +985,19 @@ PLACES: List[Dict[str, Any]] = [
         "hidden_gem": True,
         "tags": ["gyoza", "dinner", "counter", "cheap eats"], "created_at": "2023-07-13T00:00:00Z",
         "description": (
-            "A twelve-seat counter down a side street near Yoyogi-Uehara Station, where the owner pleats every "
-            "dumpling by hand while you watch. Order the pan-fried gyoza with their crisp lacy skirt, a plate "
-            "of the boiled shiso ones and the house cucumber pickles: dinner for two for under 3,000 yen. "
-            "There's no English menu, but the dishes are numbered on the wall. It's busiest at 7 p.m.; come "
-            "at 6 or after 9 to walk straight in. Closed Mondays."
+            "Twelve-seat gyoza counter near Yoyogi-Uehara, every dumpling pleated by hand. Pan-fried "
+            "gyoza, the boiled shiso ones and cucumber pickles. Dishes are numbered on the wall. Come at 6 "
+            "or after 9. Closed Mondays."
         ),
         "reviews": [
             ("u_jay", 5, "2024-12-14T10:30:00Z",
-             "Better gyoza than at home in Taipei, and I don't say that lightly. An ordered for both of us by "
-             "pointing at the numbers on the wall."),
+             "Better than the gyoza back home in Taipei, and I don't say that lightly. An ordered by "
+             "pointing at the numbers."),
             ("u_an", 4, "2025-08-06T12:15:00Z",
-             "My go-to when I'm too tired to cook. After 9 there's always a counter seat, and the owner "
-             "slips you an extra pickle."),
+             "My too-tired-to-cook place. Always a seat after 9, and the owner slips you an extra pickle."),
             ("u_mika", 5, "2025-04-06T10:00:00Z",
-             "After a day of cherry blossoms in Yoyogi Park, An brought me here. The shiso gyoza were the "
-             "surprise of the trip."),
+             "After cherry blossoms in Yoyogi Park, An brought me here. The shiso gyoza were the surprise "
+             "of the trip."),
         ],
     },
 ]

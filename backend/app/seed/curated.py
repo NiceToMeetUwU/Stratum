@@ -17,6 +17,7 @@ from ..core.areas import area_label_for
 from ..core.db import Connection, placeholders
 from ..core.seeding import insert_rows
 from ..features.users import role_service
+from ..features.users.service import make_friends
 from .places import PLACES
 
 ADMIN_ID = "u_admin"
@@ -57,13 +58,20 @@ def seed(conn: Connection) -> None:
 
 
 def make_admins(conn: Connection, usernames: Sequence[str]) -> List[str]:
-    """Give existing accounts the admin's rights (seed --admin NAME): developer (the location
-    simulator) and curator (a local everywhere). Returns the usernames that exist. Never commits."""
+    """Make existing accounts admins (seed --admin NAME, ARCHITECTURE §1 "Admins"): developer
+    (the location simulator) and curator (a local everywhere), and a friend of every other
+    account, as sign-up makes every new account a friend of the admins. `usernames` are
+    stored (normalized) usernames. Returns the ones that exist. Never commits."""
     if not usernames:
         return []
     marks = placeholders(len(usernames))
     rows = conn.execute(
-        f"UPDATE users SET is_developer = TRUE, is_curator = TRUE WHERE username IN ({marks}) RETURNING username",
+        f"UPDATE users SET is_developer = TRUE, is_curator = TRUE WHERE username IN ({marks}) RETURNING id, username",
         list(usernames),
     ).fetchall()
+    everyone = [r["id"] for r in conn.execute("SELECT id FROM users ORDER BY id")]
+    for admin in rows:
+        for other in everyone:
+            if other != admin["id"]:
+                make_friends(conn, admin["id"], other)
     return sorted(r["username"] for r in rows)

@@ -169,3 +169,15 @@ def test_admin_option_makes_kept_accounts_developers_and_curators(empty_db, empt
     row = conn.execute("SELECT is_developer, is_curator, password_hash FROM users WHERE id = 'u_teammate'").fetchone()
     assert (row["is_developer"], row["is_curator"]) == (True, True)
     assert row["password_hash"] == "scrypt$test"  # still a real account
+    # an admin is a friend of every account (here: the seeded admin), both ways
+    pairs = {(r["user_id"], r["friend_id"]) for r in conn.execute("SELECT user_id, friend_id FROM friendships")}
+    assert pairs == {("u_teammate", ADMIN_ID), (ADMIN_ID, "u_teammate")}
+
+
+def test_admin_option_takes_usernames_as_typed(empty_db, empty_db_url):
+    conn = empty_db
+    add_account(conn, "u_baila", "baila")
+    conn.commit()
+    assert seed_main(["--reset", "--keep-user", "Baila", "--admin", "BAILA"], url=empty_db_url) == 0
+    conn.rollback()
+    assert conn.execute("SELECT is_curator FROM users WHERE id = 'u_baila'").fetchone()["is_curator"] is True

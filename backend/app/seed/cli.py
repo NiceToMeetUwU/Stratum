@@ -7,8 +7,8 @@ data). It reads DATABASE_URL from the shell or the repo-root .env, like run.py.
   --reset               delete every app row first, then seed (local databases only)
   --keep-user NAME      with --reset: keep this account (by username) and what is its own
                         (repeatable; core.db.reset_database)
-  --admin NAME          give this existing account the admin's rights: developer and curator
-                        (repeatable; seed.curated.make_admins)
+  --admin NAME          make this existing account an admin: developer, curator and a friend
+                        of every account (repeatable; seed.curated.make_admins)
   --allow-remote-reset  allow --reset on a non-local (e.g. hosted Supabase) database
 """
 import argparse
@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 from ..core import config
 from ..core.db import DatabaseNotReady, is_local_url, open_checked, reset_database, transaction
 from . import run_seed, seed_status
+from ..features.users.usernames import normalize_username
 from .curated import make_admins
 
 log = logging.getLogger("stratum.seed")
@@ -32,12 +33,17 @@ def _parse(argv: Optional[List[str]]) -> argparse.Namespace:
     parser.add_argument("--keep-user", action="append", default=[], metavar="NAME",
                         help="with --reset: keep this account (by username); repeatable")
     parser.add_argument("--admin", action="append", default=[], metavar="NAME",
-                        help="make this existing account (by username) a developer and curator; repeatable")
+                        help="make this existing account (by username) an admin; repeatable")
     parser.add_argument("--allow-remote-reset", action="store_true",
                         help="allow --reset on a non-local database")
     args = parser.parse_args(argv)
     if args.keep_user and not args.reset:
         parser.error("--keep-user only works with --reset")
+    for option in ("keep_user", "admin"):  # stored form: "Baila" -> "baila"
+        names = [normalize_username(name) for name in getattr(args, option)]
+        if None in names:
+            parser.error(f"--{option.replace('_', '-')}: not a valid username")
+        setattr(args, option, names)
     return args
 
 
@@ -78,7 +84,7 @@ def main(argv: Optional[List[str]] = None, url: Optional[str] = None) -> int:
         if args.admin:
             with transaction(conn):
                 made = make_admins(conn, args.admin)
-            log.info("--admin: %s now developer and curator", ", ".join(made) or "no account")
+            log.info("--admin: %s now admin (developer, curator, friend of every account)", ", ".join(made) or "no account")
             missing = sorted(set(args.admin) - set(made))
             if missing:
                 log.warning("--admin: no account named %s", ", ".join(missing))

@@ -283,3 +283,18 @@ def test_migration_backfill_matches_the_seed(empty_db, empty_db_url):
     assert got == seeded
     hashes = {r["id"]: r["password_hash"] for r in empty_db.execute("SELECT id, password_hash FROM users")}
     assert hashes.pop("u_0123456789ab") == "!" and set(hashes.values()) == {None}
+
+
+def test_signup_makes_you_a_friend_of_every_admin(client, accounts, db, make_user):
+    """ARCHITECTURE §1 "Admins": a new account starts as the friend of every curator account
+    (the seeded admin included), in both directions; other accounts are not added."""
+    team_admin = make_user("Team admin", curator=True, developer=True)
+    someone = make_user("Someone")
+    res = accounts()
+    new_id = res.json()["user"]["id"]
+    token = session_token(client, res)
+    friends = {f["id"] for f in client.get(f"{API}/me/friends", headers=bearer(token)).json()["friends"]}
+    assert {ADMIN_ID, team_admin["id"]} <= friends
+    assert someone["id"] not in friends
+    theirs = {f["id"] for f in client.get(f"{API}/me/friends", headers=team_admin["headers"]).json()["friends"]}
+    assert new_id in theirs

@@ -1,7 +1,7 @@
 """The curated places (ARCHITECTURE §6): 112 places our first user group recommended.
 
 Collected from the group's shared map list (115 entries: three whole cities, Fukuoka,
-Sapporo and Kamakura, are left out; two dropped pins are named after the group's notes).
+Sapporo and Kamakura, are left out; two dropped pins are named after what the group said they are).
 Every place is added by the admin account (seed/curated.py) and carries one review by it:
 4 or 5 stars and one short line. Names are romanized where the list had Japanese script.
 
@@ -61,8 +61,8 @@ PLACES = [
      "The coffee chain with roomy seats, easy for studying."),
     ("plc_bingo_jiyugaoka", "BINGO Jiyugaoka", "shop", 35.608775, 139.674886, 4,
      "A secondhand shop near Jiyugaoka."),
-    ("plc_jiyugaoka_weekend_events", "Jiyugaoka weekend street events", "culture", 35.606897, 139.669635, 5,
-     "On weekends there are often small festivals, music gigs or magic shows here."),
+    ("plc_mount_fuji_view_bridge", "Mount Fuji view from the bridge", "nature", 35.606897, 139.669635, 5,
+     "On a clear day you can see Mount Fuji from this bridge."),
     ("plc_ts_restaurant", "T's Restaurant", "food", 35.609139, 139.668110, 5,
      "Vegan food in Jiyugaoka."),
     ("plc_alpha_beta_coffee_club", "Alpha Beta Coffee Club Jiyugaoka", "cafe", 35.609641, 139.668149, 4,

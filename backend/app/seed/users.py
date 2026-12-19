@@ -2,10 +2,15 @@
 
 The `merchants` rows (m_kamo, ...) are seeded by the discover feature; here we
 only create the owner user accounts (u_m_*), homed at their shop's area.
+insert_users / insert_friendships also seed the second cast (kanto/people.py).
 """
-from ..core.db import Connection
+from typing import Sequence, Tuple
 
-SEED_CREATED_AT = "2023-01-01T00:00:00Z"
+from ..core.db import Connection
+from ..core.seeding import SEED_CREATED_AT, insert_rows, table_is_empty
+
+USER_COLUMNS = ("id", "account_type", "display_name", "avatar", "color",
+                "home_label", "home_lat", "home_lng", "bio", "created_at")
 
 # (id, account_type, display_name, avatar, color, home_label, home_lat, home_lng, bio)
 USERS = [
@@ -44,18 +49,21 @@ USERS = [
 FRIEND_PAIRS = [("u_an", "u_jay"), ("u_an", "u_mika"), ("u_jay", "u_mika")]
 
 
+def insert_users(conn: Connection, users: Sequence[tuple], skip_existing: bool = False) -> None:
+    """Users given as (id, account_type, display_name, avatar, color, home_label, home_lat,
+    home_lng, bio)."""
+    insert_rows(conn, "users", USER_COLUMNS, [u + (SEED_CREATED_AT,) for u in users], skip_existing)
+
+
+def insert_friendships(conn: Connection, pairs: Sequence[Tuple[str, str]]) -> None:
+    """Each pair is stored in both directions."""
+    both = list(pairs) + [(b, a) for a, b in pairs]
+    insert_rows(conn, "friendships", ("user_id", "friend_id", "created_at"),
+                [(a, b, SEED_CREATED_AT) for a, b in both], skip_existing=True)
+
+
 def seed(conn: Connection) -> None:
-    if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+    if not table_is_empty(conn, "users"):
         return  # already seeded
-    conn.executemany(
-        "INSERT INTO users (id, account_type, display_name, avatar, color,"
-        " home_label, home_lat, home_lng, bio, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [u + (SEED_CREATED_AT,) for u in USERS],
-    )
-    pairs = FRIEND_PAIRS + [(b, a) for a, b in FRIEND_PAIRS]
-    conn.executemany(
-        "INSERT INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)"
-        " ON CONFLICT DO NOTHING",
-        [(a, b, SEED_CREATED_AT) for a, b in pairs],
-    )
+    insert_users(conn, USERS)
+    insert_friendships(conn, FRIEND_PAIRS)

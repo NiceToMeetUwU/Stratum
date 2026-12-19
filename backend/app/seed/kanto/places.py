@@ -10,12 +10,11 @@ New places have no illustration (photo_url NULL), like places locals add in the 
 Trips also leave reviews on existing Kyoto and Onomichi places (EXTRA_REVIEWS).
 Review roles come from role_service, relative to the place (CLAUDE.md "Roles").
 """
-import json
 from typing import Any, Dict, List
 
-from ...core.areas import area_label_for
 from ...core.db import Connection
-from ...features.users import role_service
+from ...core.seeding import users_by_id
+from ...features.discover.seed import insert_merchants, insert_place, insert_review, insert_reviews
 
 # (id, owner_user_id, name, category, description, lat, lng, address, created_at)
 MERCHANTS = [
@@ -561,51 +560,15 @@ EXTRA_REVIEWS = [
 ]
 
 
-def _insert_merchants(conn: Connection) -> None:
-    conn.executemany(
-        "INSERT INTO merchants (id, owner_user_id, name, category, description, lat, lng,"
-        " address, area_label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        " ON CONFLICT DO NOTHING",
-        [m[:8] + (area_label_for(m[5], m[6]), m[8]) for m in MERCHANTS],
-    )
-
-
-def _insert_place(conn: Connection, place: Dict[str, Any]) -> None:
-    local_spot = "added_by" in place
-    conn.execute(
-        "INSERT INTO places (id, merchant_id, added_by_user_id, name, category, description, lat, lng,"
-        " area_label, hidden_gem, tags, photo_url, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?) ON CONFLICT DO NOTHING",
-        (
-            place["id"], place.get("merchant_id"), place.get("added_by"), place["name"], place["category"],
-            place["description"], place["lat"], place["lng"], area_label_for(place["lat"], place["lng"]),
-            0 if local_spot else (1 if place["hidden_gem"] else 0),
-            "[]" if local_spot else json.dumps(place["tags"], ensure_ascii=False),
-            place["created_at"],
-        ),
-    )
-
-
-def _insert_review(conn: Connection, review_id: str, place: Dict[str, Any], user: Dict[str, Any],
-                   rating: int, created_at: str, body: str) -> None:
-    role = role_service.role_for(conn, user, place["lat"], place["lng"])
-    conn.execute(
-        "INSERT INTO reviews (id, place_id, user_id, rating, body, author_role, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-        (review_id, place["id"], user["id"], rating, body, role, created_at),
-    )
-
-
 def seed(conn: Connection) -> None:
-    users = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM users")}
-    _insert_merchants(conn)
+    users = users_by_id(conn)
+    insert_merchants(conn, MERCHANTS, skip_existing=True)
     for place in PLACES:
-        _insert_place(conn, place)
-        for i, (user_id, rating, created_at, body) in enumerate(place["reviews"], start=1):
-            _insert_review(conn, f"rev_{place['id'][4:]}_{i}", place, users[user_id], rating, created_at, body)
+        insert_place(conn, place, skip_existing=True)  # no photo: like places locals add
+        insert_reviews(conn, place, users, skip_existing=True)
     for place_id, user_id, rating, created_at, body in EXTRA_REVIEWS:
         row = conn.execute("SELECT id, lat, lng FROM places WHERE id = ?", (place_id,)).fetchone()
         if row is None:
             continue  # the first cast's discover seed did not run: nothing to review
-        _insert_review(conn, f"rev_{place_id[4:]}_{user_id[2:]}", dict(row), users[user_id],
-                       rating, created_at, body)
+        insert_review(conn, f"rev_{place_id[4:]}_{user_id[2:]}", dict(row), users[user_id],
+                      rating, created_at, body, skip_existing=True)

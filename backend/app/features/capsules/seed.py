@@ -38,12 +38,16 @@ Seed rows bypass the API, so they may carry any open_at (the API only accepts fu
 Never call conn.commit() here: run_seed() commits once for all seeds.
 """
 
+from typing import Sequence
+
 from ...core.db import Connection
-from . import service
+from ...core.seeding import insert_rows, table_is_empty
 from .schemas import HEART
 
 CAPSULE_COLUMNS = ("id", "user_id", "title", "body", "lat", "lng", "place_label",
                    "unlock_radius_m", "visibility", "open_at", "created_at")
+COMMENT_COLUMNS = ("id", "capsule_id", "user_id", "body", "created_at")
+REACTION_COLUMNS = ("capsule_id", "user_id", "emoji", "created_at")
 
 FUSHIMI_BODY = """Hi, whoever you are. If you can read this, it means you found this little path too.
 
@@ -322,11 +326,16 @@ REACTIONS = [
 ]
 
 
+def insert_capsules(conn: Connection, capsules: Sequence[tuple], comments: Sequence[tuple],
+                    reactions: Sequence[tuple]) -> None:
+    """Capsules, comments and reactions as tuples in the *_COLUMNS order (also used by the
+    second cast, backend/app/seed/kanto/capsules.py)."""
+    insert_rows(conn, "capsules", CAPSULE_COLUMNS, capsules)
+    insert_rows(conn, "capsule_comments", COMMENT_COLUMNS, comments)
+    insert_rows(conn, "capsule_reactions", REACTION_COLUMNS, reactions)
+
+
 def seed(conn: Connection) -> None:
-    if conn.execute("SELECT 1 FROM capsules LIMIT 1").fetchone():
+    if not table_is_empty(conn, "capsules"):
         return  # already seeded (or users created their own capsules)
-    service.insert_rows(conn, "capsules", CAPSULE_COLUMNS, CAPSULES)
-    service.insert_rows(conn, "capsule_comments",
-                        ("id", "capsule_id", "user_id", "body", "created_at"), COMMENTS)
-    service.insert_rows(conn, "capsule_reactions",
-                        ("capsule_id", "user_id", "emoji", "created_at"), REACTIONS)
+    insert_capsules(conn, CAPSULES, COMMENTS, REACTIONS)

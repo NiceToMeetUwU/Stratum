@@ -65,3 +65,14 @@ def day_points(
             })
         now += timedelta(minutes=minutes)
     return points
+
+
+def trip_points(days: Sequence[tuple], plans: Dict[str, Sequence[tuple]], spots: Dict[str, Spot],
+                rng_seed: int) -> List[Dict]:
+    """Points for several days, each (year, month, day, plan_key, start_hhmm), drawn from one
+    random.Random(rng_seed) so a seeded trip is the same on every run."""
+    rng = random.Random(rng_seed)
+    points: List[Dict] = []
+    for *ymd, plan_key, start in days:
+        points.extend(day_points(date(*ymd), start, plans[plan_key], spots, rng=rng))
+    return points

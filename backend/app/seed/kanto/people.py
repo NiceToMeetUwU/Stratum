@@ -5,8 +5,8 @@ friend of An: her friend list is part of the first demo story, and the two casts
 meet as strangers (public capsules, the nearby chat).
 """
 from ...core.db import Connection
-
-SEED_CREATED_AT = "2023-01-01T00:00:00Z"
+from ...core.seeding import insert_rows
+from ..users import insert_friendships, insert_users
 
 # (id, account_type, display_name, avatar, color, home_label, home_lat, home_lng, bio)
 USERS = [
@@ -64,20 +64,7 @@ FRIEND_REQUESTS = [("u_haru", "u_yui", "2025-12-02T03:00:00Z")]
 
 
 def seed(conn: Connection) -> None:
-    conn.executemany(
-        "INSERT INTO users (id, account_type, display_name, avatar, color,"
-        " home_label, home_lat, home_lng, bio, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-        [u + (SEED_CREATED_AT,) for u in USERS],
-    )
-    pairs = FRIEND_PAIRS + [(b, a) for a, b in FRIEND_PAIRS]
-    conn.executemany(
-        "INSERT INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)"
-        " ON CONFLICT DO NOTHING",
-        [(a, b, SEED_CREATED_AT) for a, b in pairs],
-    )
-    conn.executemany(
-        "INSERT INTO friend_requests (from_user_id, to_user_id, created_at) VALUES (?, ?, ?)"
-        " ON CONFLICT DO NOTHING",
-        FRIEND_REQUESTS,
-    )
+    insert_users(conn, USERS, skip_existing=True)
+    insert_friendships(conn, FRIEND_PAIRS)
+    insert_rows(conn, "friend_requests", ("from_user_id", "to_user_id", "created_at"), FRIEND_REQUESTS,
+                skip_existing=True)

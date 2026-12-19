@@ -84,7 +84,7 @@ stratum/
 │  ├─ app/
 │  │  ├─ main.py                   # create_app(): routers, body-size middleware, static files, schema check on startup
 │  │  ├─ core/                     # shared by all features: config (constants), db, ids, geo, areas, access, unlocks,
-│  │  │                            #   security (sessions), schemas, middleware, supabase_auth, storage
+│  │  │                            #   security (sessions), schemas, middleware, supabase_auth, storage, seeding
 │  │  ├─ seed/                     # python -m backend.app.seed: run_seed() runs each feature's seed in order (§6);
 │  │  │                            #   users.py (people and merchants), kanto/ (the second cast)
 │  │  └─ features/<feature>/       # users, discover, chat, footprints, capsules: router.py → service.py, plus
@@ -273,7 +273,7 @@ Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, 
 | | `cap_noor_demachi`, `cap_elena_nishijin` | At `kyoto_demachi` (opens there) / ~440 m from `kyoto_nishijin` |
 | | `cap_sora_crew` | Sora's **friends-only** capsule near An's home → An never sees it, switch or not |
 | Places / reviews | `plc_…`, `rev_…` | Readable fixed IDs, e.g. `plc_kamo_turtles` ("Turtle stepping stones on the Kamo River delta"), `rev_kamo_turtles_1`. 50 places: Fushimi Inari 10, Demachiyanagi 11, Nishijin 10, Shimokitazawa 13, Onomichi 6. Fushimi's hidden gems sit 170 m to 1 km from `kyoto_fushimi`, so a walk reveals them one by one |
-| Place illustrations | `/assets/places/<place_id>.svg` | Every seeded place has `photo_url` pointing to its SVG illustration in `web/assets/places/` (style guide in that folder's README). Locked hidden gems still get `photo_url: null` from the API |
+| Place illustrations | `/assets/places/<place_id>.svg` | Every place of this first cast has `photo_url` pointing to its SVG illustration in `web/assets/places/` (style guide in that folder's README). Locked hidden gems still get `photo_url: null` from the API |
 
 Note: because of `imp_an_tokyo2026`, **An counts as a local in Tokyo · Kichijoji (reason=`frequent`)**; in Shibuya and elsewhere it depends on how many days her footprints cover. Do not assume in tests that she is a traveler everywhere in Tokyo.
 

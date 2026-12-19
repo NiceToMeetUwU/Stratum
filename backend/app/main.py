@@ -12,11 +12,13 @@ from .features.capsules.router import router as capsules_router
 from .features.chat.router import router as chat_router
 from .features.discover.router import router as discover_router
 from .features.footprints.router import router as footprints_router
+from .features.stamps.router import router as stamps_router
 from .features.users.router import router as users_router
 from .seed import RESET_HINT, seed_status
 
 API_PREFIX = "/api/v1"
-FEATURE_ROUTERS = (users_router, discover_router, chat_router, footprints_router, capsules_router)
+FEATURE_ROUTERS = (users_router, discover_router, chat_router, footprints_router, capsules_router,
+                   stamps_router)
 
 log = logging.getLogger("stratum")
 

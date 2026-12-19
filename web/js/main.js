@@ -20,6 +20,7 @@ import * as discover from './features/discover/index.js';
 import * as chat from './features/chat/index.js';
 import * as footprints from './features/footprints/index.js';
 import * as capsules from './features/capsules/index.js';
+import * as stamps from './features/stamps/index.js';
 
 // Default position = preset "home_shimokita" (ARCHITECTURE §6).
 const DEFAULT_POSITION = { lat: 35.6618, lng: 139.6675 };
@@ -32,6 +33,7 @@ const FEATURES = [
   ['chat', chat],
   ['footprints', footprints],
   ['capsules', capsules],
+  ['stamps', stamps],
 ];
 
 // session.init() runs (and emits the first session:changed) BEFORE the features'

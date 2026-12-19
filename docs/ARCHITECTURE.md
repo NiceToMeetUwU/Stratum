@@ -36,7 +36,7 @@ An *event* is a temporary local recommendation (category `event`): a local adds 
 ### Role rules (`backend/app/features/users/role_service.py`)
 
 1. `account_type == 'merchant'` → `merchant`, reason=`merchant`
-2. Distance from home ≤ `HOME_RADIUS_M` (5000 m) → `local`, reason=`home`
+2. Distance from home ≤ `HOME_RADIUS_M` (20 000 m, about the size of Tokyo) → `local`, reason=`home`
 3. The user's own `footprint_points` within `FREQUENT_RADIUS_M` (1500 m) of the location fall on ≥ `FREQUENT_MIN_DAYS` (4) distinct local dates → `local`, reason=`frequent`
 4. Otherwise → `traveler`, reason=`away`
 
@@ -57,9 +57,18 @@ The map is always free to pan and zoom, so travelers can plan and merchants get 
 Rules:
 - **Gating is server-side.** Locked details are never sent to the client; hiding them in the UI is not enough.
 - An approximate circle comes from `core.unlocks.approx_centre(item)`, i.e. `core.geo.approximate_point(id, lat, lng, APPROX_RADIUS_M, config.location_secret())`: a centre 25–75 % of the radius away from the real spot, stable per id and keyed by a server secret (`STRATUM_LOCATION_SECRET`), so repeated requests cannot be averaged or reversed. Radius filters, sorting and `distance_m` for locked items use that centre, never the real spot.
-- **Permanent unlocks (hidden gems and capsules):** the first time a signed-in viewer's position reveals a hidden gem, the discover read endpoints store a `place_unlocks (user_id, place_id, unlocked_at)` row (`core.unlocks.record_unlocks`), and `is_revealed` treats that gem as revealed for the account from anywhere. Likewise the first time a capsule is shown unlocked to a viewer (on site and past `open_at`), the capsule endpoints store a `capsule_unlocks (user_id, capsule_id, unlocked_at)` row, and `capsules.service.evaluate_lock` treats it as open for that account from anywhere (the author included). Other accounts are not affected. Friends' footprints still depend on the current position.
+- **Permanent unlocks (hidden gems and capsules):** the first time a signed-in viewer's position reveals a hidden gem, the discover read endpoints store a `place_unlocks (user_id, place_id, unlocked_at)` row (`core.unlocks.record_unlocks`; collecting a gem as a stamp stores one too, see "Stamps" below), and `is_revealed` treats that gem as revealed for the account from anywhere. Likewise the first time a capsule is shown unlocked to a viewer (on site and past `open_at`), the capsule endpoints store a `capsule_unlocks (user_id, capsule_id, unlocked_at)` row, and `capsules.service.evaluate_lock` treats it as open for that account from anywhere (the author included). Other accounts are not affected. Friends' footprints still depend on the current position.
 - Positions are reported by the client and trusted (prototype). Spoofing protection is out of scope (see ROADMAP).
 - Walking into an approximate circle always reveals the item, and for capsules also opens it (if `open_at` has passed), so the viewer never has to look for a second, smaller circle. Both are checked by `capsules.service.is_on_site` (used by `visible_spot` and `evaluate_lock`); the circle test itself is `core.unlocks.in_approx_circle`, shared with hidden gems. For hidden gems the radii do not cover it (a point of the circle can be up to 700 m from the spot), so `discover.service.is_revealed` also reveals a gem to a viewer inside its circle. This tells the viewer nothing new: the circle is already public. The web client reloads `/places` as soon as the position enters a locked gem's circle.
+
+### Stamps (`features/stamps`)
+
+A collecting game on top of Discover. Five **stamp areas**, each a circle defined in code (`STAMP_AREAS` in `backend/app/features/stamps/areas.py`): Ookayama & Jiyugaoka, Central Tokyo (Shibuya, Shinjuku and Shimokitazawa), Funabashi (with Nishi-Funabashi), Kyoto (Demachiyanagi, Nishijin, Fushimi) and Onomichi. The circles do not overlap and stay more than 300 m apart.
+
+- Each area has up to 6 **stamps**: places inside its circle (never an event, which is temporary), picked by a score that weighs locals' reviews twice as much as travelers' (a Bayesian average, so one 5-star review does not win), the best place of each category first, then the best of the rest (`stamps/scoring.py`, docs/API.md "stamps"). The set is computed from current data on every request and never stored.
+- Stamps are **secret** until collected: the API only tells how many stamps an area has, never which places they are.
+- You **collect** a stamp by being within `COLLECT_RADIUS_M` (150 m) of its place's real spot (`POST /stamps/check` with the current position); the collection is stored per account and place (`stamp_collections`). For a hidden gem that is inside the 500 m reveal radius, so collecting it also stores its `place_unlocks` row.
+- Progress counts the collected places that are in the area's current set; collect every stamp of an area and you have its **badge**. If new reviews change the set, a collected place can drop out of it (its row is kept).
 
 ## 2. Tech stack (deliberately zero-build)
 
@@ -91,10 +100,11 @@ stratum/
 │  │  │                            #   security (sessions), schemas, middleware, supabase_auth, storage, seeding
 │  │  ├─ seed/                     # python -m backend.app.seed: run_seed() runs each feature's seed in order (§6);
 │  │  │                            #   users.py (people and merchants), kanto/ (the second cast)
-│  │  └─ features/<feature>/       # users, discover, chat, footprints, capsules: router.py → service.py, plus
+│  │  └─ features/<feature>/       # users, discover, chat, footprints, capsules, stamps: router.py → service.py, plus
 │  │                               #   schemas.py, seed.py and feature modules, e.g. users/role_service.py (role
 │  │                               #   rules), chat/ws.py and demo_autoreply.py (prototype only), footprints/parsers.py
-│  │                               #   (import formats) and routes.py (seed routes), capsules/photos.py
+│  │                               #   (import formats) and routes.py (seed routes), capsules/photos.py,
+│  │                               #   stamps/areas.py (the stamp areas) and scoring.py (stamp picks)
 │  └─ tests/                       # conftest.py (fixtures and helpers), test_<area>.py; test_access.py classifies every route
 └─ web/                            # served by FastAPI as static files (/)
    ├─ index.html  manifest.webmanifest  icons/
@@ -103,7 +113,7 @@ stratum/
    │  ├─ main.js                   # boot sequence, initializes each feature in order
    │  ├─ core/                     # api, store, events, map, i18n, geo, dom, ui: the ctx interfaces (§5)
    │  ├─ i18n/core.js              # strings for core / the app shell ("core." keys, shared)
-   │  └─ features/<feature>/       # session, discover, chat, footprints, capsules: index.js (init(ctx)), i18n.js and
+   │  └─ features/<feature>/       # session, discover, chat, footprints, capsules, stamps: index.js (init(ctx)), i18n.js and
    │                               #   the feature's modules; each index.js starts with a list of its files
    ├─ assets/places/               # one SVG illustration per seeded place (style guide in its README)
    └─ dev/                         # /dev/trips.html, the trip finder's developer page: not linked from the app, but public
@@ -188,10 +198,11 @@ Every fetch that can be superseded is guarded by a sequence number. Bump it **im
 
 ### Feature behaviour notes
 
-- **Discover**: `/places` reloads on a move of more than 1 km (200 m while a locked hidden gem's centre is within 1.5 km, and at once when the position enters a locked gem's circle), a session switch, a filter change or `data:changed {kind:'places'}`; `context:changed` never refetches it. The review form shows the server's `viewer_role` (§1). Pins only load within 8 km of the position; every area farther away shows as one bubble with its place count (`GET /places/areas`, refetched only on a filter change or `data:changed {kind:'places'}`; bubbles that overlap on screen merge). A bubble is hidden within 8 km of the last successful pins load, and a click only moves the camera: it never sets the position, so it cannot unlock a gem.
+- **Discover**: `/places` reloads on a move of more than 1 km (200 m while a locked hidden gem's centre is within 1.5 km, and at once when the position enters a locked gem's circle), a session switch, a filter change or `data:changed {kind:'places'}`; `context:changed` never refetches it. The review form shows the server's `viewer_role` (§1). Pins only load within 20 km of the position; every area farther away shows as one bubble with its place count (`GET /places/areas`, refetched only on a filter change or `data:changed {kind:'places'}`; bubbles that overlap on screen merge). A bubble is hidden within 20 km of the last successful pins load, and a click only moves the camera: it never sets the position, so it cannot unlock a gem.
 - **Chat**: cached nearby messages and the unread badge belong to an *anchor*, the position they were loaded around. Moves of up to `CHAT_RESET_DISTANCE_M` (10 km) keep them; a larger move clears the messages, the unread badge and the online count whether or not the panel is open, then reloads immediately if the panel is open, otherwise on next open. Live WebSocket messages more than 2× the chat radius (6 km) from the current position are ignored.
 - **Footprints**: `GET /footprints` is always called with the visible map area (padded) as `bbox`, and refetched when the view leaves the loaded area or the zoom changes by 2 or more levels. The "Trips ▾" list and the actions that need the full extent ("Zoom to all", 📍, "Show on map") share one fetch without a bbox and with `max_points=10`, kept until the trips change, the account switches or the mode exits. With **👣 Trails** off nothing is fetched (only capsules show). Dates use the place-local rule (§1); import date ranges use the import's `utc_offset_hours`. **Import**: the dialog refuses files over 60 MB, reads the file in a Web Worker on the device, finds its trips (`docs/design/trip-import.md`) and uploads each picked trip with the API's points mode; "Import a date range instead" uploads the raw file text.
 - **Capsules**: the open-time picker offers presets (Anytime on site, In 1 hour, Tomorrow morning 9:00, In 1 week, In 1 month, In 1 year, On a date & time…) plus a `datetime-local` input (min = now), and sends `open_at` as ISO UTC. When the earliest loaded `not_yet` capsule reaches its `open_at`, the list refreshes on its own (timer clamped to 2^31-1 ms, re-armed after each load, cleared on mode exit and session change) and a "Time's up!" toast appears if it unlocked. A picked photo is downscaled to at most 1600 px (JPEG) before upload, which also drops its EXIF metadata (GPS position).
+- **Stamps**: the stamp button is a FAB (`ui.addFab`) kept at the bottom of the FAB column (bottom right, CSS `order`) in both modes, and only while the position is inside a stamp area (`area` from `POST /stamps/check`): a stamp icon, a progress bar and "3/6", or a gold badge once the area is complete. It opens the area's card (six slots, "?" for missing stamps). The client calls `POST /stamps/check` after the position settles (400 ms) when it moved 20 m or more, the account switched or `data:changed {kind:'places'|'reviews'}` fired; one check runs at a time, and a move during a check queues one more. Since the check is a write, its collected stamps are always announced (only a session switch drops a response); its `area` is dropped when the position moved meanwhile, and the check runs again. Newly collected stamps get a short stamp animation (none with `prefers-reduced-motion`) and a toast, and emit `data:changed {kind:'stamps'}`. "My stamps" in the account panel lists every area with its progress and badge (`GET /stamps`).
 
 ### CSS
 
@@ -280,7 +291,7 @@ Other fixed seed IDs (used by tests and the demo; seeds use readable fixed IDs, 
 | Places / reviews | `plc_…`, `rev_…` | Readable fixed IDs, e.g. `plc_kamo_turtles` ("Turtle stepping stones on the Kamo River delta"), `rev_kamo_turtles_1`. 50 places: Fushimi Inari 10, Demachiyanagi 11, Nishijin 10, Shimokitazawa 13, Onomichi 6. Fushimi's hidden gems sit 170 m to 1 km from `kyoto_fushimi`, so a walk reveals them one by one |
 | Place illustrations | `/assets/places/<place_id>.svg` | Every place of this first cast has `photo_url` pointing to its SVG illustration in `web/assets/places/` (style guide in that folder's README). Locked hidden gems still get `photo_url: null` from the API |
 
-Note: because of `imp_an_tokyo2026`, **An counts as a local in Tokyo · Kichijoji (reason=`frequent`)**; in Shibuya and elsewhere it depends on how many days her footprints cover. Do not assume in tests that she is a traveler everywhere in Tokyo.
+Note: An is a local everywhere within 20 km of Shimokitazawa (reason=`home`), which covers most of Tokyo. `imp_an_tokyo2026` gives her 7 days in Kichijoji, enough for the `frequent` rule on its own, but home wins there. Do not assume in tests that she is a traveler anywhere in Tokyo.
 
 ### Second cast: Ookayama, Jiyugaoka, Funabashi (`backend/app/seed/kanto/`)
 
@@ -304,7 +315,7 @@ Unlike the first cast's seeds, `kanto` is **additive**: it inserts its own fixed
 
 Friendships (both directions): tomas–haru, yui–kenji, daichi–aoi, daichi–megan, aoi–megan, tomas–megan, tomas–kenji, sam–kenji, sam–daichi. Pending request: haru → yui.
 
-Role rules the data keeps: every trip lasts at most 3 days, and Sam visits each area on one day, so nobody becomes a `frequent` local away from home. Every capsule sits on its author's trail on the day it was written, and comments come from people who were there.
+Role rules the data keeps: every trip lasts at most 3 days, and Sam visits each area on one day, so nobody becomes a `frequent` local away from home. With the 20 km home radius Sam (central Tokyo) is a local in Ookayama and Jiyugaoka and a traveler in Funabashi. Every capsule sits on its author's trail on the day it was written, and comments come from people who were there.
 
 | Type | ID | Notes |
 |---|---|---|

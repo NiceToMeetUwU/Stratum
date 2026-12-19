@@ -20,7 +20,7 @@ WEB_DIR = BASE_DIR / "web"
 DEFAULT_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 
 # ---- role rules (docs/ARCHITECTURE.md §1) ----------------------------------
-HOME_RADIUS_M = 5000        # within this distance of home -> local (reason=home)
+HOME_RADIUS_M = 20_000      # within this distance of home -> local (reason=home); about the size of Tokyo
 FREQUENT_RADIUS_M = 1500    # own footprint points within this radius ...
 FREQUENT_MIN_DAYS = 4       # ... on at least this many distinct days -> local (reason=frequent)
 

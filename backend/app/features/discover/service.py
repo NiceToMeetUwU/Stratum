@@ -26,7 +26,7 @@ from ...core.schemas import user_columns, user_public
 from ...core.unlocks import approx_centre, in_approx_circle
 from ..users import role_service
 
-DEFAULT_RADIUS_M = 8000
+DEFAULT_RADIUS_M = 20_000  # same scale as HOME_RADIUS_M: the picks of your whole city
 AREA_CELL_DEG = 0.1  # list_areas: places outside every known area are grouped in cells this size (~11 km)
 _KNOWN_AREA_LABELS = frozenset(a["label"] for a in KNOWN_AREAS)
 

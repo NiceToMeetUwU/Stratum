@@ -5,10 +5,14 @@ Supabase database). It serves the API, the static `web/` app and the chat
 WebSocket. The settings live in [`render.yaml`](../render.yaml) (a Render Blueprint).
 
 - **Deploys**: every push to `main` deploys automatically through
-  [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): it runs the JS and
-  i18n checks, then calls the service's **deploy hook**. The same workflow runs the
-  full pytest suite (against a throwaway Postgres 17) on every pull request and push. (Render's own auto-deploy is
-  off: the repo is connected by public URL, so Render never hears about pushes.)
+  [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). It runs the JS and
+  i18n checks and the full pytest suite (against a throwaway Postgres 17), as on
+  every pull request. When both pass, it calls the service's **deploy hook** with
+  that commit (`&ref=<sha>`), so Render deploys exactly the tested commit. If `main`
+  has moved on by then, the run skips its deploy and the newer commit's run deploys
+  instead, so re-running an old run never rolls the demo back. (Render's own
+  auto-deploy is off: the repo is connected by public URL, so Render never hears
+  about pushes.)
   The hook URL is a secret (anyone with it can start deploys). It is stored only as
   the repository secret `RENDER_DEPLOY_HOOK`, which only the repo owner can set
   (GitHub → Settings → Secrets and variables → Actions). If it leaks, regenerate it
@@ -45,7 +49,7 @@ WebSocket. The settings live in [`render.yaml`](../render.yaml) (a Render Bluepr
 5. **Deploy hook**: Render → the service → **Settings** → **Deploy Hook**: copy the
    URL. GitHub → the repository → **Settings** → **Secrets and variables** →
    **Actions** → new repository secret `RENDER_DEPLOY_HOOK` with that URL. From then
-   on every push to `main` deploys once the checks pass (see "Deploys" above).
+   on every push to `main` deploys once the checks and tests pass (see "Deploys" above).
 
 ## Deploying and checking from a terminal (Render CLI)
 

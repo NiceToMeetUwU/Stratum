@@ -1,7 +1,8 @@
 # CI and deploys.
 #
 # - Pull requests to main: the JS and i18n checks and the full pytest suite.
-# - Push to main (and manual runs): the same, then a deploy to Render.
+# - Push to main (and manual runs): the same; when both pass, Render deploys the
+#   commit that was tested.
 #
 # Tests run against a throwaway Postgres 17 (the hosted Supabase version);
 # backend/tests/conftest.py builds its databases from supabase/migrations/.
@@ -25,8 +26,11 @@ on:
 permissions:
   contents: read
 
+# One group per pull request and one for main. Pull requests are keyed by number, not
+# by github.ref: a pull_request run that GitHub starts after its PR has merged gets the
+# ref refs/heads/main, and in main's group it would cancel main's run, deploy included.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -68,12 +72,9 @@ jobs:
       - run: python -m pytest backend/tests -q
 
   deploy:
-    # Only for main: a manual run on another branch must not deploy (the hook always
-    # deploys main).
+    # Only for main: a manual run on another branch must not deploy its commit.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    # Waits for the checks only, for now: `tests` joins `needs` once the suite is
-    # green on main, so a red first run cannot block everyone's deploys.
-    needs: checks
+    needs: [checks, tests]
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-render
@@ -82,10 +83,20 @@ jobs:
       - name: Trigger Render deploy hook
         env:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$RENDER_DEPLOY_HOOK" ]; then
             echo "::warning::RENDER_DEPLOY_HOOK secret is not set; skipping deploy."
             exit 0
           fi
-          curl -fsS -X POST "$RENDER_DEPLOY_HOOK" -o /dev/null
+          # Deploy only while this commit is still main's head: a run that ends after a
+          # newer push, or a re-run of an old run, must not roll the demo back. The newer
+          # commit's own run deploys it once its checks and tests pass.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "main is at ${head::7} now; skipping the deploy of ${GITHUB_SHA::7}."
+            exit 0
+          fi
+          # ref= makes Render deploy exactly this commit, not whatever main is by then.
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK&ref=$GITHUB_SHA" -o /dev/null
           echo "Render deploy triggered for ${GITHUB_SHA::7}."

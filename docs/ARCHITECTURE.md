@@ -32,7 +32,7 @@ Places come from partner merchants **or from locals**. A member can add a *local
 ### Role rules (`backend/app/features/users/role_service.py`)
 
 1. `account_type == 'merchant'` → `merchant`, reason=`merchant`
-2. Distance from home ≤ `HOME_RADIUS_M` (5000 m) → `local`, reason=`home`
+2. Distance from home ≤ `HOME_RADIUS_M` (20 000 m, about the size of Tokyo) → `local`, reason=`home`
 3. The user's own `footprint_points` within `FREQUENT_RADIUS_M` (1500 m) of the location fall on ≥ `FREQUENT_MIN_DAYS` (4) distinct local dates → `local`, reason=`frequent`
 4. Otherwise → `traveler`, reason=`away`
 

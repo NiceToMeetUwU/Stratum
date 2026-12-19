@@ -1,7 +1,7 @@
 // features/discover/shared.js — constants and small view helpers shared by the
 // discover modules (markers, panels, console). No state lives here.
 
-export const RADIUS_M = 8000; // places search radius
+export const RADIUS_M = 20000; // places search radius (the server's default, about the size of Tokyo)
 export const RELOAD_DISTANCE_M = 1000; // reload places after moving this far
 // Unlock on site (ARCHITECTURE §1): hidden gems reveal within GEM_REVEAL_M of the
 // real spot, which is up to 300 m from the approximate centre the client sees.

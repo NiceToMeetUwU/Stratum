@@ -62,11 +62,12 @@ def test_every_route_is_classified():
 
 
 def test_content_routes_need_a_session():
-    """Discover, merchant pages, presets, area labels and nearby chat used to answer
+    """Discover, merchant pages, presets, area labels and chat used to answer
     anonymous requests; now they are signed-in only, so the next test covers them."""
     content = {("GET", "/places"), ("GET", "/places/areas"), ("GET", "/places/{place_id}"),
                ("GET", "/places/{place_id}/reviews"), ("GET", "/merchants/{merchant_id}"),
-               ("GET", "/presets"), ("GET", "/areas/label"), ("GET", "/chat/nearby")}
+               ("GET", "/presets"), ("GET", "/areas/label"), ("GET", "/chat/nearby"),
+               ("GET", "/chat/rooms/current"), ("GET", "/chat/rooms/{room_id}/messages")}
     assert {k: ROUTES.get(k) for k in content} == {k: "signed_in" for k in content}
 
 

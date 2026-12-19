@@ -126,13 +126,20 @@ Implementation details (discover):
 - **Events** (`category: "event"`, ARCHITECTURE §1): a temporary place, from a local (`POST /places`) or a shop (`POST /merchant/places`). `duration_days` (1-7, default 1) sets `expires_at` = now + that many days; it is 422 for any other category. Editing an event with `duration_days` restarts its time from now (1-7 days again). An event cannot change to another category, nor a place into an event (422 `"An event stays an event, and a place cannot become one: add a new place instead"`). Once `expires_at` has passed, the event is left out of `/places`, `/places/areas` and `/merchants/{id}`, and `/places/{id}` (with its reviews) is 404. `category=event` filters `/places` and `/places/areas` like any category. Events have no joining or RSVP.
 - `PATCH /merchant/places/{id}`: a field explicitly set to `null` → 422; an empty body → 200, unchanged; changing lat/lng recomputes `area_label`.
 
-## chat (`features/chat`): nearby group chat
+## chat (`features/chat`): area chat rooms
 
-"Nearby" = messages sent within `radius_m` (default 3000) of the user's current position.
+A **room** is the ward or municipality a position lies in (Tokyo's special wards and the wards of designated cities are separate rooms: "Tokyo · Shinagawa", "Kyoto · Sakyo", "Kamakura"). Where no area is known (the sea, places outside the area data, abroad), the room is a geohash-5 cell (about 4.9 × 4.9 km). Everyone in a room sees the same thread. Every signed-in user may read any room; you can only post into the room you are in.
 
 ```jsonc
+// ChatRoom
+{ "id": "room_jp_13109",        // room_jp_<municipality code> | room_g5_<geohash-5>; stable
+  "kind": "area" | "cell",
+  "names": { "en": "Tokyo · Shinagawa", "ja": "東京 · 品川区", "zh-TW": "東京 · 品川區" } }
+                                // cell rooms: a nearby known area label, or the cell centre ("35.530, 139.944"), in every language
+
 // ChatMessage
 { "id": "msg_…", "user": UserPublic, "body": "…", "author_role": "local"|"traveler"|"merchant",
+  "room_id": "room_jp_13109",
   "area_label": "Kyoto · Demachiyanagi", "lat": 35.03, "lng": 135.77,
                                 // approximate: snapped to a ~150 m grid (at most ~106 m from where
                                 // the author was), because every signed-in user can read chat
@@ -142,22 +149,26 @@ Implementation details (discover):
 
 | Method | Path | Description |
 |---|---|---|
-| GET 🔒 | `/chat/nearby?lat=&lng=&radius_m=3000&limit=50` | `{"area_label","radius_m","online_count","messages": ChatMessage[]}` (oldest to newest; the latest `limit` messages) |
-| POST 🔒 | `/chat/messages` | body `{"body":"1-500 chars","lat","lng"}`; the server snapshots `author_role` for the sender's position. → 201 `{"message": ChatMessage}`. The message is committed **before** it is broadcast over the WebSocket to connections in range, so a client that refetches `/chat/nearby` after a WS `message` frame always finds it. |
+| GET 🔒 | `/chat/rooms/current?lat=&lng=&current_room_id=` | `{"room": ChatRoom}`: the room for the position. With `current_room_id` (the room the client is in), that room is kept while the position is inside it or less than 300 m outside it, so walking along a border does not flip rooms. |
+| GET 🔒 | `/chat/rooms/{room_id}/messages?lat=&lng=&limit=50` | `{"room": ChatRoom, "online_count", "messages": ChatMessage[]}` (oldest to newest; the latest `limit` messages). `lat`/`lng` are the reader's position (for `distance_m`). Unknown room → 404. |
+| POST 🔒 | `/chat/messages` | body `{"body":"1-500 chars","lat","lng","room_id"?}`; the server picks the room for the position, keeping `room_id` (the client's current room) by the same 300 m rule, and snapshots `author_role` for the sender's position. → 201 `{"message": ChatMessage}`. The message is committed **before** it is broadcast over the WebSocket to the room, so a client that refetches the room after a WS `message` frame always finds it. |
 | WS | `/chat/ws` | Authenticated by the session cookie (browsers send it on the handshake); a handshake whose `Origin` is not this site is refused. See below |
+| GET 🔒 | `/chat/nearby?lat=&lng=&radius_m=3000&limit=50` | **Deprecated** (before rooms; removed once no client uses it): `{"area_label","radius_m","online_count","messages": ChatMessage[]}`, the messages within `radius_m` of the point. |
 
 WebSocket protocol:
-- client → server: `{"type":"position","lat":..,"lng":..,"radius_m":3000}` (send right after connecting and again whenever the position changes), `{"type":"ping"}`
-- server → client: `{"type":"message","message": ChatMessage}` (only to connections whose radius contains the message position; `distance_m` is relative to the recipient), `{"type":"presence","online_count": n}` (online users within that connection's radius; sent on position updates and when people join or leave), `{"type":"pong"}`
+- client → server: `{"type":"position","lat":..,"lng":..,"room_id"?:..}` (send right after connecting and again whenever the position or the client's room changes), `{"type":"ping"}`
+- server → client: `{"type":"room","room": ChatRoom}` (the connection's room, after its first position and whenever it changes; the server keeps `room_id` or its current room by the 300 m rule), `{"type":"message","message": ChatMessage}` (only to connections in the message's room; `distance_m` is relative to the recipient), `{"type":"presence","online_count": n}` (online users in that connection's room; sent on position updates and when people join or leave), `{"type":"pong"}`
 - No session, an invalid or expired one, or a foreign `Origin`: close code 4401 (the server accepts first and then closes, so browsers see the code instead of 1006).
 
 Implementation details (chat):
-- `GET /chat/nearby`: lat/lng are required; `50 ≤ radius_m ≤ 50000`, `1 ≤ limit ≤ 200`, otherwise 422. The radius is compared with each message's approximate (published) position, as for the WebSocket fan-out, so `distance_m ≤ radius_m` always holds.
-- `POST /chat/messages`: the body is trimmed, all whitespace → 422; merchants can post (`author_role="merchant"`). Only the snapped position is stored (`chat.service.coarse_position`); `author_role` is computed from the exact one, `area_label` from the snapped one (outside the known areas it is the snapped point's coordinates, never the exact ones; older rows that stored exact coordinates are relabelled on the way out). The author's own `distance_m` is therefore 0 to ~106 m, not exactly 0.
-- WS: malformed or unknown client frames are ignored; `position.radius_m` is optional (default 3000, clamped to 50..50000).
-- `online_count` = distinct users who have sent a position over WS and whose **presence point** is within the radius. The presence point is that position snapped to a 1 km grid (`chat.ws.PRESENCE_GRID_M`, at most ~707 m off), never the exact position: any signed-in user can query `online_count`, and small circles must not locate anyone.
+- Areas: `chat/data/areas_jp.json`, built by `scripts/build_chat_areas.py` from MLIT N03 boundaries (2026 edition, simplified to ~40 m; CC BY 4.0, the web client shows the credit) and Wikidata names. Today it holds the prefectures of the demo areas (Tokyo, Kanagawa, Chiba, Kyoto, Osaka, Hiroshima, Ishikawa); elsewhere rooms are cells. A point in a gap between two simplified borders belongs to the nearest area within 150 m. Lookups run in memory (`chat.rooms`).
+- `GET /chat/rooms/{room_id}/messages`: `1 ≤ limit ≤ 200`, lat/lng required, otherwise 422. Messages stored before rooms (no `room_id`) belong to the room of their published position.
+- `online_count` (rooms) = distinct users with a WS connection in the room.
+- `GET /chat/nearby`: lat/lng are required; `50 ≤ radius_m ≤ 50000`, `1 ≤ limit ≤ 200`, otherwise 422. The radius is compared with each message's approximate (published) position, so `distance_m ≤ radius_m` always holds. Its `online_count` counts users whose WS position, snapped to a 1 km grid (`chat.ws.PRESENCE_GRID_M`, at most ~707 m off), is within the radius: any signed-in user can query it, and small circles must not locate anyone.
+- `POST /chat/messages`: the body is trimmed, all whitespace → 422; merchants can post (`author_role="merchant"`); `room_id` longer than 40 chars → 422, an unknown one is ignored. Only the snapped position is stored (`chat.service.coarse_position`); `author_role` and the room are computed from the exact one, `area_label` from the snapped one (outside the known areas it is the snapped point's coordinates, never the exact ones; older rows that stored exact coordinates are relabelled on the way out). The author's own `distance_m` is therefore 0 to ~106 m, not exactly 0.
+- WS: malformed or unknown client frames are ignored; `position.radius_m` is optional (default 3000, clamped to 50..50000) and only matters for the deprecated `/chat/nearby` count; a `room_id` that is not a string is ignored.
 - The ConnectionManager lives in memory and supports a single process only (see ROADMAP for scaling).
-- `STRATUM_DEMO_AUTOREPLY=1` (default on, off in tests): about 2.5 s after a member asks a question (contains `?` or the full-width question mark U+FF1F), a seeded local member or merchant within 3 km posts a canned reply. Replies are English; questions are matched by topic in English, Chinese or Japanese. Merchant replies end with an invitation to drop in at their shop. Prototype only (`demo_autoreply.py`).
+- `STRATUM_DEMO_AUTOREPLY=1` (default on, off in tests): about 2.5 s after a member asks a question (contains `?` or the full-width question mark U+FF1F), a seeded local member or merchant within 3 km posts a canned reply into the question's room (even if they live in the next ward). Replies are English; questions are matched by topic in English, Chinese or Japanese. Merchant replies end with an invitation to drop in at their shop. Prototype only (`demo_autoreply.py`).
 
 ## footprints (`features/footprints`)
 

@@ -546,3 +546,4 @@ body {
 .session-wall-lead { margin: 0 0 16px; color: var(--text-muted); }
 .session-wall-body > * + * { margin-top: 16px; }
 .session-wall-note { margin: 0 0 12px; }
+.session-wall-card > .session-section { margin-top: 20px; }

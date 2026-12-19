@@ -10,6 +10,9 @@ const LAYER_NAME = 'discover.places';
 // The pin is a 34px rotated square inside a 40x48 box; its tip sits at ~(20, 44).
 export const PIN_SIZE = [40, 48];
 export const PIN_ANCHOR = [20, 44];
+// New pins drop in one after another: 30ms apart, the whole wave within ~0.4s.
+const ENTER_STAGGER_MS = 30;
+const ENTER_MAX_DELAY_MS = 360;
 
 export function createMarkers(ctx, onSelect) {
   const h = ctx.dom.h;
@@ -63,12 +66,19 @@ export function createMarkers(ctx, onSelect) {
 
   /** Replace all pins with `places` (ended events left out), keeping the selection highlighted. */
   function render(places) {
+    const shownBefore = new Set(pins.keys()); // only pins new to the map drop in (discover.css)
+    let entering = 0;
     layer.clearLayers();
     pins.clear();
     const now = Date.now();
     places.forEach(function (place) {
       if (hasEnded(place, now)) return;
       const pin = createPin(place);
+      if (!shownBefore.has(place.id)) {
+        pin.el.classList.add('is-entering');
+        pin.el.style.animationDelay = Math.min(entering * ENTER_STAGGER_MS, ENTER_MAX_DELAY_MS) + 'ms';
+        entering += 1;
+      }
       pins.set(place.id, pin);
       if (pin.area) pin.area.addTo(layer);
       pin.marker.addTo(layer);

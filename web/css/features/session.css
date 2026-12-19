@@ -161,10 +161,13 @@
   color: var(--text-faint);
 }
 
+/* Rows bleed out by their own padding, so their icons line up with the group titles and
+   the friend avatars while the hover background still has room around the text. */
 .session-account-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin: 0 calc(-1 * var(--space-3));
 }
 
 .session-account-row {

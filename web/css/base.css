@@ -111,15 +111,23 @@ a {
   font-weight: 600;
   font-size: var(--fs-sm);
   white-space: nowrap;
-  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-spring) var(--ease-spring);
 }
 
 .btn:hover:not(:disabled) {
   background: var(--surface-3);
 }
 
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+/* Press: a quick squish; the spring above bounces it back on release. */
 .btn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.94);
+  transition-duration: var(--dur-fast);
 }
 
 .btn:disabled {
@@ -169,12 +177,17 @@ a {
   background: transparent;
   color: var(--text-muted);
   font-size: 16px;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-spring) var(--ease-spring);
 }
 
 .icon-btn:hover {
   background: var(--surface-2);
   color: var(--text);
+}
+
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.86);
+  transition-duration: var(--dur-fast);
 }
 
 /* ---- form controls ---- */
@@ -275,7 +288,7 @@ a {
   border-radius: 50%;
   background: #fff;
   box-shadow: var(--shadow-sm);
-  transition: transform var(--dur) var(--ease);
+  transition: transform var(--dur-spring) var(--ease-spring);
 }
 
 .switch-input:checked + .switch-track {
@@ -309,12 +322,19 @@ a {
   font-weight: 600;
   font-size: var(--fs-sm);
   color: var(--text-muted);
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur-spring) var(--ease-spring);
+}
+
+.segmented-btn:active {
+  transform: scale(0.94);
+  transition-duration: var(--dur-fast);
 }
 
 .segmented-btn.is-active {
   background: var(--surface);
   color: var(--accent-strong);
   box-shadow: var(--shadow-sm);
+  animation: ui-pop var(--dur-spring) var(--ease-out);
 }
 
 /* ---- surfaces ---- */
@@ -434,15 +454,22 @@ a {
   font-size: 26px;
   line-height: 1;
   color: var(--border-strong);
-  transition: color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  transition: color var(--dur-fast) var(--ease), transform var(--dur-spring) var(--ease-spring);
 }
 
+/* Stars light up in a little ripple (each one a beat after the one before). */
 .star-input-btn.is-on {
   color: var(--star);
+  animation: ui-pop var(--dur-spring) var(--ease-out) backwards;
 }
 
+.star-input-btn:nth-child(2).is-on { animation-delay: 30ms; }
+.star-input-btn:nth-child(3).is-on { animation-delay: 60ms; }
+.star-input-btn:nth-child(4).is-on { animation-delay: 90ms; }
+.star-input-btn:nth-child(5).is-on { animation-delay: 120ms; }
+
 .star-input-btn:hover {
-  transform: scale(1.12);
+  transform: scale(1.2) rotate(-8deg);
 }
 
 .spinner {
@@ -458,6 +485,19 @@ a {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* A small "boing" for something that just became active (chips, segments, stars). */
+@keyframes ui-pop {
+  0% {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: none;
   }
 }
 

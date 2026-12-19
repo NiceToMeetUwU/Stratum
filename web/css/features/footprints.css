@@ -342,7 +342,7 @@
   border-radius: var(--radius);
   background: linear-gradient(135deg, #fffbeb, #fff7ed);
   box-shadow: var(--shadow-lg);
-  animation: fp-memory-in var(--dur-slow) var(--ease);
+  animation: fp-memory-in var(--dur-spring) var(--ease-spring);
 }
 
 .fp-memory-main {
@@ -417,7 +417,7 @@
 @keyframes fp-memory-in {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.98);
+    transform: translateY(-12px) scale(0.92);
   }
 }
 

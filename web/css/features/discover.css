@@ -12,8 +12,9 @@
 .discover-cat--other { --cat: #475569; --cat-soft: #f1f5f9; }
 
 /* ---- toolbar ---------------------------------------------------------------- */
+/* As wide as its chips (all of them fit on a laptop screen); scrolls when the screen is narrower. */
 .discover-chipbar {
-  max-width: min(100%, 760px);
+  max-width: 100%;
 }
 
 .discover-chip-sep {
@@ -90,8 +91,28 @@
   background: var(--surface);
   box-shadow: 0 3px 8px rgba(60, 40, 20, 0.3);
   transform: rotate(-45deg);
-  transition: transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  transition: transform var(--dur-spring) var(--ease-spring), background-color var(--dur-fast) var(--ease);
   cursor: pointer;
+}
+
+/* A pin that was not on the map before drops in with a little bounce (markers.js sets
+   .is-entering and a staggered delay; pins already shown just stay put on a re-render). */
+.discover-pin.is-entering {
+  animation: discover-pin-drop var(--dur-spring) var(--ease-out) backwards;
+}
+
+@keyframes discover-pin-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px) rotate(-45deg) scale(0.4);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(3px) rotate(-45deg) scale(1.08, 0.92);
+  }
+  80% {
+    transform: translateY(-2px) rotate(-45deg) scale(0.98, 1.02);
+  }
 }
 
 .discover-pin-emoji {
@@ -116,7 +137,7 @@
 
 .leaflet-marker-icon:hover .discover-pin,
 .leaflet-marker-icon:focus-visible .discover-pin {
-  transform: rotate(-45deg) scale(1.1);
+  transform: translateY(-3px) rotate(-45deg) scale(1.14);
 }
 
 .discover-pin.is-selected,

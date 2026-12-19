@@ -96,10 +96,17 @@
   --z-modal: 1300;
   --z-toast: 1400;
 
-  /* Motion */
+  /* Motion. --ease: colour and small state changes. --ease-out: things that arrive (panels,
+     cards). --ease-in: things that leave (keep exits <= 240ms: core/ui.js removes closing
+     elements after ANIM_MS). --ease-spring overshoots a little: playful pops on small
+     elements only, never on sheets (an overshooting bottom sheet shows a gap under it). */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --dur-fast: 140ms;
   --dur: 240ms;
+  --dur-spring: 420ms;
   --dur-slow: 600ms;
 }
 
@@ -128,6 +135,7 @@ body[data-mode="footprints"] {
   :root {
     --dur-fast: 0ms;
     --dur: 0ms;
+    --dur-spring: 0ms;
     --dur-slow: 0ms;
   }
 }

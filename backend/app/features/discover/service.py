@@ -60,13 +60,18 @@ _PLACE_SELECT = f"""
 LIVE_SQL = "(p.expires_at IS NULL OR p.expires_at > ?)"
 
 
+def _merchant_select() -> str:
+    """_MERCHANT_SELECT; its place_count (live places only) binds now_iso() first."""
+    return _MERCHANT_SELECT.format(live=LIVE_SQL)
+
+
 def event_expiry(days: int) -> str:
     """expires_at for an event that stays on the map `days` days from now."""
     return to_iso(datetime.now(timezone.utc) + timedelta(days=days))
 
 
 _MERCHANT_SELECT = """
-    SELECT m.*, (SELECT COUNT(*) FROM places p WHERE p.merchant_id = m.id) AS place_count
+    SELECT m.*, (SELECT COUNT(*) FROM places p WHERE p.merchant_id = m.id AND {live}) AS place_count
       FROM merchants m
 """
 
@@ -366,7 +371,7 @@ def delete_place(conn: Connection, place_id: str) -> None:
 
 # ---- merchants ---------------------------------------------------------------
 def get_merchant(conn: Connection, merchant_id: str) -> Optional[Dict[str, Any]]:
-    row = conn.execute(_MERCHANT_SELECT + " WHERE m.id = ?", (merchant_id,)).fetchone()
+    row = conn.execute(_merchant_select() + " WHERE m.id = ?", (now_iso(), merchant_id)).fetchone()
     return merchant_from_row(row) if row else None
 
 
@@ -392,7 +397,7 @@ def create_merchant_for_user(conn: Connection, user_id: str, data: Mapping[str, 
 
 
 def get_merchant_by_owner(conn: Connection, user_id: str) -> Optional[Dict[str, Any]]:
-    row = conn.execute(_MERCHANT_SELECT + " WHERE m.owner_user_id = ?", (user_id,)).fetchone()
+    row = conn.execute(_merchant_select() + " WHERE m.owner_user_id = ?", (now_iso(), user_id)).fetchone()
     return merchant_from_row(row) if row else None
 
 
@@ -462,11 +467,12 @@ DUPLICATE_RADIUS_M = 50
 
 
 def find_duplicate_place(conn: Connection, name: str, lat: float, lng: float) -> Optional[str]:
-    """Id of a place with the same name (case-insensitive) within DUPLICATE_RADIUS_M, or None."""
-    clause, params = bbox_sql(lat, lng, DUPLICATE_RADIUS_M)
+    """Id of a place with the same name (case-insensitive) within DUPLICATE_RADIUS_M, or None.
+    An event that has ended does not count (it is gone from the map)."""
+    clause, params = bbox_sql(lat, lng, DUPLICATE_RADIUS_M, "p.lat", "p.lng")
     rows = conn.execute(
-        f"SELECT id, lat, lng FROM places WHERE lower(name) = lower(?) AND {clause}",
-        [name] + list(params),
+        f"SELECT p.id, p.lat, p.lng FROM places p WHERE lower(p.name) = lower(?) AND {clause} AND {LIVE_SQL}",
+        [name] + list(params) + [now_iso()],
     )
     for r in rows:
         if haversine_m(lat, lng, r["lat"], r["lng"]) <= DUPLICATE_RADIUS_M:

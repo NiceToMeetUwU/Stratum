@@ -122,9 +122,22 @@ def test_shops_post_events_too(client, auth, db):
     assert 1.99 < days_from_now(place["expires_at"]) <= 2.0
     shop = client.get(f"{API}/merchants/{place['merchant']['id']}", headers=auth("u_m_kamo")).json()
     assert place["id"] in {p["id"] for p in shop["places"]}
+    count = shop["merchant"]["place_count"]
+    assert count == len(shop["places"])
     expire(db, place["id"])
     shop = client.get(f"{API}/merchants/{place['merchant']['id']}", headers=auth("u_m_kamo")).json()
     assert place["id"] not in {p["id"] for p in shop["places"]}
+    assert shop["merchant"]["place_count"] == count - 1 == len(shop["places"])
+
+
+def test_an_ended_event_can_be_posted_again(client, auth, db):
+    place = add_event(client, auth)
+    again = client.post(f"{API}/places", json=event(), headers=auth("u_an"))
+    assert again.status_code == 409  # still running: recommend it there instead
+    assert again.headers["X-Existing-Place"] == place["id"]
+    expire(db, place["id"])
+    again = client.post(f"{API}/places", json=event(), headers=auth("u_an"))
+    assert again.status_code == 201, again.text
 
 
 def test_a_shop_itself_is_never_an_event(client, visitor):

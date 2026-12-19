@@ -84,7 +84,7 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 // A locked Place (hidden gem, viewer farther than HIDDEN_GEM_REVEAL_RADIUS_M = 500 m, or no lat/lng sent):
 // same keys, but name = null, description = null, tags = [], photo_url = null, merchant = null, added_by = null,
 // lat/lng = approximate centre, approx_radius_m = 400, distance_m measured to that centre.
-// id, category, area_label, hidden_gem, review_summary and created_at are kept.
+// id, category, area_label, hidden_gem, review_summary, expires_at and created_at are kept.
 
 // Merchant
 { "id": "m_kamo", "owner_user_id": "u_m_kamo", "name": "Kamo Pour-Over Coffee", "category": "cafe",

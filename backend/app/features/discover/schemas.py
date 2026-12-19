@@ -181,14 +181,14 @@ class ReviewIn(BaseModel):
     that send them keep working."""
 
     rating: int = Field(..., ge=1, le=5)
-    body: str = Field(..., min_length=1, max_length=1000)
+    body: str = Field("", max_length=1000)  # optional: a rating alone is a review
     lat: Optional[Lat] = None
     lng: Optional[Lng] = None
 
     @field_validator("body")
     @classmethod
     def _strip_body(cls, value: str) -> str:
-        return _strip_required(value)
+        return value.strip()
 
 
 class _NewPlace(BaseModel):
@@ -196,18 +196,19 @@ class _NewPlace(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=80)
     category: Category
-    description: str = Field(..., min_length=1, max_length=2000)
     lat: Lat
     lng: Lng
 
-    @field_validator("name", "description")
+    @field_validator("name")
     @classmethod
-    def _strip_text(cls, value: str) -> str:
+    def _strip_name(cls, value: str) -> str:
         return _strip_required(value)
 
 
 class LocalSpotIn(_NewPlace):
-    """POST /places: a local adds a spot together with their first recommendation."""
+    """POST /places: a local adds a spot together with their first recommendation. The
+    recommendation is the spot's only text (it becomes the first review); the place's
+    description stays empty."""
 
     rating: int = Field(..., ge=1, le=5)
     review: str = Field(..., min_length=1, max_length=1000)
@@ -234,8 +235,14 @@ class LocalSpotPatch(BaseModel):
 
 
 class PlaceIn(_NewPlace):
+    description: str = Field(..., min_length=1, max_length=2000)  # the shop's insider tip
     hidden_gem: bool = False
     tags: List[str] = Field(default_factory=list)
+
+    @field_validator("description")
+    @classmethod
+    def _strip_description(cls, value: str) -> str:
+        return _strip_required(value)
 
     @field_validator("tags")
     @classmethod

@@ -23,8 +23,8 @@ def _forget_spots(request):
 
 
 def spot(**overrides):
-    body = {"name": "Tiny gyoza bar", "category": "food", "description": "Six seats, cash only.",
-            "rating": 5, "review": "Best gyoza in the area.", **NEAR_AN_HOME}
+    body = {"name": "Tiny gyoza bar", "category": "food",
+            "rating": 5, "review": "Six seats, cash only. Best gyoza in the area.", **NEAR_AN_HOME}
     body.update(overrides)
     return body
 
@@ -39,6 +39,14 @@ def test_local_adds_a_spot_with_first_recommendation(client, auth):
     assert place["area_label"] and place["distance_m"] == 0
     assert place["review_summary"]["count"] == 1 and place["review_summary"]["local_count"] == 1
     assert review["author_role"] == "local" and review["rating"] == 5 and review["place_id"] == place["id"]
+    # One text: the recommendation is the first review; the place has no description.
+    assert review["body"] == "Six seats, cash only. Best gyoza in the area." and place["description"] == ""
+
+
+def test_old_clients_description_is_ignored(client, auth):
+    res = client.post(f"{API}/places", json=spot(description="What makes it special"), headers=auth("u_an"))
+    assert res.status_code == 201, res.text
+    assert res.json()["place"]["description"] == ""
 
 
 def test_spot_shows_in_list_and_detail(client, visitor, auth):
@@ -69,7 +77,7 @@ def test_duplicate_nearby_is_409_with_existing_id(client, auth):
 
 @pytest.mark.parametrize("override", [
     {"name": " "}, {"name": "x" * 81}, {"category": "bar"}, {"rating": 0}, {"rating": 6},
-    {"review": ""}, {"description": ""}, {"lat": 91},
+    {"review": ""}, {"review": "  "}, {"lat": 91},
 ])
 def test_validation(client, auth, override):
     assert client.post(f"{API}/places", json=spot(**override), headers=auth("u_an")).status_code == 422

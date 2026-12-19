@@ -134,7 +134,7 @@ export function createPlaceDetail(app) {
       placeHero(ctx, v.place),
       renderHeader(v.place),
       v.merchant ? renderMerchantLink(v) : renderLocalPick(v.place),
-      renderTip(v.place, v.merchant),
+      v.place.description ? renderTip(v.place, v.merchant) : null, // new local spots: the text is their first review
       renderTags(v.place),
       renderActions(v.place),
       renderSummary(v.place.review_summary),
@@ -383,8 +383,7 @@ export function createPlaceDetail(app) {
     async function onSubmit(e) {
       e.preventDefault();
       const body = textarea.value.trim();
-      if (!stars.get()) return ui.toast(t('discover.review.needRating'), { type: 'warning' });
-      if (!body) return ui.toast(t('discover.review.needBody'), { type: 'warning' });
+      if (!stars.get()) return ui.toast(t('discover.review.needRating'), { type: 'warning' }); // the text is optional
       setBusy(true);
       try {
         // No lat/lng: the server derives author_role from the place's location.
@@ -477,7 +476,7 @@ export function createPlaceDetail(app) {
           h('span', { class: 'discover-review-sub' }, ui.stars(r.rating), h('time', { datetime: r.created_at, title: ui.formatDate(r.created_at) }, ui.timeAgo(r.created_at)))
         )
       ),
-      h('p', { class: 'discover-review-body' }, r.body)
+      r.body ? h('p', { class: 'discover-review-body' }, r.body) : null
     );
   }
 

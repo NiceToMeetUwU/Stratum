@@ -51,8 +51,8 @@ def test_demo_login_validation_422(client):
     assert client.post(f"{API}/auth/demo-login", json={}).status_code == 422
 
 
-def test_presets(client, visitor):
-    presets = client.get(f"{API}/presets", headers=visitor).json()["presets"]
+def test_presets(client, auth):
+    presets = client.get(f"{API}/presets", headers=auth("u_an")).json()["presets"]
     assert [p["id"] for p in presets] == [
         "home_shimokita", "kyoto_demachi", "kyoto_fushimi", "kyoto_nishijin", "onomichi",
         "tokyo_ookayama", "tokyo_jiyugaoka", "funabashi",
@@ -78,7 +78,8 @@ def test_me(client, auth):
     assert me["account_type"] == "member"
     assert me["home_label"] == "Kyoto · Demachiyanagi"
     assert set(me) == {"id", "display_name", "avatar", "color", "account_type",
-                       "home_label", "home_lat", "home_lng", "bio"}
+                       "home_label", "home_lat", "home_lng", "bio", "is_developer"}
+    assert me["is_developer"] is True
 
 
 def test_friends(client, auth):

@@ -61,8 +61,15 @@ export function createNearbyPanel(app) {
         : h('div', { class: 'empty-state discover-nearby-empty' },
           h('p', { class: 'discover-empty-icon', 'aria-hidden': 'true' }, '🧭'),
           h('p', null, t('discover.status.empty', { km: RADIUS_M / 1000 })),
-          h('p', { class: 'muted' }, t('discover.nearby.emptyHint')))
+          // Developers can jump with the simulator; everyone else moves for real.
+          h('p', { class: 'muted' }, t(isDeveloper() ? 'discover.nearby.emptyHint' : 'discover.nearby.emptyHintGps')))
     );
+  }
+
+  /** A developer account has the location simulator (ARCHITECTURE §4 "Developer accounts"). */
+  function isDeveloper() {
+    const me = ctx.store.get().me;
+    return !!(me && me.is_developer);
   }
 
   function subtitle(n) {

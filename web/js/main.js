@@ -74,6 +74,10 @@ async function boot() {
     ui.toast(t('core.boot.sessionFailed'), { type: 'error' });
   }
   live.start(); // after the first session:changed: connects once someone is signed in
+  // Handy for debugging in the browser console (not part of the public API): developer
+  // accounts only (ARCHITECTURE §4 "Developer accounts").
+  const me = store.get().me;
+  if (me && me.is_developer) window.__stratum = ctx;
 
   FEATURES.forEach(function (entry) {
     const name = entry[0];
@@ -103,6 +107,3 @@ boot().catch(function (err) {
   console.error('[boot] fatal', err);
   document.body.classList.remove('is-booting');
 });
-
-// Handy for debugging in the browser console (not part of the public API).
-window.__stratum = ctx;

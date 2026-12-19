@@ -10,6 +10,7 @@ Cross-site protection for the cookie: SameSite=Lax, plus every unsafe request
 The chat WebSocket accepts the cookie only from our own origin.
 
 HTTP:      user: dict = Depends(get_current_user)    # 401 if missing/invalid
+           user: dict = Depends(get_developer_user)  # also 403 unless a developer account
            user: dict | None = Depends(get_optional_user)
            token: str | None = Depends(request_token) # the raw token (logout)
 WebSocket: user_from_websocket(conn, websocket)       # None if invalid, expired or cross-site
@@ -112,6 +113,19 @@ def get_current_user(
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    return user
+
+
+DEVELOPER_ONLY = "Developer tools are only available to developer accounts"
+
+
+def get_developer_user(
+    user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """The signed-in account if it is a developer account (ARCHITECTURE §4 "Developer
+    accounts"); 401 when signed out, 403 for everyone else."""
+    if not user.get("is_developer"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=DEVELOPER_ONLY)
     return user
 
 

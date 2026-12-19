@@ -46,6 +46,7 @@ const messages = {
     'discover.nearby.subtitle': '{area} · {radius}內 · {n} 個地點',
     'discover.nearby.filtered': '目前篩選：{filter}',
     'discover.nearby.emptyHint': '試試位置模擬器，跳到「Kyoto · Demachiyanagi」、「Onomichi」或「Tokyo · Shimokitazawa」看看。',
+    'discover.nearby.emptyHintGps': '把地圖縮小，看看其他地區的地點；走到別處時，清單也會跟著更新。',
 
     'discover.card.localAvg': '在地人 ★{avg}',
     'discover.card.noLocal': '尚無在地人評分',
@@ -251,6 +252,7 @@ const messages = {
     'discover.nearby.subtitle': '{area} · within {radius} · {n} places',
     'discover.nearby.filtered': 'Filter: {filter}',
     'discover.nearby.emptyHint': 'Try the location simulator: jump to Kyoto · Demachiyanagi, Onomichi or Tokyo · Shimokitazawa.',
+    'discover.nearby.emptyHintGps': 'Zoom out to see places in other areas. The list updates as you move.',
 
     'discover.card.localAvg': 'Locals ★{avg}',
     'discover.card.noLocal': 'No local ratings yet',
@@ -454,6 +456,7 @@ const messages = {
     'discover.nearby.subtitle': '{area}・{radius}以内・{n}か所',
     'discover.nearby.filtered': '絞り込み：{filter}',
     'discover.nearby.emptyHint': '位置シミュレーターで「Kyoto · Demachiyanagi」「Onomichi」「Tokyo · Shimokitazawa」のどれかに移動してみてください。',
+    'discover.nearby.emptyHintGps': '地図を縮小すると、ほかのエリアのスポットが見られます。移動するとリストも更新されます。',
 
     'discover.card.localAvg': '地元 ★{avg}',
     'discover.card.noLocal': '地元の評価はまだありません',

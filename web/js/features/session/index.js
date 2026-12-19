@@ -9,7 +9,8 @@
 //         wall.js    the sign-in wall (no session = nothing else)
 //         signin.js  email form + demo account list (wall and account panel)
 //         position.js user marker, setPosition(), follow mode + locate button
-//         simulator.js location simulator dock (dev tool)
+//         simulator.js location simulator dock (developer accounts only)
+//         device.js   real-GPS position of normal accounts
 //         role.js     /me/context polling + role chip in the top bar
 //         account.js  avatar button + account panel (switch user, language)
 //         profile.js  signed-in parts of the account panel (profile, home area, friends)
@@ -17,6 +18,7 @@
 import { registerSessionMessages } from './i18n.js';
 import { createUserMarker, createFollow } from './position.js';
 import { createSimulator } from './simulator.js';
+import { createDeviceLocation } from './device.js';
 import { createRoleChip } from './role.js';
 import { createAccountUI } from './account.js';
 import { createSignIn } from './signin.js';
@@ -38,6 +40,16 @@ let sessionRequests = Promise.resolve();
 // False until init() finishes: a sign-in on the wall needs no toast or session:changed
 // (init emits the first session:changed itself, after the features exist).
 let booted = false;
+
+// Whether the account the page booted with is a developer account (me.is_developer,
+// ARCHITECTURE §4 "Developer accounts"): it decided between the simulator dock and
+// real GPS. A later sign-in to an account with the other flag reloads the page.
+let bootedAsDeveloper = false;
+
+function isDeveloper(me) {
+  return !!(me && me.is_developer);
+}
+
 function sessionRequest(ctx, path, body) {
   const run = sessionRequests.then(function () { return ctx.api.post(path, body); });
   sessionRequests = run.catch(function () {}); // a failed request must not block the next
@@ -67,6 +79,11 @@ async function demoLogin(ctx, userId) {
 function announce(ctx) {
   if (!booted) return;
   const me = ctx.store.get().me;
+  if (isDeveloper(me) !== bootedAsDeveloper) {
+    // The tools differ (simulator or real GPS): start over with this account's set.
+    window.location.reload();
+    return;
+  }
   ctx.events.emit('session:changed', { me: me });
   if (me) ctx.ui.toast(ctx.t('session.account.switched', { name: me.display_name }), { type: 'success' });
 }
@@ -200,7 +217,9 @@ export async function init(ctx) {
   createFollow(ctx);
   createRoleChip(ctx);
   createAccountUI(ctx, actions);
-  createSimulator(ctx);
+  bootedAsDeveloper = isDeveloper(ctx.store.get().me);
+  if (bootedAsDeveloper) createSimulator(ctx);
+  else createDeviceLocation(ctx);
 
   booted = true;
   ctx.events.emit('session:changed', { me: ctx.store.get().me });

@@ -2,13 +2,13 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 from .core import config
 from .core.db import close_pool, get_conn, open_checked
 from .core.live import router as live_router
-from .core.middleware import BodySizeLimitMiddleware, has_live_session
+from .core.middleware import BodySizeLimitMiddleware, has_developer_session, has_live_session
 from .features.capsules.router import router as capsules_router
 from .features.chat.router import router as chat_router
 from .features.discover.router import router as discover_router
@@ -37,6 +37,17 @@ class NoCacheStaticFiles(StaticFiles):
         response = super().file_response(*args, **kwargs)
         response.headers["Cache-Control"] = "no-cache"
         return response
+
+
+class DeveloperStaticFiles(NoCacheStaticFiles):
+    """/dev/* (developer pages such as /dev/trips.html): served only to a developer
+    account's session (ARCHITECTURE §4 "Developer accounts"). Everyone else, signed in
+    or not, gets 404, so the pages are not even known to exist."""
+
+    async def get_response(self, path, scope):
+        if not await has_developer_session(scope):
+            raise HTTPException(status_code=404, detail="Not Found")
+        return await super().get_response(path, scope)
 
 
 def init_database() -> None:
@@ -77,6 +88,9 @@ def create_app() -> FastAPI:
     app.include_router(live_router, prefix=API_PREFIX)  # WS /api/v1/live (core.live)
     # Static frontend last, so /api/v1/* routes take precedence over "/".
     if config.WEB_DIR.is_dir():
+        # /dev before "/": developer pages need a developer session.
+        app.mount("/dev", DeveloperStaticFiles(directory=str(config.WEB_DIR / "dev"), check_dir=False),
+                  name="dev")
         app.mount("/", NoCacheStaticFiles(directory=str(config.WEB_DIR), html=True), name="web")
     else:
         log.warning("web/ directory not found at %s; serving API only", config.WEB_DIR)

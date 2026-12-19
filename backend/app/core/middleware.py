@@ -158,12 +158,16 @@ def _scope_token(scope: Scope) -> Optional[str]:
     return request.cookies.get(SESSION_COOKIE) or None
 
 
-def _token_is_live(token: str) -> bool:
+def _token_user(token: str) -> Optional[Dict[str, Any]]:
     conn = get_conn()
     try:
-        return user_from_token(conn, token) is not None
+        return user_from_token(conn, token)
     finally:
         conn.close()
+
+
+def _token_is_live(token: str) -> bool:
+    return _token_user(token) is not None
 
 
 async def has_live_session(scope: Scope) -> bool:
@@ -172,3 +176,13 @@ async def has_live_session(scope: Scope) -> bool:
     if token is None:
         return False
     return await run_in_threadpool(_token_is_live, token)
+
+
+async def has_developer_session(scope: Scope) -> bool:
+    """True when the request carries the token of a live developer account's session
+    (ARCHITECTURE §4 "Developer accounts"). One DB lookup."""
+    token = _scope_token(scope)
+    if token is None:
+        return False
+    user = await run_in_threadpool(_token_user, token)
+    return bool(user and user.get("is_developer"))

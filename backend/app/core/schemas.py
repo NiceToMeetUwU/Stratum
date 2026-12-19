@@ -39,6 +39,8 @@ class UserMe(UserPublic):
     home_lat: Optional[float] = None
     home_lng: Optional[float] = None
     bio: str = ""
+    # Developer account (ARCHITECTURE §4 "Developer accounts"): gets the development tools.
+    is_developer: bool = False
 
 
 class Context(BaseModel):
@@ -61,4 +63,5 @@ def user_public(row: Mapping[str, Any], prefix: str = "") -> Dict[str, Any]:
 def user_me(row: Mapping[str, Any]) -> Dict[str, Any]:
     data = user_public(row)
     data.update({f: row[f] for f in _ME_EXTRA_FIELDS})
+    data["is_developer"] = bool(row["is_developer"])
     return data

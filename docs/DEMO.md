@@ -16,6 +16,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 - Reset right before the demo: chat messages are timed relative to when the seed ran.
 - You are **An**, at home in Shimokitazawa, Tokyo. "Today" in the story is December 2026.
 - The **Location simulator** dock (bottom left) moves you. Use presets to jump, and **Tap map to move** to walk. Following a walk is the point of the demo, so prefer tapping a few hundred metres at a time over jumping.
+- Only the **developer accounts** (an, mika, sora, megan, sam; ARCHITECTURE §4 "Developer accounts") have the simulator. Every other account is a normal user: no dock, and the map follows the device's real location.
 
 ## 1. Home: a map that knows your friends (Tokyo · Shimokitazawa)
 
@@ -70,6 +71,8 @@ The story: An visited Mika in Kyoto in October 2025, but they ran out of time fo
 ## 6. Second cast: Ookayama, Jiyugaoka, Funabashi
 
 A second set of demo accounts lives east and south of An (ARCHITECTURE §6 "Second cast"). To switch, sign out (avatar menu) and sign in with another name, e.g. **tomas** or **yui**.
+
+Tomás and Yui (like the shop owners) are normal accounts: they have no simulator and follow the device's real location, so their preset steps below only work on site. Sam and Megan are developer accounts and keep the simulator.
 
 - As **Tomás** at preset **Tokyo · Ookayama**: you're a local (home). The chat is busy with Sam asking about Senzoku-ike and Haru answering. The hidden gem **Shimizukubo Benzaiten**, about 460 m north, is already revealed.
 - Switch to **Sam** (a stranger to Tomás) at the same preset, keep the bar on **All** and walk north to the shrine: Tomás's public capsule "If you found the waterfall" opens on the spot, with comments from Kenji and Megan.

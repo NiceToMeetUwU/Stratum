@@ -19,6 +19,7 @@ from backend.app.core.security import hash_token
 from backend.app.features.discover import seed as discover_seed
 from backend.app.features.footprints import seed as footprints_seed
 from backend.app.features.users import role_service
+from backend.app.features.users import service as users_service
 from backend.app.seed import SEED_CONTENT_VERSION, SEEDS, run_seed, seed_status
 from backend.app.seed.cli import main as seed_main
 from conftest import API, CJK, bearer, demo_login, session_token
@@ -255,13 +256,17 @@ def test_discover_seed_sees_footprints(monkeypatch, empty_db):
         seen["points"] = conn.execute("SELECT COUNT(*) FROM footprint_points").fetchone()[0]
         an = dict(conn.execute("SELECT * FROM users WHERE id = 'u_an'").fetchone())
         seen["an_kichijoji"] = role_service.compute_context(conn, an, *KICHIJOJI)
+        seen["an_kichijoji_days"] = users_service.count_footprint_days_near(
+            conn, "u_an", *KICHIJOJI, config.FREQUENT_RADIUS_M)
         original(conn)
 
     monkeypatch.setattr(discover_seed, "seed", spy)
     run_seed(empty_db)
     assert seen["points"] > 0, "footprints must be seeded before discover"
     assert seen["an_kichijoji"]["role"] == "local"
-    assert seen["an_kichijoji"]["reason"] == "frequent"
+    # Kichijoji is also within HOME_RADIUS_M of An's home (reason=home), but her footprints
+    # there must already count, or the 'frequent' rule would see nothing.
+    assert seen["an_kichijoji_days"] >= config.FREQUENT_MIN_DAYS
 
 
 def test_seeded_review_roles_match_role_rules_at_the_place(empty_db):

@@ -36,7 +36,8 @@ SEEDS = (users_seed, footprints_seed, discover_seed, capsules_seed, chat_seed, k
 # Bump when the demo content changes in a way an existing database should pick up.
 # "seed:en-1" = English demo content + place-relative review roles.
 # "seed:en-4" = shorter, more natural demo texts (descriptions, reviews, capsules, chat, bios).
-SEED_CONTENT_VERSION = "seed:en-4"
+# "seed:en-5" = review roles computed with the 20 km home radius.
+SEED_CONTENT_VERSION = "seed:en-5"
 
 
 def _has_marker(conn: Connection) -> bool:

@@ -1,5 +1,5 @@
 // features/discover/detail.js — place detail panel: header, merchant credit,
-// insider tip, tags, directions, the local-vs-traveler review summary (our key
+// insider tip, directions, the local-vs-traveler review summary (our key
 // differentiator), the review form and the review list with role tabs. A hero
 // image (photo_url) sits on top when the place has one.
 //
@@ -12,13 +12,13 @@
 // and how to reveal it. Its reviews are never requested (the server would 403).
 //
 // An unverified local spot (place.verified === false: no local has reviewed it yet)
-// says "Traveler tip by …" and a short note on how it becomes a local pick.
+// gets a short note on how it becomes a local pick.
 //
 // An event gets a big countdown to its end at the top (countdown.js); its timer is
 // stopped whenever the body is replaced (setBody) and when the panel closes.
 
 import { createEventCountdown } from './countdown.js';
-import { addedByLabel, awayLabel, backLink, categoryIcon, categoryLabel, directionsUrl, distanceFromMe, errorState, formatAvg, GEM_REVEAL_M, isLocked, isUnverified, isWideScreen, loadingState, placeHero, placeName } from './shared.js';
+import { awayLabel, backLink, categoryIcon, categoryLabel, directionsUrl, distanceFromMe, errorState, formatAvg, GEM_REVEAL_M, isLocked, isUnverified, isWideScreen, loadingState, placeHero, placeName } from './shared.js';
 
 const PLACE_PANEL = 'discover-place';
 
@@ -166,7 +166,6 @@ export function createPlaceDetail(app) {
       renderHeader(v.place),
       v.merchant ? renderMerchantLink(v) : renderLocalPick(v.place),
       v.place.description ? renderTip(v.place, v.merchant) : null, // new local spots: the text is their first review
-      renderTags(v.place),
       renderActions(v.place),
       renderSummary(v.place.review_summary),
       renderCompose(v),
@@ -254,21 +253,15 @@ export function createPlaceDetail(app) {
         },
       },
       h('span', { class: 'discover-merchant-link-icon', 'aria-hidden': 'true' }, '🏪'),
-      h('span', { class: 'discover-merchant-link-text' }, t('discover.place.recommendedBy', { name: merchant.name })),
+      h('span', { class: 'discover-merchant-link-text' }, merchant.name),
       h('span', { class: 'discover-merchant-link-arrow', 'aria-hidden': 'true' }, '›')
     );
   }
 
-  /** A local spot: added by a user, not a shop (no profile page to link to). */
+  /** A local spot (added by a user, not a shop): only an unverified one gets a note on why its pin is grey. */
   function renderLocalPick(place) {
-    const unverified = isUnverified(place);
-    const pick = place.added_by
-      ? h('div', { class: 'discover-merchant-link discover-local-pick' + (unverified ? ' is-unverified' : '') },
-        ui.avatar(place.added_by, 24),
-        h('span', { class: 'discover-merchant-link-text' }, addedByLabel(t, place)))
-      : null;
-    if (!unverified) return pick;
-    return h('div', null, pick, h('p', { class: 'discover-unverified-note' }, '🧳 ' + t('discover.unverified.note')));
+    if (!isUnverified(place)) return null;
+    return h('p', { class: 'discover-unverified-note' }, '🧳 ' + t('discover.unverified.note'));
   }
 
   function renderTip(place, merchant) {
@@ -280,13 +273,6 @@ export function createPlaceDetail(app) {
       h('blockquote', { class: 'discover-tip-quote' }, place.description),
       by ? h('p', { class: 'discover-tip-by' }, '— ' + by) : null
     );
-  }
-
-  function renderTags(place) {
-    if (!place.tags || !place.tags.length) return null;
-    return h('ul', { class: 'discover-tags' }, place.tags.map(function (tag) {
-      return h('li', { class: 'chip discover-tag' }, '#' + tag);
-    }));
   }
 
   function renderActions(place) {

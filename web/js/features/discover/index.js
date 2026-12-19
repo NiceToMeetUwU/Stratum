@@ -1,7 +1,6 @@
 // features/discover — owned by the discover feature.
 // Local recommendations (merchants' places and locals' own spots): map pins, category
-// filters, place details with local-vs-traveler reviews, nearby list, merchant console,
-// shop sign-up.
+// filters, place details with local-vs-traveler reviews, merchant console, shop sign-up.
 //
 // Files:  index.js    wiring: mode, data loading, standard events, FABs and account-panel entries
 //         shared.js   constants + small view helpers (cards, states, form fields)
@@ -10,7 +9,6 @@
 //         areas.js    area bubbles (place counts) on map.layer('discover.areas') beyond the pins
 //         detail.js   place detail panel (summary, reviews, review form)
 //         merchant.js public merchant panel (+ profileCard)
-//         nearby.js   "Nearby picks" list panel
 //         console.js  merchant dashboard (create / edit / delete places)
 //         join.js     shop sign-up for everyone who is not a merchant (POST /merchant/join)
 //         spot.js     "Add local spot" form for members (POST /places)
@@ -47,7 +45,6 @@ import { createMarkers } from './markers.js';
 import { createAreas } from './areas.js';
 import { createPlaceDetail } from './detail.js';
 import { createMerchantPanel } from './merchant.js';
-import { createNearbyPanel } from './nearby.js';
 import { createConsole } from './console.js';
 import { createSpotForm } from './spot.js';
 import { createJoin } from './join.js';
@@ -109,13 +106,11 @@ export function init(ctx) {
   });
   const detail = createPlaceDetail(app);
   const merchantPanel = createMerchantPanel(app);
-  const nearby = createNearbyPanel(app);
   const merchantConsole = createConsole(app);
   const spotForm = createSpotForm(app);
   app.editSpot = function (place) { spotForm.open({ place: place }); };
   const shopJoin = createJoin(app);
 
-  app.reload = loadPlaces;
   /** The cached copy of a loaded place, or null. */
   app.findPlace = function (placeId) {
     for (let i = 0; i < state.places.length; i++) {
@@ -139,7 +134,6 @@ export function init(ctx) {
           markers.render(state.places); // a local's review verified the spot: full-size pin (or back)
           if (state.status === 'ready') showStatus();
         }
-        nearby.refresh();
         return;
       }
     }
@@ -210,9 +204,6 @@ export function init(ctx) {
   }
 
   // ---- FABs ---------------------------------------------------------------------
-  const nearbyFab = ctx.ui.addFab({ id: 'discover-nearby', icon: '📋', label: t('discover.nearby.fab'), modes: [MODE_ID], onClick: nearby.toggle });
-  app.setNearbyActive = nearbyFab.setActive;
-
   app.openConsole = function () { merchantConsole.open(); };
 
   // Shop pages live in the account panel (ui.addAccountItem): merchants open their
@@ -258,7 +249,6 @@ export function init(ctx) {
     state.lastLoadPos = { lat: pos.lat, lng: pos.lng };
     state.status = 'loading';
     toolbar.setStatus('loading');
-    nearby.refresh();
     try {
       const res = await ctx.api.get('/places', {
         lat: pos.lat,
@@ -292,7 +282,6 @@ export function init(ctx) {
       toolbar.setStatus('error');
       ctx.ui.toastError(err, t('discover.loadFailed'));
     }
-    nearby.refresh();
   }
 
   /**
@@ -315,7 +304,6 @@ export function init(ctx) {
       markers.render(state.places);
       areas.render();
       showStatus();
-      nearby.refresh();
       scheduleEventTick();
     }, delay);
   }
@@ -341,7 +329,6 @@ export function init(ctx) {
     markers.render(state.places);
     areas.render();
     showStatus();
-    nearby.refresh();
   }
 
   /** Add the place from app.keepPlace if the server's list lacks it (beyond the radius); once. */
@@ -430,13 +417,6 @@ export function init(ctx) {
   // ---- standard events --------------------------------------------------------------
   ctx.events.on('position:changed', function () {
     if (movedFar()) requestLoad(); // bumps loadSeq now, even when not in discover mode
-    else nearby.refresh(); // distances changed a little
-  });
-
-  // The places list does not depend on the role / area label: only refresh the
-  // nearby subtitle (area label). No /places request here.
-  ctx.events.on('context:changed', function () {
-    nearby.refresh();
   });
 
   ctx.events.on('session:changed', function () {

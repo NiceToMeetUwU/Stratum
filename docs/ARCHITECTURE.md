@@ -253,7 +253,7 @@ Every fetch that can be superseded is guarded by a sequence number. Bump it **im
 ### CSS
 
 - Design tokens live in `tokens.css` (CSS variables). Feature styles go in `css/features/<feature>.css`, with classes prefixed by the feature name (`.discover-…`, `.fp-…`, `.capsule-…`, `.chat-…`).
-- Each mode has its own accent: Discover `--accent-discover` (ink blue), Footprints `--accent-footprints` (vermilion). `body[data-mode]` switches them, and in Footprints mode the base tiles get a light, warm filter.
+- Each mode has its own accent: Discover `--accent-discover` (teal), Footprints `--accent-footprints` (vermilion). `body[data-mode]` switches them, and in Footprints mode the base tiles get a light, warm filter.
 - `polish.css` is loaded last (shared, core owner): line icons drawn as CSS masks in place of the emoji in the map controls, pins and badges (each rule names its element and only applies where CSS masks work, otherwise the emoji stays), plus the colour values above, white panels and muted category colours. Its values override `tokens.css` and the feature files for now; they move there after the pitch.
 
 ## 6. Seed data (fixed IDs, shared across features)

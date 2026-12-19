@@ -100,6 +100,30 @@ def cleanup_reviews(db):
         db.executemany("DELETE FROM reviews WHERE id = ?", [(i,) for i in ids])
 
 
+@pytest.fixture
+def free_slot(db):
+    """free_slot(user_id, place_id): one review per person and place, so take that person's
+    seeded review of the place out for this test; afterwards the test's own review there
+    is deleted and the seeded one put back (same id and seq)."""
+    saved = []
+
+    def _free(user_id, place_id):
+        rows = db.execute("SELECT * FROM reviews WHERE user_id = ? AND place_id = ?", (user_id, place_id)).fetchall()
+        with transaction(db):
+            db.execute("DELETE FROM reviews WHERE user_id = ? AND place_id = ?", (user_id, place_id))
+        saved.append((user_id, place_id, [dict(r) for r in rows]))
+
+    yield _free
+    db.rollback()
+    with transaction(db):
+        for user_id, place_id, rows in saved:
+            db.execute("DELETE FROM reviews WHERE user_id = ? AND place_id = ?", (user_id, place_id))
+            for row in rows:
+                cols = list(row)
+                db.execute(f"INSERT INTO reviews ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                           [row[c] for c in cols])
+
+
 def post_review(client, headers, place_id, rating=5, body="Lovely spot", lat=None, lng=None):
     """POST a review. lat/lng are optional (and ignored by the server); sent only if given."""
     payload = {"rating": rating, "body": body}
@@ -275,7 +299,7 @@ def test_place_detail(client, visitor):
                      headers=visitor)
     assert res.status_code == 200
     body = res.json()
-    assert set(body) == {"place", "merchant", "viewer_role"}
+    assert set(body) == {"place", "merchant", "viewer_role", "my_review"}
     assert body["viewer_role"] == "traveler"  # a member with no home and no footprints
     assert set(body["place"]) == PLACE_KEYS
     assert body["place"]["hidden_gem"] is False and body["place"]["locked"] is False
@@ -376,7 +400,8 @@ def test_post_review_validation(client, auth, payload):
 
 
 @pytest.mark.parametrize("payload", [{"rating": 4}, {"rating": 4, "body": ""}, {"rating": 4, "body": "  \n "}])
-def test_post_review_without_text(client, auth, cleanup_reviews, payload):
+def test_post_review_without_text(client, auth, cleanup_reviews, payload, free_slot):
+    free_slot("u_an", "plc_kamo_turtles")
     # A rating alone is a review; whitespace counts as no text.
     res = client.post(f"{API}/places/plc_kamo_turtles/reviews", json=payload, headers=auth("u_an"))
     assert res.status_code == 201, res.text
@@ -385,7 +410,8 @@ def test_post_review_without_text(client, auth, cleanup_reviews, payload):
     assert review["rating"] == 4 and review["body"] == ""
 
 
-def test_post_review_local_snapshot(client, visitor, auth, cleanup_reviews):
+def test_post_review_local_snapshot(client, visitor, auth, cleanup_reviews, free_slot):
+    free_slot("u_mika", "plc_kamo_koharu")
     res = post_review(client, auth("u_mika"), "plc_kamo_koharu", rating=4,
                       body="  Today's grilled fish was Spanish mackerel  ")
     assert res.status_code == 201, res.text
@@ -403,7 +429,8 @@ def test_post_review_local_snapshot(client, visitor, auth, cleanup_reviews):
     assert first["id"] == review["id"]
 
 
-def test_post_review_traveler_snapshot(client, auth, cleanup_reviews):
+def test_post_review_traveler_snapshot(client, auth, cleanup_reviews, free_slot):
+    free_slot("u_an", "plc_kamo_turtles")
     res = post_review(client, auth("u_an"), "plc_kamo_turtles")
     assert res.status_code == 201
     cleanup_reviews.append(res.json()["review"]["id"])
@@ -411,7 +438,8 @@ def test_post_review_traveler_snapshot(client, auth, cleanup_reviews):
 
 
 # ---- one review per person: 409, then edit (PATCH) ----------------------------------------
-def test_a_second_review_is_refused_and_points_at_the_first(client, auth, cleanup_reviews):
+def test_a_second_review_is_refused_and_points_at_the_first(client, auth, cleanup_reviews, free_slot):
+    free_slot("u_an", "plc_kamo_turtles")
     first = post_review(client, auth("u_an"), "plc_kamo_turtles", rating=3)
     assert first.status_code == 201, first.text
     review = first.json()["review"]
@@ -427,7 +455,8 @@ def test_a_second_review_is_refused_and_points_at_the_first(client, auth, cleanu
     assert others["my_review"] is None or others["my_review"]["user"]["id"] == "u_leo"
 
 
-def test_edit_your_review(client, auth, cleanup_reviews):
+def test_edit_your_review(client, auth, cleanup_reviews, free_slot):
+    free_slot("u_an", "plc_kamo_turtles")
     res = post_review(client, auth("u_an"), "plc_kamo_turtles", rating=3, body="Fine")
     review = res.json()["review"]
     cleanup_reviews.append(review["id"])
@@ -447,14 +476,16 @@ def test_edit_your_review(client, auth, cleanup_reviews):
 
 @pytest.mark.parametrize("payload", [{"rating": 0}, {"rating": 6}, {"rating": None}, {"body": None},
                                      {"body": "x" * 1001}])
-def test_edit_review_validation(client, auth, cleanup_reviews, payload):
+def test_edit_review_validation(client, auth, cleanup_reviews, payload, free_slot):
+    free_slot("u_an", "plc_kamo_turtles")
     review = post_review(client, auth("u_an"), "plc_kamo_turtles").json()["review"]
     cleanup_reviews.append(review["id"])
     res = client.patch(f"{API}/places/plc_kamo_turtles/reviews/{review['id']}", json=payload, headers=auth("u_an"))
     assert res.status_code == 422
 
 
-def test_only_the_author_edits_a_review(client, auth, cleanup_reviews):
+def test_only_the_author_edits_a_review(client, auth, cleanup_reviews, free_slot):
+    free_slot("u_an", "plc_kamo_turtles")
     review = post_review(client, auth("u_an"), "plc_kamo_turtles").json()["review"]
     cleanup_reviews.append(review["id"])
     url = f"{API}/places/plc_kamo_turtles/reviews/{review['id']}"
@@ -465,7 +496,8 @@ def test_only_the_author_edits_a_review(client, auth, cleanup_reviews):
                         headers=auth("u_an")).status_code == 404
 
 
-def test_post_review_without_location_is_accepted(client, auth, cleanup_reviews):
+def test_post_review_without_location_is_accepted(client, auth, cleanup_reviews, free_slot):
+    free_slot("u_an", "plc_shimo_bside")
     # lat/lng are optional: the role never depends on where the reviewer stands.
     res = client.post(f"{API}/places/plc_shimo_bside/reviews", json={"rating": 4, "body": "Great records"},
                       headers=auth("u_an"))
@@ -474,7 +506,8 @@ def test_post_review_without_location_is_accepted(client, auth, cleanup_reviews)
     assert res.json()["review"]["author_role"] == "local"
 
 
-def test_post_review_body_location_is_ignored(client, auth, cleanup_reviews):
+def test_post_review_body_location_is_ignored(client, auth, cleanup_reviews, free_slot):
+    free_slot("u_an", "plc_shimo_bside")
     # An is a Shimokitazawa local: reviewing a Shimokitazawa bar while standing in Kyoto
     # is still a local review (the body's lat/lng is accepted but ignored).
     res = post_review(client, auth("u_an"), "plc_shimo_bside", lat=DEMACHI["lat"], lng=DEMACHI["lng"])
@@ -483,7 +516,8 @@ def test_post_review_body_location_is_ignored(client, auth, cleanup_reviews):
     assert res.json()["review"]["author_role"] == "local"
 
 
-def test_kyoto_local_reviewing_kyoto_place_from_tokyo_is_local(client, auth, cleanup_reviews):
+def test_kyoto_local_reviewing_kyoto_place_from_tokyo_is_local(client, auth, cleanup_reviews, free_slot):
+    free_slot("u_mika", "plc_kamo_turtles")
     # Mika lives in Demachiyanagi. Standing in Tokyo she is a traveler *there*, but her
     # review of a Kyoto place is a local review: the role is relative to the place.
     res = post_review(client, auth("u_mika"), "plc_kamo_turtles", lat=HOME["lat"], lng=HOME["lng"])
@@ -492,7 +526,8 @@ def test_kyoto_local_reviewing_kyoto_place_from_tokyo_is_local(client, auth, cle
     assert res.json()["review"]["author_role"] == "local"
 
 
-def test_tokyo_local_reviewing_kyoto_place_from_home_is_traveler(client, auth, cleanup_reviews):
+def test_tokyo_local_reviewing_kyoto_place_from_home_is_traveler(client, auth, cleanup_reviews, free_slot):
+    free_slot("u_an", "plc_kamo_turtles")
     # An is local at home in Shimokitazawa, but that does not make her a Kyoto local.
     res = post_review(client, auth("u_an"), "plc_kamo_turtles", lat=HOME["lat"], lng=HOME["lng"])
     assert res.status_code == 201
@@ -500,7 +535,7 @@ def test_tokyo_local_reviewing_kyoto_place_from_home_is_traveler(client, auth, c
     assert res.json()["review"]["author_role"] == "traveler"
 
 
-def test_place_beyond_home_radius_same_role_wherever_reviewer_stands(client, auth, make_place, cleanup_reviews):
+def test_place_beyond_home_radius_same_role_wherever_reviewer_stands(client, auth, make_place, cleanup_reviews, db):
     # A place 3 km beyond HOME_RADIUS_M north of Mika's home: she is a traveler there,
     # whether she writes the review at the place or from her sofa at home.
     lat = DEMACHI["lat"] + (config.HOME_RADIUS_M + 3000) / 111320
@@ -511,8 +546,9 @@ def test_place_beyond_home_radius_same_role_wherever_reviewer_stands(client, aut
     for pos in ({"lat": place["lat"], "lng": place["lng"]}, {"lat": DEMACHI["lat"], "lng": DEMACHI["lng"]}):
         res = post_review(client, auth("u_mika"), place["id"], lat=pos["lat"], lng=pos["lng"])
         assert res.status_code == 201, res.text
-        cleanup_reviews.append(res.json()["review"]["id"])
         roles.add(res.json()["review"]["author_role"])
+        with transaction(db):  # one review per person: clear it before posting from the next spot
+            db.execute("DELETE FROM reviews WHERE id = ?", (res.json()["review"]["id"],))
     assert roles == {"traveler"}
     assert viewer_role(client, place["id"], auth("u_mika")) == "traveler"
 
@@ -544,7 +580,10 @@ def test_viewer_role_ignores_viewer_position(client, auth):
     assert far == near == "local"
 
 
-def test_viewer_role_matches_posted_author_role(client, auth, cleanup_reviews):
+def test_viewer_role_matches_posted_author_role(client, auth, cleanup_reviews, free_slot):
+    free_slot("u_mika", "plc_nishi_itoya")
+    free_slot("u_an", "plc_nishi_itoya")
+    free_slot("u_leo", "plc_nishi_itoya")
     for user_id in ("u_mika", "u_an", "u_leo"):
         expected = viewer_role(client, "plc_nishi_itoya", auth(user_id))
         res = post_review(client, auth(user_id), "plc_nishi_itoya")
@@ -570,8 +609,9 @@ def test_post_review_frequent_place_is_local(client, auth, add_trip, cleanup_rev
 
 
 def test_post_review_updates_summary(client, visitor, auth, make_place, cleanup_reviews):
-    place = make_place()
-    for user_id, rating in (("u_mika", 5), ("u_mika", 4), ("u_jay", 2)):
+    # Near An's home: An and Sora are locals there, Mika (Kyoto) a traveler.
+    place = make_place(lat=35.6625, lng=139.6680)
+    for user_id, rating in (("u_an", 5), ("u_sora", 4), ("u_mika", 2)):
         res = post_review(client, auth(user_id), place["id"], rating=rating)
         assert res.status_code == 201
         cleanup_reviews.append(res.json()["review"]["id"])
@@ -580,7 +620,8 @@ def test_post_review_updates_summary(client, visitor, auth, make_place, cleanup_
                        "traveler_count": 1, "traveler_avg": 2.0}
 
 
-def test_review_snapshot_does_not_change_when_user_moves(client, visitor, auth, db, cleanup_reviews):
+def test_review_snapshot_does_not_change_when_user_moves(client, visitor, auth, db, cleanup_reviews, free_slot):
+    free_slot("u_mika", "plc_kamo_turtles")
     res = post_review(client, auth("u_mika"), "plc_kamo_turtles")
     review_id = res.json()["review"]["id"]
     cleanup_reviews.append(review_id)

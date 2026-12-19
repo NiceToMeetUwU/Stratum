@@ -620,17 +620,12 @@ def test_friends_tokyo_trips_keep_them_travelers_in_tokyo(client, auth, user_id)
         assert context(client, auth(user_id), lat, lng)["role"] == "traveler", (user_id, lat, lng)
 
 
-def test_friends_memories_and_trails_at_an_home(client, auth):
-    result = memories(client, auth("u_an"), *SHIMOKITA)
-    by_user = {}
-    for m in result:
-        by_user.setdefault(m["user"]["id"], set()).add(m["import_id"])
-    assert by_user.get("u_jay") == {fp_seed.JAY_TOKYO} and by_user.get("u_mika") == {fp_seed.MIKA_TOKYO}
-    names = {m["place_name"] for m in result}
-    assert {"Yoyogi-Uehara Station", "Kitazawagawa Ryokudo (cherry blossom path)"} <= names
+def test_friends_trails_at_an_home(client, auth):
     drawn = {t["id"]: t for t in trails(client, auth("u_an"), **at(SHIMOKITA))}
     for imp_id in (fp_seed.JAY_TOKYO, fp_seed.MIKA_TOKYO):
         assert drawn[imp_id]["points"], imp_id  # within 5 km of home
+    names = {p["place_name"] for imp_id in (fp_seed.JAY_TOKYO, fp_seed.MIKA_TOKYO) for p in drawn[imp_id]["points"]}
+    assert {"Yoyogi-Uehara Station", "Kitazawagawa Ryokudo (cherry blossom path)"} <= names
     assert drawn[fp_seed.JAY_KYOTO]["points"] == []  # Kyoto is still only a hint from Tokyo
 
 

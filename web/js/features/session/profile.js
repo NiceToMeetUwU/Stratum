@@ -119,7 +119,7 @@ export function createProfileUI(ctx) {
       }
       const forId = me.id; // a fix that arrives after an account switch must not set the new account's home
       btn.disabled = true;
-      btn.textContent = t('session.sim.gpsLocating');
+      btn.textContent = t('session.home.locating');
       function reset() {
         btn.disabled = false;
         btn.textContent = t('session.home.useGps');

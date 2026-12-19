@@ -7,11 +7,17 @@ love. Places without reviews have no score and rank after every reviewed place.
 
 Pick: walk the places by score (ties: smaller id first); take the best place of each
 category not taken yet until there are STAMPS_PER_AREA, then fill the free slots with
-the best remaining places. Fully deterministic for the same input.
+the best remaining places whose category has only one pick so far: a category never
+has more than MAX_PER_CATEGORY picks, so an area with few categories gets fewer than
+STAMPS_PER_AREA. Fully deterministic for the same input.
+
+The picks are computed once a day and stored (service.ensure_today); they are the day's
+stamps and its hidden gems (docs/ARCHITECTURE.md §1 "Hidden gems & stamps").
 """
-from typing import Any, Iterable, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 STAMPS_PER_AREA = 6
+MAX_PER_CATEGORY = 2
 LOCAL_WEIGHT = 2
 TRAVELER_WEIGHT = 1
 PRIOR_MEAN = 3.5
@@ -31,7 +37,8 @@ def place_score(local_count: int, local_sum: int, traveler_count: int, traveler_
     return round(total / (PRIOR_WEIGHT + weight), _SCORE_DIGITS)
 
 
-def _score_of(place: Mapping[str, Any]) -> Optional[float]:
+def score_of(place: Mapping[str, Any]) -> Optional[float]:
+    """place_score of a candidate row (local_count, local_sum, traveler_count, traveler_sum)."""
     return place_score(place["local_count"], place["local_sum"],
                        place["traveler_count"], place["traveler_sum"])
 
@@ -42,7 +49,7 @@ def rank_places(places: Iterable[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
     Each place needs id, local_count, local_sum, traveler_count and traveler_sum.
     """
     def key(place):
-        score = _score_of(place)
+        score = score_of(place)
         return (score is None, -(score or 0.0), place["id"])
     return sorted(places, key=key)
 
@@ -51,22 +58,27 @@ def pick_stamps(places: Iterable[Mapping[str, Any]], count: int = STAMPS_PER_ARE
     """The stamps among `places` (each also needs a category), in pick order.
 
     First the best place of every category (best categories first) until `count`, then
-    the best of the rest. Fewer than `count` places: all of them.
+    the best of the rest whose category has fewer than MAX_PER_CATEGORY picks. Fewer
+    places or categories: fewer than `count` picks.
     """
     ranked = rank_places(places)
     picked: List[Mapping[str, Any]] = []
-    picked_ids, categories = set(), set()
+    picked_ids = set()
+    per_category: Dict[str, int] = {}
+
+    def take(place: Mapping[str, Any]) -> None:
+        picked_ids.add(place["id"])
+        per_category[place["category"]] = per_category.get(place["category"], 0) + 1
+        picked.append(place)
+
     for place in ranked:
         if len(picked) >= count:
             break
-        if place["category"] not in categories:
-            categories.add(place["category"])
-            picked_ids.add(place["id"])
-            picked.append(place)
+        if place["category"] not in per_category:
+            take(place)
     for place in ranked:
         if len(picked) >= count:
             break
-        if place["id"] not in picked_ids:
-            picked_ids.add(place["id"])
-            picked.append(place)
+        if place["id"] not in picked_ids and per_category.get(place["category"], 0) < MAX_PER_CATEGORY:
+            take(place)
     return picked

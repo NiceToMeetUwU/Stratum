@@ -20,6 +20,10 @@ const messages = {
     'discover.event.days': '{n} 天',
     'discover.event.until': '顯示至 {date}',
     'discover.event.lastDay': '最後一天！',
+    'discover.event.endsIn': '距離結束還有',
+    'discover.event.countdownDays': '{n} 天',
+    'discover.event.ended': '已結束',
+    'discover.event.endedLabel': '已從地圖上消失',
 
     'discover.toolbar.label': '依類別篩選在地推薦',
     'discover.chip.count': '附近 {n} 個',
@@ -221,6 +225,10 @@ const messages = {
     'discover.event.days_one': '1 day',
     'discover.event.until': 'On the map until {date}',
     'discover.event.lastDay': 'Last day!',
+    'discover.event.endsIn': 'Ends in',
+    'discover.event.countdownDays': '{n}d',
+    'discover.event.ended': 'Ended',
+    'discover.event.endedLabel': 'Gone from the map',
 
     'discover.toolbar.label': 'Filter local picks by category',
     'discover.chip.count': '{n} places nearby',
@@ -428,6 +436,10 @@ const messages = {
     'discover.event.days': '{n}日間',
     'discover.event.until': '{date}まで表示',
     'discover.event.lastDay': '最終日！',
+    'discover.event.endsIn': '終了まで',
+    'discover.event.countdownDays': '{n}日',
+    'discover.event.ended': '終了しました',
+    'discover.event.endedLabel': '地図から消えました',
 
     'discover.toolbar.label': '地元のおすすめをカテゴリで絞り込む',
     'discover.chip.count': '近くに{n}件',

@@ -123,8 +123,14 @@
   max-width: 100%;
 }
 
+/* A new bubble pops up from its own side (mine from the right). */
 .chat-msg.is-new {
-  animation: chat-msg-in var(--dur) var(--ease);
+  transform-origin: left bottom;
+  animation: chat-msg-in var(--dur-spring) var(--ease-spring);
+}
+
+.chat-msg.is-mine.is-new {
+  transform-origin: right bottom;
 }
 
 .chat-msg-main {
@@ -338,7 +344,7 @@
 @keyframes chat-msg-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(10px) scale(0.9);
   }
 }
 

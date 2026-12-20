@@ -472,3 +472,48 @@
     box-shadow: var(--shadow-lg), 0 0 0 5px rgba(13, 148, 136, 0.32), 0 0 36px 14px rgba(13, 148, 136, 0.36);
   }
 }
+
+/* ---- photos in pop-up chats (view.js, photos: true) ---- */
+.chat-photo-input { display: none; }
+.chat-photo-btn {
+  flex: 0 0 auto;
+  min-width: 40px;
+  padding-inline: var(--space-2);
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.chat-photo-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.chat-photo-preview[hidden] { display: none; }
+.chat-photo-preview-img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.chat-photo-preview-img[hidden] { display: none; }
+.chat-photo-status { flex: 1; color: var(--text-muted); font-size: var(--fs-sm); }
+.chat-photo-remove { margin-left: auto; }
+.chat-msg-bubble.has-photo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 252px; /* hug the picture (240 px) rather than the row */
+  padding: var(--space-1);
+}
+.chat-msg-bubble.has-photo .chat-msg-text { padding: 0 var(--space-2) var(--space-1); }
+.chat-msg-photo { display: block; line-height: 0; }
+.chat-msg-photo img {
+  display: block;
+  max-width: min(240px, 100%);
+  max-height: 280px;
+  min-height: 60px;
+  object-fit: cover;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--surface-2, var(--border));
+}

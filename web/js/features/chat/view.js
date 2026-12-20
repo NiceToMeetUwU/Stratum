@@ -2,13 +2,18 @@
 // message list (auto-scroll + "new messages" pill) and the composer.
 // Pure view: it never calls the API; index.js passes data in and handles actions.
 //
-//   const view = createChatView(ctx, { maxChars, quickPrompts, onSend(text) → Promise, onRetry(),
-//                                      onlineKey?, credit? (default true), headExtra? (element), emptyKey? })
+//   const view = createChatView(ctx, { maxChars, quickPrompts, onSend(text, photo) → Promise, onRetry(),
+//                                      onlineKey?, credit? (default true), headExtra? (element), emptyKey?,
+//                                      photos? (default false: a 📷 button; onSend then gets the JPEG
+//                                      data: URL as `photo`, or null, and text may be '') })
 //   view.el · view.setOnline(n) · view.setStatus(status, info) · view.setRole(me, context)
 //   view.setBlocked(text|null)   disable the composer with a reason (e.g. too far from a pop-up chat)
 //   view.renderMessages({ messages, myId, loadState, roomLabel, forceScroll })
 //
 // Every message is shown: there is no role filter (locals, shops and travelers talk in one thread).
+// A message with photo_url shows the picture (a link to the full image) above its text.
+
+import { photoToJpeg } from './photo.js';
 
 const NEAR_BOTTOM_PX = 80;
 const COUNTER_FROM = 0.8; // show the character counter from 80% of the limit
@@ -22,6 +27,9 @@ export function createChatView(ctx, opts) {
   let lastIds = [];
   let blocked = null; // reason the composer is disabled (pop-up chats: too far), or null
   let signedIn = false;
+  let photo = null; // JPEG data: URL waiting to be sent (photos: true), or null
+  let photoSeq = 0; // a newer pick or a removal wins over a slower decode
+  let stuck = true; // the list is scrolled to the bottom: late-loading pictures keep it there
 
   // ---- status row ---------------------------------------------------------------
   const onlineEl = h('span', { class: 'chat-online', hidden: true });
@@ -55,9 +63,27 @@ export function createChatView(ctx, opts) {
   });
   const counter = h('span', { class: 'chat-counter', hidden: true, 'aria-live': 'polite' });
   const sendBtn = h('button', { type: 'submit', class: 'btn btn--primary chat-send', disabled: true }, t('chat.send'));
+  const photoInput = opts.photos ? h('input', { type: 'file', accept: 'image/*', class: 'chat-photo-input', 'on:change': onPhotoPicked }) : null;
+  const photoBtn = opts.photos ? h('button', {
+    type: 'button',
+    class: 'btn btn--ghost chat-photo-btn',
+    title: t('chat.photo.add'),
+    'aria-label': t('chat.photo.add'),
+    'on:click': function () { photoInput.click(); },
+  }, '📷') : null;
+  const photoImg = h('img', { class: 'chat-photo-preview-img', alt: '' });
+  const photoStatus = h('span', { class: 'chat-photo-status', 'aria-live': 'polite' });
+  const photoRemove = h('button', {
+    type: 'button',
+    class: 'btn btn--ghost btn--sm chat-photo-remove',
+    'aria-label': t('chat.photo.remove'),
+    title: t('chat.photo.remove'),
+    'on:click': clearPhoto,
+  }, '✕');
+  const photoPreview = h('div', { class: 'chat-photo-preview', hidden: true }, photoImg, photoStatus, photoRemove);
   const form = h('form', { class: 'chat-form', 'on:submit': function (e) { e.preventDefault(); submit(input.value); } },
-    input, sendBtn);
-  const composer = h('div', { class: 'chat-composer' }, blockedLine, roleLine, quickBar, form, counter);
+    photoBtn, photoInput, input, sendBtn);
+  const composer = h('div', { class: 'chat-composer' }, blockedLine, roleLine, quickBar, photoPreview, form, counter);
 
   // CC BY 4.0 credit for the area boundaries the area rooms are cut from.
   const credit = opts.credit === false ? null : h('p', { class: 'chat-credit' }, t('chat.credit'));
@@ -70,6 +96,7 @@ export function createChatView(ctx, opts) {
 
   function scrollToBottom(smooth) {
     newPill.hidden = true;
+    stuck = true;
     if (smooth && typeof scroller.scrollTo === 'function') {
       scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
     } else {
@@ -78,7 +105,8 @@ export function createChatView(ctx, opts) {
   }
 
   function onScroll() {
-    if (isNearBottom()) newPill.hidden = true;
+    stuck = isNearBottom();
+    if (stuck) newPill.hidden = true;
   }
 
   // ---- composer behaviour ---------------------------------------------------------
@@ -100,24 +128,62 @@ export function createChatView(ctx, opts) {
   }
 
   function updateSendButton() {
-    sendBtn.disabled = sending || input.disabled || !input.value.trim();
+    sendBtn.disabled = sending || input.disabled || (!input.value.trim() && !photo);
     quickChips.forEach(function (chip) { chip.disabled = sending || input.disabled; });
+    if (photoBtn) photoBtn.disabled = sending || input.disabled;
+  }
+
+  // ---- photo (photos: true) -------------------------------------------------------
+  function clearPhoto() {
+    photoSeq += 1;
+    photo = null;
+    if (photoInput) photoInput.value = '';
+    photoPreview.hidden = true;
+    photoImg.removeAttribute('src');
+    photoStatus.textContent = '';
+    updateSendButton();
+  }
+
+  function onPhotoPicked() {
+    const file = photoInput.files && photoInput.files[0];
+    if (!file) return;
+    const mySeq = ++photoSeq;
+    photo = null;
+    photoImg.removeAttribute('src');
+    photoImg.hidden = true;
+    photoStatus.textContent = t('chat.photo.preparing');
+    photoPreview.hidden = false;
+    updateSendButton();
+    photoToJpeg(file).then(function (dataUrl) {
+      if (mySeq !== photoSeq) return;
+      photo = dataUrl;
+      photoImg.src = dataUrl;
+      photoImg.hidden = false;
+      photoStatus.textContent = '';
+      updateSendButton();
+    }, function () {
+      if (mySeq !== photoSeq) return;
+      clearPhoto();
+      ui.toast(t('chat.photo.unreadable'), { type: 'warning' });
+    });
   }
 
   function submit(text) {
     const body = String(text || '').trim();
-    if (!body || sending || input.disabled) return;
+    const fromInput = body === input.value.trim();
+    const sendPhoto = fromInput ? photo : null; // a quick chip sends its text only
+    if ((!body && !sendPhoto) || sending || input.disabled) return;
     if (body.length > opts.maxChars) {
       ui.toast(t('chat.tooLong', { max: opts.maxChars }), { type: 'warning' });
       return;
     }
-    const fromInput = body === input.value.trim();
     sending = true;
     sendBtn.textContent = t('chat.sending');
     updateSendButton();
-    Promise.resolve(opts.onSend(body)).then(function () {
+    Promise.resolve(opts.onSend(body, sendPhoto)).then(function () {
       if (fromInput) {
         input.value = '';
+        if (sendPhoto && photo === sendPhoto) clearPhoto();
         onInput();
       }
     }).catch(function () {
@@ -220,11 +286,25 @@ export function createChatView(ctx, opts) {
       meta.push(h('span', { class: 'chat-msg-dist' }, t('chat.distance', { dist: ctx.geo.formatDistance(m.distance_m) })));
     }
     meta.push(h('time', { class: 'chat-msg-time', datetime: m.created_at, title: ui.formatDate(m.created_at, { dateStyle: 'medium', timeStyle: 'short' }) }, ui.timeAgo(m.created_at)));
+    const picture = m.photo_url ? h('a', {
+      class: 'chat-msg-photo',
+      href: m.photo_url,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      title: t('chat.photo.open'),
+    }, h('img', {
+      src: m.photo_url,
+      alt: t('chat.photo.alt', { name: mine ? t('chat.you') : user.display_name || '?' }),
+      loading: 'lazy',
+      'on:load': function () { if (stuck) scrollToBottom(false); },
+    })) : null;
     return h('li', { class: 'chat-msg' + (mine ? ' is-mine' : '') + (isNew ? ' is-new' : ''), dataset: { id: m.id, role: m.author_role } },
       mine ? null : ui.avatar(user, 34),
       h('div', { class: 'chat-msg-main' },
         h('div', { class: 'chat-msg-meta' }, meta),
-        h('div', { class: 'chat-msg-bubble' }, m.body) // text node: user content is never parsed as HTML
+        h('div', { class: 'chat-msg-bubble' + (picture ? ' has-photo' : '') },
+          picture,
+          m.body ? h('span', { class: 'chat-msg-text' }, m.body) : null) // text node: user content is never parsed as HTML
       )
     );
   }

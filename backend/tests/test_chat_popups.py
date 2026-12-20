@@ -17,7 +17,7 @@ NORTH_500 = {"lat": DEMACHI["lat"] + 500 / 111320.0, "lng": DEMACHI["lng"]}
 NORTH_1500 = {"lat": DEMACHI["lat"] + 1500 / 111320.0, "lng": DEMACHI["lng"]}
 POPUP_KEYS = {"id", "topic", "creator", "creator_role", "is_event", "lat", "lng", "distance_m", "can_post",
               "member_count", "created_at", "expires_at"}
-MESSAGE_KEYS = {"id", "popup_id", "user", "body", "author_role", "created_at"}
+MESSAGE_KEYS = {"id", "popup_id", "user", "body", "photo_url", "author_role", "created_at"}
 
 
 @pytest.fixture(autouse=True)
@@ -108,7 +108,7 @@ def test_create_shape(client, local):
     assert minutes == 30 and popup["expires_at"].endswith("Z")
 
 
-@pytest.mark.parametrize("duration", [15, 60])
+@pytest.mark.parametrize("duration", [15, 60, 120, 720])
 def test_create_durations(client, traveler, duration):
     popup = created(client, traveler["headers"], duration_min=duration)
     minutes = (popups_router.parse_iso(popup["expires_at"]) - popups_router.parse_iso(popup["created_at"])).total_seconds() / 60
@@ -197,6 +197,11 @@ def test_posting_needs_you_within_1_km(client, local, traveler):
     assert res.status_code == 403
     assert res.json()["detail"] == "Get within 1 km of this chat to post"
     assert detail(client, traveler["headers"], popup["id"], NORTH_1500).json()["messages"] == []  # reading is fine
+
+
+@pytest.mark.parametrize("duration", [0, 45, 90, 600, 721, 1440])
+def test_create_rejects_other_durations(client, traveler, duration):
+    assert create(client, traveler["headers"], duration_min=duration).status_code == 422
 
 
 @pytest.mark.parametrize("body", ["", "   ", "x" * 501])
@@ -320,3 +325,31 @@ def test_timer_is_scheduled_for_the_expiry():
         task.cancel()
 
     asyncio.run(run())
+
+
+def test_start_timers_ends_overdue_and_rearms_the_rest(client, local, traveler, db):
+    """At start-up: pop-ups that ran out while the server was down end now; the others get
+    their end timer back (a 12-hour pop-up easily outlives a deploy)."""
+    overdue = created(client, local["headers"])
+    expire(db, overdue["id"])
+    alive = created(client, traveler["headers"], duration_min=720)
+    before = set(popups_router._timers)
+    client.portal.call(popups_router.start_timers)
+    new = set(popups_router._timers) - before
+    assert len(new) == 1  # only the live one is re-armed
+    assert [r["id"] for r in db.execute("SELECT id FROM chat_popups")] == [alive["id"]]
+    for task in new:
+        client.portal.call(lambda t=task: _cancel(t))
+
+
+async def _cancel(task):
+    task.cancel()
+
+
+def test_detail_returns_the_newest_messages(client, local, monkeypatch):
+    monkeypatch.setattr(popups, "MAX_MESSAGES", 3)
+    popup = created(client, local["headers"])
+    for i in range(5):
+        assert post(client, local["headers"], popup["id"], f"m{i}", DEMACHI).status_code == 201
+    bodies = [m["body"] for m in detail(client, local["headers"], popup["id"]).json()["messages"]]
+    assert bodies == ["m2", "m3", "m4"]  # the newest three, oldest first

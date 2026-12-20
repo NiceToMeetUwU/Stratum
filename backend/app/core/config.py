@@ -39,6 +39,8 @@ CAPSULE_PHOTO_MAX_BYTES = 5 * 1024 * 1024  # decoded size limit per photo
 PHOTO_URL_TTL_S = 3600                    # signed photo links expire after an hour
 PLACE_PHOTO_BUCKET = "place-photos"       # public bucket (local spot photos), created by a migration
 PLACE_PHOTO_MAX_BYTES = 5 * 1024 * 1024   # decoded size limit per spot photo
+CHAT_PHOTO_BUCKET = "chat-photos"         # private bucket for pop-up chat photos, created by a migration
+CHAT_PHOTO_MAX_BYTES = 3 * 1024 * 1024    # decoded size limit per chat photo (a JPEG)
 
 # ---- auth / limits ------------------------------------------------------------
 SESSION_TTL_DAYS = 30                  # sessions expire; expired rows are pruned at login
@@ -47,6 +49,7 @@ SESSION_TTL_DAYS = 30                  # sessions expire; expired rows are prune
 MAX_REQUEST_BODY_BYTES = 64 * 1024             # every request not listed below; larger gets 413
 CAPSULE_REQUEST_BODY_BYTES = 9 * 1024 * 1024   # POST /capsules: an 8 MiB base64 photo + text fields
 PLACE_REQUEST_BODY_BYTES = 9 * 1024 * 1024     # POST /places: a local spot with its photo
+CHAT_MESSAGE_REQUEST_BODY_BYTES = 5 * 1024 * 1024  # POST /chat/popups/{id}/messages: a 4 MiB base64 photo + text
 IMPORT_REQUEST_BODY_BYTES = 100 * 1024 * 1024  # POST /footprints/import, only with a live session
 
 

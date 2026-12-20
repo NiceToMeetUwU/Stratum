@@ -59,7 +59,7 @@ Current state: a zero-build web prototype (FastAPI + Supabase Postgres + native 
   - Split busy rooms into smaller cells, and a UI to browse other rooms (the API already allows reading any room).
   - Licence: N03 is CC BY 4.0 and the panel shows the credit. Still unverified: whether derived data must also show a Survey Act approval number.
   - The N03 data is as of 2026-01-01: rebuild after municipal mergers or new designated cities.
-- **Pop-up chats** (`chat/popups.py`), left for later: keeping history after a chat ends (today everything is deleted), notifications when one opens nearby, reporting and blocking before launch (bubbles show who is near a spot now), and timers that survive a restart (today a lazy delete covers it).
+- **Pop-up chats** (`chat/popups.py`), left for later: keeping history after a chat ends (today everything is deleted), notifications when one opens nearby, reporting and blocking before launch (bubbles show who is near a spot now). (End timers are re-armed at start-up since pop-ups can last 12 hours.)
 - Remove prototype-only code: the location simulator.
 - Observability: structured logs, error tracking, metrics. CI already runs pytest and the JS / i18n checks; add a linter.
 - **Map tiles**: the prototype uses Esri's Light Gray Canvas tiles without an API key, which is only acceptable for prototype use. Before launch, get an ArcGIS key or switch to a keyed provider with an SLA (MapTiler, Mapbox, Stadia, ...) or self-hosted vector tiles with a matching quiet style.

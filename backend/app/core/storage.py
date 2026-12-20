@@ -7,6 +7,7 @@ signed links. Standard library only (urllib), so no extra runtime dependency.
     upload(bucket, path, data, content_type)   -> None
     signed_url(bucket, path, expires_s)        -> "https://…/storage/v1/object/sign/…?token=…"
     public_url(bucket, path)                   -> "https://…/storage/v1/object/public/…" (no request)
+    signed_urls(bucket, paths, expires_s)      -> {path: url}  (one request for many objects)
     delete(bucket, paths)                      -> None
 
 Every failure raises StorageError (StorageNotConfigured when the settings are
@@ -84,6 +85,26 @@ def signed_url(bucket: str, path: str, expires_s: int) -> str:
 def public_url(bucket: str, path: str) -> str:
     """The permanent link to bucket/path in a public bucket (built locally, no request)."""
     return _object_url(bucket, path, kind="object/public")
+
+
+def signed_urls(bucket: str, paths: Iterable[str], expires_s: int) -> Dict[str, str]:
+    """Signed links for many objects in one request: {path: url}. Paths Storage could not
+    sign (e.g. missing objects) are left out."""
+    wanted = list(dict.fromkeys(paths))
+    if not wanted:
+        return {}
+    res = _request("POST", f"{config.supabase_url()}/storage/v1/object/sign/{quote(bucket)}",
+                   body=json.dumps({"expiresIn": int(expires_s), "paths": wanted}).encode("utf-8"),
+                   headers={"Content-Type": "application/json"})
+    out: Dict[str, str] = {}
+    for item in res if isinstance(res, list) else []:
+        signed = item.get("signedURL") or item.get("signedUrl")
+        path = item.get("path")
+        if not signed or not path or item.get("error"):
+            continue
+        out[path] = signed if signed.startswith("http") else (
+            f"{config.supabase_url()}/storage/v1{signed if signed.startswith('/') else '/' + signed}")
+    return out
 
 
 def delete(bucket: str, paths: Iterable[str]) -> None:

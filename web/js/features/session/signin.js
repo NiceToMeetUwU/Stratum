@@ -28,7 +28,7 @@ function nativeLanguageName(tag) {
   return null;
 }
 
-/** actions: {login(username, pw), signup(username, pw, name, shopOwner), switchAccount(userId)}
+/** actions: {login(username, pw), signup(username, pw, shopOwner), switchAccount(userId)}
  * → {authForm, adminSignIn, languageSection} */
 export function createSignIn(ctx, actions) {
   const h = ctx.dom.h;
@@ -37,12 +37,10 @@ export function createSignIn(ctx, actions) {
   /** opts: {accounts} from /auth/config: whether "create account" is offered. */
   function authForm(onDone, initialMode, opts) {
     let mode = opts.accounts ? initialMode : 'login'; // 'login' | 'signup'
-    const name = h('input', { type: 'text', class: 'input', maxlength: 40, autocomplete: 'nickname', placeholder: t('session.auth.namePlaceholder') });
     const username = h('input', { type: 'text', class: 'input', maxlength: 30, autocomplete: 'username',
       autocapitalize: 'none', spellcheck: 'false', required: true });
     const password = h('input', { type: 'password', class: 'input', maxlength: 128 });
     const shopOwner = h('input', { type: 'checkbox', class: 'switch-input' });
-    const nameField = h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.name')), name);
     const shopField = h('label', { class: 'switch session-shop-owner' },
       shopOwner, h('span', { class: 'switch-track' }), h('span', { class: 'switch-label' }, t('session.shopOwner.label')));
     const status = h('p', { class: 'session-auth-status', role: 'status', 'aria-live': 'polite' });
@@ -54,12 +52,11 @@ export function createSignIn(ctx, actions) {
     const form = h('form', { class: 'session-auth-form', novalidate: true },
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.username')), username),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('session.auth.password')), password),
-      nameField, shopField,
+      shopField,
       status, submit, switchBtn);
 
     function render() {
       const signup = mode === 'signup';
-      nameField.hidden = !signup;
       shopField.hidden = !signup;
       username.placeholder = signup ? t('session.auth.usernameHint') : '';
       password.setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
@@ -81,7 +78,7 @@ export function createSignIn(ctx, actions) {
       if (!un) return showStatus(t('session.auth.usernameRequired'), 'error');
       submit.disabled = true;
       showStatus(t('core.loading'));
-      const done = signup ? actions.signup(un, pw, name.value.trim(), shopOwner.checked) : actions.login(un, pw);
+      const done = signup ? actions.signup(un, pw, shopOwner.checked) : actions.login(un, pw);
       done.then(function () {
         password.value = '';
         onDone();

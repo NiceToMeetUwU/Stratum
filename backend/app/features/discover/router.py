@@ -9,16 +9,17 @@ the public read endpoints take optional lat/lng and an optional session and pass
 the viewer's position and own merchant id to the service.
 """
 import hmac
+import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ...core import config, live, unlocks
+from ...core import config, live, storage, unlocks
 from ...core.access import require_found, require_owner
 from ...core.db import Connection, conn_dep, transaction
 from ...core.schemas import OptQLat, OptQLng
 from ...core.security import get_current_user
-from . import service
+from . import photos, service
 from .schemas import (
     CATEGORIES,
     EVENT,
@@ -42,8 +43,11 @@ from .schemas import (
 )
 
 router = APIRouter(tags=["discover"])
+log = logging.getLogger("stratum.discover")
 
 PLACE_NOT_FOUND = "Place not found"
+PHOTOS_NOT_CONFIGURED = "Photo uploads are not available on this server right now"
+PHOTO_UPLOAD_FAILED = "The photo could not be saved. Please try again"
 LOCKED_GEM_DETAIL = (
     f"This hidden gem is still locked: get within {config.HIDDEN_GEM_REVEAL_RADIUS_M} m to reveal it"
 )
@@ -306,9 +310,31 @@ def add_local_spot(
     existing = service.find_duplicate_place(conn, body.name, body.lat, body.lng)
     if existing is not None:
         raise HTTPException(status_code=409, detail=DUPLICATE_DETAIL, headers={"X-Existing-Place": existing})
-    with transaction(conn):
-        place_id = service.create_local_spot(conn, user, body.model_dump())
-        review = service.create_review(conn, place_id, user, body.rating, body.review)
+    photo = None
+    if body.photo is not None:
+        try:
+            photo = photos.decode(body.photo.data)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        if not storage.configured():
+            raise HTTPException(status_code=503, detail=PHOTOS_NOT_CONFIGURED)
+    uploaded: Optional[str] = None
+    try:
+        with transaction(conn):
+            place_id = service.create_local_spot(conn, user, body.model_dump(exclude={"photo"}))
+            review = service.create_review(conn, place_id, user, body.rating, body.review)
+            if photo is not None:
+                path = photos.object_path(place_id, photo.ext)
+                storage.upload(config.PLACE_PHOTO_BUCKET, path, photo.data, photo.content_type)
+                uploaded = path
+                service.set_photo_url(conn, place_id, storage.public_url(config.PLACE_PHOTO_BUCKET, path))
+    except storage.StorageError as exc:
+        log.warning("Spot photo upload failed: %s", exc)
+        raise HTTPException(status_code=502, detail=PHOTO_UPLOAD_FAILED) from None
+    except Exception:
+        if uploaded:  # the rows were rolled back: do not leave the photo behind
+            _delete_photo(uploaded)
+        raise
     _announce(place_id, "place_changed", {"lat": body.lat, "lng": body.lng})
     place = service.get_place(conn, place_id, body.lat, body.lng)
     return {"place": place, "review": review}
@@ -352,8 +378,19 @@ def delete_local_spot(
     source = _require_own_spot(conn, place_id, user)
     with transaction(conn):
         service.delete_place(conn, place_id)
+    path = photos.stored_path(source.get("photo_url"))
+    if path:
+        _delete_photo(path)
     _announce(place_id, "place_deleted", source)
     return {"ok": True}
+
+
+def _delete_photo(path: str) -> None:
+    """Best effort: a leftover object is only wasted space (the row is gone)."""
+    try:
+        storage.delete(config.PLACE_PHOTO_BUCKET, [path])
+    except storage.StorageError as exc:
+        log.warning("Could not delete spot photo %s: %s", path, exc)
 
 
 @router.get("/merchants/{merchant_id}", response_model=MerchantPlacesOut)

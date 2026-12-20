@@ -551,6 +551,10 @@ def create_local_spot(conn: Connection, user: Mapping[str, Any], data: Mapping[s
     return place_id
 
 
+def set_photo_url(conn: Connection, place_id: str, url: str) -> None:
+    conn.execute("UPDATE places SET photo_url = ? WHERE id = ?", (url, place_id))
+
+
 def own_spot_ids(conn: Connection, user_id: str) -> FrozenSet[str]:
     """Ids of the local spots this member added: always revealed to them, like a shop's own
     places to the shop, even on a day the ranking makes one a hidden gem."""
@@ -559,9 +563,10 @@ def own_spot_ids(conn: Connection, user_id: str) -> FrozenSet[str]:
 
 
 def place_source(conn: Connection, place_id: str) -> Optional[Dict[str, Any]]:
-    """{"merchant_id", "added_by_user_id", "lat", "lng", "category"} of a place, or None if it does not exist."""
+    """{"merchant_id", "added_by_user_id", "lat", "lng", "category", "photo_url"} of a place,
+    or None if it does not exist."""
     row = conn.execute(
-        "SELECT merchant_id, added_by_user_id, lat, lng, category FROM places WHERE id = ?", (place_id,)
+        "SELECT merchant_id, added_by_user_id, lat, lng, category, photo_url FROM places WHERE id = ?", (place_id,)
     ).fetchone()
     return dict(row) if row else None
 

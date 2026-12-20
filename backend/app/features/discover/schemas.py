@@ -237,6 +237,11 @@ class _NewPlace(BaseModel):
         return self
 
 
+class SpotPhotoIn(BaseModel):
+    # base64 of a JPEG / PNG / WebP (or a data: URL); checked in photos.decode.
+    data: str = Field(..., min_length=1, max_length=8 * 1024 * 1024)
+
+
 class LocalSpotIn(_NewPlace):
     """POST /places: a member adds a spot together with their first recommendation. The
     recommendation is the spot's only text (it becomes the first review); the place's
@@ -246,6 +251,7 @@ class LocalSpotIn(_NewPlace):
     here_lng: Lng
     rating: int = Field(..., ge=1, le=5)
     review: str = Field(..., min_length=1, max_length=1000)
+    photo: Optional["SpotPhotoIn"] = None  # one still image (photos.decode checks it)
 
     @field_validator("review")
     @classmethod

@@ -10,6 +10,7 @@ from .core.db import close_pool, get_conn, open_checked
 from .core.live import router as live_router
 from .core.middleware import BodySizeLimitMiddleware, has_developer_session, has_live_session
 from .features.capsules.router import router as capsules_router
+from .features.chat import popups_router as chat_popups
 from .features.chat.router import router as chat_router
 from .features.discover.router import router as discover_router
 from .features.footprints.router import router as footprints_router
@@ -20,10 +21,12 @@ from .seed import RESET_HINT, seed_status
 
 API_PREFIX = "/api/v1"
 # Routes that take more than config.MAX_REQUEST_BODY_BYTES; granted only with a live session.
+# A "*" path segment matches any one segment (core.middleware.BodySizeLimitMiddleware).
 BODY_LIMITS = {
     ("POST", f"{API_PREFIX}/capsules"): config.CAPSULE_REQUEST_BODY_BYTES,
     ("POST", f"{API_PREFIX}/places"): config.PLACE_REQUEST_BODY_BYTES,
     ("POST", f"{API_PREFIX}/footprints/import"): config.IMPORT_REQUEST_BODY_BYTES,
+    ("POST", f"{API_PREFIX}/chat/popups/*/messages"): config.CHAT_MESSAGE_REQUEST_BODY_BYTES,  # a photo
 }
 FEATURE_ROUTERS = (users_router, discover_router, chat_router, footprints_router, capsules_router,
                    stamps_router)
@@ -73,6 +76,7 @@ def init_database() -> None:
 async def lifespan(app: FastAPI):
     init_database()
     timer = daily_picks.start()  # today's stamps / hidden gems, then a timer for each 00:00 JST
+    await chat_popups.start_timers()  # end pop-up chats that ran out while down; re-arm the others
     try:
         yield
     finally:

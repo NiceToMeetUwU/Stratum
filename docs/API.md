@@ -205,7 +205,7 @@ Implementation details (chat):
 
 ### Pop-up chats (`features/chat`)
 
-A **pop-up chat** is a small, time-limited chat a signed-in user opens where they stand (docs/design/pop-up-chats.md). It shows as a bubble on the map; other signed-in users can join it. It ends after 15, 30 or 60 minutes, or when its creator closes it, and is then **deleted with all its messages**. Everything here needs sign-in.
+A **pop-up chat** is a small, time-limited chat a signed-in user opens where they stand (docs/design/pop-up-chats.md). It shows as a bubble on the map; other signed-in users can join it. It ends after 15, 30 or 60 minutes, 2 hours or 12 hours, or when its creator closes it, and is then **deleted with all its messages and their photos**. Everything here needs sign-in.
 
 ```jsonc
 // ChatPopup
@@ -219,17 +219,18 @@ A **pop-up chat** is a small, time-limited chat a signed-in user opens where the
   "created_at": "…Z", "expires_at": "…Z" }
 
 // ChatPopupMessage (no position)
-{ "id": "pmsg_…", "popup_id": "pop_…", "user": UserPublic, "body": "…",
+{ "id": "pmsg_…", "popup_id": "pop_…", "user": UserPublic, "body": "…",  // "" for a photo without text
+  "photo_url": "https://…" | null,         // signed link to the message's photo, valid until ~10 min after the pop-up ends
   "author_role": "local"|"traveler"|"merchant", "created_at": "…Z" }
 ```
 
 | Method | Path | Description |
 |---|---|---|
 | GET 🔒 | `/chat/popups?lat=&lng=&radius_m=5000` | Active pop-ups whose point is within `radius_m` (50..20000) of lat/lng, newest first. `{"popups": ChatPopup[]}` |
-| POST 🔒 | `/chat/popups` | Body `{"topic":"1-40 chars","duration_min":15\|30\|60,"lat","lng"}` → 201 `{"popup": ChatPopup}`. You already have an active one → 409 `"You already have an active pop-up chat"` with the header `X-Existing-Popup: <id>`. |
-| GET 🔒 | `/chat/popups/{popup_id}?lat=&lng=` | `{"popup": ChatPopup, "messages": ChatPopupMessage[]}` (oldest to newest, all of them). Ended or unknown → 404. |
-| POST 🔒 | `/chat/popups/{popup_id}/messages` | Body `{"body":"1-500 chars","lat","lng"}` → 201 `{"message": ChatPopupMessage}`, committed before it is sent to the members over the WebSocket. More than 1000 m from the pop-up's point → 403 `"Get within 1 km of this chat to post"`. Ended or unknown → 404. |
-| DELETE 🔒 | `/chat/popups/{popup_id}` | Creator only (anyone else gets 404). Ends it now and deletes its messages → `{"ok": true}`. |
+| POST 🔒 | `/chat/popups` | Body `{"topic":"1-40 chars","duration_min":15\|30\|60\|120\|720,"lat","lng"}` (minutes; 120 = 2 h, 720 = 12 h) → 201 `{"popup": ChatPopup}`. You already have an active one → 409 `"You already have an active pop-up chat"` with the header `X-Existing-Popup: <id>`. |
+| GET 🔒 | `/chat/popups/{popup_id}?lat=&lng=` | `{"popup": ChatPopup, "messages": ChatPopupMessage[]}` (the newest 200, oldest to newest). Ended or unknown → 404. |
+| POST 🔒 | `/chat/popups/{popup_id}/messages` | Body `{"body":"0-500 chars","photo"?:{"data":"<base64 JPEG or data: URL>"},"lat","lng"}`: text, a photo, or both → 201 `{"message": ChatPopupMessage}`, committed before it is sent to the members over the WebSocket. No text and no photo → 422 (`"Write something or add a photo"`). The photo must be a JPEG of at most 3 MB (the app shrinks it on the device); anything else → 422; the server removes its metadata segments (EXIF/GPS, XMP, ICC, comments) before storing it. Photos not configured on the server → 503; Storage failed → 502 (nothing is posted). Bodies up to 5 MiB are accepted here with a live session. More than 1000 m from the pop-up's point → 403 `"Get within 1 km of this chat to post"`. Ended or unknown → 404. |
+| DELETE 🔒 | `/chat/popups/{popup_id}` | Creator only (anyone else gets 404). Ends it now and deletes its messages and photos → `{"ok": true}`. |
 
 WebSocket (`/chat/ws`) additions:
 - client → server: `{"type":"popup_join","popup_id":..}` (a connection is in at most one pop-up; joining another leaves the first), `{"type":"popup_leave"}`.
@@ -241,9 +242,10 @@ WebSocket (`/chat/ws`) additions:
   - `{"type":"popups_changed"}`: a hint to refetch `GET /chat/popups`, sent to connections whose last position is within 20 km of a pop-up that opened or ended.
 
 Implementation details (pop-up chats):
-- The topic and body are trimmed; blank → 422. `duration_min` must be 15, 30 or 60.
+- The topic and body are trimmed; a blank topic → 422. `duration_min` must be 15, 30, 60, 120 or 720.
 - Only the snapped position is stored. Messages store no position: the request's lat/lng is used for the 1 km check and the `author_role` snapshot only.
-- Ending: rows with `expires_at` ≤ now are deleted at the start of every pop-up request, and a timer started when the pop-up is created deletes it at `expires_at` and sends `popup_ended`. Timers live in memory (a restart loses them; the lazy delete still applies).
+- Ending: rows with `expires_at` ≤ now are deleted at the start of every pop-up request, and a timer started when the pop-up is created deletes it at `expires_at` and sends `popup_ended`. Timers live in memory; at start-up the server ends the pop-ups that ran out while it was down and re-arms the timers of the others (a 12-hour pop-up outlives most deploys).
+- Photos live in the private Supabase Storage bucket `chat-photos` at `<popup_id>/<message_id>.jpg`. Every way a pop-up ends (timer, lazy delete, creator closing it) deletes its photos after the commit; a failed delete only leaves an orphan object behind. Links are signed in one Storage request per message list.
 - The 1 km check uses the client's position, which is as trustworthy as any client position today (ROADMAP §3).
 
 ## footprints (`features/footprints`)

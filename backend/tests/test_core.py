@@ -230,6 +230,18 @@ def _chunks(n):
     yield b'"}'
 
 
+def test_body_limit_route_pattern_matches_one_segment():
+    """A "*" segment in route_limits matches any one path segment; other paths keep max_bytes."""
+    mw = BodySizeLimitMiddleware(None, max_bytes=100, route_limits={
+        ("POST", "/api/chat/popups/*/messages"): 5000, ("POST", "/api/exact"): 3000})
+    assert mw._raised_limit("POST", "/api/chat/popups/pop_1/messages") == 5000
+    assert mw._raised_limit("GET", "/api/chat/popups/pop_1/messages") is None
+    assert mw._raised_limit("POST", "/api/chat/popups//messages") is None  # empty segment
+    assert mw._raised_limit("POST", "/api/chat/popups/a/b/messages") is None
+    assert mw._raised_limit("POST", "/api/chat/popups/pop_1") is None
+    assert mw._raised_limit("POST", "/api/exact") == 3000
+
+
 def test_body_limit_rejects_large_content_length():
     with TestClient(_limited_app()) as c:
         res = c.post("/json", json={"text": "x" * 4096})
@@ -327,6 +339,7 @@ def test_app_installs_body_limit(client):
         ("POST", f"{API_PREFIX}/capsules"): config.CAPSULE_REQUEST_BODY_BYTES,
         ("POST", f"{API_PREFIX}/places"): config.PLACE_REQUEST_BODY_BYTES,
         ("POST", f"{API_PREFIX}/footprints/import"): config.IMPORT_REQUEST_BODY_BYTES,
+        ("POST", f"{API_PREFIX}/chat/popups/*/messages"): config.CHAT_MESSAGE_REQUEST_BODY_BYTES,
     }
 
 

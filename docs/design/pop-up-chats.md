@@ -16,7 +16,7 @@ half an hour.
 
 | # | Topic | Decision |
 |---|---|---|
-| 1 | Duration | The creator picks 15, 30 or 60 minutes (default 30) and can close it early. |
+| 1 | Duration | The creator picks 15, 30 or 60 minutes, 2 hours or 12 hours (default 30 minutes) and can close it early. |
 | 1 | After it ends | The bubble and **all messages are deleted** (demo; keeping history is for later). |
 | 2 | Position | The bubble sits at the creator's position **snapped to the ~150 m chat grid** (`chat.service.coarse_position`). It stays where it was opened; it never follows the creator. |
 | 3 | Who sees it | **Signed-in users only** (bubbles reveal where someone is right now). Signed-out users see no bubbles. |
@@ -93,7 +93,7 @@ and the WebSocket frames `popup_join` / `popup_leave` / `popup_joined` / `popup_
   - the creator gets a "Close chat" button;
   - on `popup_ended`: a toast "This chat has ended", then the panel closes.
 - **Starting one**:
-  - A "Start a pop-up chat" button in the area chat panel opens a small form: topic, duration 15 / 30 / 60, default 30.
+  - A "Start a pop-up chat" button in the area chat panel opens a small form: topic, duration 15 / 30 / 60 min, 2 h or 12 h, default 30 min. The chat's composer has a 📷 button: a photo (shrunk to a JPEG on the device, with or without text) is sent with the message and deleted when the pop-up ends.
   - While yours is active, the button turns into "Open my pop-up chat".
 
 ## Privacy checklist

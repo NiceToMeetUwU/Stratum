@@ -61,7 +61,8 @@ class BodySizeLimitMiddleware:
     FastAPI reads and parses a JSON body before it runs dependencies such as
     `get_current_user`, so this limit is what an anonymous client can make the server
     hold in memory. `max_bytes` applies to every request. `route_limits` raises it
-    for exact (method, path) pairs; when `allow_large` is given, a raised limit only
+    for (method, path) pairs; a path segment "*" matches any one segment (e.g.
+    "/api/v1/chat/popups/*/messages"), and an exact path wins over a pattern. When `allow_large` is given, a raised limit only
     applies once `allow_large(scope)` returns True (e.g. the request has a live
     session). Otherwise a body above `max_bytes` gets 401.
 
@@ -78,13 +79,26 @@ class BodySizeLimitMiddleware:
     ) -> None:
         self.app = app
         self.max_bytes = max_bytes
-        self.route_limits = dict(route_limits or {})
+        self.route_limits = {k: v for k, v in (route_limits or {}).items() if "*" not in k[1].split("/")}
+        self.route_patterns = [(method, path.split("/"), v) for (method, path), v in (route_limits or {}).items()
+                               if "*" in path.split("/")]
         self.allow_large = allow_large
+
+    def _raised_limit(self, method: str, path: str) -> Optional[int]:
+        exact = self.route_limits.get((method, path))
+        if exact is not None:
+            return exact
+        parts = path.split("/")
+        for p_method, p_parts, limit in self.route_patterns:
+            if p_method == method and len(p_parts) == len(parts) and all(
+                    want == "*" and got != "" or want == got for want, got in zip(p_parts, parts)):
+                return limit
+        return None
 
     async def _limit_for(self, scope: Scope) -> Tuple[int, bool]:
         """(limit, needs_session): needs_session means a body above `limit` would have
         been allowed with a live session, so it gets 401 instead of 413."""
-        raised = self.route_limits.get((scope.get("method", ""), scope.get("path", "")))
+        raised = self._raised_limit(scope.get("method", ""), scope.get("path", ""))
         if raised is None or raised <= self.max_bytes:
             return self.max_bytes, False
         if self.allow_large is None or await self.allow_large(scope):

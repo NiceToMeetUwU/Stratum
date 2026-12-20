@@ -4,7 +4,7 @@
 //
 //   const popupChat = createPopupChat(ctx, { socket, onEnded(id), onCreated(popup) });
 //   popupChat.open(popup)        open its panel (GET /chat/popups/{id}) and join it over the WS
-//   popupChat.openForm()         the start form (topic + 15 / 30 / 60 minutes)
+//   popupChat.openForm()         the start form (topic + 15 / 30 / 60 minutes, 2 or 12 hours)
 //   popupChat.onFrame(data)      popup_* WebSocket frames
 //   popupChat.onPositionChanged()  re-check the 1 km posting rule
 //   popupChat.currentId()        the open pop-up's id, or null
@@ -21,7 +21,7 @@ const FORM_PANEL_ID = 'chat-popup-new';
 const MAX_CHARS = 500;
 const TOPIC_MAX_CHARS = 40;
 const POST_RADIUS_M = 1000;
-const DURATIONS = [15, 30, 60];
+const DURATIONS = [15, 30, 60, 120, 720]; // minutes (docs/API.md: duration_min)
 const DEFAULT_DURATION = 30;
 
 export function createPopupChat(ctx, opts) {
@@ -82,6 +82,7 @@ export function createPopupChat(ctx, opts) {
       quickPrompts: [],
       credit: false,
       onlineKey: 'chat.popup.members',
+      photos: true, // a message may carry a photo (JPEG, shrunk on the device)
       emptyKey: 'chat.popup.empty',
       headExtra: eventLabel || closeBtn ? h('div', { class: 'chat-popup-head-extra' }, eventLabel, closeBtn) : null,
       onSend: send,
@@ -156,12 +157,14 @@ export function createPopupChat(ctx, opts) {
     opts.onEnded(id);
   }
 
-  function send(body) {
+  function send(body, photo) {
     const popup = state.popup;
     const pos = ctx.store.get().position;
     if (!popup || !pos) return Promise.reject(new Error('not ready'));
     const seq = state.seq;
-    return ctx.api.post('/chat/popups/' + encodeURIComponent(popup.id) + '/messages', { body: body, lat: pos.lat, lng: pos.lng })
+    const payload = { body: body, lat: pos.lat, lng: pos.lng };
+    if (photo) payload.photo = { data: photo }; // JPEG data: URL; the server strips its metadata
+    return ctx.api.post('/chat/popups/' + encodeURIComponent(popup.id) + '/messages', payload)
       .then(function (res) {
         if (seq !== state.seq) return;
         if (messages.add(res.message)) render(true);
@@ -171,7 +174,7 @@ export function createPopupChat(ctx, opts) {
         else if (err && err.status === 403) {
           if (view) view.setBlocked(t('chat.popup.tooFar'));
           ctx.ui.toast(t('chat.popup.tooFar'), { type: 'warning' });
-        } else ctx.ui.toastError(err, t('chat.sendFailed'));
+        } else ctx.ui.toastError(err, t(photo ? 'chat.photo.sendFailed' : 'chat.sendFailed'));
         throw err;
       });
   }
@@ -236,7 +239,7 @@ export function createPopupChat(ctx, opts) {
           duration = min;
           updateDurations();
         },
-      }, t('chat.popup.minutes', { n: min }));
+      }, min > 60 ? t('chat.popup.hours', { n: min / 60 }) : t('chat.popup.minutes', { n: min }));
     });
     function updateDurations() {
       durationButtons.forEach(function (b) {

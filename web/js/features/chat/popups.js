@@ -17,14 +17,20 @@ const REFRESH_DEBOUNCE_MS = 600;
 const REFRESH_EVERY_MS = 60000;
 const BUBBLE_SIZE = [44, 44];
 
-/** Minutes and seconds left until iso ("12:05"), or '' when it has passed. */
+function pad2(n) {
+  return (n < 10 ? '0' : '') + n;
+}
+
+/** Time left until iso: "12:05" (minutes:seconds), from an hour on "11:59:05"; '' once it has passed. */
 export function timeLeft(iso) {
   const ms = new Date(iso).getTime() - Date.now();
   if (!(ms > 0)) return '';
   const s = Math.ceil(ms / 1000);
-  const m = Math.floor(s / 60);
+  const hours = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
   const rest = s % 60;
-  return m + ':' + (rest < 10 ? '0' : '') + rest;
+  if (hours) return hours + ':' + pad2(m) + ':' + pad2(rest);
+  return m + ':' + pad2(rest);
 }
 
 export function hasEnded(popup) {

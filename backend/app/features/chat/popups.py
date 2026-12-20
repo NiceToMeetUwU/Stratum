@@ -1,9 +1,11 @@
 """chat feature: SQL + rules for pop-up chats (docs/API.md "Pop-up chats").
 
 A pop-up chat is a small chat a signed-in user opens where they stand, for 15, 30 or 60
-minutes. It is stored at the creator's position snapped to the chat grid
-(service.coarse_position); its messages store no position. An ended pop-up (expires_at
-in the past) is deleted with its messages (ON DELETE CASCADE).
+minutes, 2 hours or 12 hours. It is stored at the creator's position snapped to the chat
+grid (service.coarse_position); its messages store no position. A message may carry one
+photo (photos.py; photo_path, an object in the chat-photos bucket). An ended pop-up
+(expires_at in the past) is deleted with its messages (ON DELETE CASCADE); the deleting
+functions return the photo paths, which the router removes from Storage after the commit.
 
 Like service.py: every function takes an open connection and none of them commit
 (the router wraps writes in core.db.transaction). member_count comes from the WebSocket
@@ -20,7 +22,8 @@ from ..users import role_service
 from .service import coarse_position
 
 TOPIC_MAX_CHARS = 40
-DURATIONS_MIN = (15, 30, 60)
+DURATIONS_MIN = (15, 30, 60, 120, 720)  # minutes: up to 12 hours
+MAX_MESSAGES = 200  # GET /chat/popups/{id} returns the newest ones
 POST_RADIUS_M = 1000.0  # you can post in a pop-up chat within this distance of its point
 DEFAULT_LIST_RADIUS_M = 5000
 MAX_LIST_RADIUS_M = 20000
@@ -31,7 +34,7 @@ _SELECT_POPUPS = (
     + " FROM chat_popups p JOIN users u ON u.id = p.creator_id"
 )
 _SELECT_MESSAGES = (
-    "SELECT m.id, m.popup_id, m.body, m.author_role, m.created_at, "
+    "SELECT m.id, m.popup_id, m.body, m.photo_path, m.author_role, m.created_at, "
     + user_columns("u", "u_")
     + " FROM chat_popup_messages m JOIN users u ON u.id = m.user_id"
 )
@@ -65,27 +68,53 @@ def _message_to_api(row: Mapping[str, Any]) -> Dict[str, Any]:
         "popup_id": row["popup_id"],
         "user": user_public(row, prefix="u_"),
         "body": row["body"],
+        "photo_path": row["photo_path"],  # internal: the router swaps it for a signed photo_url
         "author_role": row["author_role"],
         "created_at": row["created_at"],
     }
 
 
 # ---- ending ------------------------------------------------------------------------
+def _photo_paths(conn: Connection, popup_ids: List[str]) -> List[str]:
+    if not popup_ids:
+        return []
+    marks = ", ".join("?" for _ in popup_ids)
+    rows = conn.execute(
+        "SELECT photo_path FROM chat_popup_messages WHERE photo_path IS NOT NULL AND popup_id IN (" + marks + ")",
+        popup_ids)
+    return [r["photo_path"] for r in rows]
+
+
 def delete_ended(conn: Connection) -> List[Dict[str, Any]]:
-    """Delete every pop-up whose time is up (with its messages). Returns [{id, lat, lng}]
-    of the deleted ones, so callers can tell the sockets."""
+    """Delete every pop-up whose time is up (with its messages). Returns [{id, lat, lng,
+    photo_paths}] of the deleted ones, so callers can tell the sockets and clean Storage."""
     now = now_iso()
     ended = [dict(r) for r in conn.execute(
         "SELECT id, lat, lng FROM chat_popups WHERE expires_at <= ?", (now,))]
     if ended:
+        paths = conn.execute(
+            "SELECT m.popup_id, m.photo_path FROM chat_popup_messages m JOIN chat_popups p ON p.id = m.popup_id"
+            " WHERE p.expires_at <= ? AND m.photo_path IS NOT NULL", (now,)).fetchall()
+        by_popup: Dict[str, List[str]] = {}
+        for r in paths:
+            by_popup.setdefault(r["popup_id"], []).append(r["photo_path"])
+        for popup in ended:
+            popup["photo_paths"] = by_popup.get(popup["id"], [])
         conn.execute("DELETE FROM chat_popups WHERE expires_at <= ?", (now,))
     return ended
 
 
-def delete_popup(conn: Connection, popup_id: str) -> bool:
-    """Delete one pop-up (with its messages). True if it existed."""
-    cur = conn.execute("DELETE FROM chat_popups WHERE id = ?", (popup_id,))
-    return cur.rowcount > 0
+def delete_popup(conn: Connection, popup_id: str) -> List[str]:
+    """Delete one pop-up (with its messages). Returns the photo paths its messages had."""
+    paths = _photo_paths(conn, [popup_id])
+    conn.execute("DELETE FROM chat_popups WHERE id = ?", (popup_id,))
+    return paths
+
+
+def active_popups(conn: Connection) -> List[Dict[str, Any]]:
+    """[{id, expires_at}] of every pop-up that has not ended (to re-arm end timers)."""
+    return [dict(r) for r in conn.execute(
+        "SELECT id, expires_at FROM chat_popups WHERE expires_at > ?", (now_iso(),))]
 
 
 # ---- pop-ups ------------------------------------------------------------------------
@@ -154,22 +183,30 @@ def create_popup(
 
 # ---- messages -----------------------------------------------------------------------
 def list_messages(conn: Connection, popup_id: str) -> List[Dict[str, Any]]:
-    """All messages of a pop-up, oldest first (a pop-up lives at most an hour)."""
+    """The newest MAX_MESSAGES messages of a pop-up, oldest first (a pop-up can live 12 hours)."""
     rows = conn.execute(
-        _SELECT_MESSAGES + " WHERE m.popup_id = ? ORDER BY m.created_at, m.seq", (popup_id,))
-    return [_message_to_api(r) for r in rows]
+        _SELECT_MESSAGES + " WHERE m.popup_id = ? ORDER BY m.created_at DESC, m.seq DESC LIMIT ?",
+        (popup_id, MAX_MESSAGES)).fetchall()
+    return [_message_to_api(r) for r in reversed(rows)]
+
+
+def new_message_id() -> str:
+    return new_id("pmsg")
 
 
 def create_message(
-    conn: Connection, popup_id: str, user: Mapping[str, Any], body: str, lat: float, lng: float
+    conn: Connection, popup_id: str, user: Mapping[str, Any], body: str, lat: float, lng: float,
+    message_id: Optional[str] = None, photo_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Insert a message; author_role is the sender's role at (lat, lng), which is not stored.
-    The caller checks that the pop-up is active and the sender close enough. Does NOT commit."""
-    message_id = new_id("pmsg")
+    """Insert a message (body may be "" when it has a photo); author_role is the sender's
+    role at (lat, lng), which is not stored. The caller checks that the pop-up is active and
+    the sender close enough, and uploads the photo. Does NOT commit."""
+    message_id = message_id or new_message_id()
     conn.execute(
-        "INSERT INTO chat_popup_messages (id, popup_id, user_id, body, author_role, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
-        (message_id, popup_id, user["id"], body, role_service.role_for(conn, user, lat, lng), now_iso()),
+        "INSERT INTO chat_popup_messages (id, popup_id, user_id, body, photo_path, author_role, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (message_id, popup_id, user["id"], body, photo_path, role_service.role_for(conn, user, lat, lng),
+         now_iso()),
     )
     row = conn.execute(_SELECT_MESSAGES + " WHERE m.id = ?", (message_id,)).fetchone()
     return _message_to_api(row)

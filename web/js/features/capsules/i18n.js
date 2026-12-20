@@ -22,7 +22,7 @@ const messages = {
     'capsules.approx.away': 'about {distance} away',
     'capsules.approx.where': 'Somewhere around here · {away}',
     'capsules.approx.hint': '{name}\'s hint: {place}',
-    'capsules.approx.getCloser': 'Walk into the circle on the map to open it',
+    'capsules.approx.getCloser': 'It is somewhere inside the circle on the map. Look around: it opens within {m} m of its spot',
     'capsules.approx.revealed': 'You\'re close! "{title}" is now pinned on the map',
 
     // status
@@ -145,7 +145,7 @@ const messages = {
     'capsules.approx.away': '距離約 {distance}',
     'capsules.approx.where': '大概在這一帶 · {away}',
     'capsules.approx.hint': '{name} 的提示：{place}',
-    'capsules.approx.getCloser': '走進地圖上的圓圈就能打開它',
+    'capsules.approx.getCloser': '它就在地圖上的圓圈裡。四處找找：走到它 {m} 公尺內就能打開',
     'capsules.approx.revealed': '快到了！「{title}」的位置已標在地圖上',
 
     // status
@@ -267,7 +267,7 @@ const messages = {
     'capsules.approx.away': '約{distance}先',
     'capsules.approx.where': 'このあたりのどこか・{away}',
     'capsules.approx.hint': '{name}のヒント：{place}',
-    'capsules.approx.getCloser': '地図の円の中に入ると開けられます',
+    'capsules.approx.getCloser': '地図の円の中のどこかにあります。探してみましょう：その場所から{m}m以内で開けられます',
     'capsules.approx.revealed': '近づきました！「{title}」の場所が地図に出ました',
 
     'capsules.status.unlocked': '開封済み',

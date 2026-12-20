@@ -10,12 +10,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from backend.app.core.config import APPROX_RADIUS_M, STRANGER_CAPSULE_RADIUS_M
+from backend.app.core.config import STRANGER_CAPSULE_RADIUS_M
 from backend.app.core.db import get_conn
 from backend.app.core.geo import haversine_m, offset_point
 from backend.app.features.capsules import service
 from backend.app.features.capsules.schemas import ALLOWED_EMOJI, HEART
 from conftest import API, FUNABASHI, JIYUGAOKA, OOKAYAMA, SHIBUYA, at, bearing
+
+HINT = service.HINT_RADIUS_M  # someone else's capsule shows this circle until you are on site
 
 SUMMARY_KEYS = {
     "id", "user", "title", "place_label", "lat", "lng", "unlock_radius_m", "visibility",
@@ -101,11 +103,19 @@ def far_distance(capsule, place):
 
 
 def away_from_circle(capsule, dist_m):
-    """A point dist_m from the capsule's real spot, on the side away from its approximate
-    centre. The circle reaches at most 400 - 100 = 300 m on that side, so 350 m or more
+    """A point dist_m from the capsule's real spot, on the side away from its hint-circle
+    centre. The circle reaches at most 150 - 37.5 = 112.5 m on that side, so 120 m or more
     is always outside it (whatever the location secret)."""
     spot = (capsule["lat"], capsule["lng"])
-    return offset_point(*spot, dist_m, bearing(*spot, *service.approx_centre(capsule)) + math.pi)
+    return offset_point(*spot, dist_m, bearing(*spot, *service.hint_centre(capsule)) + math.pi)
+
+
+def inside_circle_far_from_spot(capsule):
+    """A point just inside the hint circle, on its far side from the real spot: at least
+    37.5 + 148 = 185.5 m from the spot (the centre is 25-75 % of the radius from it)."""
+    spot = (capsule["lat"], capsule["lng"])
+    centre = service.hint_centre(capsule)
+    return offset_point(*centre, HINT - 2, bearing(*spot, *centre))
 
 
 # ---- evaluate_lock (pure) ------------------------------------------------------
@@ -129,24 +139,22 @@ def test_evaluate_lock_too_far():
 
 
 def test_evaluate_lock_radius_boundary_is_inclusive():
-    viewer = away_from_circle(cap(), 350)  # outside the approximate circle
+    viewer = away_from_circle(cap(), 350)
     exact = haversine_m(viewer[0], viewer[1], 35.0, 135.0)
     assert service.evaluate_lock(cap(radius=exact), *viewer, NOW)["is_unlocked"] is True
     assert service.evaluate_lock(cap(radius=exact - 0.5), *viewer, NOW)["lock_reason"] == "too_far"
 
 
-def test_evaluate_lock_inside_approximate_circle_opens():
-    # Walking into the big circle opens the capsule, even with a small unlock radius.
-    centre = service.approx_centre(cap(radius=50))
-    edge = offset_point(centre[0], centre[1], APPROX_RADIUS_M - 1, 0.7)
-    for viewer in (centre, edge):
-        lock = service.evaluate_lock(cap(radius=50), *viewer, NOW)
-        assert lock["is_unlocked"] is True and lock["lock_reason"] is None
-    outside = offset_point(centre[0], centre[1], APPROX_RADIUS_M + 5, 0.7)
-    if haversine_m(*outside, 35.0, 135.0) > 50:
-        assert service.evaluate_lock(cap(radius=50), *outside, NOW)["lock_reason"] == "too_far"
+def test_evaluate_lock_the_hint_circle_does_not_open():
+    # Inside the hint circle but beyond the unlock radius: still too far.
+    far_side = inside_circle_far_from_spot(cap(radius=50))
+    assert haversine_m(*far_side, 35.0, 135.0) > 50
+    assert service.evaluate_lock(cap(radius=50), *far_side, NOW)["lock_reason"] == "too_far"
+    # Within the unlock radius of the real spot: open...
+    near = offset_point(35.0, 135.0, 45, 1.0)
+    assert service.evaluate_lock(cap(radius=50), *near, NOW)["is_unlocked"] is True
     # ...but not before open_at
-    assert service.evaluate_lock(cap(radius=50, open_at="2099-01-01T00:00:00Z"), *centre, NOW)["lock_reason"] == "not_yet"
+    assert service.evaluate_lock(cap(radius=50, open_at="2099-01-01T00:00:00Z"), *near, NOW)["lock_reason"] == "not_yet"
 
 
 def test_evaluate_lock_remembered_capsule_opens_anywhere():
@@ -300,11 +308,11 @@ def test_time_travel_opens_future_capsule(client, author, future_capsule, monkey
 # ---- unlock on site: approximate circle until on site ------------------------------------
 def assert_approximate(c, real, viewer):
     """`c` shows an approximate circle around `real` for a viewer at `viewer` (a preset)."""
-    assert c["approx_radius_m"] == APPROX_RADIUS_M == 400
+    assert c["approx_radius_m"] == HINT == 150
     shown = (c["lat"], c["lng"])
     assert shown != real
     offset = haversine_m(shown[0], shown[1], real[0], real[1])
-    assert 0.25 * APPROX_RADIUS_M - 1 <= offset <= 0.75 * APPROX_RADIUS_M + 1  # inside the circle
+    assert 0.25 * HINT - 1 <= offset <= 0.75 * HINT + 1  # inside the circle
     assert c["distance_m"] == round(haversine_m(viewer["lat"], viewer["lng"], *shown))
 
 
@@ -312,9 +320,10 @@ def test_visible_spot_shows_the_circle_until_on_site():
     row = {"id": "cap_x", "user_id": "u_author", "lat": 35.0, "lng": 135.0, "unlock_radius_m": 150}
     exact = {"lat": 35.0, "lng": 135.0, "approx_radius_m": None, "distance_m": None}
     near_but_outside = away_from_circle(row, 350)  # 350 m away, outside circle and radius
-    assert service.visible_spot(row, "u_viewer", *near_but_outside)["approx_radius_m"] == APPROX_RADIUS_M
-    # inside the circle, or within unlock_radius_m: exact spot
-    assert service.visible_spot(row, "u_viewer", *service.approx_centre(row)) == exact
+    assert service.visible_spot(row, "u_viewer", *near_but_outside)["approx_radius_m"] == HINT
+    # inside the circle but beyond unlock_radius_m: still only the circle
+    assert service.visible_spot(row, "u_viewer", *inside_circle_far_from_spot(row))["approx_radius_m"] == HINT
+    # within unlock_radius_m of the real spot: exact spot
     assert service.visible_spot(row, "u_viewer", *away_from_circle(row, 149)) == exact
     # opened before, or the author: exact spot from anywhere
     assert service.visible_spot(row, "u_viewer", 36.0, 135.0, unlocked={"cap_x"}) == exact
@@ -354,18 +363,21 @@ def test_detail_is_gated_like_the_list(client, author, friend, make_capsule):
     assert (c["lat"], c["lng"]) == spot_of(made) and c["approx_radius_m"] is None
 
 
-def test_walking_into_the_circle_opens_and_keeps_the_capsule(client, author, friend, friend2, make_capsule):
+def test_the_circle_is_a_hint_and_the_spot_opens_and_keeps_the_capsule(client, author, friend, friend2, make_capsule):
     created = make_capsule(friend["id"], unlock_radius_m=50)
     row = {"id": created["id"], "lat": created["lat"], "lng": created["lng"]}
-    # Nearby but outside the circle: still only the circle, no second smaller one.
+    # Nearby but outside the circle: only the circle.
     near = point(away_from_circle(row, 350))
     c = by_id(list_capsules(client, author["headers"], near))[created["id"]]
-    assert c["approx_radius_m"] == APPROX_RADIUS_M and c["is_unlocked"] is False and c["body"] is None
-    centre = {"lat": c["lat"], "lng": c["lng"]}
-    assert (c["lat"], c["lng"]) == service.approx_centre(row)
-    # Anywhere inside the big circle: exact spot and content at once.
-    edge = point(offset_point(centre["lat"], centre["lng"], APPROX_RADIUS_M - 5, 2.0))
-    c = get_capsule(client, author["headers"], created["id"], edge).json()["capsule"]
+    assert c["approx_radius_m"] == HINT and c["is_unlocked"] is False and c["body"] is None
+    assert (c["lat"], c["lng"]) == service.hint_centre(row)
+    # Inside the circle but more than 50 m from the spot: still only the circle.
+    inside = point(inside_circle_far_from_spot(row))
+    c = get_capsule(client, author["headers"], created["id"], inside).json()["capsule"]
+    assert c["approx_radius_m"] == HINT and c["is_unlocked"] is False and c["body"] is None
+    # Within 50 m of the real spot: exact spot and content at once.
+    spot = point(away_from_circle(row, 45))
+    c = get_capsule(client, author["headers"], created["id"], spot).json()["capsule"]
     assert c["approx_radius_m"] is None and c["is_unlocked"] is True and c["body"] == "Test message"
     # Remembered: open from far away, comments too.
     far = get_capsule(client, author["headers"], created["id"], FUNABASHI).json()["capsule"]
@@ -375,7 +387,7 @@ def test_walking_into_the_circle_opens_and_keeps_the_capsule(client, author, fri
     assert res.status_code == 201
     # Only for that account: the other friend has never been there.
     other = get_capsule(client, friend2["headers"], created["id"], FUNABASHI).json()["capsule"]
-    assert other["is_unlocked"] is False and other["approx_radius_m"] == APPROX_RADIUS_M
+    assert other["is_unlocked"] is False and other["approx_radius_m"] == HINT
 
 
 def test_own_far_capsule_shows_exact_spot(client, author, friend, make_capsule, db):
@@ -774,15 +786,19 @@ def test_strangers_public_capsules_follow_unlock_on_site(client, author, strange
     # Outside the circle: approximate and locked...
     outside = point(away_from_circle(row, 350))
     c = by_id(list_with_public(client, author["headers"], outside))[made["id"]]
-    assert c["approx_radius_m"] == APPROX_RADIUS_M and c["is_unlocked"] is False and c["body"] is None
-    # ...inside it: exact spot and content.
-    centre = point(service.approx_centre(row))
-    c = by_id(list_with_public(client, author["headers"], centre))[made["id"]]
+    assert c["approx_radius_m"] == HINT and c["is_unlocked"] is False and c["body"] is None
+    # ...inside it but beyond the unlock radius: still the circle...
+    inside = point(inside_circle_far_from_spot(row))
+    c = by_id(list_with_public(client, author["headers"], inside))[made["id"]]
+    assert c["approx_radius_m"] == HINT and c["is_unlocked"] is False
+    # ...within 120 m of the real spot: exact spot and content.
+    spot = point(away_from_circle(row, 110))
+    c = by_id(list_with_public(client, author["headers"], spot))[made["id"]]
     assert c["approx_radius_m"] is None and c["is_unlocked"] is True and c["body"] == "Test message"
     # From farther away (~1.6 km) only the circle.
     farther = make_capsule(stranger["id"], visibility="public", **at(JIYUGAOKA))
     c = by_id(list_with_public(client, author["headers"], OOKAYAMA))[farther["id"]]
-    assert c["approx_radius_m"] == APPROX_RADIUS_M
+    assert c["approx_radius_m"] == HINT
     # A stranger's 'friends' capsule is not listed even at its spot.
     hidden = make_capsule(stranger["id"], **at(SHIBUYA))
     assert hidden["id"] not in by_id(list_with_public(client, author["headers"], SHIBUYA))
@@ -794,7 +810,7 @@ def test_public_capsule_opens_by_id_and_takes_strangers_comments(client, author,
     assert comment(client, stranger["headers"], made["id"], "Leave a note!", FUNABASHI).status_code == 201
     hidden = make_capsule(stranger["id"], **at(FUNABASHI))  # the stranger's 'friends' capsule
     far = get_capsule(client, me, made["id"], OOKAYAMA)
-    assert far.status_code == 200 and far.json()["capsule"]["approx_radius_m"] == APPROX_RADIUS_M
+    assert far.status_code == 200 and far.json()["capsule"]["approx_radius_m"] == HINT
     # Locked from far away until the author has been there.
     assert comment(client, me, made["id"], "hi", OOKAYAMA).status_code == 403
     on_site = get_capsule(client, me, made["id"], FUNABASHI).json()["capsule"]
@@ -828,8 +844,8 @@ def test_stranger_radius_uses_the_distance_shown(client, author, stranger, db, m
     cid = make_capsule(stranger["id"], visibility="public")["id"]
     db.rollback()
     row = service.get_visible_capsule(db, author["id"], cid)  # a stranger's public capsule
-    spot, centre = (row["lat"], row["lng"]), service.approx_centre(row)
-    gap = haversine_m(*spot, *centre)  # 25-75 % of APPROX_RADIUS_M
+    spot, centre = (row["lat"], row["lng"]), service.hint_centre(row)
+    gap = haversine_m(*spot, *centre)  # 25-75 % of HINT_RADIUS_M
     towards_centre = bearing(*spot, *centre)
     radius = STRANGER_CAPSULE_RADIUS_M
 
@@ -840,7 +856,7 @@ def test_stranger_radius_uses_the_distance_shown(client, author, stranger, db, m
     lat, lng = offset_point(*centre, radius - gap / 2, towards_centre)
     assert haversine_m(lat, lng, *centre) <= radius < haversine_m(lat, lng, *spot)
     capsule = listed_from(lat, lng)[cid]
-    assert capsule["approx_radius_m"] == APPROX_RADIUS_M and capsule["distance_m"] <= radius
+    assert capsule["approx_radius_m"] == HINT and capsule["distance_m"] <= radius
     # Past the real spot: the spot is inside the radius, the centre outside -> not listed.
     lat, lng = offset_point(*spot, radius - gap / 2, towards_centre + math.pi)
     assert haversine_m(lat, lng, *spot) <= radius < haversine_m(lat, lng, *centre)

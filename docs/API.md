@@ -6,8 +6,8 @@
 - Sessions come from `/auth/login`, `/auth/signup` (real accounts: a username and a password, checked by our backend against a scrypt hash, ARCHITECTURE §4 "Authentication") or, in demo mode, `/auth/demo-login`. Either way it is our own opaque session token, **only ever sent in the `Set-Cookie` header** (never in a response body); the server stores only its sha256.
 - Times: UTC ISO 8601 ending in `Z`. Distances are in metres, integers (`round`).
 - Errors: `{"detail": "<message>"}` with an English message. 400 bad parameters, 401 not signed in, 403 forbidden / locked, 404 not found, 409 conflict (already exists or already done), 413 request body too large, 422 validation failed, 502 Supabase Storage failed or could not be reached, 503 a feature that is not configured on this server (photos). On 422, `detail` is usually FastAPI's default list of `{loc, msg, type}`, but four semantic checks return a plain English string instead: `POST /auth/signup` with an invalid username, `POST /capsules` with an `open_at` that is not in the future, `GET /places` with an unknown `category`, and `PATCH /merchant/places/{id}` with a field explicitly set to `null`. Clients should accept both forms.
-- **Developer tools**: a few routes serve only developer accounts (`UserMe.is_developer`, ARCHITECTURE §4 "Developer accounts") and answer 403 `"Developer tools are only available to developer accounts"` to everyone else signed in (401 when signed out): today only `/presets`. Outside the API, the developer pages under `/dev/` (for example `/dev/trips.html`) answer 404 unless the request carries a developer's session.
-- Request body limit: a request body larger than 64 KB (`MAX_REQUEST_BODY_BYTES`) gets 413 `{"detail": "Request body is too large (limit 64 KB)."}`, whether it is sent with `Content-Length` or chunked. Three routes take more, and only with a live session (Bearer or cookie): `POST /capsules` and `POST /places` up to 9 MB (a photo) and `POST /footprints/import` up to 100 MB. Without one, a body above 64 KB to those routes gets 401 `{"detail": "Not authenticated"}` before it is read; above the route's own limit it gets 413 with that limit.
+- **Developer tools**: developer-only routes (`UserMe.is_developer`, ARCHITECTURE §4 "Developer accounts") answer 403 `"Developer tools are only available to developer accounts"` to everyone else signed in (401 when signed out); no API route needs it today. Outside the API, the developer pages under `/dev/` (for example `/dev/trips.html`) answer 404 unless the request carries a developer's session.
+- Request body limit: a request body larger than 64 KB (`MAX_REQUEST_BODY_BYTES`) gets 413 `{"detail": "Request body is too large (limit 64 KB)."}`, whether it is sent with `Content-Length` or chunked. Two routes take more, and only with a live session (Bearer or cookie): `POST /capsules` up to 9 MB (a photo) and `POST /footprints/import` up to 100 MB. Without one, a body above 64 KB to those routes gets 401 `{"detail": "Not authenticated"}` before it is read; above the route's own limit it gets 413 with that limit.
 
 ## Shared objects
 
@@ -19,7 +19,8 @@
 { "home_label": "Tokyo · Shimokitazawa", "home_lat": 35.6618, "home_lng": 139.6675, "bio": "...",
   "is_shop_owner": false,    // opted in to shop sign-up (signup checkbox or PATCH /me); always true for merchants
   "is_developer": false,     // true only for developer accounts (ARCHITECTURE §4 "Developer accounts"):
-                             // they get the development tools (location simulator, /presets, /dev/*)
+                             // they get the development tools (/dev/*) and start where they left off
+                             // instead of on their real location (the simulator itself is for everyone)
   "is_curator": false }      // true only for curator accounts (ARCHITECTURE §1 "Curators"): a local everywhere
 
 // Context (result of the role rules, docs/ARCHITECTURE.md §1)
@@ -81,7 +82,7 @@ Friends see each other's `friends` capsules and footprint trails, so friendship 
 | POST 🔒 | `/me/friend-requests/{user_id}/accept` | Accept their request: you become friends (both directions) → `{"status":"friends"}`; no such incoming request → 404 |
 | DELETE 🔒 | `/me/friend-requests/{user_id}` | Decline their request, or cancel yours → `{"ok": true}`; none → 404 |
 | DELETE 🔒 | `/me/friends/{user_id}` | Remove a friend (both directions) → `{"ok": true}`; not friends → 404 |
-| GET 🔒 | `/presets` | `{"presets":[{"id","label","lat","lng"}]}`: the location simulator's spots. **Developer accounts only**: anyone else → 403 `"Developer tools are only available to developer accounts"`. |
+| GET 🔒 | `/presets` | `{"presets":[{"id","label","lat","lng"}]}`: the location simulator's teleport spots (Ookayama, Jiyugaoka, Funabashi). Every signed-in account. |
 | GET 🔒 | `/areas/label?lat=&lng=` | `{"area_label": "..."}` |
 
 ## discover (`features/discover`): local recommendations

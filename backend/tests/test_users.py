@@ -61,7 +61,7 @@ def test_demo_login_validation_422(client):
 def test_presets(client, make_user):
     developer = make_user("Developer", developer=True)
     presets = client.get(f"{API}/presets", headers=developer["headers"]).json()["presets"]
-    assert [p["id"] for p in presets] == ["tokyo_ookayama", "tokyo_jiyugaoka", "tokyo_shibuya", "funabashi"]
+    assert [p["id"] for p in presets] == ["tokyo_ookayama", "tokyo_jiyugaoka", "funabashi"]
     assert presets == PRESETS
 
 

@@ -11,7 +11,7 @@ $env:STRATUM_DEMO_LOGIN = "1"                          # demo mode (or put it in
 ```
 
 - Open http://127.0.0.1:8000 on a phone, or in a browser's mobile view (about 375 × 812).
-- On the sign-in screen, tap **Admin sign-in** (small, bottom right; only in demo mode) and pick **Stratum**, the admin. It is a developer account, so it has the **Location simulator** dock (bottom left): presets jump, **Tap map to move** walks. Normal accounts have no dock and follow the device's real location.
+- On the sign-in screen, tap **Admin sign-in** (small, bottom right; only in demo mode) and pick **Stratum**, the admin. Every account has the **Walk & teleport** dock (bottom left): **Teleport to** jumps to Ookayama, Jiyugaoka or Funabashi, **Tap map to move** and the arrow pad walk. The admin is a developer account, so it starts where it left off; normal accounts start on the device's real location.
 - The admin is a **curator**: a local everywhere (the role chip says **Local**), and its reviews count as local ones wherever the place is.
 - Hidden gems are the day's stamps: 6 per stamp area, ranked from the reviews at 00:00 Japan time (ARCHITECTURE §1 "Hidden gems & stamps"). They can change from one day to the next, so this script does not name them.
 

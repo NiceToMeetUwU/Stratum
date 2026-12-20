@@ -152,11 +152,11 @@ def client(_template_db):
         yield c
 
 
-# Simulator presets (core.areas.PRESETS): one inside each stamp area.
+# Simulator presets (core.areas.PRESETS), plus Shibuya for tests that need a third place.
 OOKAYAMA = preset_by_id("tokyo_ookayama")
 JIYUGAOKA = preset_by_id("tokyo_jiyugaoka")
-SHIBUYA = preset_by_id("tokyo_shibuya")
 FUNABASHI = preset_by_id("funabashi")
+SHIBUYA = {"lat": 35.6595, "lng": 139.7005}  # outside every stamp area (no longer a preset)
 
 _CURATED = {row[0]: {"id": row[0], "name": row[1], "category": row[2], "lat": row[3], "lng": row[4],
                      "rating": row[5], "review": row[6]} for row in CURATED_PLACES}

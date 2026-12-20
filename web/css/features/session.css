@@ -196,7 +196,7 @@
   font-weight: 600;
 }
 
-/* ---- location simulator dock (dev tool, bottom-left) ---- */
+/* ---- location simulator dock ("Walk & teleport", every account, bottom-left) ---- */
 .sim-dock-host {
   position: fixed;
   left: calc(var(--safe-left) + 10px);

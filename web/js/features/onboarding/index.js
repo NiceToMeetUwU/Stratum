@@ -22,8 +22,8 @@
 // little (spotlight.js). Targets are found by shell ids (#mode-switch, #role-slot,
 // #account-slot), core's FAB ids ([data-fab]) and data-onboarding-target attributes
 // that features put on their own elements (ARCHITECTURE §5). Card 2 plays a small
-// "walk in, it unlocks" simulation on the map (demo.js). The location simulator is a
-// development tool, so the tutorial never mentions it.
+// "walk in, it unlocks" simulation on the map (demo.js). The tutorial does not
+// cover the location simulator dock.
 
 import { registerOnboardingMessages } from './i18n.js';
 import { openWelcome, WELCOME_PANEL } from './welcome.js';

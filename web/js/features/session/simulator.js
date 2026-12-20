@@ -1,11 +1,13 @@
-// features/session/simulator.js — location simulator dock (development tool).
-// Presets from /presets, live real GPS, "tap map to move", and a 4-direction nudge
-// pad (arrow keys work too while the dock is open and nothing else has focus).
+// features/session/simulator.js — the location simulator dock, for every account
+// (ARCHITECTURE §5 "Session (position)"): teleport spots from /presets, live real GPS,
+// "tap map to move", and a 4-direction walking pad (arrow keys work too while the dock
+// is open and nothing else has focus).
 //
 // Live location: "Use real location" starts navigator.geolocation.watchPosition and
-// the dot follows the device until the user stops it or moves another way (preset,
-// nudge, tap). Fixes closer than LIVE_MIN_MOVE_M to the last applied one are skipped,
-// so GPS jitter does not refetch the map every second.
+// the dot follows the device until the user stops it or moves another way (teleport,
+// step, tap). Fixes closer than LIVE_MIN_MOVE_M to the last applied one are skipped,
+// so GPS jitter does not refetch the map every second. Normal accounts start with live
+// location on (options.liveAtBoot); developer accounts start where they left off.
 
 import { setPosition } from './position.js';
 
@@ -21,7 +23,8 @@ const DIRECTIONS = {
   south: { key: 'ArrowDown', icon: '↓', dn: -1, de: 0 },
 };
 
-export function createSimulator(ctx) {
+export function createSimulator(ctx, options) {
+  const liveAtBoot = !!(options && options.liveAtBoot);
   const store = ctx.store;
   const h = ctx.dom.h;
   const t = ctx.t;
@@ -153,17 +156,22 @@ export function createSimulator(ctx) {
 
   // ---- live location ------------------------------------------------------------
   // watchId is set while live; lastFix is the last position applied from GPS.
+  // atBoot: live location started by itself at boot (normal accounts), so its failures
+  // read as "where you are" messages rather than as answers to a button press.
   let watchId = null;
   let lastFix = null;
+  let atBoot = false;
+  let warned = false; // one "no signal yet" toast per boot start
 
   function toggleLive() {
     if (watchId !== null) stopLive();
-    else startLive();
+    else startLive(false);
   }
 
-  function startLive() {
+  function startLive(fromBoot) {
+    atBoot = fromBoot;
     if (!navigator.geolocation) {
-      ctx.ui.toast(t('session.sim.gpsUnsupported'), { type: 'warning' });
+      ctx.ui.toast(t(fromBoot ? 'session.device.unsupported' : 'session.sim.gpsUnsupported'), { type: 'warning' });
       return;
     }
     lastFix = null;
@@ -185,6 +193,7 @@ export function createSimulator(ctx) {
     const first = !lastFix;
     if (!first && ctx.geo.distanceM(lastFix, here) < LIVE_MIN_MOVE_M) return;
     lastFix = here;
+    atBoot = false;
     renderGpsBtn('live');
     // The first fix flies there; later ones just move the dot (the camera follows
     // when follow mode is on, see position.js).
@@ -195,6 +204,18 @@ export function createSimulator(ctx) {
     if (watchId === null) return;
     // Denied or unavailable: stop. A timeout just means no new fix yet: keep watching.
     if (err.code === err.TIMEOUT && lastFix) return;
+    if (atBoot) {
+      // Started by itself: a denied permission stops with one gentle toast; anything else
+      // keeps watching (it may recover), said once.
+      if (err.code === err.PERMISSION_DENIED) {
+        stopLive();
+        ctx.ui.toast(t('session.device.denied'), { type: 'warning' });
+      } else if (!warned && err.code !== err.TIMEOUT) {
+        warned = true;
+        ctx.ui.toast(t('session.device.unavailable'), { type: 'warning' });
+      }
+      return;
+    }
     stopLive();
     ctx.ui.toast(t('session.sim.gpsFailed', { msg: err.message }), { type: 'error' });
   }
@@ -208,9 +229,10 @@ export function createSimulator(ctx) {
     gpsBtn.title = state === 'off' ? '' : t('session.sim.gpsStop');
   }
 
-  // Moving another way (preset, nudge, tap) ends live mode: the user took over.
+  // Moving another way (preset, nudge, tap) ends live mode: the user took over. 'init'
+  // is main.js announcing the starting position once every feature is up, not a move.
   ctx.events.on('position:changed', function (payload) {
-    if (payload && payload.source === 'gps') return;
+    if (payload && (payload.source === 'gps' || payload.source === 'init')) return;
     if (watchId !== null) stopLive();
   });
 
@@ -244,4 +266,5 @@ export function createSimulator(ctx) {
   setTapToMove(!!store.get()[KEY_TAP]);
   renderCoords();
   loadPresets();
+  if (liveAtBoot) startLive(true);
 }

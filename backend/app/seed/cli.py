@@ -8,7 +8,8 @@ data). It reads DATABASE_URL from the shell or the repo-root .env, like run.py.
   --keep-user NAME      with --reset: keep this account (by username) and what is its own
                         (repeatable; core.db.reset_database)
   --admin NAME          make this existing account an admin: developer, curator and a friend
-                        of every account (repeatable; seed.curated.make_admins)
+                        of every account, and let the admins rate the curated places
+                        (repeatable; seed.curated.make_admins, team_reviews)
   --allow-remote-reset  allow --reset on a non-local (e.g. hosted Supabase) database
 """
 import argparse
@@ -21,7 +22,7 @@ from ..core import config
 from ..core.db import DatabaseNotReady, is_local_url, open_checked, reset_database, transaction
 from . import run_seed, seed_status
 from ..features.users.usernames import normalize_username
-from .curated import make_admins
+from .curated import make_admins, team_reviews
 
 log = logging.getLogger("stratum.seed")
 
@@ -84,7 +85,9 @@ def main(argv: Optional[List[str]] = None, url: Optional[str] = None) -> int:
         if args.admin:
             with transaction(conn):
                 made = make_admins(conn, args.admin)
-            log.info("--admin: %s now admin (developer, curator, friend of every account)", ", ".join(made) or "no account")
+                rated = team_reviews(conn)  # the new admins rate the places nobody on the team has
+            log.info("--admin: %s now admin (developer, curator, friend of every account); %d team ratings added",
+                     ", ".join(made) or "no account", rated)
             missing = sorted(set(args.admin) - set(made))
             if missing:
                 log.warning("--admin: no account named %s", ", ".join(missing))

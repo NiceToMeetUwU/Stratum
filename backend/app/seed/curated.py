@@ -8,13 +8,21 @@ ones and every place is verified, wherever it is: the daily ranking can pick any
 It is also a developer account (the location simulator) and a demo account (no password:
 only the Admin sign-in picker signs it in, when demo login is on).
 
+The other admins (curator accounts, ARCHITECTURE §1 "Admins") rate the places too
+(team_reviews): every curated place gets a rating from one of them, about one place in four
+from two, so a place has 2 or 3 admin reviews. Those are ratings without text (4 or 5
+stars): the seed never writes words in a real person's name. Who rates what is decided per
+place from a hash, among whichever admin accounts exist; nothing in the repo names them.
+
 Idempotent row by row (fixed IDs, ON CONFLICT DO NOTHING), so it also fills a database
 that still has other accounts (seed --reset --keep-user). Never commits.
 """
+import hashlib
 from typing import List, Sequence
 
 from ..core.areas import area_label_for
 from ..core.db import Connection, placeholders
+from ..core.ids import new_id
 from ..core.seeding import insert_rows
 from ..features.users import role_service
 from ..features.users.service import make_friends
@@ -55,6 +63,57 @@ def seed(conn: Connection) -> None:
          for pid, _, _, lat, lng, rating, text in PLACES],
         skip_existing=True,
     )
+    team_reviews(conn)
+
+
+# About one place in THIRD_REVIEW_EVERY gets a second team rating (3 admin reviews in all).
+THIRD_REVIEW_EVERY = 4
+
+
+def _hash(*parts: str) -> int:
+    return int(hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest(), 16)
+
+
+def team_raters(place_id: str, team: Sequence[str]) -> List[str]:
+    """Which of `team` (admin ids other than ADMIN_ID, sorted) rate this place: one, or two
+    for about one place in THIRD_REVIEW_EVERY. Stable for the same team."""
+    if not team:
+        return []
+    h = _hash(place_id)
+    count = 2 if len(team) >= 2 and h % THIRD_REVIEW_EVERY == 0 else 1
+    start = (h // THIRD_REVIEW_EVERY) % len(team)
+    return [team[(start + i) % len(team)] for i in range(count)]
+
+
+def team_rating(place_id: str, user_id: str, admin_rating: int) -> int:
+    """4 or 5: usually the admin's own rating for the place, sometimes the other one."""
+    return admin_rating if _hash(place_id, user_id) % 3 else 9 - admin_rating
+
+
+def team_reviews(conn: Connection) -> int:
+    """Ratings by the other admins on the curated places (see the module docstring). A place
+    that already has a review by any admin other than ADMIN_ID is left alone, so running
+    again, or after a new admin joins, never pushes a place past 3. Returns how many were
+    added. Never commits."""
+    admins = [dict(r) for r in conn.execute(
+        "SELECT * FROM users WHERE is_curator AND account_type = 'member' AND id != ? ORDER BY id", (ADMIN_ID,))]
+    if not admins:
+        return 0
+    by_id = {a["id"]: a for a in admins}
+    team = sorted(by_id)
+    marks = placeholders(len(team))
+    rated = {r["place_id"] for r in conn.execute(
+        f"SELECT DISTINCT place_id FROM reviews WHERE user_id IN ({marks})", team)}
+    rows = []
+    for pid, _, _, lat, lng, rating, _ in PLACES:
+        if pid in rated:
+            continue
+        for user_id in team_raters(pid, team):
+            role = role_service.role_for(conn, by_id[user_id], lat, lng)
+            rows.append((new_id("rev"), pid, user_id, team_rating(pid, user_id, rating), "", role, CURATED_AT))
+    insert_rows(conn, "reviews", ("id", "place_id", "user_id", "rating", "body", "author_role", "created_at"),
+                rows, skip_existing=True)
+    return len(rows)
 
 
 def make_admins(conn: Connection, usernames: Sequence[str]) -> List[str]:

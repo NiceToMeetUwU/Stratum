@@ -181,3 +181,68 @@ def test_admin_option_takes_usernames_as_typed(empty_db, empty_db_url):
     assert seed_main(["--reset", "--keep-user", "Baila", "--admin", "BAILA"], url=empty_db_url) == 0
     conn.rollback()
     assert conn.execute("SELECT is_curator FROM users WHERE id = 'u_baila'").fetchone()["is_curator"] is True
+
+
+# ---- the other admins rate the places -------------------------------------------------------
+def add_admin(conn, user_id, username):
+    add_account(conn, user_id, username)
+    conn.execute("UPDATE users SET is_developer = TRUE, is_curator = TRUE WHERE id = ?", (user_id,))
+
+
+def admin_reviews(conn):
+    """place_id -> [(user_id, rating, body, role)] of every review by an admin."""
+    out = {}
+    for r in conn.execute("SELECT r.* FROM reviews r JOIN users u ON u.id = r.user_id WHERE u.is_curator"):
+        out.setdefault(r["place_id"], []).append((r["user_id"], r["rating"], r["body"], r["author_role"]))
+    return out
+
+
+def test_every_place_gets_two_or_three_admin_reviews(empty_db):
+    conn = empty_db
+    for i, name in enumerate(("ann", "ben", "cai")):
+        add_admin(conn, f"u_team{i}", name)
+    conn.commit()
+    run_seed(conn)
+    reviews = admin_reviews(conn)
+    assert set(reviews) == {p[0] for p in PLACES}
+    sizes = [len(v) for v in reviews.values()]
+    assert set(sizes) == {2, 3}
+    assert 0.15 <= sizes.count(3) / len(sizes) <= 0.4  # "sometimes three, usually two"
+    for place_id, rows in reviews.items():
+        assert rows[0][0] == ADMIN_ID or ADMIN_ID in [r[0] for r in rows]
+        for user_id, rating, body, role in rows:
+            assert rating in (4, 5) and role == "local"
+            if user_id != ADMIN_ID:
+                assert body == ""  # a rating only: no words in a real person's name
+    raters = {r[0] for rows in reviews.values() for r in rows} - {ADMIN_ID}
+    assert raters == {"u_team0", "u_team1", "u_team2"}
+    before = dict(counts(conn))
+    run_seed(conn)
+    assert dict(counts(conn)) == before  # stable on a second run
+
+
+def test_a_new_admin_never_pushes_a_place_past_three(empty_db, empty_db_url):
+    conn = empty_db
+    add_admin(conn, "u_team0", "ann")
+    conn.commit()
+    run_seed(conn)
+    assert {len(v) for v in admin_reviews(conn).values()} == {2}  # one team admin: always two
+    add_account(conn, "u_late", "late")
+    conn.commit()
+    assert seed_main(["--admin", "late"], url=empty_db_url) == 0
+    conn.rollback()
+    reviews = admin_reviews(conn)
+    assert {len(v) for v in reviews.values()} == {2}
+    assert not any(r[0] == "u_late" for rows in reviews.values() for r in rows)
+
+
+def test_admin_option_lets_new_admins_rate_unrated_places(empty_db, empty_db_url):
+    conn = empty_db
+    run_seed(conn)  # no team yet: only the Stratum review
+    add_account(conn, "u_team0", "ann")
+    add_account(conn, "u_team1", "ben")
+    conn.commit()
+    assert seed_main(["--admin", "ann", "--admin", "ben"], url=empty_db_url) == 0
+    conn.rollback()
+    assert {len(v) for v in admin_reviews(conn).values()} <= {2, 3}
+    assert len(admin_reviews(conn)) == len(PLACES)

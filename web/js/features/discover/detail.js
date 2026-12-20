@@ -18,6 +18,7 @@
 // stopped whenever the body is replaced (setBody) and when the panel closes.
 
 import { createEventCountdown } from './countdown.js';
+import { photoCredit } from './credits.js';
 import { awayLabel, backLink, categoryIcon, categoryLabel, directionsUrl, distanceFromMe, errorState, formatAvg, GEM_REVEAL_M, isLocked, isUnverified, isWideScreen, loadingState, placeHero, placeName } from './shared.js';
 
 const PLACE_PANEL = 'discover-place';
@@ -157,12 +158,14 @@ export function createPlaceDetail(app) {
     }
     v.panel.setTitle(v.place.name);
     const countdown = createEventCountdown(ctx, v.place);
+    const hero = placeHero(ctx, v.place);
     setBody(v, h(
       'article',
       { class: 'discover-detail' },
       backLink(ctx, v.back),
       countdown ? countdown.el : null,
-      placeHero(ctx, v.place),
+      hero,
+      hero ? photoCredit(ctx, v.place) : null,
       renderHeader(v.place),
       v.merchant ? renderMerchantLink(v) : renderLocalPick(v.place),
       v.place.description ? renderTip(v.place, v.merchant) : null, // new local spots: the text is their first review

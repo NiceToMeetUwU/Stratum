@@ -421,6 +421,24 @@
   background: var(--surface-2);
 }
 
+/* "Photo: author (licence)" under the hero (credits.js); pulls up into the hero's margin. */
+.discover-hero-credit {
+  margin: calc(4px - var(--space-3)) 0 var(--space-3);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+.discover-hero-credit a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.discover-hero-credit a:hover {
+  text-decoration: underline;
+}
+
 .discover-detail-head {
   display: flex;
   align-items: center;

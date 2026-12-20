@@ -144,6 +144,7 @@ stratum/
 │  └─ tests/                       # conftest.py (fixtures and helpers), test_<area>.py; test_access.py classifies every route
 └─ web/                            # served by FastAPI as static files (/)
    ├─ index.html  manifest.webmanifest  icons/
+   ├─ assets/places/               # curated place photos <place_id>.jpg (1200 x 750) + credits.json (§6)
    ├─ css/                         # tokens.css, base.css, shell.css + features/<feature>.css + polish.css (last)
    ├─ js/
    │  ├─ main.js                   # boot sequence, initializes each feature in order
@@ -264,6 +265,8 @@ Every fetch that can be superseded is guarded by a sequence number. Bump it **im
 ## 6. Seed data (fixed IDs, shared across features)
 
 The seed holds **only real recommendations**: the places our first user group named, recommended by one admin account. There is no synthetic demo cast (no invented people, trips, capsules or chat). Everything else in a database comes from real use. All seed content is English.
+
+**Photos.** 46 curated places have a photo in `web/assets/places/<place_id>.jpg`: freely licensed pictures (CC0, public domain, CC BY, CC BY-SA; all from Wikimedia Commons) that show that very place, centre-cropped to 1200 x 750 (the detail panel's 16:10 hero) and under 300 KB. `web/assets/places/credits.json` holds each one's author, licence, licence URL, source page and title; the place detail shows "Photo: author (licence)" under the hero, linked to the source page (`discover/credits.js`), as the licences require. The seed (`place_photos` in `curated.py`) sets `photo_url = /assets/places/<id>.jpg` for every credited place whose `photo_url` is still empty, so it also fills an existing database without touching a photo set otherwise. Places without a free photo of the exact shop (most small restaurants and cafés) keep none; never add a photo without a credit entry (`test_place_photos.py` checks files, sizes, licences and credits).
 
 | id | Display name | Type | Home | Notes |
 |---|---|---|---|---|

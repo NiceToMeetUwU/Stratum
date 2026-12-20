@@ -30,7 +30,8 @@ SEEDS = (curated_seed, stamps_seed)
 
 # Bump when the seed content changes in a way an existing database should pick up.
 # "seed:curated-1" = the admin account and the first user group's 112 places (no demo cast).
-SEED_CONTENT_VERSION = "seed:curated-1"
+# "seed:curated-2" = the same, with the other admins' ratings and 46 freely licensed photos.
+SEED_CONTENT_VERSION = "seed:curated-2"
 
 
 def _has_marker(conn: Connection) -> bool:

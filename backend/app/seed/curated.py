@@ -14,12 +14,18 @@ from two, so a place has 2 or 3 admin reviews. Those are ratings without text (4
 stars): the seed never writes words in a real person's name. Who rates what is decided per
 place from a hash, among whichever admin accounts exist; nothing in the repo names them.
 
+Photos: a curated place with an entry in web/assets/places/credits.json (a freely licensed
+photo, 1200 x 750 JPEG, credited to its author) gets photo_url /assets/places/<id>.jpg
+(place_photos). Only a place whose photo_url is still empty is updated.
+
 Idempotent row by row (fixed IDs, ON CONFLICT DO NOTHING), so it also fills a database
 that still has other accounts (seed --reset --keep-user). Never commits.
 """
 import hashlib
+import json
 from typing import List, Sequence
 
+from ..core import config
 from ..core.areas import area_label_for
 from ..core.db import Connection, placeholders
 from ..core.ids import new_id
@@ -63,7 +69,35 @@ def seed(conn: Connection) -> None:
          for pid, _, _, lat, lng, rating, text in PLACES],
         skip_existing=True,
     )
+    place_photos(conn)
     team_reviews(conn)
+
+
+PHOTO_DIR = config.WEB_DIR / "assets" / "places"
+CREDITS_FILE = PHOTO_DIR / "credits.json"
+
+
+def photo_credits() -> dict:
+    """place id -> {author, license, license_url, source_page, title} (credits.json)."""
+    if not CREDITS_FILE.is_file():
+        return {}
+    return json.loads(CREDITS_FILE.read_text(encoding="utf-8"))
+
+
+def photo_url(place_id: str) -> str:
+    return f"/assets/places/{place_id}.jpg"
+
+
+def place_photos(conn: Connection) -> int:
+    """Set photo_url on the curated places that have a credited photo and none yet. Returns
+    how many were set. Never commits."""
+    curated = {p[0] for p in PLACES}
+    ids = sorted(pid for pid in photo_credits() if pid in curated)
+    rows = [(photo_url(pid), pid) for pid in ids]
+    count = 0
+    for url, pid in rows:
+        count += conn.execute("UPDATE places SET photo_url = ? WHERE id = ? AND photo_url IS NULL", (url, pid)).rowcount
+    return count
 
 
 # About one place in THIRD_REVIEW_EVERY gets a second team rating (3 admin reviews in all).

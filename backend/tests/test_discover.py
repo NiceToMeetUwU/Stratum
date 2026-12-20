@@ -16,6 +16,7 @@ from backend.app.core.db import transaction
 from backend.app.core.geo import haversine_m, offset_point
 from backend.app.core.unlocks import approx_centre
 from backend.app.features.discover import service
+from backend.app.seed.curated import photo_credits, photo_url
 from backend.app.seed.places import PLACES as CURATED_PLACES
 from conftest import (
     API, ADMIN_ID, FUNABASHI, JIYUGAOKA, OOKAYAMA, VISITOR_ID, at, bearing, curated, moved_home,
@@ -255,7 +256,9 @@ def test_curated_places_are_verified_local_spots_of_the_admin(client, visitor, d
         assert p["review_summary"]["count"] == p["review_summary"]["local_count"] == 1, p["id"]
         assert p["review_summary"]["avg_rating"] == curated(p["id"])["rating"], p["id"]
         if not p["locked"]:
-            assert p["added_by"]["id"] == ADMIN_ID and p["photo_url"] is None, p["id"]
+            assert p["added_by"]["id"] == ADMIN_ID, p["id"]
+            # A curated photo (web/assets/places, credited) or none.
+            assert p["photo_url"] == (photo_url(p["id"]) if p["id"] in photo_credits() else None), p["id"]
 
 
 def test_radius_filter_sorted_by_distance(client, visitor, make_place, shop):

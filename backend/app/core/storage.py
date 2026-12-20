@@ -6,6 +6,7 @@ signed links. Standard library only (urllib), so no extra runtime dependency.
 
     upload(bucket, path, data, content_type)   -> None
     signed_url(bucket, path, expires_s)        -> "https://…/storage/v1/object/sign/…?token=…"
+    public_url(bucket, path)                   -> "https://…/storage/v1/object/public/…" (no request)
     delete(bucket, paths)                      -> None
 
 Every failure raises StorageError (StorageNotConfigured when the settings are
@@ -78,6 +79,11 @@ def signed_url(bucket: str, path: str, expires_s: int) -> str:
     if signed.startswith("http"):
         return signed
     return f"{config.supabase_url()}/storage/v1{signed if signed.startswith('/') else '/' + signed}"
+
+
+def public_url(bucket: str, path: str) -> str:
+    """The permanent link to bucket/path in a public bucket (built locally, no request)."""
+    return _object_url(bucket, path, kind="object/public")
 
 
 def delete(bucket: str, paths: Iterable[str]) -> None:

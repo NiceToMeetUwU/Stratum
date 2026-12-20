@@ -14,10 +14,13 @@
 // category or location of their own spot (PATCH /places/{id}); the pin starts at the
 // spot, and moving it follows the same 50 m rule. A description only shows up for
 // older spots that have one. No rating / review fields there.
+// A new spot may carry one photo (photo.js: shrunk to a JPEG on the device); edit mode
+// has no photo field.
 // Emits data:changed {kind:'places'} after saving, then opens the place.
 
 import { ADD_SPOT_RADIUS_M, categoryEmoji, categorySelect, EVENT, eventDurationField, field, focusIfMouse, setPanelBody } from './shared.js';
 import { createLocationField, resetLocationPick } from './location.js';
+import { createPhotoField } from './photo.js';
 
 const SPOT_PANEL = 'discover-spot';
 
@@ -69,6 +72,7 @@ export function createSpotForm(app) {
       : null;
     const stars = ui.starInput(0);
     const review = h('textarea', { class: 'textarea', id: 'discover-s-review', rows: 4, maxlength: 1000, required: true, placeholder: t('discover.spot.reviewPlaceholder') });
+    const photo = editing ? null : createPhotoField(ctx);
     const roleNote = h('p', { class: 'discover-spot-role muted' });
     const submit = h('button', { type: 'submit', class: 'btn btn--primary' }, t(editing ? 'discover.form.save' : 'discover.spot.submit'));
     const reach = { dist: ctx.geo.formatDistance(ADD_SPOT_RADIUS_M) };
@@ -136,6 +140,8 @@ export function createSpotForm(app) {
       };
       if (!payload.name || !payload.review) return ui.toast(t('discover.form.required'), { type: 'warning' });
       if (!payload.rating) return ui.toast(t('discover.review.needRating'), { type: 'warning' });
+      if (photo.busy()) return ui.toast(t('discover.spot.photoBusy'), { type: 'warning' });
+      if (photo.value()) payload.photo = { data: photo.value() };
       const here = herePayload();
       if (!here) return;
       payload.here_lat = here.here_lat;
@@ -196,6 +202,7 @@ export function createSpotForm(app) {
       description ? field(ctx, 'discover-s-desc', t('discover.spot.description'), description) : null,
       editing ? null : h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('discover.spot.rating')), stars.el),
       editing ? null : field(ctx, 'discover-s-review', t('discover.spot.review'), review),
+      photo ? photo.el : null,
       h('div', { class: 'discover-form-actions' }, submit)
     ));
     // An edited spot starts where it is (not pulled into the circle unless the user moves it).

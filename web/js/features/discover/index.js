@@ -13,6 +13,7 @@
 //         console.js  merchant dashboard (create / edit / delete places)
 //         join.js     shop sign-up for shop owners who are not a merchant yet (POST /merchant/join)
 //         spot.js     "Add local spot" form for members (POST /places)
+//         photo.js    the spot form's optional photo (shrunk to a JPEG on the device)
 //         location.js the forms' location field (map pick, own position, preview pin)
 //         i18n.js     en / zh-TW / ja messages
 //

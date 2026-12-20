@@ -1150,3 +1150,22 @@
   stroke-opacity: 0.8;
   fill-opacity: 0.08;
 }
+
+/* ---- "Add local spot": optional photo (photo.js) ---- */
+.discover-photo-input { display: none; }
+.discover-photo-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius);
+  object-fit: cover;
+}
+.discover-photo-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.discover-photo-status,
+.discover-photo-hint {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}

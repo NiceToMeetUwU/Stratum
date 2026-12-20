@@ -325,6 +325,7 @@ def test_app_installs_body_limit(client):
     assert kwargs["allow_large"] is has_live_session
     assert kwargs["route_limits"] == {
         ("POST", f"{API_PREFIX}/capsules"): config.CAPSULE_REQUEST_BODY_BYTES,
+        ("POST", f"{API_PREFIX}/places"): config.PLACE_REQUEST_BODY_BYTES,
         ("POST", f"{API_PREFIX}/footprints/import"): config.IMPORT_REQUEST_BODY_BYTES,
     }
 

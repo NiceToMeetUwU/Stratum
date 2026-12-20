@@ -22,6 +22,7 @@ API_PREFIX = "/api/v1"
 # Routes that take more than config.MAX_REQUEST_BODY_BYTES; granted only with a live session.
 BODY_LIMITS = {
     ("POST", f"{API_PREFIX}/capsules"): config.CAPSULE_REQUEST_BODY_BYTES,
+    ("POST", f"{API_PREFIX}/places"): config.PLACE_REQUEST_BODY_BYTES,
     ("POST", f"{API_PREFIX}/footprints/import"): config.IMPORT_REQUEST_BODY_BYTES,
 }
 FEATURE_ROUTERS = (users_router, discover_router, chat_router, footprints_router, capsules_router,

@@ -52,7 +52,6 @@ KNOWN_AREAS: List[Dict] = [
 PRESETS: List[Dict] = [
     {"id": "tokyo_ookayama", "label": "Tokyo · Ookayama", "lat": 35.6074, "lng": 139.6857},
     {"id": "tokyo_jiyugaoka", "label": "Tokyo · Jiyugaoka", "lat": 35.6077, "lng": 139.6684},
-    {"id": "tokyo_shibuya", "label": "Tokyo · Shibuya", "lat": 35.6595, "lng": 139.7005},
     {"id": "funabashi", "label": "Funabashi · station", "lat": 35.7013, "lng": 139.9854},
 ]
 

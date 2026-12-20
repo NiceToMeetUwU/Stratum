@@ -56,12 +56,12 @@ def test_login_response_carries_the_flag(client, developer, normal):
     assert res.json()["user"]["is_developer"] is False
 
 
-def test_presets_refuse_normal_accounts(client, visitor, developer, normal):
-    res = client.get(f"{API}/presets", headers=visitor)
-    assert res.status_code == 403
-    assert res.json() == {"detail": "Developer tools are only available to developer accounts"}
-    assert client.get(f"{API}/presets", headers=normal["headers"]).status_code == 403
-    assert client.get(f"{API}/presets", headers=developer["headers"]).status_code == 200
+def test_presets_serve_every_account(client, visitor, developer, normal):
+    # The location simulator (walking, teleporting) is for everyone, not a developer tool.
+    for headers in (visitor, normal["headers"], developer["headers"]):
+        res = client.get(f"{API}/presets", headers=headers)
+        assert res.status_code == 200
+        assert [p["id"] for p in res.json()["presets"]] == ["tokyo_ookayama", "tokyo_jiyugaoka", "funabashi"]
 
 
 def test_presets_need_a_session(client):

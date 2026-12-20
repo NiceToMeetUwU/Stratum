@@ -9,8 +9,7 @@
 //         wall.js    the sign-in wall (no session = nothing else)
 //         signin.js  username form (wall and account panel) + "Admin sign-in" demo picker (wall)
 //         position.js user marker, setPosition(), follow mode + locate button
-//         simulator.js location simulator dock (developer accounts only)
-//         device.js   real-GPS position of normal accounts
+//         simulator.js location simulator dock: walk, teleport, real GPS (every account)
 //         role.js     /me/context polling + role chip in the top bar
 //         account.js  avatar button + account panel (switch user, language)
 //         profile.js  signed-in parts of the account panel (profile, home area, friends)
@@ -18,7 +17,6 @@
 import { registerSessionMessages } from './i18n.js';
 import { createUserMarker, createFollow } from './position.js';
 import { createSimulator } from './simulator.js';
-import { createDeviceLocation } from './device.js';
 import { createRoleChip } from './role.js';
 import { createAccountUI } from './account.js';
 import { createSignIn } from './signin.js';
@@ -40,15 +38,6 @@ let sessionRequests = Promise.resolve();
 // False until init() finishes: a sign-in on the wall needs no toast or session:changed
 // (init emits the first session:changed itself, after the features exist).
 let booted = false;
-
-// Whether the account the page booted with is a developer account (me.is_developer,
-// ARCHITECTURE §4 "Developer accounts"): it decided between the simulator dock and
-// real GPS. A later sign-in to an account with the other flag reloads the page.
-let bootedAsDeveloper = false;
-
-function isDeveloper(me) {
-  return !!(me && me.is_developer);
-}
 
 function sessionRequest(ctx, path, body) {
   const run = sessionRequests.then(function () { return ctx.api.post(path, body); });
@@ -79,11 +68,6 @@ async function demoLogin(ctx, userId) {
 function announce(ctx) {
   if (!booted) return;
   const me = ctx.store.get().me;
-  if (isDeveloper(me) !== bootedAsDeveloper) {
-    // The tools differ (simulator or real GPS): start over with this account's set.
-    window.location.reload();
-    return;
-  }
   ctx.events.emit('session:changed', { me: me });
   if (me) ctx.ui.toast(ctx.t('session.account.switched', { name: me.display_name }), { type: 'success' });
 }
@@ -186,9 +170,10 @@ export async function init(ctx) {
   createFollow(ctx);
   createRoleChip(ctx);
   createAccountUI(ctx, actions);
-  bootedAsDeveloper = isDeveloper(ctx.store.get().me);
-  if (bootedAsDeveloper) createSimulator(ctx);
-  else createDeviceLocation(ctx);
+  // Every account has the simulator dock; a normal account starts on its real location,
+  // a developer account where it left off (ARCHITECTURE §4 "Developer accounts").
+  const me = ctx.store.get().me;
+  createSimulator(ctx, { liveAtBoot: !(me && me.is_developer) });
 
   booted = true;
   ctx.events.emit('session:changed', { me: ctx.store.get().me });

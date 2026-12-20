@@ -38,6 +38,21 @@ function readAsDataUrl(blob) {
   });
 }
 
+const VIDEO_EXT = /\.(mov|mp4|m4v|3gp|3g2|webm|mkv|avi|mts|m2ts|qt)$/i;
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i;
+
+/** 'video', 'image' or '' for a picked file. Some pickers (Android, Windows) leave file.type
+ *  empty, so the extension decides then; `videoOnly` inputs (accept="video/*") always give a video. */
+function mediaKind(file, videoOnly) {
+  const type = file.type || '';
+  if (/^video\//.test(type)) return 'video';
+  if (/^image\//.test(type)) return 'image';
+  const name = file.name || '';
+  if (videoOnly || VIDEO_EXT.test(name)) return 'video';
+  if (IMAGE_EXT.test(name)) return 'image';
+  return '';
+}
+
 /** Decoded size in bytes of a base64 data: URL. */
 function dataUrlBytes(dataUrl) {
   return (dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75;
@@ -345,26 +360,26 @@ export function createForm(feature) {
       return t(isVideo ? 'capsules.form.videoUnreadable' : 'capsules.form.photoUnreadable');
     }
 
-    async function load(file) {
+    async function load(file, videoOnly) {
       const mySeq = ++seq;
       const myDraft = draft;
       function stale() { return mySeq !== seq || draft !== myDraft; }
       if (!myDraft) return;
       myDraft.photoBusy = false; // an older pick still running is cancelled by the seq bump
-      const type = file.type || '';
-      const isVideo = /^video\//.test(type);
+      const kind = mediaKind(file, videoOnly);
+      const isVideo = kind === 'video';
       setVideo(isVideo ? file : null);
-      if (!isVideo && !/^image\//.test(type)) {
+      show(null); // the old picture is not what will be sent any more
+      if (!kind) {
         status.textContent = t('capsules.form.photoUnreadable');
         return;
       }
       const makeGif = isVideo && gifCheck.checked;
-      if (isVideo) show(null); // the old picture is not what will be sent any more
       myDraft.photoBusy = true;
       status.textContent = t(makeGif ? 'capsules.form.gifProgress' : 'capsules.form.photoProcessing', { pct: 0 });
       try {
         let dataUrl;
-        if (type === 'image/gif') {
+        if (file.type === 'image/gif' || (!file.type && /\.gif$/i.test(file.name || ''))) {
           if (file.size > PHOTO_MAX_BYTES) throw mediaError('tooLarge');
           dataUrl = await readAsDataUrl(file); // as is, so an animation keeps moving
         } else if (makeGif) {
@@ -406,11 +421,11 @@ export function createForm(feature) {
         const file = gifInput.files && gifInput.files[0];
         if (!file) return;
         gifCheck.checked = true;
-        load(file);
+        load(file, true);
       });
     });
     gifCheck.addEventListener('change', function () {
-      if (video) load(video);
+      if (video) load(video, true);
     });
     setVideo(null);
     show(null);

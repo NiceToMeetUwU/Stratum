@@ -5,6 +5,7 @@
 //
 // Files:  index.js  wiring: the stamp button, position checks, panels, account entry
 //         view.js   DOM builders: area card, overview, progress bar, badge, collect animation
+//         art.js    the stamp artwork (SVG): station-style stamps in each area's ink, the gold seal
 //         i18n.js   en / zh-TW / ja messages
 //
 // The stamp button is a FAB (ui.addFab, every mode) kept at the bottom of the FAB
@@ -216,7 +217,7 @@ export function init(ctx) {
   function announce(collected, area) {
     if (!collected.length) return;
     collected.forEach(function (stamp, i) {
-      window.setTimeout(function () { celebrate(ctx, stamp); }, i * 600);
+      window.setTimeout(function () { celebrate(ctx, stamp, area); }, i * 600);
       ctx.ui.toast(t('stamps.toast.collected', { name: stamp.name }), { type: 'success', icon: '★' });
     });
     if (area && area.complete) {

@@ -1,12 +1,12 @@
 /* features/stamps.css — stamp button, area card, overview and the collect animation.
-   Classes use the .stamps- prefix. Colours come from tokens.css. */
+   Classes use the .stamps- prefix. Colours come from tokens.css; the stamp artwork (art.js)
+   brings its own inks, and view.js sets --stamps-ink to the area's ink on cards and rows. */
 
 .stamps-fab,
 .stamps-card,
 .stamps-overview,
 .stamps-celebrate {
   --stamps-ink: var(--accent-strong);
-  --stamps-ink-soft: var(--accent-soft);
   --stamps-gold: var(--star);
   --stamps-gold-deep: var(--warning);
 }
@@ -102,19 +102,6 @@
   line-height: 1;
 }
 
-.stamps-icon--gold {
-  border: 2px solid #fff;
-  background: linear-gradient(135deg, var(--stamps-gold), var(--stamps-gold-deep));
-  box-shadow: 0 0 0 2px var(--stamps-gold), var(--shadow-sm);
-  color: #fff;
-}
-
-.stamps-icon--large {
-  width: 48px;
-  height: 48px;
-  font-size: 22px;
-}
-
 /* ---- progress bar --------------------------------------------------------------------- */
 .stamps-bar {
   height: 8px;
@@ -196,31 +183,49 @@
   text-align: center;
 }
 
-/* Placeholder stamp design: a round ink stamp with the category's emoji. */
+/* A collected stamp: the SVG artwork of art.js (station-style stamp in the area's ink). */
 .stamps-mark {
-  display: grid;
-  place-items: center;
-  width: 68px;
-  height: 68px;
-  border: 3px dashed var(--stamps-ink);
-  border-radius: 50%;
-  background: var(--stamps-ink-soft);
-  box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 6px var(--stamps-ink);
+  display: block;
+  width: 84px;
+  max-width: 100%; /* very narrow phones: the drawing scales down inside */
+  height: 84px;
+}
+
+/* Every stamp drawing: tilted a little, the same angle for the same place (art.js). */
+.stamps-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   transform: rotate(var(--stamps-tilt, 0deg));
 }
 
-.stamps-mark-emoji {
-  font-size: 28px;
-  line-height: 1;
-}
-
+/* A stamp not found yet: an empty ring with "?", a little inside the 84px box. */
 .stamps-mark--missing {
-  border-color: var(--border-strong);
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin: 4px;
+  border: 3px dashed var(--border-strong);
+  border-radius: 50%;
   background: var(--surface-2);
-  box-shadow: none;
   color: var(--text-faint);
   font-size: 26px;
   font-weight: 700;
+}
+
+/* The gold seal of a complete area: large on its card, small in the "My stamps" rows. */
+.stamps-seal {
+  display: block;
+  flex: none;
+  width: 72px;
+  height: 72px;
+}
+
+.stamps-seal--small {
+  width: 30px; /* as wide as .stamps-icon, so the area names line up */
+  height: 30px;
 }
 
 .stamps-slot-name {
@@ -325,36 +330,14 @@
 }
 
 .stamps-celebrate-stamp {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 168px;
-  height: 168px;
-  padding: var(--space-4);
-  border: 4px dashed var(--stamps-ink);
+  display: block;
+  width: 208px;
+  height: 208px;
+  padding: 10px;
   border-radius: 50%;
-  background: rgba(255, 252, 246, 0.94);
-  box-shadow: inset 0 0 0 6px var(--surface), inset 0 0 0 9px var(--stamps-ink), var(--shadow-lg);
-  color: var(--stamps-ink);
-  text-align: center;
+  background: rgba(255, 252, 246, 0.96);
+  box-shadow: var(--shadow-lg);
   animation: stamps-thump 1.9s var(--ease) forwards;
-}
-
-.stamps-celebrate-emoji {
-  font-size: 46px;
-  line-height: 1;
-}
-
-.stamps-celebrate-name {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  line-height: 1.25;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
 }
 
 @keyframes stamps-thump {

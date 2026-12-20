@@ -1,17 +1,11 @@
 // features/stamps/view.js — DOM for the stamp collection: the area card (slots), the
 // overview of every area, progress bars, badges and the collect animation.
 // Pure builders on top of ctx (no state, no requests). Place names go in as text only.
+// The stamps themselves are drawn by art.js, each area in its own ink (--stamps-ink).
 
-// Placeholder designs: every collected stamp is a round ink stamp with its category's
-// emoji until each stamp gets its own artwork.
-const CATEGORY_EMOJI = {
-  food: '🍜', cafe: '☕', nature: '🌿', culture: '⛩️', shop: '🛍️', nightlife: '🏮', stay: '🛏️', other: '📍',
-};
+import { dateLabel, frameChoices, goldSeal, inkOf, stampArt } from './art.js';
+
 const CELEBRATE_MS = 1900; // matches the stamps-thump animation in stamps.css
-
-export function categoryEmoji(category) {
-  return CATEGORY_EMOJI[category] || '📍';
-}
 
 /** The area's name in the UI language (stamps.area.<id>), else the API's English name. */
 export function areaName(t, area) {
@@ -24,13 +18,9 @@ export function percentOf(area) {
   return area.total ? Math.round((100 * area.collected_count) / area.total) : 0;
 }
 
-/** The stamp symbol (an empty stamp ring) or, for a complete area, the gold badge. */
-export function badgeIcon(ctx, complete, extraClass) {
-  return ctx.dom.h(
-    'span',
-    { class: ['stamps-icon', complete ? 'stamps-icon--gold' : null, extraClass || null], 'aria-hidden': 'true' },
-    '★'
-  );
+/** The stamp symbol of an area not complete yet: an empty stamp ring in the area's ink. */
+export function badgeIcon(ctx) {
+  return ctx.dom.h('span', { class: 'stamps-icon', 'aria-hidden': 'true' }, '★');
 }
 
 export function progressBar(ctx, area, label) {
@@ -50,13 +40,14 @@ export function progressBar(ctx, area, label) {
   );
 }
 
-/** One collected stamp: the ink ring with the category emoji. */
-function stampMark(ctx, stamp, index) {
-  return ctx.dom.h(
-    'span',
-    { class: 'stamps-mark', style: { '--stamps-tilt': ((index % 3) - 1) * 6 + 'deg' }, 'aria-hidden': 'true' },
-    textEl(ctx, 'span', 'stamps-mark-emoji', categoryEmoji(stamp.category))
-  );
+/** The area's ink as the --stamps-ink of a card or row (progress bar, stamp symbol). */
+function inkStyle(area) {
+  return { '--stamps-ink': inkOf(area.id) };
+}
+
+/** One collected stamp: its artwork in the area's ink, with its frame from frameChoices. */
+function stampMark(ctx, stamp, area, frame) {
+  return ctx.dom.h('span', { class: 'stamps-mark', 'aria-hidden': 'true' }, stampArt(stamp, inkOf(area.id), frame));
 }
 
 function textEl(ctx, tag, cls, text) {
@@ -68,11 +59,12 @@ export function slotGrid(ctx, area) {
   const h = ctx.dom.h;
   const t = ctx.t;
   const slots = [];
-  area.stamps.forEach(function (stamp, i) {
+  const frames = frameChoices(area.stamps);
+  area.stamps.forEach(function (stamp) {
     slots.push(h(
       'li',
       { class: 'stamps-slot stamps-slot--found' },
-      stampMark(ctx, stamp, i),
+      stampMark(ctx, stamp, area, frames[stamp.place_id]),
       textEl(ctx, 'span', 'stamps-slot-name', stamp.name),
       textEl(ctx, 'span', 'stamps-slot-date', t('stamps.card.collectedOn', { date: ctx.ui.formatDate(stamp.collected_at) }))
     ));
@@ -97,7 +89,7 @@ export function areaCard(ctx, area, onAll) {
     ? h(
       'div',
       { class: 'stamps-card-badge' },
-      badgeIcon(ctx, true, 'stamps-icon--large'),
+      h('span', { class: 'stamps-seal', 'aria-hidden': 'true' }, goldSeal(name, dateLabel(area.completed_at))),
       h('div', null,
         textEl(ctx, 'strong', 'stamps-card-badge-title', t('stamps.card.badge')),
         area.completed_at ? textEl(ctx, 'span', 'stamps-card-badge-date',
@@ -106,7 +98,7 @@ export function areaCard(ctx, area, onAll) {
     : null;
   return h(
     'div',
-    { class: 'stamps-card' },
+    { class: 'stamps-card', style: inkStyle(area) },
     head,
     h(
       'div',
@@ -135,8 +127,11 @@ export function overviewList(ctx, areas, onOpen) {
       const name = areaName(t, area);
       return h('li', null, h(
         'button',
-        { type: 'button', class: ['stamps-row', area.complete ? 'stamps-row--complete' : null], 'on:click': function () { onOpen(area); } },
-        badgeIcon(ctx, area.complete),
+        {
+          type: 'button', class: ['stamps-row', area.complete ? 'stamps-row--complete' : null], style: inkStyle(area),
+          'on:click': function () { onOpen(area); },
+        },
+        area.complete ? h('span', { class: 'stamps-seal stamps-seal--small', 'aria-hidden': 'true' }, goldSeal()) : badgeIcon(ctx),
         h('span', { class: 'stamps-row-main' },
           textEl(ctx, 'span', 'stamps-row-name', name),
           progressBar(ctx, area, name)),
@@ -150,16 +145,18 @@ function reducedMotion() {
   return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** The "stamp pressed onto the page" animation for a newly collected stamp (none with reduced motion). */
-export function celebrate(ctx, stamp) {
+/**
+ * The "stamp pressed onto the page" animation for a newly collected stamp (none with
+ * reduced motion). area: the StampArea of the check that collected it (its ink), or null.
+ */
+export function celebrate(ctx, stamp, area) {
   if (reducedMotion()) return;
   const h = ctx.dom.h;
   const el = h(
     'div',
     { class: 'stamps-celebrate', 'aria-hidden': 'true' },
     h('div', { class: 'stamps-celebrate-stamp' },
-      textEl(ctx, 'span', 'stamps-celebrate-emoji', categoryEmoji(stamp.category)),
-      textEl(ctx, 'span', 'stamps-celebrate-name', stamp.name))
+      stampArt(stamp, inkOf(area ? area.id : null), area ? frameChoices(area.stamps)[stamp.place_id] : null))
   );
   document.body.appendChild(el);
   window.setTimeout(function () { el.remove(); }, CELEBRATE_MS);

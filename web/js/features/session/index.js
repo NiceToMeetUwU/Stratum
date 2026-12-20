@@ -123,12 +123,11 @@ async function login(ctx, username, password) {
   return true;
 }
 
-/** Create an account (signed in at once). displayName may be '': the server then uses
- * the username. Rejects with the API error (username taken, invalid, …). */
-async function signup(ctx, username, password, displayName, shopOwner) {
+/** Create an account (signed in at once). Sign-up asks for no display name: the server
+ * uses the username (editable later in the profile). Rejects with the API error (username taken, invalid, …). */
+async function signup(ctx, username, password, shopOwner) {
   const seq = ++loginSeq;
   const body = { username: username, password: password, is_shop_owner: !!shopOwner };
-  if (displayName) body.display_name = displayName;
   await sessionRequest(ctx, '/auth/signup', body);
   if (await applySession(ctx, seq)) announce(ctx);
   return true;
@@ -154,7 +153,7 @@ export async function init(ctx) {
   const actions = {
     switchAccount: function (userId) { return switchAccount(ctx, userId); },
     login: function (username, password) { return login(ctx, username, password); },
-    signup: function (username, password, name, shopOwner) { return signup(ctx, username, password, name, shopOwner); },
+    signup: function (username, password, shopOwner) { return signup(ctx, username, password, shopOwner); },
     logout: function () { return logout(ctx); },
     authConfig: function () { return loadAuthConfig(ctx); },
   };

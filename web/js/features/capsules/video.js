@@ -20,18 +20,42 @@ function wait(ms) {
   return new Promise(function (resolve) { window.setTimeout(resolve, ms); });
 }
 
-/** Load `file` in a muted, inline <video>; resolve {video, duration, release} once a frame can be drawn. */
-function loadVideo(file) {
+/** Resolve once the page is visible: right after the photo picker closes (iOS) it may still be
+ *  hidden, and a hidden page decodes no video frames. */
+function whenVisible() {
+  if (!document.hidden) return Promise.resolve();
+  return new Promise(function (resolve) {
+    function onChange() {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', onChange);
+      resolve();
+    }
+    document.addEventListener('visibilitychange', onChange);
+  });
+}
+
+/**
+ * Load `file` in a muted, inline <video>; resolve {video, duration, release} once a frame can be drawn.
+ * iOS Safari is the picky one: it ignores preload (no frame data until playback or a seek starts)
+ * and pauses or refuses muted playback of a video that is not visible in the viewport. So the
+ * element sits inside the viewport (2 px in a corner, all but transparent, behind everything),
+ * and loading is nudged with play() and a tiny seek as soon as the metadata is in.
+ */
+async function loadVideo(file) {
+  await whenVisible();
   return new Promise(function (resolve, reject) {
     const url = URL.createObjectURL(file);
     const video = document.createElement('video');
     video.muted = true;
+    video.defaultMuted = true;
+    video.setAttribute('muted', '');
     video.playsInline = true;
     video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
     video.preload = 'auto';
-    // Kept in the page but invisible: some mobile browsers won't decode a detached <video>.
     video.setAttribute('aria-hidden', 'true');
-    video.style.cssText = 'position:fixed;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+    video.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;' +
+      'pointer-events:none;z-index:-1';
     document.body.appendChild(video);
     let done = false;
     const timer = window.setTimeout(fail, LOAD_TIMEOUT_MS);
@@ -52,12 +76,13 @@ function loadVideo(file) {
     }
     video.addEventListener('error', fail);
     video.addEventListener('loadedmetadata', function () {
-      // Some mobile browsers only decode a frame once playback starts: nudge them.
-      window.setTimeout(function () {
-        if (done || video.readyState >= 2) return;
+      if (done || video.readyState >= 2) return;
+      // iOS only fetches frame data once playback or a seek starts: nudge both ways at once.
+      try {
         const p = video.play();
-        if (p && p.then) p.then(function () { video.pause(); }, function () { /* the timeout reports it */ });
-      }, 500);
+        if (p && p.then) p.then(function () { video.pause(); }, function () { /* the seek may still do it */ });
+      } catch (err) { /* old browsers throw instead of rejecting */ }
+      if (video.currentTime === 0) video.currentTime = 0.001;
     });
     video.addEventListener('loadeddata', function () {
       if (done) return;

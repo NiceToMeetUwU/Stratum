@@ -1,7 +1,7 @@
 """capsules feature: unlock rules, visibility, SQL.
 
-Unlock rule (docs/API.md): on site, i.e. distance <= unlock_radius_m of the real spot,
-AND (open_at is null or now >= open_at). Once a capsule
+Unlock rule (docs/API.md): on site, i.e. distance <= unlock_radius_m of the real spot
+or inside the hint circle the map shows, AND (open_at is null or now >= open_at). Once a capsule
 has been shown unlocked to an account it stays open for that account from anywhere
 (capsule_unlocks, the author included); the router records new unlocks.
 Visibility: your own capsules, friends' 'friends' / 'public' capsules, and anyone's
@@ -9,7 +9,7 @@ Visibility: your own capsules, friends' 'friends' / 'public' capsules, and anyon
 (include_public) and within STRANGER_CAPSULE_RADIUS_M; a known id opens anywhere.
 Unlock on site (ARCHITECTURE §1): someone else's capsule only shows a hint circle
 (HINT_RADIUS_M, smaller than the hidden gems' circle) until the viewer is on site or has
-opened it before (see `visible_spot`). The circle is only a hint: it does not unlock.
+opened it before (see `visible_spot`). Walking into that circle counts as on site.
 Photos (photos.py): `has_photo` is always shown; the photo itself (a signed
 Storage link in `photo_url`) only while unlocked, like the body.
 Writes never commit: the router wraps them in `with transaction(conn):`.
@@ -30,8 +30,8 @@ from .schemas import ALLOWED_EMOJI
 
 # Someone else's capsule is shown as a hint circle of this radius around a point near the
 # real spot (secret-keyed, stable per capsule) until the viewer is on site. Smaller than the
-# hidden gems' APPROX_RADIUS_M (400 m): a capsule opens only within its own unlock radius,
-# so the circle has to be small enough to search.
+# hidden gems' APPROX_RADIUS_M (400 m): walking into the circle opens the capsule, so it
+# must not reach far from the spot (at most 0.75 * 150 + 150 = 262.5 m away).
 HINT_RADIUS_M = 150
 
 log = logging.getLogger("stratum.capsules")
@@ -68,11 +68,14 @@ def hint_centre(capsule: Mapping[str, Any]) -> Tuple[float, float]:
 
 
 def is_on_site(capsule: Mapping[str, Any], lat: float, lng: float, distance: Optional[float] = None) -> bool:
-    """Within unlock_radius_m of the real spot. The hint circle on the map does not count:
-    it only says where to look."""
+    """Within unlock_radius_m of the real spot, or inside the hint circle the map shows
+    (`capsule` needs id, lat, lng, unlock_radius_m). The circle is already public, so
+    opening it there tells the viewer nothing new."""
     if distance is None:
         distance = haversine_m(lat, lng, capsule["lat"], capsule["lng"])
-    return distance <= capsule["unlock_radius_m"]
+    if distance <= capsule["unlock_radius_m"]:
+        return True
+    return haversine_m(lat, lng, *hint_centre(capsule)) <= HINT_RADIUS_M
 
 
 def evaluate_lock(
@@ -110,7 +113,7 @@ def visible_spot(
     Returns {"lat", "lng", "approx_radius_m", "distance_m"}. Someone else's capsule
     keeps its hint circle (centre stable per id, keyed by the server secret;
     approx_radius_m = HINT_RADIUS_M; distance to that centre) until the viewer is on
-    site (is_on_site: within unlock_radius_m of the real spot) or has opened it before.
+    site (is_on_site: inside that circle or within unlock_radius_m) or has opened it before.
     Otherwise the exact spot, approx_radius_m = None and distance_m = None (the
     caller uses the lock distance).
     """

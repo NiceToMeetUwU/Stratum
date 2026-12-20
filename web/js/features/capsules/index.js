@@ -16,7 +16,7 @@
 // timer reloads the list right after its open_at, so it unlocks in front of the user.
 //
 // Unlock on site (ARCHITECTURE §1): someone else's capsule comes with an approximate circle
-// (approx_radius_m, a hint only) until the user is on site (within its unlock radius) or
+// (approx_radius_m) until the user is on site (inside that circle or its unlock radius) or
 // has opened it before. Every position change reloads the list (debounced), so it opens as
 // soon as the user walks into the circle. Do not add a minimum-move threshold: unlock radii
 // can be as small as 50 m.

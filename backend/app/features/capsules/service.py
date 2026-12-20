@@ -1,32 +1,38 @@
 """capsules feature: unlock rules, visibility, SQL.
 
-Unlock rule (docs/API.md): on site, i.e. distance <= unlock_radius_m OR inside the
-capsule's approximate circle, AND (open_at is null or now >= open_at). Once a capsule
+Unlock rule (docs/API.md): on site, i.e. distance <= unlock_radius_m of the real spot,
+AND (open_at is null or now >= open_at). Once a capsule
 has been shown unlocked to an account it stays open for that account from anywhere
 (capsule_unlocks, the author included); the router records new unlocks.
 Visibility: your own capsules, friends' 'friends' / 'public' capsules, and anyone's
 'public' capsule. Strangers' public capsules are only *listed* on request
 (include_public) and within STRANGER_CAPSULE_RADIUS_M; a known id opens anywhere.
-Unlock on site (ARCHITECTURE §1): someone else's capsule only shows an approximate
-circle until the viewer is on site or has opened it before (see `visible_spot`).
+Unlock on site (ARCHITECTURE §1): someone else's capsule only shows a hint circle
+(HINT_RADIUS_M, smaller than the hidden gems' circle) until the viewer is on site or has
+opened it before (see `visible_spot`). The circle is only a hint: it does not unlock.
 Photos (photos.py): `has_photo` is always shown; the photo itself (a signed
 Storage link in `photo_url`) only while unlocked, like the body.
 Writes never commit: the router wraps them in `with transaction(conn):`.
 """
 import logging
 from datetime import datetime, timezone
-from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional
+from typing import AbstractSet, Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from ...core.access import friend_ids_sql
 from ...core.db import Connection, placeholders
 from ...core.areas import area_label_for
-from ...core import storage
-from ...core.config import APPROX_RADIUS_M, CAPSULE_PHOTO_BUCKET, PHOTO_URL_TTL_S, STRANGER_CAPSULE_RADIUS_M
-from ...core.geo import bbox_sql, haversine_m
+from ...core import config, storage
+from ...core.config import CAPSULE_PHOTO_BUCKET, PHOTO_URL_TTL_S, STRANGER_CAPSULE_RADIUS_M
+from ...core.geo import approximate_point, bbox_sql, haversine_m
 from ...core.ids import new_id, now_iso, parse_iso
 from ...core.schemas import user_columns, user_public
-from ...core.unlocks import approx_centre, in_approx_circle
 from .schemas import ALLOWED_EMOJI
+
+# Someone else's capsule is shown as a hint circle of this radius around a point near the
+# real spot (secret-keyed, stable per capsule) until the viewer is on site. Smaller than the
+# hidden gems' APPROX_RADIUS_M (400 m): a capsule opens only within its own unlock radius,
+# so the circle has to be small enough to search.
+HINT_RADIUS_M = 150
 
 log = logging.getLogger("stratum.capsules")
 
@@ -55,18 +61,18 @@ def utcnow() -> datetime:
 
 
 # ---- pure rule ---------------------------------------------------------------
-def is_on_site(capsule: Mapping[str, Any], lat: float, lng: float, distance: Optional[float] = None) -> bool:
-    """Within unlock_radius_m of the real spot, or inside the approximate circle.
+def hint_centre(capsule: Mapping[str, Any]) -> Tuple[float, float]:
+    """Centre of the hint circle (HINT_RADIUS_M) that contains the capsule's real spot."""
+    return approximate_point(capsule["id"], capsule["lat"], capsule["lng"], HINT_RADIUS_M,
+                             config.location_secret())
 
-    The circle counts so that walking into the big circle shown on the map opens the
-    capsule right away, instead of revealing a second, smaller circle to look for.
-    The circle is public already, so this leaks nothing.
-    """
+
+def is_on_site(capsule: Mapping[str, Any], lat: float, lng: float, distance: Optional[float] = None) -> bool:
+    """Within unlock_radius_m of the real spot. The hint circle on the map does not count:
+    it only says where to look."""
     if distance is None:
         distance = haversine_m(lat, lng, capsule["lat"], capsule["lng"])
-    if distance <= capsule["unlock_radius_m"]:
-        return True
-    return in_approx_circle(capsule, lat, lng)
+    return distance <= capsule["unlock_radius_m"]
 
 
 def evaluate_lock(
@@ -102,20 +108,19 @@ def visible_spot(
     """Where the viewer at (lat, lng) may see `capsule` (needs id, user_id, lat, lng, unlock_radius_m).
 
     Returns {"lat", "lng", "approx_radius_m", "distance_m"}. Someone else's capsule
-    keeps its approximate circle (centre stable per id, keyed by the server secret;
-    approx_radius_m = APPROX_RADIUS_M; distance to that centre) until the viewer is on
-    site (is_on_site: inside that circle or within unlock_radius_m) or has opened it
-    before. So the map shows one circle, and walking into it opens the capsule.
+    keeps its hint circle (centre stable per id, keyed by the server secret;
+    approx_radius_m = HINT_RADIUS_M; distance to that centre) until the viewer is on
+    site (is_on_site: within unlock_radius_m of the real spot) or has opened it before.
     Otherwise the exact spot, approx_radius_m = None and distance_m = None (the
     caller uses the lock distance).
     """
     if capsule["user_id"] == viewer_id or capsule["id"] in unlocked or is_on_site(capsule, lat, lng):
         return {"lat": capsule["lat"], "lng": capsule["lng"], "approx_radius_m": None, "distance_m": None}
-    a_lat, a_lng = approx_centre(capsule)
+    a_lat, a_lng = hint_centre(capsule)
     return {
         "lat": a_lat,
         "lng": a_lng,
-        "approx_radius_m": APPROX_RADIUS_M,
+        "approx_radius_m": HINT_RADIUS_M,
         "distance_m": round(haversine_m(lat, lng, a_lat, a_lng)),
     }
 
@@ -149,10 +154,10 @@ def list_stranger_public_capsules(
 
     Candidates only: the radius applies to the distance the viewer is shown, which for a
     hidden spot is the distance to its approximate centre, never to the real spot
-    (ARCHITECTURE §1). So the box is widened by APPROX_RADIUS_M (the centre is less than
+    (ARCHITECTURE §1). So the box is widened by HINT_RADIUS_M (the centre is less than
     that from the spot) and summaries_for() makes the cut.
     """
-    box_sql, box_params = bbox_sql(lat, lng, radius_m + APPROX_RADIUS_M, "c.lat", "c.lng")
+    box_sql, box_params = bbox_sql(lat, lng, radius_m + HINT_RADIUS_M, "c.lat", "c.lng")
     rows = conn.execute(
         "SELECT c.*, " + user_columns("u", "u_") + ", 'stranger' AS relation"
         " FROM capsules c JOIN users u ON u.id = c.user_id"

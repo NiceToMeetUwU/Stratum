@@ -197,7 +197,7 @@ export function createDetail(feature) {
           t('capsules.approx.hint', { name: c.user.display_name, place: c.place_label })));
       }
       lines.push(h('p', { class: 'capsule-locked-sub' },
-        t('capsules.approx.getCloser')));
+        t('capsules.approx.getCloser', { m: c.unlock_radius_m })));
       if (opensLater) lines.push(h('p', { class: 'capsule-locked-sub' }, t('capsules.locked.alsoNotYet', { date: openDate })));
     } else if (notYet) {
       lines.push(h('p', { class: 'capsule-locked-msg' }, t('capsules.locked.notYet', { date: openDate })));

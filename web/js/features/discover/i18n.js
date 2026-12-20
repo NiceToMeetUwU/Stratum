@@ -50,6 +50,7 @@ const messages = {
     'discover.card.reviews': '{n} 則評論',
 
     'discover.back': '← {label}',
+    'discover.photoCredit': '照片：{author}（{license}）',
 
     'discover.place.tipTitle': '在地人的私房建議',
     'discover.place.directions': '🧭 帶我去',
@@ -258,6 +259,7 @@ const messages = {
     'discover.card.reviews_one': '1 review',
 
     'discover.back': '← {label}',
+    'discover.photoCredit': 'Photo: {author} ({license})',
 
     'discover.place.tipTitle': 'Insider tip',
     'discover.place.directions': '🧭 Directions',
@@ -462,6 +464,7 @@ const messages = {
     'discover.card.reviews': '口コミ{n}件',
 
     'discover.back': '← {label}',
+    'discover.photoCredit': '写真：{author}（{license}）',
 
     'discover.place.tipTitle': 'おすすめポイント',
     'discover.place.directions': '🧭 行き方',

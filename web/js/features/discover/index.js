@@ -9,6 +9,7 @@
 //         areas.js    area bubbles (place counts) on map.layer('discover.areas') beyond the pins
 //         detail.js   place detail panel (summary, reviews, review form)
 //         countdown.js an event's big countdown at the top of its detail panel
+//         credits.js  the credit line under a place photo (web/assets/places/credits.json)
 //         merchant.js public merchant panel (+ profileCard)
 //         console.js  merchant dashboard (create / edit / delete places)
 //         join.js     shop sign-up for shop owners who are not a merchant yet (POST /merchant/join)
